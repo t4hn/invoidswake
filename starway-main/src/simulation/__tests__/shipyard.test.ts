@@ -34,6 +34,11 @@ function createDockedState(seed = 'SHIPYARD-TEST-01') {
   const base = createUniverseState(seed);
   return {
     ...base,
+    stationDecks: {
+      ...base.stationDecks,
+      REFINERY: 1 as const,
+      SHIPYARD: 1 as const,
+    },
     ship: {
       ...base.ship,
       isDocked: true,
@@ -242,6 +247,11 @@ describe('Earned Ship Progression, Timed Shipyard Construction & Atlas Freighter
 
     const docked = {
       ...undocked,
+      stationDecks: {
+        ...undocked.stationDecks,
+        REFINERY: 1 as const,
+        SHIPYARD: 1 as const,
+      },
       ship: { ...undocked.ship, isDocked: true },
     };
     const started = queueShipConstruction(docked, 'ATLAS_FREIGHTER');

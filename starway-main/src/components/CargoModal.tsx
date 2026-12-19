@@ -38,7 +38,7 @@ export const CargoModal: React.FC<CargoModalProps> = ({
 
   const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
   const activeSpec = getShipSpec(activeShip.hullType);
-  const maxSlots = getShipCargoCapacity(activeShip);
+  const maxSlots = getShipCargoCapacity(activeShip, state);
   const usedSlots = activeShip.cargo.length;
   const totalUnits = getShipTotalUnits(activeShip);
   const fillPct = maxSlots > 0 ? Math.round((usedSlots / maxSlots) * 100) : 0;

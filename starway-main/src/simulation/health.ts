@@ -19,6 +19,7 @@ import {
 import { createSectorPhenomenaState } from './phenomena';
 import { ensureSectorCached } from './sectorCache';
 import { getActiveOwnedShip, getEffectiveShipSpec } from './ships';
+import { getStationModifiers } from './stationModifiers';
 import { START_GRID_X, START_GRID_Y } from './worldGen';
 
 export const SHIP_RESPAWN_DELAY_SECONDS = 2.0;
@@ -172,7 +173,10 @@ const HULL_REPAIR_CLASS_SCALE: Readonly<Record<ShipHullType, number>> = {
  * Cost scales by missing hull ratio and hull tier so standard ships cost a handful of ore
  * from 1-2 mining trips while the OP Valkyrie stays practical to repair during gametesting.
  */
-export function calculateHullRepairCost(ship: OwnedShip): HullRepairQuote {
+export function calculateHullRepairCost(
+  ship: OwnedShip,
+  costMultiplier = 1.0,
+): HullRepairQuote {
   const spec = getEffectiveShipSpec(ship);
   const clampedHull = Math.max(0, Math.min(spec.maxHull, ship.currentHull));
   const missingHull = Math.max(0, spec.maxHull - clampedHull);
@@ -188,17 +192,21 @@ export function calculateHullRepairCost(ship: OwnedShip): HullRepairQuote {
   }
 
   const classScale = HULL_REPAIR_CLASS_SCALE[ship.hullType];
+  const discount = Math.max(0.25, Math.min(1.5, costMultiplier));
 
-  const ironQty = Math.max(1, Math.ceil(missingRatio * 14 * classScale));
+  const ironQty = Math.max(1, Math.ceil(missingRatio * 14 * classScale * discount));
   const costs: HullRepairCostItem[] = [{ itemId: 'iron_ore', quantity: ironQty }];
 
   if (missingRatio >= 0.12) {
-    const aluQty = Math.max(1, Math.ceil(missingRatio * 8 * classScale));
+    const aluQty = Math.max(1, Math.ceil(missingRatio * 8 * classScale * discount));
     costs.push({ itemId: 'aluminium_ore', quantity: aluQty });
   }
 
   if (missingRatio >= 0.4) {
-    const copperQty = Math.max(1, Math.ceil((missingRatio - 0.25) * 6 * classScale));
+    const copperQty = Math.max(
+      1,
+      Math.ceil((missingRatio - 0.25) * 6 * classScale * discount),
+    );
     costs.push({ itemId: 'copper_ore', quantity: copperQty });
   }
 
@@ -236,7 +244,8 @@ export function canAffordHullRepair(
   if (!state.ship.isDocked) return false;
   const target = state.hangarShips.find((s) => s.id === shipId);
   if (!target) return false;
-  const quote = calculateHullRepairCost(target);
+  const mods = getStationModifiers(state);
+  const quote = calculateHullRepairCost(target, mods.repairCostMultiplier);
   if (quote.costs.length === 0) return false;
   return quote.costs.every(
     (cost) => getAvailableRepairItemCount(state, cost.itemId) >= cost.quantity,
@@ -262,7 +271,8 @@ export function repairHangarShip(
 
   const targetShip = state.hangarShips[targetIndex];
   const targetSpec = getEffectiveShipSpec(targetShip);
-  const quote = calculateHullRepairCost(targetShip);
+  const mods = getStationModifiers(state);
+  const quote = calculateHullRepairCost(targetShip, mods.repairCostMultiplier);
   if (quote.costs.length === 0) {
     return { nextState: state, repaired: false, repairedHull: 0, costsPaid: [] };
   }

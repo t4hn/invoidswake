@@ -113,7 +113,9 @@ export type StationDeckLevelId =
   | 'SHIPYARD'
   | 'REPAIR_UPGRADE'
   | 'REFINERY'
-  | 'STORAGE';
+  | 'STORAGE'
+  | 'OBSERVATORY'
+  | 'POWER_CORE';
 
 export interface SavedOptions {
   joystickSide: JoystickSide;

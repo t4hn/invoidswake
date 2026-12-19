@@ -37,6 +37,8 @@ describe('Outpost Station Deck Layout & Reordering', () => {
       'REFINERY',
       'SHIPYARD',
       'REPAIR_UPGRADE',
+      'OBSERVATORY',
+      'POWER_CORE',
     ]);
   });
 
@@ -58,10 +60,12 @@ describe('Outpost Station Deck Layout & Reordering', () => {
       'SHIPYARD',
       'REPAIR_UPGRADE',
       'REFINERY',
+      'OBSERVATORY',
+      'POWER_CORE',
     ]);
     expect(isDefaultStationDeckOrder(movedTop)).toBe(false);
 
-    // Moving REFINERY up/down respects boundaries
+    // Moving STORAGE up/down respects boundaries
     const nudgedUp = moveStationDeckByDelta(movedTop, 'STORAGE', -1);
     expect(nudgedUp).toEqual(movedTop); // Already at Deck 02 directly below Bridge
 
@@ -72,6 +76,8 @@ describe('Outpost Station Deck Layout & Reordering', () => {
       'STORAGE',
       'REPAIR_UPGRADE',
       'REFINERY',
+      'OBSERVATORY',
+      'POWER_CORE',
     ]);
   });
 
@@ -88,6 +94,8 @@ describe('Outpost Station Deck Layout & Reordering', () => {
       'STORAGE',
       'SHIPYARD',
       'REPAIR_UPGRADE',
+      'OBSERVATORY',
+      'POWER_CORE',
     ]);
 
     const json = exportSaveJson(state, {

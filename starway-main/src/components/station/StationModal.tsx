@@ -6,11 +6,14 @@ import {
   Compass,
   Flame,
   Package,
+  Radar,
   Rocket,
   Wrench,
   X,
+  Zap,
 } from 'lucide-react';
 import {
+  PowerGridTargetId,
   ShipHullType,
   ShipUpgradeSlotId,
   StationDeckLevelId,
@@ -18,11 +21,17 @@ import {
 } from '../../types/universe';
 import { formatCredits } from '../../simulation/engine';
 import {
+  getStationDeckLevel,
+  isStationDeckUnlocked,
+} from '../../simulation/stationDecks';
+import {
   DEFAULT_STATION_DECK_ORDER,
   formatStationDeckCode,
   sanitizeStationDeckOrder,
 } from '../../simulation/stationLayout';
 import { BridgeDeckView, BridgeFeedback } from './BridgeDeckView';
+import { ObservatoryDeckView } from './ObservatoryDeckView';
+import { PowerCoreDeckView } from './PowerCoreDeckView';
 import {
   RefineryDeckView,
   RefineryFeedback,
@@ -66,6 +75,11 @@ export interface StationModalProps {
   onRefreshContracts: () => void;
   onPlotRoute: (gridX: number, gridY: number, label?: string) => void;
   onDismissSalvageLead: (leadId: string) => void;
+  onBuildOrUpgradeDeck?: (deckId: StationDeckLevelId) => void;
+  onCancelStationBuildJob?: (jobId: string) => void;
+  onSetPowerAllocation?: (target: PowerGridTargetId, pips: number) => void;
+  onResetPowerAllocation?: () => void;
+  onRunObservatorySweep?: () => void;
   onBoardShip: (shipId: string) => void;
   onRenameShip: (shipId: string, newName: string) => void;
   onConstructShip: (hullType: ShipHullType) => void;
@@ -115,6 +129,16 @@ const DECK_META: Record<
     shortLabel: 'Refinery',
     icon: Flame,
   },
+  OBSERVATORY: {
+    label: 'Subspace Observatory',
+    shortLabel: 'Observatory',
+    icon: Radar,
+  },
+  POWER_CORE: {
+    label: 'Power Core & Grid',
+    shortLabel: 'Power Grid',
+    icon: Zap,
+  },
   STORAGE: {
     label: 'Storage Bays',
     shortLabel: 'Storage',
@@ -141,6 +165,11 @@ export const StationModal: React.FC<StationModalProps> = ({
   onRefreshContracts,
   onPlotRoute,
   onDismissSalvageLead,
+  onBuildOrUpgradeDeck,
+  onCancelStationBuildJob,
+  onSetPowerAllocation,
+  onResetPowerAllocation,
+  onRunObservatorySweep,
   onBoardShip,
   onRenameShip,
   onConstructShip,
@@ -187,11 +216,25 @@ export const StationModal: React.FC<StationModalProps> = ({
     'Frontier Outpost';
 
   const resolvedDeckOrder = sanitizeStationDeckOrder(deckOrder);
+  const unlockedDeckOrder = resolvedDeckOrder.filter((id) =>
+    isStationDeckUnlocked(state, id),
+  );
+  const effectiveActiveDeck: StationDeckId =
+    activeDeck !== 'HUB' && !isStationDeckUnlocked(state, activeDeck)
+      ? 'HUB'
+      : activeDeck;
   const currentDeckIndex =
-    activeDeck !== 'HUB' ? resolvedDeckOrder.indexOf(activeDeck) : -1;
+    effectiveActiveDeck !== 'HUB'
+      ? unlockedDeckOrder.indexOf(effectiveActiveDeck)
+      : -1;
   const currentDeckCode =
     currentDeckIndex >= 0 ? formatStationDeckCode(currentDeckIndex) : null;
-  const currentDeckMeta = activeDeck !== 'HUB' ? DECK_META[activeDeck] : null;
+  const currentDeckMeta =
+    effectiveActiveDeck !== 'HUB' ? DECK_META[effectiveActiveDeck] : null;
+  const currentDeckLevel =
+    effectiveActiveDeck !== 'HUB'
+      ? getStationDeckLevel(state, effectiveActiveDeck)
+      : 0;
 
   return (
     <div
@@ -229,6 +272,11 @@ export const StationModal: React.FC<StationModalProps> = ({
                     ? `${stationLabel} · ${currentDeckCode}`
                     : 'Frontier Outpost Station'}
                 </span>
+                {currentDeckLevel > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/40 font-mono text-[9px] uppercase tracking-wider text-sky-200">
+                    Mk {currentDeckLevel === 3 ? 'III' : currentDeckLevel === 2 ? 'II' : 'I'}
+                  </span>
+                )}
                 {isDocked && (
                   <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/40 font-mono text-[9px] uppercase tracking-wider text-emerald-300">
                     Docked
@@ -270,15 +318,15 @@ export const StationModal: React.FC<StationModalProps> = ({
         </header>
 
         {/* Quick Deck Jump Bar (visible when inside a deck for fast switching) */}
-        {activeDeck !== 'HUB' && (
+        {effectiveActiveDeck !== 'HUB' && (
           <nav
             aria-label="Station deck switcher"
             className="px-4 sm:px-5 py-2 border-b border-slate-800/80 bg-ui-band/70 flex items-center gap-1.5 overflow-x-auto shrink-0"
           >
-            {resolvedDeckOrder.map((deckId) => {
+            {unlockedDeckOrder.map((deckId) => {
               const meta = DECK_META[deckId];
               const Icon = meta.icon;
-              const isCurrent = activeDeck === deckId;
+              const isCurrent = effectiveActiveDeck === deckId;
               return (
                 <button
                   key={deckId}
@@ -300,17 +348,21 @@ export const StationModal: React.FC<StationModalProps> = ({
 
         {/* Scrollable Deck Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5">
-          {activeDeck === 'HUB' && (
+          {effectiveActiveDeck === 'HUB' && (
             <StationHubView
               state={state}
               stationLabel={stationLabel}
               deckOrder={resolvedDeckOrder}
               onSelectDeck={(deck) => setActiveDeck(deck)}
               onChangeDeckOrder={(nextOrder) => onChangeDeckOrder?.(nextOrder)}
+              onBuildOrUpgradeDeck={(deckId) => onBuildOrUpgradeDeck?.(deckId)}
+              onCancelStationBuildJob={(jobId) =>
+                onCancelStationBuildJob?.(jobId)
+              }
             />
           )}
 
-          {activeDeck === 'BRIDGE' && (
+          {effectiveActiveDeck === 'BRIDGE' && (
             <BridgeDeckView
               state={state}
               stationLabel={stationLabel}
@@ -328,7 +380,7 @@ export const StationModal: React.FC<StationModalProps> = ({
             />
           )}
 
-          {activeDeck === 'SHIPYARD' && (
+          {effectiveActiveDeck === 'SHIPYARD' && (
             <ShipyardDeckView
               state={state}
               lastFeedback={lastShipyardFeedback}
@@ -337,25 +389,33 @@ export const StationModal: React.FC<StationModalProps> = ({
               onConstructShip={onConstructShip}
               onCancelShipyardJob={onCancelShipyardJob}
               onOpenRepairUpgrade={() => setActiveDeck('REPAIR_UPGRADE')}
-              onOpenRefinery={() => setActiveDeck('REFINERY')}
+              onOpenRefinery={() =>
+                isStationDeckUnlocked(state, 'REFINERY')
+                  ? setActiveDeck('REFINERY')
+                  : setActiveDeck('HUB')
+              }
             />
           )}
 
-          {activeDeck === 'REPAIR_UPGRADE' && (
+          {effectiveActiveDeck === 'REPAIR_UPGRADE' && (
             <RepairUpgradeDeckView
               state={state}
               lastFeedback={lastRepairUpgradeFeedback}
               onRepairShip={onRepairShip}
               onInstallUpgrade={onInstallUpgrade}
-              onOpenRefinery={() => setActiveDeck('REFINERY')}
+              onOpenRefinery={() =>
+                isStationDeckUnlocked(state, 'REFINERY')
+                  ? setActiveDeck('REFINERY')
+                  : setActiveDeck('HUB')
+              }
             />
           )}
 
-          {activeDeck === 'REFINERY' && (
+          {effectiveActiveDeck === 'REFINERY' && (
             <RefineryDeckView
               state={state}
               deckCode={formatStationDeckCode(
-                resolvedDeckOrder.indexOf('REFINERY'),
+                Math.max(0, unlockedDeckOrder.indexOf('REFINERY')),
               )}
               lastFeedback={lastRefineryFeedback}
               onRefineMaterial={onRefineMaterial}
@@ -364,7 +424,28 @@ export const StationModal: React.FC<StationModalProps> = ({
             />
           )}
 
-          {activeDeck === 'STORAGE' && (
+          {effectiveActiveDeck === 'OBSERVATORY' && (
+            <ObservatoryDeckView
+              state={state}
+              onRunSweep={() => onRunObservatorySweep?.()}
+              onPlotRoute={(q, r, label) => {
+                onPlotRoute(q, r, label);
+                onClose();
+              }}
+            />
+          )}
+
+          {effectiveActiveDeck === 'POWER_CORE' && (
+            <PowerCoreDeckView
+              state={state}
+              onSetPowerAllocation={(target, pips) =>
+                onSetPowerAllocation?.(target, pips)
+              }
+              onResetPowerAllocation={() => onResetPowerAllocation?.()}
+            />
+          )}
+
+          {effectiveActiveDeck === 'STORAGE' && (
             <StorageDeckView
               state={state}
               lastTransferFeedback={lastTransferFeedback}

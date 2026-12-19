@@ -13,6 +13,7 @@ import {
   boardHangarShip,
   cancelRefineryJob,
   cancelShipyardJob,
+  cancelStationBuildJob,
   claimSurveyContract,
   dismissSalvageLead,
   formatCredits,
@@ -21,13 +22,18 @@ import {
   installShipUpgrade,
   queueRefineryJob,
   queueShipConstruction,
+  queueStationBuildJob,
   refreshContractBoard,
   renameHangarShip,
   renameHomeBaseStation,
   repairHangarShip,
+  resetStationPowerAllocation,
+  runObservatorySweep,
   setAdminTestCruiserEnabled,
   setHomeBaseSystem,
+  setStationPowerAllocation,
   SHIP_UPGRADE_CATALOG,
+  STATION_DECK_CATALOG,
   togglePinSurveyContract,
   undockShip,
 } from '../simulation/engine';
@@ -46,8 +52,10 @@ import {
 import { sectorKey } from '../simulation/worldGen';
 import {
   NavigationWaypoint,
+  PowerGridTargetId,
   ShipHullType,
   ShipUpgradeSlotId,
+  StationDeckLevelId,
   UniverseState,
 } from '../types/universe';
 import { buildCockpitSnapshot, CockpitSnapshot } from './cockpitSnapshot';
@@ -720,6 +728,132 @@ export function useStationActions({
     [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave],
   );
 
+  const handleBuildOrUpgradeDeck = useCallback(
+    (deckId: StationDeckLevelId) => {
+      const prev = universeRef.current;
+      const result = queueStationBuildJob(prev, deckId);
+      if (!result.queued) {
+        spaceAudio.playCargoHoldFull();
+        showToast(
+          {
+            title: 'CONSTRUCTION BLOCKED',
+            subtitle: result.reason ?? 'Unable to start station construction',
+            tone: 'warning',
+          },
+          2400,
+        );
+        return;
+      }
+      spaceAudio.playCargoTransfer();
+      universeRef.current = result.nextState;
+      setOverlaySnapshot(result.nextState);
+      setCockpit(buildCockpitSnapshot(result.nextState));
+      scheduleAutoSave(result.nextState);
+
+      const deckName = STATION_DECK_CATALOG[deckId].name;
+      const isNewDeck = result.targetLevel === 1;
+      const mkLabel =
+        result.targetLevel === 3
+          ? 'Mk III'
+          : result.targetLevel === 2
+            ? 'Mk II'
+            : 'Mk I';
+      showToast(
+        {
+          title: isNewDeck
+            ? `CONSTRUCTING · ${deckName.toUpperCase()}`
+            : `UPGRADING · ${deckName.toUpperCase()} ${mkLabel}`,
+          subtitle: `Est. completion in ${formatRefineryDuration(result.totalDurationSeconds)}`,
+          tone: 'info',
+        },
+        2600,
+      );
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast],
+  );
+
+  const handleCancelStationBuildJob = useCallback(
+    (jobId: string) => {
+      const prev = universeRef.current;
+      const result = cancelStationBuildJob(prev, jobId);
+      if (!result.cancelled) return;
+      spaceAudio.playUiTick();
+      universeRef.current = result.nextState;
+      setOverlaySnapshot(result.nextState);
+      setCockpit(buildCockpitSnapshot(result.nextState));
+      scheduleAutoSave(result.nextState);
+
+      const deckName = result.deckId
+        ? STATION_DECK_CATALOG[result.deckId].name
+        : 'Station Deck';
+      showToast(
+        {
+          title: `CONSTRUCTION CANCELLED · ${deckName.toUpperCase()}`,
+          subtitle: '100% of Credits and materials refunded to Outpost',
+          tone: 'neutral',
+        },
+        2400,
+      );
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast],
+  );
+
+  const handleSetPowerAllocation = useCallback(
+    (target: PowerGridTargetId, pips: number) => {
+      const prev = universeRef.current;
+      const next = setStationPowerAllocation(prev, target, pips);
+      if (next === prev) return;
+      spaceAudio.playUiTick();
+      universeRef.current = next;
+      setOverlaySnapshot(next);
+      scheduleAutoSave(next);
+    },
+    [universeRef, setOverlaySnapshot, scheduleAutoSave],
+  );
+
+  const handleResetPowerAllocation = useCallback(() => {
+    const prev = universeRef.current;
+    const next = resetStationPowerAllocation(prev);
+    if (next === prev) return;
+    spaceAudio.playUiTick();
+    universeRef.current = next;
+    setOverlaySnapshot(next);
+    scheduleAutoSave(next);
+  }, [universeRef, setOverlaySnapshot, scheduleAutoSave]);
+
+  const handleRunObservatorySweep = useCallback(() => {
+    const prev = universeRef.current;
+    const res = runObservatorySweep(prev);
+    if (!res.swept || !res.result) {
+      spaceAudio.playCargoHoldFull();
+      showToast(
+        {
+          title: 'OBSERVATORY SWEEP UNAVAILABLE',
+          subtitle: res.reason ?? 'Unable to run deep-space sweep',
+          tone: 'warning',
+        },
+        2400,
+      );
+      return;
+    }
+    spaceAudio.playScanLock(res.result.newlyChartedCount > 0);
+    universeRef.current = res.nextState;
+    setOverlaySnapshot(res.nextState);
+    setCockpit(buildCockpitSnapshot(res.nextState));
+    scheduleAutoSave(res.nextState);
+
+    showToast(
+      {
+        title: `SUBSPACE SWEEP COMPLETE · ${res.result.newlyChartedCount} NEW SECTORS`,
+        subtitle: res.result.decodedLeadTitle
+          ? `Decoded Salvage Lead: ${res.result.decodedLeadTitle}`
+          : `${res.result.totalScannedCount} sectors telemetry-updated on Sector Chart`,
+        tone: 'info',
+      },
+      3200,
+    );
+  }, [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast]);
+
   return {
     bridgeFeedback,
     storageFeedback,
@@ -734,6 +868,11 @@ export function useStationActions({
     handleTogglePinContract,
     handleRefreshContracts,
     handleDismissSalvageLead,
+    handleBuildOrUpgradeDeck,
+    handleCancelStationBuildJob,
+    handleSetPowerAllocation,
+    handleResetPowerAllocation,
+    handleRunObservatorySweep,
     handleSetHomeBase,
     handleRenameHomeBase,
     handleUndock,

@@ -6,8 +6,10 @@ import {
 import {
   advanceWorldTimeOnly,
   getLogbookMilestoneBonuses,
+  getStationModifiers,
   tickRefineryJobs,
   tickShipyardJobs,
+  tickStationBuildJobs,
   updateSimulation,
 } from '../simulation/engine';
 import { SavedOptions, UniverseState } from '../types/universe';
@@ -160,16 +162,23 @@ export function useGameLoop({
         });
       }
 
-      // Keep active Refinery & Shipyard construction timers running smoothly even while menus/overlays are open
+      // Keep active Refinery, Shipyard, Station Build & Observatory timers running smoothly even while menus/overlays are open
       if (isPlaying && (overlayActive || systemMapActive || scannerActive)) {
+        const stationMods = getStationModifiers(nextState);
         if (nextState.refineryJobs.length > 0) {
-          const refinerySpeedMult = getLogbookMilestoneBonuses(
-            nextState.logbook,
-          ).refinerySpeedMultiplier;
+          const refinerySpeedMult =
+            getLogbookMilestoneBonuses(nextState.logbook)
+              .refinerySpeedMultiplier * stationMods.refinerySpeedMultiplier;
           const refineryTick = tickRefineryJobs(
             nextState.refineryJobs,
             nextState.outpostWarehouse,
-            dt * refinerySpeedMult,
+            dt,
+            {
+              speedMultiplier: refinerySpeedMult,
+              bonusOutputChance: stationMods.refineryBonusOutputChance,
+              bonusSeedCounter:
+                nextState.refineryCompletedCounter + nextState.eventCounter,
+            },
           );
           nextState = {
             ...nextState,
@@ -186,6 +195,7 @@ export function useGameLoop({
             nextState.hangarShips,
             nextState.eventCounter,
             dt,
+            stationMods.shipyardSpeedMultiplier,
           );
           nextState = {
             ...nextState,
@@ -197,6 +207,40 @@ export function useGameLoop({
             lastShipyardCompletedEvent:
               shipyardTick.lastCompletedEvent ??
               nextState.lastShipyardCompletedEvent,
+          };
+        }
+        if (nextState.stationBuildJobs.length > 0) {
+          const stationTick = tickStationBuildJobs(
+            nextState.stationBuildJobs,
+            nextState.stationDecks,
+            nextState.eventCounter,
+            dt,
+          );
+          nextState = {
+            ...nextState,
+            stationDecks: stationTick.nextDecks,
+            stationBuildJobs: stationTick.nextJobs,
+            eventCounter: stationTick.nextEventCounter,
+            stationBuildCompletedCounter:
+              nextState.stationBuildCompletedCounter +
+              stationTick.completedCount,
+            lastStationBuildCompletedEvent:
+              stationTick.lastCompletedEvent ??
+              nextState.lastStationBuildCompletedEvent,
+          };
+        }
+        if (
+          stationMods.observatoryUnlocked &&
+          nextState.worldTime - nextState.observatoryState.lastSweepWorldTime <
+            stationMods.observatoryCooldownSeconds
+        ) {
+          nextState = {
+            ...nextState,
+            observatoryState: {
+              ...nextState.observatoryState,
+              lastSweepWorldTime:
+                nextState.observatoryState.lastSweepWorldTime - dt,
+            },
           };
         }
       }

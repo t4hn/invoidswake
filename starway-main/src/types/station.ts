@@ -1,0 +1,86 @@
+import type { StationDeckLevelId } from './common';
+import type {
+  RefinedMaterialId,
+  ResourceId,
+  SalvageItemId,
+} from './inventory';
+
+/**
+ * 0 = Locked / Unbuilt blueprint
+ * 1 = Mk I (Operational)
+ * 2 = Mk II (Upgraded)
+ * 3 = Mk III (Max Tier)
+ */
+export type StationDeckLevel = 0 | 1 | 2 | 3;
+
+export type StationDeckState = Record<StationDeckLevelId, StationDeckLevel>;
+
+export type StationBuildMaterialId =
+  | ResourceId
+  | RefinedMaterialId
+  | SalvageItemId;
+
+export interface StationBuildCostItem {
+  itemId: StationBuildMaterialId;
+  quantity: number;
+}
+
+export interface StationBuildJob {
+  id: string;
+  deckId: StationDeckLevelId;
+  /** 1 = initial deck construction, 2 = Mk II upgrade, 3 = Mk III upgrade. */
+  targetLevel: 1 | 2 | 3;
+  totalDurationSeconds: number;
+  elapsedSeconds: number;
+  creditsSpent: number;
+  materialsSpent: StationBuildCostItem[];
+}
+
+export interface StationBuildCompletedEvent {
+  id: number;
+  deckId: StationDeckLevelId;
+  newLevel: 1 | 2 | 3;
+  isNewDeck: boolean;
+}
+
+/**
+ * Station decks that can receive surplus Power Core pips.
+ * Adding new controllable decks later only requires appending to this union
+ * and handling the bonus in `getStationModifiers`.
+ */
+export type PowerGridTargetId =
+  | 'REFINERY'
+  | 'SHIPYARD'
+  | 'REPAIR_UPGRADE'
+  | 'OBSERVATORY';
+
+export type StationPowerAllocation = Record<PowerGridTargetId, number>;
+
+export interface ObservatorySweepFinding {
+  q: number;
+  r: number;
+  sectorName: string;
+  highlight: string;
+}
+
+export interface ObservatorySweepResult {
+  id: number;
+  timestamp: number;
+  centerQ: number;
+  centerR: number;
+  radiusHexes: number;
+  newlyChartedCount: number;
+  totalScannedCount: number;
+  findings: ObservatorySweepFinding[];
+  decodedLeadId: string | null;
+  decodedLeadTitle: string | null;
+}
+
+export interface ObservatoryState {
+  /** World-time timestamp of the most recent deep-space sweep (-Infinity / -9999 if never). */
+  lastSweepWorldTime: number;
+  /** Monotonic sweep counter used for deterministic lead/highlight rolls. */
+  sweepCounter: number;
+  /** Most recent sweep telemetry summary shown in the Observatory deck console. */
+  lastSweepResult: ObservatorySweepResult | null;
+}

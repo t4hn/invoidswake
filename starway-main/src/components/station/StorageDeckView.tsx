@@ -73,7 +73,7 @@ export const StorageDeckView: React.FC<StorageDeckViewProps> = ({
 
   const isDocked = state.ship.isDocked;
   const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
-  const maxSlots = getShipCargoCapacity(activeShip);
+  const maxSlots = getShipCargoCapacity(activeShip, state);
   const usedSlots = activeShip.cargo.length;
   const totalShipUnits = getShipTotalUnits(activeShip);
 

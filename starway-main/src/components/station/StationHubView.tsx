@@ -1,29 +1,35 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  ArrowUpCircle,
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Coins,
   Compass,
   Flame,
   GripVertical,
+  Hammer,
   Lock,
   Package,
+  Radar,
   Rocket,
   RotateCcw,
+  Timer,
   Wrench,
+  X,
+  Zap,
 } from 'lucide-react';
 import { StationDeckLevelId, UniverseState } from '../../types/universe';
-import {
-  formatCredits,
-  MAX_ACTIVE_CONTRACTS,
-} from '../../simulation/contracts';
+import { formatCredits } from '../../simulation/contracts';
 import { calculateHullRepairCost } from '../../simulation/health';
 import {
+  getInventoryItemDef,
   getShipCargoCapacity,
   getShipTotalUnits,
 } from '../../simulation/inventory';
 import {
   formatRefineryDuration,
+  getAvailableStationItemCount,
   getMaxRefinableBatches,
   getRefineryJobTotalRemainingSeconds,
   REFINERY_RECIPES,
@@ -37,6 +43,17 @@ import {
   countBuildableShipBlueprints,
   getShipyardJobRemainingSeconds,
 } from '../../simulation/shipyard';
+import {
+  evaluateDeckBuildOrUpgrade,
+  getActiveStationBuildJob,
+  getObservatoryCooldownRemaining,
+  getStationBuildJobRemainingSeconds,
+  getStationDeckLevel,
+  getStationModifiers,
+  isStationDeckUnlocked,
+  MAX_STATION_DECK_LEVEL,
+  STATION_DECK_CATALOG,
+} from '../../simulation/stationDecks';
 import {
   DEFAULT_STATION_DECK_ORDER,
   formatStationDeckCode,
@@ -60,6 +77,8 @@ export interface StationHubViewProps {
   deckOrder: readonly StationDeckLevelId[];
   onSelectDeck: (deck: StationDeckLevelId) => void;
   onChangeDeckOrder: (nextOrder: StationDeckLevelId[]) => void;
+  onBuildOrUpgradeDeck?: (deckId: StationDeckLevelId) => void;
+  onCancelStationBuildJob?: (jobId: string) => void;
 }
 
 interface DeckCardDescriptor {
@@ -102,43 +121,67 @@ function getBadgeClass(
   }
 }
 
+function formatMkLabel(level: number): string {
+  if (level >= 3) return 'Mk III';
+  if (level === 2) return 'Mk II';
+  return 'Mk I';
+}
+
 export const StationHubView: React.FC<StationHubViewProps> = ({
   state,
   stationLabel,
   deckOrder,
   onSelectDeck,
   onChangeDeckOrder,
+  onBuildOrUpgradeDeck,
+  onCancelStationBuildJob,
 }) => {
   const orderedIds = useMemo(
     () => sanitizeStationDeckOrder(deckOrder),
     [deckOrder],
   );
+  const unlockedIds = useMemo(
+    () => orderedIds.filter((id) => isStationDeckUnlocked(state, id)),
+    [orderedIds, state],
+  );
+  const lockedIds = useMemo(
+    () => orderedIds.filter((id) => !isStationDeckUnlocked(state, id)),
+    [orderedIds, state],
+  );
   const isCustomOrder = !isDefaultStationDeckOrder(orderedIds);
 
+  const [expandedUpgradeDeckId, setExpandedUpgradeDeckId] =
+    useState<StationDeckLevelId | null>(null);
   const [draggingDeckId, setDraggingDeckId] =
     useState<StationDeckLevelId | null>(null);
   const [dropIndicator, setDropIndicator] = useState<DropIndicatorState | null>(
     null,
   );
-  const rowRefs = useRef<Partial<Record<StationDeckLevelId, HTMLDivElement | null>>>(
-    {},
-  );
+  const rowRefs = useRef<
+    Partial<Record<StationDeckLevelId, HTMLDivElement | null>>
+  >({});
   const touchDragRef = useRef<{
     pointerId: number;
     deckId: StationDeckLevelId;
   } | null>(null);
   const suppressNextClickRef = useRef<boolean>(false);
 
+  const stationMods = getStationModifiers(state);
   const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
   const activeSpec = getEffectiveShipSpec(activeShip);
-  const repairQuote = calculateHullRepairCost(activeShip);
+  const repairQuote = calculateHullRepairCost(
+    activeShip,
+    stationMods.repairCostMultiplier,
+  );
   const hullPct = Math.round(
     (Math.min(activeSpec.maxHull, activeShip.currentHull) /
       Math.max(1, activeSpec.maxHull)) *
       100,
   );
   const damagedShipsCount = state.hangarShips.filter(
-    (s) => calculateHullRepairCost(s).missingHull > 0,
+    (s) =>
+      calculateHullRepairCost(s, stationMods.repairCostMultiplier).missingHull >
+      0,
   ).length;
   const installedTiers = getTotalInstalledUpgradeTiers(activeShip);
   const maxTiers = getMaxPossibleUpgradeTiers();
@@ -158,7 +201,7 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
   );
 
   const usedSlots = activeShip.cargo.length;
-  const maxSlots = getShipCargoCapacity(activeShip);
+  const maxSlots = getShipCargoCapacity(activeShip, state);
   const shipUnits = getShipTotalUnits(activeShip);
   const warehouseUnits = Object.values(state.outpostWarehouse).reduce(
     (sum, qty) => sum + (qty > 0 ? qty : 0),
@@ -174,14 +217,14 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
   const unresolvedLeadsCount = state.salvageLeads.filter(
     (l) => !l.resolved,
   ).length;
+  const obsCooldown = getObservatoryCooldownRemaining(state);
 
   const deckDescriptors: Record<StationDeckLevelId, DeckCardDescriptor> = {
     BRIDGE: {
       id: 'BRIDGE',
-      title: 'Command Bridge',
-      subtitle: 'Survey Contracts, Credits & Distress Signals',
-      description:
-        'Accept tiered frontier survey contracts for Credits and plot multi-hop routes to decoded derelict distress signals.',
+      title: STATION_DECK_CATALOG.BRIDGE.name,
+      subtitle: STATION_DECK_CATALOG.BRIDGE.subtitle,
+      description: STATION_DECK_CATALOG.BRIDGE.description,
       accentBorder:
         readyContractsCount > 0
           ? 'border-emerald-400/55 hover:border-emerald-300/80'
@@ -204,8 +247,11 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
             ]
           : [
               {
-                label: `Contracts ${activeContractsCount}/${MAX_ACTIVE_CONTRACTS}`,
-                tone: activeContractsCount > 0 ? ('sky' as const) : ('neutral' as const),
+                label: `Contracts ${activeContractsCount}/${stationMods.maxActiveContracts}`,
+                tone:
+                  activeContractsCount > 0
+                    ? ('sky' as const)
+                    : ('neutral' as const),
               },
             ]),
         ...(unresolvedLeadsCount > 0
@@ -220,10 +266,9 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
     },
     SHIPYARD: {
       id: 'SHIPYARD',
-      title: 'Shipyard Hangar',
-      subtitle: 'Fleet Roster, Boarding & Hull Construction',
-      description:
-        'Board berthed vessels, rename callsigns, and assemble new exploration and industrial hulls from refined components.',
+      title: STATION_DECK_CATALOG.SHIPYARD.name,
+      subtitle: STATION_DECK_CATALOG.SHIPYARD.subtitle,
+      description: STATION_DECK_CATALOG.SHIPYARD.description,
       accentBorder: 'border-amber-500/35 hover:border-amber-400/70',
       accentBg: 'bg-ui-card/85 hover:bg-ui-band/90',
       accentText: 'text-amber-300',
@@ -255,10 +300,9 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
     },
     REPAIR_UPGRADE: {
       id: 'REPAIR_UPGRADE',
-      title: 'Repair & Upgrade Bay',
-      subtitle: 'Hull Restoration & Subsystem Outfitting',
-      description:
-        'Patch structural damage with ores and install Mk I–III hull, shield, thruster, cargo, sensor, and mining upgrades.',
+      title: STATION_DECK_CATALOG.REPAIR_UPGRADE.name,
+      subtitle: STATION_DECK_CATALOG.REPAIR_UPGRADE.subtitle,
+      description: STATION_DECK_CATALOG.REPAIR_UPGRADE.description,
       accentBorder:
         repairQuote.missingHull > 0
           ? 'border-rose-500/50 hover:border-rose-400/80'
@@ -299,10 +343,9 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
     },
     REFINERY: {
       id: 'REFINERY',
-      title: 'Refinery & Processing',
-      subtitle: 'Ore Smelting & Exotic Synthesis',
-      description:
-        'Feed raw ores, ices, gases, exotics, and xenobiology specimens into industrial smelters to produce upgrade components.',
+      title: STATION_DECK_CATALOG.REFINERY.name,
+      subtitle: STATION_DECK_CATALOG.REFINERY.subtitle,
+      description: STATION_DECK_CATALOG.REFINERY.description,
       accentBorder: 'border-orange-500/35 hover:border-orange-400/70',
       accentBg: 'bg-ui-card/85 hover:bg-ui-band/90',
       accentText: 'text-orange-300',
@@ -324,17 +367,70 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
             }
           : { label: 'Feed Raw Materials to Refine', tone: 'neutral' },
         {
-          label: `${REFINERY_RECIPES.length} Schematics`,
-          tone: 'neutral',
+          label: `${Math.round(stationMods.refinerySpeedMultiplier * 100)}% Speed`,
+          tone:
+            stationMods.refinerySpeedMultiplier > 1.01 ? 'sky' : 'neutral',
         },
+      ],
+    },
+    OBSERVATORY: {
+      id: 'OBSERVATORY',
+      title: STATION_DECK_CATALOG.OBSERVATORY.name,
+      subtitle: STATION_DECK_CATALOG.OBSERVATORY.subtitle,
+      description: STATION_DECK_CATALOG.OBSERVATORY.description,
+      accentBorder: 'border-indigo-500/35 hover:border-indigo-400/70',
+      accentBg: 'bg-ui-card/85 hover:bg-ui-band/90',
+      accentText: 'text-indigo-300',
+      iconBg: 'border-indigo-500/40 bg-indigo-950/50 text-indigo-300',
+      icon: Radar,
+      badges: [
+        {
+          label: `${stationMods.observatoryScanRadiusHexes}-Hex Sweep Range`,
+          tone: 'sky',
+        },
+        obsCooldown > 0.25
+          ? {
+              label: `Recharging · ${Math.ceil(obsCooldown)}s`,
+              tone: 'amber',
+            }
+          : {
+              label: `Array Ready · ${formatCredits(stationMods.observatorySweepCreditCost)}`,
+              tone: 'emerald',
+            },
+        {
+          label: `${Math.round(stationMods.observatoryLeadDecodeChance * 100)}% Lead Chance`,
+          tone: 'purple',
+        },
+      ],
+    },
+    POWER_CORE: {
+      id: 'POWER_CORE',
+      title: STATION_DECK_CATALOG.POWER_CORE.name,
+      subtitle: STATION_DECK_CATALOG.POWER_CORE.subtitle,
+      description: STATION_DECK_CATALOG.POWER_CORE.description,
+      accentBorder: 'border-yellow-500/35 hover:border-yellow-400/70',
+      accentBg: 'bg-ui-card/85 hover:bg-ui-band/90',
+      accentText: 'text-yellow-300',
+      iconBg: 'border-yellow-500/40 bg-yellow-950/50 text-yellow-300',
+      icon: Zap,
+      badges: [
+        {
+          label: `Grid ${stationMods.powerAllocated}/${stationMods.powerBudget} Pips Routed`,
+          tone: stationMods.powerAllocated > 0 ? 'amber' : 'neutral',
+        },
+        stationMods.powerAvailable > 0
+          ? {
+              label: `${stationMods.powerAvailable} Surplus Ready`,
+              tone: 'emerald',
+            }
+          : { label: 'Full Reactor Load', tone: 'sky' },
       ],
     },
     STORAGE: {
       id: 'STORAGE',
-      title: 'Storage Bays',
-      subtitle: 'Ship Cargo Hold ↔ Station Warehouse',
-      description:
-        'Offload harvested ores and specimens into unlimited station vaults or load refined components and supplies aboard.',
+      title: STATION_DECK_CATALOG.STORAGE.name,
+      subtitle: STATION_DECK_CATALOG.STORAGE.subtitle,
+      description: STATION_DECK_CATALOG.STORAGE.description,
       accentBorder: 'border-teal-500/35 hover:border-teal-400/70',
       accentBg: 'bg-ui-card/85 hover:bg-ui-band/90',
       accentText: 'text-teal-300',
@@ -349,6 +445,14 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
           label: `Warehouse ${warehouseUnits.toLocaleString('en-US')} u (${warehouseKinds} types)`,
           tone: 'neutral',
         },
+        ...(stationMods.fleetBonusCargoSlots > 0
+          ? [
+              {
+                label: `+${stationMods.fleetBonusCargoSlots} Fleet Cargo Slot${stationMods.fleetBonusCargoSlots === 1 ? '' : 's'}`,
+                tone: 'emerald' as const,
+              },
+            ]
+          : []),
       ],
     },
   };
@@ -457,13 +561,12 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
     }, 60);
   };
 
-  // Touch / pen drag support via grip handle so mobile players can drag smoothly
   const handleGripPointerDown = (
     e: React.PointerEvent<HTMLDivElement>,
     deckId: StationDeckLevelId,
   ) => {
     if (deckId === LOCKED_TOP_STATION_DECK) return;
-    if (e.pointerType === 'mouse') return; // Desktop mouse uses native HTML5 DnD on card + handle
+    if (e.pointerType === 'mouse') return;
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
     touchDragRef.current = { pointerId: e.pointerId, deckId };
@@ -476,30 +579,32 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
     if (!activeTouch || activeTouch.pointerId !== e.pointerId) return;
     e.preventDefault();
 
-    const currentIdx = orderedIds.indexOf(activeTouch.deckId);
+    const currentIdx = unlockedIds.indexOf(activeTouch.deckId);
     if (currentIdx < 1) return;
 
-    let desiredIdx = currentIdx;
-    for (let i = 1; i < orderedIds.length; i++) {
-      const id = orderedIds[i];
+    let desiredUnlockedIdx = currentIdx;
+    for (let i = 1; i < unlockedIds.length; i++) {
+      const id = unlockedIds[i];
       const el = rowRefs.current[id];
       if (!el) continue;
       const rect = el.getBoundingClientRect();
       const midY = rect.top + rect.height / 2;
       if (i < currentIdx && e.clientY < midY) {
-        desiredIdx = i;
+        desiredUnlockedIdx = i;
         break;
       }
       if (i > currentIdx && e.clientY > midY) {
-        desiredIdx = i;
+        desiredUnlockedIdx = i;
       }
     }
 
-    if (desiredIdx !== currentIdx) {
+    if (desiredUnlockedIdx !== currentIdx) {
+      const targetId = unlockedIds[desiredUnlockedIdx];
+      const targetFullIdx = orderedIds.indexOf(targetId);
       const nextOrder = reorderStationDeck(
         orderedIds,
         activeTouch.deckId,
-        desiredIdx,
+        targetFullIdx,
       );
       onChangeDeckOrder(nextOrder);
     }
@@ -532,17 +637,58 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
     }
   };
 
+  const renderCostPills = (
+    credits: number,
+    materials: readonly { itemId: string; quantity: number }[],
+  ) => {
+    const hasCredits = state.credits >= credits;
+    return (
+      <div className="flex flex-wrap items-center gap-1.5">
+        {credits > 0 && (
+          <span
+            className={`px-2 py-0.5 rounded-md border font-mono text-[10px] inline-flex items-center gap-1 tabular-nums ${
+              hasCredits
+                ? 'border-amber-500/45 bg-amber-950/50 text-amber-200'
+                : 'border-rose-500/50 bg-rose-950/55 text-rose-200'
+            }`}
+          >
+            <Coins className="w-3 h-3" />
+            {formatCredits(credits)}
+          </span>
+        )}
+        {materials.map((mat) => {
+          const owned = getAvailableStationItemCount(state, mat.itemId);
+          const ok = owned >= mat.quantity;
+          const def = getInventoryItemDef(mat.itemId);
+          return (
+            <span
+              key={mat.itemId}
+              className={`px-2 py-0.5 rounded-md border font-mono text-[10px] tabular-nums ${
+                ok
+                  ? 'border-emerald-500/45 bg-emerald-950/45 text-emerald-200'
+                  : 'border-rose-500/45 bg-rose-950/50 text-rose-200'
+              }`}
+            >
+              {def?.name ?? mat.itemId}: {owned}/{mat.quantity}
+            </span>
+          );
+        })}
+      </div>
+    );
+  };
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* Station Directory Intro Banner */}
       <div className="rounded-xl border border-slate-800/90 bg-ui-band/75 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-amber-300/90">
-            Orbital Deck Directory · {stationLabel}
+            Orbital Deck Directory · {stationLabel} · {unlockedIds.length}/
+            {orderedIds.length} Decks Online
           </div>
           <p className="text-xs text-slate-300 mt-0.5">
-            Select a deck to enter, or drag &amp; drop decks 02–05 to customize
-            your station layout. Command Bridge stays locked to Deck 01.
+            Enter operational decks, upgrade them to Mk III, drag to customize
+            your tower order, or construct new decks below.
           </p>
         </div>
 
@@ -559,13 +705,13 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
           )}
           {!state.ship.isDocked && (
             <span className="px-2.5 py-1 rounded-lg border border-amber-500/40 bg-amber-950/45 font-mono text-[10px] uppercase tracking-wider text-amber-200">
-              Read-Only · Dock to Modify
+              Read-Only · Dock to Construct
             </span>
           )}
         </div>
       </div>
 
-      {/* Vertical Elevator / Deck Stack */}
+      {/* Operational Vertical Elevator / Deck Stack */}
       <div className="relative pl-5 sm:pl-7 space-y-3">
         {/* Vertical station spine conduit */}
         <div
@@ -573,21 +719,37 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
           className="absolute left-2 sm:left-3 top-4 bottom-4 w-px bg-gradient-to-b from-sky-500/45 via-amber-500/40 to-teal-500/45"
         />
 
-        {orderedIds.map((deckId, idx) => {
+        {unlockedIds.map((deckId, idx) => {
           const deck = deckDescriptors[deckId];
           const Icon = deck.icon;
           const deckCode = formatStationDeckCode(idx);
-          const isLocked = deckId === LOCKED_TOP_STATION_DECK;
+          const isLockedTop = deckId === LOCKED_TOP_STATION_DECK;
+          const level = getStationDeckLevel(state, deckId);
+          const activeJob = getActiveStationBuildJob(state, deckId);
+          const upgradeEval = evaluateDeckBuildOrUpgrade(state, deckId);
+          const isUpgradeExpanded = expandedUpgradeDeckId === deckId;
           const isDragging = draggingDeckId === deckId;
           const showDropBefore =
-            !isLocked &&
+            !isLockedTop &&
             dropIndicator?.targetDeckId === deckId &&
             dropIndicator.placement === 'before';
           const showDropAfter =
             dropIndicator?.targetDeckId === deckId &&
             dropIndicator.placement === 'after';
-          const canMoveUp = !isLocked && idx > 1;
-          const canMoveDown = !isLocked && idx < orderedIds.length - 1;
+          const canMoveUp = !isLockedTop && idx > 1;
+          const canMoveDown = !isLockedTop && idx < unlockedIds.length - 1;
+
+          const jobPct = activeJob
+            ? Math.max(
+                0,
+                Math.min(
+                  100,
+                  (activeJob.elapsedSeconds /
+                    Math.max(1, activeJob.totalDurationSeconds)) *
+                    100,
+                ),
+              )
+            : 0;
 
           return (
             <div
@@ -595,14 +757,13 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
               ref={(el) => {
                 rowRefs.current[deck.id] = el;
               }}
-              draggable={!isLocked}
+              draggable={!isLockedTop}
               onDragStart={(e) => handleDragStart(e, deck.id)}
               onDragOver={(e) => handleDragOver(e, deck.id)}
               onDrop={(e) => handleDrop(e, deck.id)}
               onDragEnd={handleDragEnd}
               className="relative"
             >
-              {/* Top Drop Target Indicator */}
               {showDropBefore && (
                 <div
                   aria-hidden="true"
@@ -613,12 +774,14 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
               {/* Conduit node indicator on the vertical spine */}
               <span
                 aria-hidden="true"
-                className={`absolute -left-[18px] sm:-left-[22px] top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full border transition-colors ${
+                className={`absolute -left-[18px] sm:-left-[22px] top-8 w-2.5 h-2.5 rounded-full border transition-colors ${
                   isDragging
                     ? 'border-sky-300 bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.8)]'
-                    : isLocked
-                      ? 'border-sky-400/70 bg-sky-500/35'
-                      : 'border-slate-600 bg-ui-base'
+                    : activeJob
+                      ? 'border-amber-300 bg-amber-400 animate-pulse'
+                      : isLockedTop
+                        ? 'border-sky-400/70 bg-sky-500/35'
+                        : 'border-slate-600 bg-ui-base'
                 }`}
               />
 
@@ -638,12 +801,12 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
                 className={`group relative w-full text-left rounded-2xl border p-3.5 sm:p-4.5 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
                   isDragging
                     ? 'opacity-55 scale-[0.99] border-sky-400/75 border-dashed bg-ui-band/90 cursor-grabbing'
-                    : `${deck.accentBorder} ${deck.accentBg} cursor-pointer active:scale-[0.995]`
+                    : `${deck.accentBorder} ${deck.accentBg} cursor-pointer`
                 }`}
               >
                 <div className="flex items-start gap-2.5 sm:gap-3.5">
-                  {/* Left Drag Handle (customizable decks) or Locked Anchor (Bridge) */}
-                  {isLocked ? (
+                  {/* Left Drag Handle or Locked Anchor */}
+                  {isLockedTop ? (
                     <div
                       title="Command Bridge is locked to Deck 01"
                       className="w-6 h-11 sm:h-12 flex items-center justify-center text-sky-400/75 shrink-0 select-none"
@@ -673,7 +836,7 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
                         <span
                           className={`font-mono text-[10px] font-semibold uppercase tracking-[0.16em] ${deck.accentText}`}
                         >
@@ -682,7 +845,25 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
                         <h3 className="font-display text-base sm:text-lg font-semibold text-slate-50 truncate">
                           {deck.title}
                         </h3>
-                        {isLocked && (
+                        {/* Mk Level Pill + Tier Pips */}
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-slate-700/85 bg-ui-inset/90 font-mono text-[9.5px] uppercase tracking-wider text-slate-200">
+                          <span>{formatMkLabel(level)}</span>
+                          <span className="inline-flex items-center gap-0.5">
+                            {Array.from({ length: MAX_STATION_DECK_LEVEL }).map(
+                              (_, pipIdx) => (
+                                <span
+                                  key={pipIdx}
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    pipIdx < level
+                                      ? 'bg-sky-400'
+                                      : 'bg-slate-700'
+                                  }`}
+                                />
+                              ),
+                            )}
+                          </span>
+                        </span>
+                        {isLockedTop && (
                           <span className="px-1.5 py-0.5 rounded border border-sky-500/35 bg-sky-950/50 font-mono text-[9px] uppercase tracking-wider text-sky-300/90">
                             Locked Top
                           </span>
@@ -690,7 +871,7 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">
-                        {!isLocked && (
+                        {!isLockedTop && (
                           <div
                             className="flex items-center gap-0.5 mr-0.5"
                             onClick={(e) => e.stopPropagation()}
@@ -700,11 +881,6 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
                               disabled={!canMoveUp}
                               onClick={(e) => handleMoveDelta(e, deck.id, -1)}
                               aria-label={`Move ${deck.title} up`}
-                              title={
-                                canMoveUp
-                                  ? `Move ${deck.title} up`
-                                  : 'Command Bridge is locked at the top'
-                              }
                               className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-colors ${
                                 canMoveUp
                                   ? 'border-slate-700/80 bg-ui-inset hover:bg-ui-hover hover:border-sky-400/50 text-slate-300 hover:text-slate-100 cursor-pointer'
@@ -718,11 +894,6 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
                               disabled={!canMoveDown}
                               onClick={(e) => handleMoveDelta(e, deck.id, 1)}
                               aria-label={`Move ${deck.title} down`}
-                              title={
-                                canMoveDown
-                                  ? `Move ${deck.title} down`
-                                  : 'Already at bottom deck'
-                              }
                               className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-colors ${
                                 canMoveDown
                                   ? 'border-slate-700/80 bg-ui-inset hover:bg-ui-hover hover:border-sky-400/50 text-slate-300 hover:text-slate-100 cursor-pointer'
@@ -744,21 +915,146 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
                       {deck.description}
                     </p>
 
-                    <div className="flex flex-wrap items-center gap-1.5 mt-3">
-                      {deck.badges.map((badge, badgeIdx) => (
-                        <span
-                          key={badgeIdx}
-                          className={`px-2 py-0.5 rounded-md border font-mono text-[10px] tabular-nums ${getBadgeClass(badge.tone)}`}
+                    <div className="flex flex-wrap items-center justify-between gap-2 mt-3">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {deck.badges.map((badge, badgeIdx) => (
+                          <span
+                            key={badgeIdx}
+                            className={`px-2 py-0.5 rounded-md border font-mono text-[10px] tabular-nums ${getBadgeClass(badge.tone)}`}
+                          >
+                            {badge.label}
+                          </span>
+                        ))}
+                      </div>
+
+                      {/* Upgrade Drawer Toggle Button (when < Mk III and not currently upgrading) */}
+                      {level < MAX_STATION_DECK_LEVEL && !activeJob && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setExpandedUpgradeDeckId((prev) =>
+                              prev === deck.id ? null : deck.id,
+                            );
+                          }}
+                          className={`px-2.5 py-1 rounded-lg border font-mono text-[10px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                            upgradeEval.allowed
+                              ? 'border-emerald-400/55 bg-emerald-950/50 hover:bg-emerald-900/60 text-emerald-200'
+                              : 'border-slate-700/80 bg-ui-inset hover:bg-ui-hover text-slate-300'
+                          }`}
                         >
-                          {badge.label}
-                        </span>
-                      ))}
+                          <ArrowUpCircle className="w-3.5 h-3.5" />
+                          <span>
+                            {isUpgradeExpanded
+                              ? 'Hide Upgrade'
+                              : `Upgrade ${formatMkLabel(level + 1)}`}
+                          </span>
+                        </button>
+                      )}
                     </div>
+
+                    {/* Active Upgrade Progress Bar */}
+                    {activeJob && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="mt-3 rounded-xl border border-amber-500/45 bg-amber-950/35 px-3 py-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                          <span className="text-amber-200 inline-flex items-center gap-1.5">
+                            <Hammer className="w-3.5 h-3.5 animate-pulse" />
+                            Upgrading to {formatMkLabel(activeJob.targetLevel)}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-amber-100 tabular-nums">
+                              {formatRefineryDuration(
+                                getStationBuildJobRemainingSeconds(activeJob),
+                              )}{' '}
+                              left
+                            </span>
+                            {state.ship.isDocked && onCancelStationBuildJob && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onCancelStationBuildJob(activeJob.id)
+                                }
+                                title="Cancel & refund 100%"
+                                className="px-1.5 py-0.5 rounded border border-rose-500/45 bg-rose-950/50 hover:bg-rose-900/60 text-rose-200 text-[9.5px] uppercase cursor-pointer inline-flex items-center gap-0.5"
+                              >
+                                <X className="w-3 h-3" />
+                                Cancel
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <div className="mt-2 h-1.5 w-full rounded-full bg-slate-900/90 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-150"
+                            style={{ width: `${jobPct}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Expandable Inline Upgrade Panel */}
+                    {isUpgradeExpanded &&
+                      upgradeEval.nextTier &&
+                      !activeJob && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="mt-3 rounded-xl border border-slate-700/85 bg-ui-inset/90 p-3 space-y-2.5"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <div className="font-mono text-[10px] uppercase tracking-wider text-sky-300">
+                                {deck.title} · {upgradeEval.nextTier.label}{' '}
+                                Upgrade
+                              </div>
+                              <div className="text-xs text-slate-200 mt-0.5">
+                                {upgradeEval.nextTier.effectSummary}
+                              </div>
+                            </div>
+                            <span className="font-mono text-[10px] text-slate-400 inline-flex items-center gap-1 tabular-nums">
+                              <Timer className="w-3 h-3" />
+                              {formatRefineryDuration(
+                                upgradeEval.nextTier.buildDurationSeconds,
+                              )}
+                            </span>
+                          </div>
+
+                          {renderCostPills(
+                            upgradeEval.nextTier.credits,
+                            upgradeEval.nextTier.materials,
+                          )}
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <span className="text-[11px] text-slate-400">
+                              {upgradeEval.allowed
+                                ? 'Ready for immediate outfitting.'
+                                : upgradeEval.reason}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={!upgradeEval.allowed}
+                              onClick={() => {
+                                onBuildOrUpgradeDeck?.(deck.id);
+                                setExpandedUpgradeDeckId(null);
+                              }}
+                              className={`px-3 py-1.5 rounded-lg border font-mono text-[10.5px] uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors ${
+                                upgradeEval.allowed
+                                  ? 'border-emerald-400/65 bg-emerald-600/25 hover:bg-emerald-500/35 text-emerald-100 cursor-pointer'
+                                  : 'border-slate-800 bg-ui-base/50 text-slate-500 cursor-not-allowed'
+                              }`}
+                            >
+                              <Hammer className="w-3.5 h-3.5" />
+                              Start {upgradeEval.nextTier.label} Upgrade
+                            </button>
+                          </div>
+                        </div>
+                      )}
                   </div>
                 </div>
               </div>
 
-              {/* Bottom Drop Target Indicator */}
               {showDropAfter && (
                 <div
                   aria-hidden="true"
@@ -769,6 +1065,180 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
           );
         })}
       </div>
+
+      {/* Locked / Constructible Deck Blueprints */}
+      {lockedIds.length > 0 && (
+        <div className="space-y-3 pt-1">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <div className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-slate-400 inline-flex items-center gap-1.5">
+              <Hammer className="w-3.5 h-3.5 text-amber-300" />
+              Available Construction Blueprints ({lockedIds.length})
+            </div>
+            <span className="font-mono text-[10px] text-slate-500">
+              Construct to add floors to your tower
+            </span>
+          </div>
+
+          <div className="relative pl-5 sm:pl-7 space-y-3">
+            <div
+              aria-hidden="true"
+              className="absolute left-2 sm:left-3 top-2 bottom-4 w-px border-l border-dashed border-slate-700/80"
+            />
+
+            {lockedIds.map((deckId) => {
+              const deck = deckDescriptors[deckId];
+              const def = STATION_DECK_CATALOG[deckId];
+              const Icon = deck.icon;
+              const activeJob = getActiveStationBuildJob(state, deckId);
+              const buildEval = evaluateDeckBuildOrUpgrade(state, deckId);
+              const tier1 = def.tiers[0];
+              const jobPct = activeJob
+                ? Math.max(
+                    0,
+                    Math.min(
+                      100,
+                      (activeJob.elapsedSeconds /
+                        Math.max(1, activeJob.totalDurationSeconds)) *
+                        100,
+                    ),
+                  )
+                : 0;
+
+              return (
+                <div key={deckId} className="relative">
+                  <span
+                    aria-hidden="true"
+                    className={`absolute -left-[18px] sm:-left-[22px] top-7 w-2.5 h-2.5 rounded-full border ${
+                      activeJob
+                        ? 'border-amber-300 bg-amber-400 animate-pulse'
+                        : 'border-slate-700 bg-ui-base'
+                    }`}
+                  />
+
+                  <div
+                    className={`rounded-2xl border border-dashed p-3.5 sm:p-4 transition-colors ${
+                      activeJob
+                        ? 'border-amber-500/55 bg-amber-950/15'
+                        : buildEval.allowed
+                          ? 'border-emerald-500/45 bg-ui-card/70'
+                          : 'border-slate-700/80 bg-ui-inset/50'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="w-11 h-11 rounded-xl border border-slate-700/80 bg-ui-inset text-slate-400 flex items-center justify-center shrink-0">
+                        <Icon className="w-5 h-5" />
+                      </div>
+
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-slate-400">
+                                Blueprint · Mk I
+                              </span>
+                              <h4 className="font-display text-base font-semibold text-slate-100">
+                                {deck.title}
+                              </h4>
+                              {buildEval.missingPrerequisites.length > 0 && (
+                                <span className="px-1.5 py-0.5 rounded border border-amber-500/40 bg-amber-950/45 font-mono text-[9.5px] text-amber-200 inline-flex items-center gap-1">
+                                  <Lock className="w-2.5 h-2.5" />
+                                  Requires{' '}
+                                  {buildEval.missingPrerequisites
+                                    .map(
+                                      (id) =>
+                                        STATION_DECK_CATALOG[id].shortName,
+                                    )
+                                    .join(', ')}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-slate-300/80 mt-0.5">
+                              {tier1.effectSummary}
+                            </p>
+                          </div>
+
+                          {!activeJob && (
+                            <span className="font-mono text-[10px] text-slate-400 inline-flex items-center gap-1 tabular-nums shrink-0">
+                              <Timer className="w-3 h-3" />
+                              {formatRefineryDuration(
+                                tier1.buildDurationSeconds,
+                              )}
+                            </span>
+                          )}
+                        </div>
+
+                        {activeJob ? (
+                          <div className="rounded-xl border border-amber-500/45 bg-amber-950/35 px-3 py-2.5">
+                            <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                              <span className="text-amber-200 inline-flex items-center gap-1.5">
+                                <Hammer className="w-3.5 h-3.5 animate-pulse" />
+                                Constructing {deck.title}
+                              </span>
+                              <div className="flex items-center gap-2">
+                                <span className="text-amber-100 tabular-nums">
+                                  {formatRefineryDuration(
+                                    getStationBuildJobRemainingSeconds(
+                                      activeJob,
+                                    ),
+                                  )}{' '}
+                                  left
+                                </span>
+                                {state.ship.isDocked &&
+                                  onCancelStationBuildJob && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onCancelStationBuildJob(activeJob.id)
+                                      }
+                                      className="px-1.5 py-0.5 rounded border border-rose-500/45 bg-rose-950/50 hover:bg-rose-900/60 text-rose-200 text-[9.5px] uppercase cursor-pointer inline-flex items-center gap-0.5"
+                                    >
+                                      <X className="w-3 h-3" />
+                                      Cancel
+                                    </button>
+                                  )}
+                              </div>
+                            </div>
+                            <div className="mt-2 h-1.5 w-full rounded-full bg-slate-900/90 overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-150"
+                                style={{ width: `${jobPct}%` }}
+                              />
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            {renderCostPills(tier1.credits, tier1.materials)}
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                              <span className="text-[11px] text-slate-400">
+                                {buildEval.allowed
+                                  ? 'Materials & Credits ready.'
+                                  : buildEval.reason}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={!buildEval.allowed}
+                                onClick={() => onBuildOrUpgradeDeck?.(deckId)}
+                                className={`px-3 py-1.5 rounded-lg border font-mono text-[10.5px] uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors ${
+                                  buildEval.allowed
+                                    ? 'border-emerald-400/65 bg-emerald-600/25 hover:bg-emerald-500/35 text-emerald-100 cursor-pointer'
+                                    : 'border-slate-800 bg-ui-base/50 text-slate-500 cursor-not-allowed'
+                                }`}
+                              >
+                                <Hammer className="w-3.5 h-3.5" />
+                                Construct Deck
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

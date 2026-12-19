@@ -18,6 +18,7 @@ import {
 } from '../types/universe';
 import { getLogbookMilestoneBonuses } from './logbook';
 import { hashStringToSeed, SeededRng } from './prng';
+import { getStationModifiers } from './stationModifiers';
 
 export const MAX_ACTIVE_CONTRACTS = 3;
 export const CONTRACT_BOARD_SIZE = 4;
@@ -421,12 +422,16 @@ export function getUnlockedContractMaxTier(
 export function getEffectiveContractRewardCredits(
   contract: Pick<SurveyContract, 'baseRewardCredits'>,
   logbook: Record<string, LogbookEntry> | undefined,
+  stationPayoutMultiplier = 1.0,
 ): number {
   const bonuses = getLogbookMilestoneBonuses(logbook);
   return Math.max(
     50,
     Math.round(
-      (contract.baseRewardCredits * bonuses.contractPayoutMultiplier) / 10,
+      (contract.baseRewardCredits *
+        bonuses.contractPayoutMultiplier *
+        stationPayoutMultiplier) /
+        10,
     ) * 10,
   );
 }
@@ -446,6 +451,7 @@ export function generateContractBoard(params: {
   completedContractsCount: number;
   logbook: Record<string, LogbookEntry>;
   activeContracts: readonly SurveyContract[];
+  boardSize?: number;
 }): SurveyContract[] {
   const {
     globalSeed,
@@ -453,7 +459,9 @@ export function generateContractBoard(params: {
     completedContractsCount,
     logbook,
     activeContracts,
+    boardSize = CONTRACT_BOARD_SIZE,
   } = params;
+  const resolvedBoardSize = Math.max(1, Math.min(8, Math.trunc(boardSize)));
   const logbookCount = Object.keys(logbook).length;
   const maxTier = getUnlockedContractMaxTier(
     completedContractsCount,
@@ -474,17 +482,21 @@ export function generateContractBoard(params: {
   );
 
   const pool =
-    eligible.length >= CONTRACT_BOARD_SIZE
+    eligible.length >= resolvedBoardSize
       ? [...eligible]
       : CONTRACT_TEMPLATES.filter((tpl) => tpl.tier <= maxTier);
 
   // Build tier slots so higher-tier players always see a mix of quick Frontier ops + top-tier expeditions
-  const desiredTiers: ContractTier[] =
+  const baseTiers: ContractTier[] =
     maxTier === 1
       ? [1, 1, 1, 1]
       : maxTier === 2
         ? [1, 2, 2, 1]
         : [1, 2, 3, 3];
+  const desiredTiers: ContractTier[] = [];
+  for (let i = 0; i < resolvedBoardSize; i++) {
+    desiredTiers.push(baseTiers[i % baseTiers.length]);
+  }
 
   const chosen: ContractTemplate[] = [];
   const usedKeys = new Set<string>();
@@ -817,7 +829,8 @@ export function acceptSurveyContract(
   if (!state.ship.isDocked) {
     return { nextState: state, accepted: false, contract: null };
   }
-  if (state.activeContracts.length >= MAX_ACTIVE_CONTRACTS) {
+  const mods = getStationModifiers(state);
+  if (state.activeContracts.length >= mods.maxActiveContracts) {
     return { nextState: state, accepted: false, contract: null };
   }
   const offer = state.offeredContracts.find((c) => c.id === contractId);
@@ -902,9 +915,11 @@ export function claimSurveyContract(
     return { nextState: state, claimed: false, creditsAwarded: 0, title: '' };
   }
 
+  const mods = getStationModifiers(state);
   const creditsAwarded = getEffectiveContractRewardCredits(
     target,
     state.logbook,
+    mods.contractPayoutMultiplier,
   );
   const nextCompletedCount = state.completedContractsCount + 1;
   const nextActive = state.activeContracts.filter((c) => c.id !== contractId);
@@ -918,6 +933,7 @@ export function claimSurveyContract(
     completedContractsCount: nextCompletedCount,
     logbook: state.logbook,
     activeContracts: nextActive,
+    boardSize: mods.contractBoardSize,
   });
   const nextEventCounter = state.eventCounter + 1;
 
@@ -946,6 +962,7 @@ export function claimSurveyContract(
 
 export function refreshContractBoard(state: UniverseState): UniverseState {
   if (!state.ship.isDocked) return state;
+  const mods = getStationModifiers(state);
   const nextRevision = state.contractBoardRevision + 1;
   const nextOffered = generateContractBoard({
     globalSeed: state.globalSeed,
@@ -953,6 +970,7 @@ export function refreshContractBoard(state: UniverseState): UniverseState {
     completedContractsCount: state.completedContractsCount,
     logbook: state.logbook,
     activeContracts: state.activeContracts,
+    boardSize: mods.contractBoardSize,
   });
   return {
     ...state,

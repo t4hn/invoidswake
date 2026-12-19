@@ -110,6 +110,13 @@ import {
   tryDecodeSalvageLead,
 } from './leads';
 import { getLogbookMilestoneBonuses } from './logbook';
+import {
+  createInitialObservatoryState,
+  createInitialStationDecks,
+  createInitialStationPowerAllocation,
+  getStationModifiers,
+  tickStationBuildJobs,
+} from './stationDecks';
 
 export {
   ASTEROID_NODE_REGEN_DURATION,
@@ -184,6 +191,36 @@ export {
   SHIPYARD_BLUEPRINTS,
   tickShipyardJobs,
 } from './shipyard';
+export {
+  cancelStationBuildJob,
+  createInitialObservatoryState,
+  createInitialStationDecks,
+  createInitialStationPowerAllocation,
+  evaluateDeckBuildOrUpgrade,
+  getActiveStationBuildJob,
+  getMissingPrerequisites,
+  getNextDeckTierSpec,
+  getObservatoryCooldownRemaining,
+  getPowerBudgetForLevel,
+  getStationBuildJobRemainingSeconds,
+  getStationDeckLevel,
+  getStationModifiers,
+  isStationDeckUnlocked,
+  MAX_CONCURRENT_STATION_BUILD_JOBS,
+  MAX_POWER_PIPS_PER_TARGET,
+  MAX_STATION_DECK_LEVEL,
+  POWER_GRID_TARGET_IDS,
+  queueStationBuildJob,
+  resetStationPowerAllocation,
+  runObservatorySweep,
+  sanitizeObservatoryState,
+  sanitizeStationBuildJobs,
+  sanitizeStationDecks,
+  sanitizeStationPowerAllocation,
+  setStationPowerAllocation,
+  STATION_DECK_CATALOG,
+  tickStationBuildJobs,
+} from './stationDecks';
 export {
   buildGalacticRoute,
   clearGalacticRoute,
@@ -378,6 +415,12 @@ export function createUniverseState(
     shipyardJobs: [],
     shipyardCompletedCounter: 0,
     lastShipyardCompletedEvent: null,
+    stationDecks: createInitialStationDecks(),
+    stationBuildJobs: [],
+    stationBuildCompletedCounter: 0,
+    lastStationBuildCompletedEvent: null,
+    stationPowerAllocation: createInitialStationPowerAllocation(),
+    observatoryState: createInitialObservatoryState(),
     activeWaypoint: null,
     galacticRoute: null,
     lastRouteArrivalEvent: null,
@@ -2068,6 +2111,20 @@ export function updateSimulation(
     }
   }
 
+  const stationMods = getStationModifiers(state);
+
+  // Passive docked hull regeneration from Repair & Upgrade Bay Mk II–III / Power Core
+  if (
+    isDocked &&
+    stationMods.dockedHullRegenPerSec > 0 &&
+    hull > 0 &&
+    hull < maxHull &&
+    dt > 0
+  ) {
+    hull = Math.min(maxHull, hull + stationMods.dockedHullRegenPerSec * dt);
+    hullChanged = true;
+  }
+
   // Persist live hull integrity back onto the active OwnedShip in the hangar roster
   if (hullChanged) {
     hangarShips = hangarShips.map((s) =>
@@ -2075,11 +2132,18 @@ export function updateSimulation(
     );
   }
 
-  // Advance active timed Refinery & Processing jobs at the Home Outpost (boosted by Logbook milestones)
+  // Advance active timed Refinery & Processing jobs at the Home Outpost (boosted by Logbook milestones & Refinery Mk/Power)
   const refineryTick = tickRefineryJobs(
     state.refineryJobs,
     state.outpostWarehouse,
-    dt * milestoneBonuses.refinerySpeedMultiplier,
+    dt,
+    {
+      speedMultiplier:
+        milestoneBonuses.refinerySpeedMultiplier *
+        stationMods.refinerySpeedMultiplier,
+      bonusOutputChance: stationMods.refineryBonusOutputChance,
+      bonusSeedCounter: state.refineryCompletedCounter + eventCounter,
+    },
   );
   const refineryCompletedCounter =
     state.refineryCompletedCounter + refineryTick.completedBatchesCount;
@@ -2090,6 +2154,7 @@ export function updateSimulation(
     hangarShips,
     eventCounter,
     dt,
+    stationMods.shipyardSpeedMultiplier,
   );
   hangarShips = shipyardTick.nextHangarShips;
   eventCounter = shipyardTick.nextEventCounter;
@@ -2097,6 +2162,19 @@ export function updateSimulation(
     state.shipyardCompletedCounter + shipyardTick.completedCount;
   const lastShipyardCompletedEvent =
     shipyardTick.lastCompletedEvent ?? state.lastShipyardCompletedEvent;
+
+  // Advance active timed Station Deck construction & Mk I–III upgrade jobs
+  const stationBuildTick = tickStationBuildJobs(
+    state.stationBuildJobs,
+    state.stationDecks,
+    eventCounter,
+    dt,
+  );
+  eventCounter = stationBuildTick.nextEventCounter;
+  const stationBuildCompletedCounter =
+    state.stationBuildCompletedCounter + stationBuildTick.completedCount;
+  const lastStationBuildCompletedEvent =
+    stationBuildTick.lastCompletedEvent ?? state.lastStationBuildCompletedEvent;
 
   const stepped: UniverseState = {
     ...state,
@@ -2115,6 +2193,10 @@ export function updateSimulation(
     shipyardJobs: shipyardTick.nextJobs,
     shipyardCompletedCounter,
     lastShipyardCompletedEvent,
+    stationDecks: stationBuildTick.nextDecks,
+    stationBuildJobs: stationBuildTick.nextJobs,
+    stationBuildCompletedCounter,
+    lastStationBuildCompletedEvent,
     activeWaypoint,
     galacticRoute,
     lastRouteArrivalEvent,

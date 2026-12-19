@@ -308,6 +308,11 @@ export default function App() {
     handleTogglePinContract,
     handleRefreshContracts,
     handleDismissSalvageLead,
+    handleBuildOrUpgradeDeck,
+    handleCancelStationBuildJob,
+    handleSetPowerAllocation,
+    handleResetPowerAllocation,
+    handleRunObservatorySweep,
     handleSetHomeBase,
     handleRenameHomeBase,
     handleUndock,
@@ -1016,6 +1021,11 @@ export default function App() {
                 onRefreshContracts={handleRefreshContracts}
                 onPlotRoute={handlePlotRoute}
                 onDismissSalvageLead={handleDismissSalvageLead}
+                onBuildOrUpgradeDeck={handleBuildOrUpgradeDeck}
+                onCancelStationBuildJob={handleCancelStationBuildJob}
+                onSetPowerAllocation={handleSetPowerAllocation}
+                onResetPowerAllocation={handleResetPowerAllocation}
+                onRunObservatorySweep={handleRunObservatorySweep}
                 onBoardShip={handleBoardShip}
                 onRenameShip={handleRenameShip}
                 onConstructShip={handleConstructShip}

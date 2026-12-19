@@ -18,6 +18,7 @@ import {
   getShipSpec,
   isValidShipHullType,
 } from './ships';
+import { getStationModifiers } from './stationModifiers';
 
 export type ShipyardBlueprintTier = 'EARLY' | 'MID' | 'LATE';
 
@@ -158,6 +159,9 @@ export function canQueueShipConstruction(
   hullType: ShipHullType,
 ): boolean {
   if (!state.ship.isDocked) return false;
+  const mods = getStationModifiers(state);
+  if (!mods.shipyardUnlocked) return false;
+  if (state.shipyardJobs.length >= mods.maxConcurrentShipyardJobs) return false;
   const blueprint = getShipBlueprint(hullType);
   if (!blueprint) return false;
   if (isHullOwned(state.hangarShips, hullType)) return false;
@@ -320,6 +324,7 @@ export function tickShipyardJobs(
   hangarShips: readonly OwnedShip[],
   eventCounter: number,
   dt: number,
+  speedMultiplier = 1.0,
 ): TickShipyardJobsResult {
   if (jobs.length === 0 || dt <= 0) {
     return {
@@ -332,6 +337,7 @@ export function tickShipyardJobs(
     };
   }
 
+  const effectiveSpeed = Math.max(0.1, speedMultiplier);
   let nextHangarShips: OwnedShip[] | null = null;
   const nextJobs: ShipyardJob[] = [];
   let nextEventCounter = eventCounter;
@@ -340,7 +346,7 @@ export function tickShipyardJobs(
 
   for (const job of jobs) {
     const duration = Math.max(1, job.totalDurationSeconds);
-    const nextElapsed = job.elapsedSeconds + dt;
+    const nextElapsed = job.elapsedSeconds + dt * effectiveSpeed;
 
     if (nextElapsed >= duration) {
       const currentHangar = nextHangarShips ?? hangarShips;

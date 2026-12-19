@@ -26,8 +26,8 @@ import {
   getEffectiveContractRewardCredits,
   getLeadHopsFrom,
   getLogbookMilestoneBonuses,
+  getStationModifiers,
   getUnlockedContractMaxTier,
-  MAX_ACTIVE_CONTRACTS,
 } from '../../simulation/engine';
 
 export interface BridgeFeedback {
@@ -97,22 +97,31 @@ export const BridgeDeckView: React.FC<BridgeDeckViewProps> = ({
   const readyToClaimCount = state.activeContracts.filter(
     (c) => c.status === 'COMPLETED',
   ).length;
+  const stationMods = getStationModifiers(state);
+  const maxActiveContracts = stationMods.maxActiveContracts;
   const unresolvedLeads = state.salvageLeads.filter((l) => !l.resolved);
-  const activeFull = state.activeContracts.length >= MAX_ACTIVE_CONTRACTS;
+  const activeFull = state.activeContracts.length >= maxActiveContracts;
 
   const renderRewardReadout = (contract: SurveyContract) => {
     const effective = getEffectiveContractRewardCredits(
       contract,
       state.logbook,
+      stationMods.contractPayoutMultiplier,
     );
     const boosted = effective > contract.baseRewardCredits;
+    const totalBonusPct = Math.round(
+      (milestoneBonuses.contractPayoutMultiplier *
+        stationMods.contractPayoutMultiplier -
+        1) *
+        100,
+    );
     return (
       <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-amber-400/45 bg-amber-950/40 font-mono text-xs font-semibold text-amber-200 tabular-nums shrink-0">
         <Coins className="w-3.5 h-3.5 text-amber-300 shrink-0" />
         <span>+{formatCredits(effective)}</span>
-        {boosted && (
+        {boosted && totalBonusPct > 0 && (
           <span className="text-[9.5px] text-emerald-300 font-normal">
-            (+{milestoneBonuses.contractPayoutBonusPct}%)
+            (+{totalBonusPct}%)
           </span>
         )}
       </div>
@@ -222,7 +231,7 @@ export const BridgeDeckView: React.FC<BridgeDeckViewProps> = ({
           <div className="flex items-center gap-2">
             <span className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-slate-300 font-semibold">
               Active Contracts ({state.activeContracts.length}/
-              {MAX_ACTIVE_CONTRACTS})
+              {maxActiveContracts})
             </span>
             {readyToClaimCount > 0 && (
               <span className="px-2 py-0.5 rounded-md border border-emerald-400/50 bg-emerald-950/50 font-mono text-[9.5px] text-emerald-200 uppercase">
@@ -237,7 +246,7 @@ export const BridgeDeckView: React.FC<BridgeDeckViewProps> = ({
 
         {state.activeContracts.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-800 bg-ui-band/50 px-4 py-5 text-center text-xs text-slate-400">
-            No active contracts. Accept up to {MAX_ACTIVE_CONTRACTS} frontier
+            No active contracts. Accept up to {maxActiveContracts} frontier
             objectives below to earn Credits while exploring, mining, sampling,
             and salvaging.
           </div>

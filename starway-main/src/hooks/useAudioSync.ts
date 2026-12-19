@@ -3,6 +3,8 @@ import { spaceAudio } from '../simulation/audio';
 import {
   formatCredits,
   formatDamageCauseLabel,
+  getObservatoryCooldownRemaining,
+  STATION_DECK_CATALOG,
 } from '../simulation/engine';
 import { getActiveOwnedShip, getShipSpec } from '../simulation/ships';
 import { computeSoundscapeTargets } from '../simulation/soundscape';
@@ -63,6 +65,7 @@ interface EventCursors {
   shipDeathId: number;
   refineryCompleted: number;
   shipyardCompleted: number;
+  stationBuildCompleted: number;
   routeArrivalId: number;
   contractEventId: number;
   salvageLeadEventId: number;
@@ -92,6 +95,7 @@ function buildCursorsFromState(state: UniverseState): EventCursors {
     shipDeathId: state.lastShipDeathEvent?.id ?? 0,
     refineryCompleted: state.refineryCompletedCounter,
     shipyardCompleted: state.shipyardCompletedCounter,
+    stationBuildCompleted: state.stationBuildCompletedCounter,
     routeArrivalId: state.lastRouteArrivalEvent?.id ?? 0,
     contractEventId: state.lastContractEvent?.id ?? 0,
     salvageLeadEventId: state.lastSalvageLeadEvent?.id ?? 0,
@@ -318,6 +322,38 @@ export function useAudioSync({
         }
       }
 
+      // Station Deck construction & Mk I–III upgrade completion audio, auto-save & toast
+      if (
+        nextState.stationBuildCompletedCounter !== cursors.stationBuildCompleted
+      ) {
+        cursors.stationBuildCompleted = nextState.stationBuildCompletedCounter;
+        spaceAudio.playRepairComplete();
+        scheduleAutoSave(nextState);
+        const evt = nextState.lastStationBuildCompletedEvent;
+        const deckName = evt
+          ? STATION_DECK_CATALOG[evt.deckId].name
+          : 'Station Deck';
+        const mkLabel = evt
+          ? `Mk ${evt.newLevel === 3 ? 'III' : evt.newLevel === 2 ? 'II' : 'I'}`
+          : 'Complete';
+        if (shipyardOpen) {
+          cursors.lastRefineryUiSyncMs = now;
+          setOverlaySnapshot(nextState);
+        }
+        showToast(
+          {
+            title: evt?.isNewDeck
+              ? `DECK CONSTRUCTED · ${deckName.toUpperCase()}`
+              : `DECK UPGRADED · ${deckName.toUpperCase()} ${mkLabel}`,
+            subtitle: evt?.isNewDeck
+              ? `${deckName} is now online in your Outpost Tower`
+              : `${STATION_DECK_CATALOG[evt?.deckId ?? 'BRIDGE'].tiers[(evt?.newLevel ?? 1) - 1].effectSummary}`,
+            tone: 'info',
+          },
+          3400,
+        );
+      }
+
       // Refinery batch completion audio, auto-save & live timer sync while Station UI is open
       if (nextState.refineryCompletedCounter !== cursors.refineryCompleted) {
         cursors.refineryCompleted = nextState.refineryCompletedCounter;
@@ -342,7 +378,9 @@ export function useAudioSync({
       } else if (
         shipyardOpen &&
         (nextState.refineryJobs.length > 0 ||
-          nextState.shipyardJobs.length > 0) &&
+          nextState.shipyardJobs.length > 0 ||
+          nextState.stationBuildJobs.length > 0 ||
+          getObservatoryCooldownRemaining(nextState) > 0) &&
         now - cursors.lastRefineryUiSyncMs >= 100
       ) {
         cursors.lastRefineryUiSyncMs = now;

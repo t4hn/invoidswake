@@ -33,6 +33,12 @@ import { sanitizeRefineryJobs } from './refinery';
 import { sanitizeGalacticRoute } from './routing';
 import { sanitizeShipyardJobs } from './shipyard';
 import {
+  sanitizeObservatoryState,
+  sanitizeStationBuildJobs,
+  sanitizeStationDecks,
+  sanitizeStationPowerAllocation,
+} from './stationDecks';
+import {
   DEFAULT_STATION_DECK_ORDER,
   sanitizeStationDeckOrder,
 } from './stationLayout';
@@ -88,7 +94,7 @@ import {
   START_GRID_Y,
 } from './worldGen';
 
-export const CURRENT_SAVE_VERSION = 10;
+export const CURRENT_SAVE_VERSION = 11;
 export const SAVE_STORAGE_KEY = 'helios_drift_save_v3';
 
 const LEGACY_SAVE_STORAGE_KEY = 'helios_drift_save_v2';
@@ -880,6 +886,17 @@ export function migrateSaveData(
     working.shipyardJobs,
     fleet.hangarShips,
   );
+  const sanitizedStationDecks = sanitizeStationDecks(working.stationDecks);
+  const sanitizedStationBuildJobs = sanitizeStationBuildJobs(
+    working.stationBuildJobs,
+  );
+  const sanitizedStationPowerAllocation = sanitizeStationPowerAllocation(
+    working.stationPowerAllocation,
+    sanitizedStationDecks,
+  );
+  const sanitizedObservatoryState = sanitizeObservatoryState(
+    working.observatoryState,
+  );
   const sanitizedRoute = sanitizeGalacticRoute(
     working.galacticRoute,
     restoredGridX,
@@ -953,6 +970,12 @@ export function migrateSaveData(
     ...(sanitizedShipyardJobs.length > 0
       ? { shipyardJobs: sanitizedShipyardJobs }
       : {}),
+    stationDecks: sanitizedStationDecks,
+    ...(sanitizedStationBuildJobs.length > 0
+      ? { stationBuildJobs: sanitizedStationBuildJobs }
+      : {}),
+    stationPowerAllocation: sanitizedStationPowerAllocation,
+    observatoryState: sanitizedObservatoryState,
     visitedAndScannedSectors,
     logbook: sanitizeLogbook(working.logbook),
     options: sanitizeOptions(working.options, fallbackOptions),
@@ -1091,6 +1114,27 @@ export function serializeSaveData(
     ...(state.shipyardJobs.length > 0
       ? { shipyardJobs: state.shipyardJobs.map((j) => ({ ...j })) }
       : {}),
+    stationDecks: { ...state.stationDecks },
+    ...(state.stationBuildJobs.length > 0
+      ? {
+          stationBuildJobs: state.stationBuildJobs.map((j) => ({
+            ...j,
+            materialsSpent: j.materialsSpent.map((m) => ({ ...m })),
+          })),
+        }
+      : {}),
+    stationPowerAllocation: { ...state.stationPowerAllocation },
+    observatoryState: {
+      ...state.observatoryState,
+      lastSweepResult: state.observatoryState.lastSweepResult
+        ? {
+            ...state.observatoryState.lastSweepResult,
+            findings: state.observatoryState.lastSweepResult.findings.map(
+              (f) => ({ ...f }),
+            ),
+          }
+        : null,
+    },
     visitedAndScannedSectors,
     logbook: serializedLogbook,
     options: sanitizeOptions(options),
@@ -1364,6 +1408,15 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     shipyardJobs: sanitizeShipyardJobs(save.shipyardJobs, fleet.hangarShips),
     shipyardCompletedCounter: 0,
     lastShipyardCompletedEvent: null,
+    stationDecks: sanitizeStationDecks(save.stationDecks),
+    stationBuildJobs: sanitizeStationBuildJobs(save.stationBuildJobs),
+    stationBuildCompletedCounter: 0,
+    lastStationBuildCompletedEvent: null,
+    stationPowerAllocation: sanitizeStationPowerAllocation(
+      save.stationPowerAllocation,
+      sanitizeStationDecks(save.stationDecks),
+    ),
+    observatoryState: sanitizeObservatoryState(save.observatoryState),
     sectors: nextSectors,
     discovery: nextDiscovery,
     bookmarks: restoredBookmarks,

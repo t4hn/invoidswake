@@ -105,6 +105,10 @@ describe('Interactive Derelicts & Salvage POIs', () => {
     const base = createUniverseState('SALVAGE-REFINE-02');
     const docked = {
       ...base,
+      stationDecks: {
+        ...base.stationDecks,
+        REFINERY: 1 as const,
+      },
       ship: { ...base.ship, isDocked: true, dockedStationName: 'Frontier Outpost' },
       outpostWarehouse: {
         hull_scrap: 6,

@@ -40,6 +40,13 @@ import type {
   ShipyardJob,
   WarpEvent,
 } from './ship';
+import type {
+  ObservatoryState,
+  StationBuildCompletedEvent,
+  StationBuildJob,
+  StationDeckState,
+  StationPowerAllocation,
+} from './station';
 
 export * from './common';
 export * from './contracts';
@@ -49,6 +56,7 @@ export * from './ecology';
 export * from './phenomena';
 export * from './sector';
 export * from './ship';
+export * from './station';
 export * from './save';
 
 export interface UniverseState {
@@ -98,6 +106,18 @@ export interface UniverseState {
   shipyardCompletedCounter: number;
   /** Most recent completed drydock construction event for toast/UI feedback. */
   lastShipyardCompletedEvent: ShipyardCompletedEvent | null;
+  /** Per-deck unlock and Mk I–III upgrade levels for the Home Outpost tower. */
+  stationDecks: StationDeckState;
+  /** Active timed station deck construction and Mk upgrade jobs. */
+  stationBuildJobs: StationBuildJob[];
+  /** Incremented whenever a station deck construction or upgrade finishes. */
+  stationBuildCompletedCounter: number;
+  /** Most recent completed station construction/upgrade event for toast/audio feedback. */
+  lastStationBuildCompletedEvent: StationBuildCompletedEvent | null;
+  /** Optional Power Core grid pip routing across supported station decks. */
+  stationPowerAllocation: StationPowerAllocation;
+  /** Subspace Observatory cooldown and latest deep-space sweep telemetry. */
+  observatoryState: ObservatoryState;
   /** Active user-selected Navigation Waypoint in the current sector (cleared on sector warp). */
   activeWaypoint: NavigationWaypoint | null;
   /** Active multi-sector plotted Galactic Route across hexes (persists across warps until arrival). */

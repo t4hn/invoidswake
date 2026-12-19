@@ -11,6 +11,12 @@ import type { SalvageLead, SurveyContract } from './contracts';
 import type { RefineryJob, WarehouseInventory } from './inventory';
 import type { LogbookEntry } from './scanner';
 import type { HomeBaseConfig, OwnedShip, ShipyardJob } from './ship';
+import type {
+  ObservatoryState,
+  StationBuildJob,
+  StationDeckState,
+  StationPowerAllocation,
+} from './station';
 
 export interface SavedSectorDelta {
   q: number;
@@ -54,6 +60,10 @@ export interface HeliosSaveData {
   claimedLogbookMilestones?: string[];
   refineryJobs?: RefineryJob[];
   shipyardJobs?: ShipyardJob[];
+  stationDecks?: StationDeckState;
+  stationBuildJobs?: StationBuildJob[];
+  stationPowerAllocation?: StationPowerAllocation;
+  observatoryState?: ObservatoryState;
   homeBase: HomeBaseConfig | null;
   galacticRoute?: GalacticRoute | null;
   visitedAndScannedSectors: Record<string, SavedSectorDelta>;

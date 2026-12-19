@@ -31,6 +31,11 @@ function createDockedState() {
   const base = createUniverseState('REFINERY-TEST-01');
   return {
     ...base,
+    stationDecks: {
+      ...base.stationDecks,
+      REFINERY: 1 as const,
+      SHIPYARD: 1 as const,
+    },
     ship: {
       ...base.ship,
       isDocked: true,

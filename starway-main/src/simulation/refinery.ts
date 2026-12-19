@@ -10,6 +10,7 @@ import {
 } from '../types/universe';
 import { getLogbookMilestoneBonuses } from './logbook';
 import { getActiveOwnedShip } from './ships';
+import { getStationModifiers } from './stationModifiers';
 
 export interface RefinedMaterialDefinition {
   id: RefinedMaterialId;
@@ -689,7 +690,8 @@ export function queueRefineryJob(
   requestedBatches = 1,
 ): QueueRefineryJobResult {
   const recipe = getRefineryRecipeById(recipeId);
-  if (!recipe || !state.ship.isDocked) {
+  const mods = getStationModifiers(state);
+  if (!recipe || !state.ship.isDocked || !mods.refineryUnlocked) {
     return {
       nextState: state,
       queued: false,
@@ -826,6 +828,11 @@ export function tickRefineryJobs(
   jobs: readonly RefineryJob[],
   warehouse: WarehouseInventory,
   dt: number,
+  options?: {
+    speedMultiplier?: number;
+    bonusOutputChance?: number;
+    bonusSeedCounter?: number;
+  },
 ): TickRefineryResult {
   if (jobs.length === 0 || dt <= 0) {
     return {
@@ -835,6 +842,10 @@ export function tickRefineryJobs(
       completedOutputs: [],
     };
   }
+
+  const speedMult = Math.max(0.1, options?.speedMultiplier ?? 1.0);
+  const bonusChance = Math.max(0, Math.min(1, options?.bonusOutputChance ?? 0));
+  const seedBase = options?.bonusSeedCounter ?? 0;
 
   let nextWarehouse: WarehouseInventory | null = null;
   const nextJobs: RefineryJob[] = [];
@@ -846,7 +857,7 @@ export function tickRefineryJobs(
 
   for (const job of jobs) {
     const duration = Math.max(0.5, job.durationPerBatch);
-    let elapsed = job.elapsedInBatch + dt;
+    let elapsed = job.elapsedInBatch + dt * speedMult;
     let completed = job.completedBatches;
     let newlyCompleted = 0;
 
@@ -860,7 +871,17 @@ export function tickRefineryJobs(
       if (!nextWarehouse) {
         nextWarehouse = { ...warehouse };
       }
-      const producedQty = newlyCompleted * job.outputPerBatch;
+      let bonusUnits = 0;
+      if (bonusChance > 0) {
+        for (let i = 0; i < newlyCompleted; i++) {
+          const hash =
+            ((seedBase + completed - newlyCompleted + i + 1) * 2654435761) >>> 0;
+          if ((hash % 1000) / 1000 < bonusChance) {
+            bonusUnits += 1;
+          }
+        }
+      }
+      const producedQty = newlyCompleted * job.outputPerBatch + bonusUnits;
       nextWarehouse[job.outputItemId] = Math.min(
         9999999,
         (nextWarehouse[job.outputItemId] ?? 0) + producedQty,

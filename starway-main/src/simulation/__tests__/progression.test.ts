@@ -66,6 +66,11 @@ function makeDockedState(seed = 'PROG-TEST-01'): UniverseState {
   const base = createUniverseState(seed);
   return {
     ...base,
+    stationDecks: {
+      ...base.stationDecks,
+      REFINERY: 1,
+      SHIPYARD: 1,
+    },
     ship: {
       ...base.ship,
       isDocked: true,

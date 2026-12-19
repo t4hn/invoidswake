@@ -59,7 +59,7 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
     if (val === 'VISITED') visitedCount++;
   }
   const logbookStats = getLogbookProgressStats(state.logbook);
-  const maxCargoSlots = getShipCargoCapacity(activeOwnedShip);
+  const maxCargoSlots = getShipCargoCapacity(activeOwnedShip, state);
   const usedCargoSlots = activeOwnedShip.cargo.length;
   const readyContractsCount = state.activeContracts.filter(
     (c) => c.status === 'COMPLETED',

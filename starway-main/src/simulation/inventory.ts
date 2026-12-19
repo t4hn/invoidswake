@@ -22,6 +22,7 @@ import {
   SALVAGE_ITEM_REGISTRY,
 } from './salvageCatalog';
 import { getActiveOwnedShip, getEffectiveShipSpec } from './ships';
+import { getStationModifiers } from './stationModifiers';
 
 export interface InventoryItemDefinition {
   id: string;
@@ -86,8 +87,12 @@ export function getItemMaxStackSize(itemId: string): number {
   return getInventoryItemDef(itemId)?.maxStackSize ?? 50;
 }
 
-export function getShipCargoCapacity(ship: OwnedShip): number {
-  return getEffectiveShipSpec(ship).cargoSlots;
+export function getShipCargoCapacity(
+  ship: OwnedShip,
+  state?: Pick<UniverseState, 'stationDecks' | 'stationPowerAllocation'>,
+): number {
+  const bonus = state ? getStationModifiers(state).fleetBonusCargoSlots : 0;
+  return getEffectiveShipSpec(ship).cargoSlots + bonus;
 }
 
 export function getShipUsedSlots(ship: OwnedShip): number {
@@ -429,7 +434,7 @@ export function transferWarehouseToShip(
   }
 
   const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
-  const maxSlots = getShipCargoCapacity(activeShip);
+  const maxSlots = getShipCargoCapacity(activeShip, state);
   const requested =
     quantity === 'ALL'
       ? available
@@ -509,7 +514,7 @@ export function loadDebugSampleCargo(state: UniverseState): {
   maxSlots: number;
 } {
   const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
-  const maxSlots = getShipCargoCapacity(activeShip);
+  const maxSlots = getShipCargoCapacity(activeShip, state);
   let workingCargo = activeShip.cargo.map((s) => ({ ...s }));
   let totalAdded = 0;
 

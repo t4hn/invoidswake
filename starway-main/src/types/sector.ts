@@ -1,0 +1,167 @@
+import type {
+  BioSpeciesKind,
+  CosmicPhenomenonKind,
+  DeepSpacePoiKind,
+  GalacticRegionKind,
+  PlanetCategory,
+  SectorKind,
+  SpectralClass,
+  StellarObjectKind,
+  SystemMetadataTag,
+} from './common';
+import type { SectorBioSpawn } from './ecology';
+import type { ResourceDeposit } from './inventory';
+import type { EccentricCometData, SectorPhenomenonData } from './phenomena';
+
+export interface StarData {
+  id: string;
+  name: string;
+  objectKind: StellarObjectKind;
+  spectralClass: SpectralClass | null;
+  /** Relative solar luminosity used to assign orbital-zone planet archetypes. */
+  luminosity: number;
+  radius: number;
+  color: string;
+  coreColor: string;
+  glowColor: string;
+  /** Distance from the sector barycenter (0 for single stars/exotics, >0 for binary/trinary). */
+  orbitRadius: number;
+  /** Radians per second around barycenter. */
+  orbitSpeed: number;
+  /** Initial orbital angle in radians at worldTime = 0. */
+  initialAngle: number;
+  /** Gravitational influence radius and strength for inverse-square stellar/exotic pull. */
+  gravityRadius: number;
+  gravityStrength: number;
+  /** Optional relativistic beam parameters for Neutron Stars. */
+  beamRotationSpeed?: number;
+  beamInitialAngle?: number;
+}
+
+export interface MoonData {
+  id: string;
+  name: string;
+  radius: number;
+  orbitRadius: number;
+  orbitSpeed: number;
+  initialAngle: number;
+  color: string;
+  deposits?: ResourceDeposit[];
+}
+
+export interface PlanetRingBand {
+  innerScale: number;
+  outerScale: number;
+  color: string;
+  opacity: number;
+}
+
+export interface PlanetData {
+  id: string;
+  name: string;
+  seed: number;
+  category: PlanetCategory;
+  radius: number;
+  /** Radius of the planet's local co-moving gravity sphere. */
+  gravitySphereRadius: number;
+  orbitRadius: number;
+  orbitSpeed: number;
+  initialAngle: number;
+  color: string;
+  secondaryColor: string;
+  atmosphereColor: string | null;
+  hasRings: boolean;
+  ringBands: PlanetRingBand[];
+  ringTilt: number;
+  moons: MoonData[];
+  deposits?: ResourceDeposit[];
+}
+
+export interface PhysicalAsteroidData {
+  id: string;
+  orbitRadius: number;
+  initialAngle: number;
+  orbitSpeed: number;
+  radius: number;
+  initialRotation: number;
+  rotationSpeed: number;
+  shapeSeed: number;
+  color: string;
+  /** True when this physical asteroid hosts an Asteroid Swarmer bioluminescent nest. */
+  isBioNest?: boolean;
+  /** True when this physical asteroid carries extractable mineral veins. */
+  isMineralNode?: boolean;
+  /** Deterministic resource seams carried by this mineral-bearing asteroid. */
+  deposits?: ResourceDeposit[];
+  /** Accent tint for the asteroid's crystalline ore-vein glint. */
+  veinColor?: string;
+  /** Number of extraction cycles (3-5) before this asteroid temporarily depletes. */
+  maxCycles?: number;
+}
+
+export interface AsteroidBeltData {
+  id: string;
+  innerRadius: number;
+  outerRadius: number;
+  orbitSpeed: number;
+  rockCount: number;
+  seed: number;
+  color: string;
+  /** Larger deterministic physical asteroids grouped in drifting clusters along the belt. */
+  asteroids: PhysicalAsteroidData[];
+  deposits?: ResourceDeposit[];
+}
+
+export interface DeepSpacePoiData {
+  id: string;
+  name: string;
+  kind: DeepSpacePoiKind;
+  x: number;
+  y: number;
+  radius: number;
+  seed: number;
+  pulseSpeed: number;
+  pulseOffset: number;
+  color: string;
+  secondaryColor: string;
+  deposits?: ResourceDeposit[];
+}
+
+export interface NebulaRegionInfo {
+  isNebula: boolean;
+  /** RGB triplet string e.g. "56, 189, 248" for rich multi-layer shading & chart tinting. */
+  rgb: string;
+  secondaryRgb: string;
+  /** Hex preview color for UI/Star Chart tinting. */
+  tintHex: string;
+  /** Normalized cloud richness [0..1]. */
+  intensity: number;
+  /** Seed for deterministic multi-lobe parallax gas clouds. */
+  cloudSeed: number;
+}
+
+export interface SectorData {
+  key: string;
+  gridX: number;
+  gridY: number;
+  name: string;
+  kind: SectorKind;
+  regionKind: GalacticRegionKind;
+  seed: number;
+  stars: StarData[];
+  planets: PlanetData[];
+  asteroidBelts: AsteroidBeltData[];
+  pois: DeepSpacePoiData[];
+  tags: SystemMetadataTag[];
+  nebula: NebulaRegionInfo;
+  /** Deterministic rare spaceborne life blueprints for this sector (~8% of sectors overall). */
+  bioSpawns: SectorBioSpawn[];
+  /** Species sighted within sensor/visual range (< 1,000 u) in this sector. */
+  sightedSpecies: BioSpeciesKind[];
+  /** Deterministic rare cosmic phenomena in this sector (~5% base chance per eligible sector, scaled by phenomenaRarity). */
+  phenomena: SectorPhenomenonData[];
+  /** Deterministic periodic eccentric comets (~8% base chance per star system, scaled by phenomenaRarity). */
+  comets: EccentricCometData[];
+  /** Cosmic phenomena registered via proximity scan in this sector. */
+  sightedPhenomena: CosmicPhenomenonKind[];
+}

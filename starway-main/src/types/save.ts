@@ -1,0 +1,48 @@
+import type {
+  BioSpeciesKind,
+  CosmicPhenomenonKind,
+  DiscoveryState,
+  GalaxyConfig,
+  SavedOptions,
+} from './common';
+import type { WarehouseInventory } from './inventory';
+import type { LogbookEntry } from './scanner';
+import type { HomeBaseConfig, OwnedShip } from './ship';
+
+export interface SavedSectorDelta {
+  q: number;
+  r: number;
+  discovery: DiscoveryState;
+  bookmark?: {
+    label: string;
+    createdAt: number;
+  };
+  sightedSpecies?: BioSpeciesKind[];
+  sightedPhenomena?: CosmicPhenomenonKind[];
+  scannedBodyIds?: string[];
+}
+
+export interface HeliosSaveData {
+  saveVersion: number;
+  savedAt: number;
+  galaxyConfig: GalaxyConfig;
+  worldTime: number;
+  currentGridX: number;
+  currentGridY: number;
+  playerShip: {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    angle: number;
+    cruiseToggled: boolean;
+    isDocked: boolean;
+  };
+  activeShipId: string;
+  hangarShips: OwnedShip[];
+  outpostWarehouse?: WarehouseInventory;
+  homeBase: HomeBaseConfig | null;
+  visitedAndScannedSectors: Record<string, SavedSectorDelta>;
+  logbook?: Record<string, LogbookEntry>;
+  options: SavedOptions;
+}

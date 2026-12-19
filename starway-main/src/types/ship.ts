@@ -1,0 +1,243 @@
+import type { HexDirection } from './common';
+import type { CargoSlotStack } from './inventory';
+
+export interface HomeBaseConfig {
+  q: number;
+  r: number;
+  planetIndex: number;
+  stationName: string;
+}
+
+export interface OrbitalOutpostData {
+  id: string;
+  sectorKey: string;
+  q: number;
+  r: number;
+  planetId: string;
+  planetIndex: number;
+  stationName: string;
+  orbitRadius: number;
+  orbitSpeed: number;
+  initialAngle: number;
+  dockingRingRadius: number;
+  stationRadius: number;
+}
+
+export interface DockingEvent {
+  id: number;
+  docked: boolean;
+  stationName: string;
+}
+
+export type ShipHullType =
+  | 'VANGUARD_DART'
+  | 'HELIOS_SURVEYOR'
+  | 'AEGIS_CARTOGRAPHER'
+  | 'HEAVY_CRUISER';
+
+export interface ThrusterPort {
+  /** Local X offset aft of ship center in ship-space world units. */
+  x: number;
+  /** Local Y offset lateral from centerline in ship-space world units. */
+  y: number;
+  widthScale: number;
+  lengthScale: number;
+}
+
+export interface ShipSpec {
+  hullType: ShipHullType;
+  modelName: string;
+  roleLabel: string;
+  tagline: string;
+  defaultName: string;
+  accentColor: string;
+  secondaryAccent: string;
+  plumeStyle:
+    | 'CYAN_TWIN'
+    | 'BALANCED_DUAL'
+    | 'HEAVY_TRIPLE'
+    | 'EMERALD_TRIPLE';
+  maneuverMaxSpeed: number;
+  cruiseMaxSpeed: number;
+  maneuverAccel: number;
+  cruiseAccel: number;
+  maneuverTurnSpeed: number;
+  cruiseTurnSpeed: number;
+  maneuverDamping: number;
+  cruiseDamping: number;
+  maneuverCoastDrag: number;
+  cruiseCoastDrag: number;
+  collisionRadius: number;
+  /** Scales corner Minimap Radar dish & long-range sweep radius. */
+  radarRangeMultiplier: number;
+  /** Scales proximity sighting radius for spaceborne life & cosmic phenomena. */
+  sightingRangeMultiplier: number;
+  /** Number of discrete onboard cargo slots for this hull class. */
+  cargoSlots: number;
+  thrusterPorts: readonly ThrusterPort[];
+  /** Normalized 0..100 ratings for Shipyard comparison bars. */
+  statRatings: {
+    maneuverability: number;
+    cruiseSpeed: number;
+    sensorRange: number;
+    cargoCapacity: number;
+  };
+}
+
+export interface OwnedShip {
+  id: string;
+  hullType: ShipHullType;
+  customName: string;
+  /** Cumulative flight distance logged in world units (u). */
+  totalDistanceFlown: number;
+  /** Individual slot-based onboard cargo hold retained per vessel across ship swaps. */
+  cargo: CargoSlotStack[];
+}
+
+export interface ShipState {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  /** Facing angle in radians (0 = +X East, -PI/2 = -Y North). */
+  angle: number;
+  /** Normalized current thrust power [0..1] for thruster plumes. */
+  thrustLevel: number;
+  /** True when supercruise is active (either toggled or via boost key). */
+  cruiseActive: boolean;
+  /** Persistent toggle state controlled by the CRUISE button / C key. */
+  cruiseToggled: boolean;
+  /** Current scalar speed in world units per second. */
+  speed: number;
+  /** Normalized [0..1] intensity of stellar or black hole gravitational pull. */
+  gravityPullIntensity: number;
+  /** Normalized [0..1] glow intensity when swept by a Neutron Star beam. */
+  beamSweepGlow: number;
+  /** Normalized [0..1] thermal intensity when skimming dangerously close to a star corona. */
+  thermalHeat: number;
+  /** Active planet ID when riding inside a planet's co-moving gravity sphere. */
+  orbitSyncPlanetId: string | null;
+  /** Active planet name for the subtle ORBIT SYNC HUD indicator. */
+  orbitSyncPlanetName: string | null;
+  /** True when smoothly station-keeping / docked inside the Home Outpost's Docking Ring. */
+  isDocked: boolean;
+  /** Station name when docked for the DOCKED HUD badge & Ship OS banner. */
+  dockedStationName: string | null;
+  /** Short cooldown in seconds after undocking to prevent instant re-capture. */
+  dockingCooldown: number;
+  /** Live forward industrial mining beam state (visual aiming & surface contact, no yield yet). */
+  miningBeam: MiningBeamState;
+}
+
+export type MiningBeamHitKind = 'PLANET' | 'MOON' | 'ASTEROID' | 'BELT_RING';
+
+export type MiningExtractionStatus =
+  | 'IDLE'
+  | 'EXTRACTING'
+  | 'SCAN_REQUIRED'
+  | 'CARGO_FULL'
+  | 'DEPLETED'
+  | 'NON_MINEABLE';
+
+export interface AsteroidNodeRuntimeState {
+  remainingCycles: number;
+  /** World time when the node depleted (null while active). */
+  depletedAtWorldTime: number | null;
+}
+
+export interface MiningPickupReadout {
+  id: number;
+  x: number;
+  y: number;
+  text: string;
+  accentColor: string;
+  age: number;
+  maxAge: number;
+  isWarning?: boolean;
+}
+
+export interface MiningHarvestEvent {
+  id: number;
+  itemId: string;
+  itemName: string;
+  quantity: number;
+  targetName: string;
+  accentColor: string;
+}
+
+export interface MiningBeamState {
+  /** True while the Mining Beam control is held and the ship is undocked. */
+  active: boolean;
+  /** Smoothed intensity ramp [0..1] for ignition & dissipation. */
+  intensity: number;
+  /** World-space emitter origin at the ship's forward nose. */
+  originX: number;
+  originY: number;
+  /** World-space termination point (impact surface or max range in open space). */
+  endX: number;
+  endY: number;
+  /** Active beam length in world units. */
+  length: number;
+  /** Articulated forward turret gimbal angle in radians (defaults to ship.angle when unlocked). */
+  beamAngle: number;
+  /** True when the beam intersects a solid body or asteroid belt ring within range. */
+  hasImpact: boolean;
+  /** Category of the impacted target for surface glow & spark feedback. */
+  impactKind: MiningBeamHitKind | null;
+  /** Accent color sampled from the impacted body or belt. */
+  impactColor: string | null;
+  /** Outward surface normal angle (radians) at the impact point for ricochet sparks. */
+  impactNormalAngle: number;
+  /** True when the forward turret gimbal is actively locked onto a valid target in the ±32° cone. */
+  isGimbalLocked: boolean;
+  /** ID of the currently locked target body or belt, if any. */
+  targetId: string | null;
+  /** Display name of the currently locked target body or belt, if any. */
+  targetName: string | null;
+  /** Current extraction cycle progress [0..1] on the locked target. */
+  extractionProgress: number;
+  /** Current extraction eligibility / feedback status for diegetic impact indicators. */
+  extractionStatus: MiningExtractionStatus;
+  /** Remaining extraction cycles on the locked asteroid node (null for unlimited planets/moons). */
+  lockedTargetCyclesRemaining: number | null;
+  /** Maximum extraction cycles on the locked asteroid node (null for unlimited planets/moons). */
+  lockedTargetMaxCycles: number | null;
+}
+
+export interface WarpEvent {
+  id: number;
+  direction: HexDirection;
+  fromGridX: number;
+  fromGridY: number;
+  toGridX: number;
+  toGridY: number;
+  sectorName: string;
+  newlyDiscovered: boolean;
+  blocked: boolean;
+  timestamp: number;
+}
+
+export interface ExhaustParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  size: number;
+  cruise: boolean;
+  tint?: 'CYAN' | 'AMBER' | 'EMERALD';
+}
+
+export interface SimulationInput {
+  /** Desired directional input X in [-1..1]. */
+  moveX: number;
+  /** Desired directional input Y in [-1..1]. */
+  moveY: number;
+  /** Momentary hold boost (e.g. Shift key on desktop). */
+  shiftBoostHeld: boolean;
+  /** Edge-triggered toggle for Cruise mode. */
+  cruiseToggleJustPressed: boolean;
+  /** Continuous hold-to-fire state for the industrial Mining Beam. */
+  miningBeamHeld: boolean;
+}

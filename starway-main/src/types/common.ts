@@ -1,0 +1,133 @@
+export type DiscoveryState = 'UNEXPLORED' | 'SCANNED' | 'VISITED';
+
+export type GalacticRegionKind =
+  | 'STAR_CLUSTER'
+  | 'GALACTIC_ARM'
+  | 'GALACTIC_VOID';
+
+export type SystemMetadataTag =
+  | 'STAR_CLUSTER'
+  | 'GALACTIC_VOID'
+  | 'NEBULA_CLOUD'
+  | 'MINERAL_BELT'
+  | 'EXOTIC_REMNANT'
+  | 'ROGUE_BODY'
+  | 'HIGH_LUMINOSITY'
+  | 'BINARY_DYNAMICS';
+
+export type SectorKind =
+  | 'SINGLE_STAR'
+  | 'BINARY_STAR'
+  | 'TRINARY_STAR'
+  | 'EXOTIC_SYSTEM'
+  | 'DEEP_SPACE';
+
+export type SpectralClass = 'O' | 'B' | 'A' | 'F' | 'G' | 'K' | 'M';
+
+export type StellarObjectKind =
+  | 'MAIN_SEQUENCE'
+  | 'WHITE_DWARF'
+  | 'NEUTRON_STAR'
+  | 'BLACK_HOLE';
+
+export type PlanetCategory =
+  | 'VOLCANIC'
+  | 'SCORCHED'
+  | 'ARID'
+  | 'TERRAN'
+  | 'OCEANIC'
+  | 'GAS_GIANT'
+  | 'ICE_GIANT'
+  | 'FROZEN';
+
+export type DeepSpacePoiKind =
+  | 'ROGUE_PLANET'
+  | 'COMET_CLUSTER'
+  | 'DENSE_NEBULA_POCKET';
+
+export type WaypointTargetKind =
+  | 'STAR'
+  | 'PLANET'
+  | 'MOON'
+  | 'POI'
+  | 'COMET'
+  | 'PHENOMENON'
+  | 'OUTPOST';
+
+export type HexDirection = 'N' | 'NE' | 'SE' | 'S' | 'SW' | 'NW';
+
+export type BioSpeciesKind =
+  | 'VOID_LEVIATHAN'
+  | 'CORONA_MANTA'
+  | 'ASTEROID_SWARMER'
+  | 'AETHER_JELLY';
+
+export type CosmicPhenomenonKind =
+  | 'SUPERNOVA_REMNANT'
+  | 'MAGNETAR'
+  | 'ION_STORM'
+  | 'PROTO_PLANETARY_DISK';
+
+export type JoystickSide = 'right' | 'left';
+
+export interface RadarSettings {
+  enabled: boolean;
+  showBioSignatures: boolean;
+  showPhenomena: boolean;
+  showOutpostAndWaypoints: boolean;
+}
+
+export type UiThemeId =
+  | 'void_cobalt'
+  | 'obsidian_emerald'
+  | 'graphite_amber'
+  | 'abyssal_crimson'
+  | 'astral_violet';
+
+export interface SavedOptions {
+  joystickSide: JoystickSide;
+  radar: RadarSettings;
+  muted: boolean;
+  showGridGuides: boolean;
+  showOrbitalPaths: boolean;
+  showEdgeIndicators: boolean;
+  showOrbitSyncIndicator: boolean;
+  uiTheme: UiThemeId;
+}
+
+export interface Vec2 {
+  x: number;
+  y: number;
+}
+
+export interface NavigationWaypoint {
+  sectorKey: string;
+  targetKind: WaypointTargetKind;
+  targetId: string;
+  label: string;
+  color: string;
+}
+
+export interface SectorBookmark {
+  sectorKey: string;
+  gridX: number;
+  gridY: number;
+  label: string;
+  createdAt: number;
+}
+
+export interface GalaxyConfig {
+  seed: string;
+  /** Scales star system prevalence vs deep space (0.25 to 2.0, default 1.0). */
+  starDensity: number;
+  /** Scales nebula cloud prevalence and richness (0.0 to 2.0, default 1.0). */
+  nebulaCoverage: number;
+  /** Scales binary/trinary stars, White Dwarfs, Neutron Stars, and Black Holes (0.0 to 2.5, default 1.0). */
+  exoticFrequency: number;
+  /** Scales rare cosmic phenomena & eccentric comet frequency (0.0 disables them; 3.0 is volatile, default 1.0). */
+  phenomenaRarity: number;
+  /** Scales spaceborne life encounter rate (0.0 disables life; 3.0 is ~3x frequent, default 1.0). */
+  lifeRarity: number;
+  /** Scales average planet count per system (0.4 to 1.8, default 1.0). */
+  planetAbundance: number;
+}

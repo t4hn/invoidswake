@@ -1,0 +1,124 @@
+import type { ResourceDeposit } from './inventory';
+
+export type ScanTargetKind =
+  | 'STAR'
+  | 'PLANET'
+  | 'MOON'
+  | 'ASTEROID_BELT'
+  | 'POI'
+  | 'COMET'
+  | 'PHENOMENON'
+  | 'BIO';
+
+export type LogbookCategory =
+  | 'STARS_REMNANTS'
+  | 'WORLDS_BELTS'
+  | 'COSMIC_PHENOMENA'
+  | 'SPACEBORNE_LIFE';
+
+export type LogbookArchetypeId =
+  | 'STAR_O'
+  | 'STAR_B'
+  | 'STAR_A'
+  | 'STAR_F'
+  | 'STAR_G'
+  | 'STAR_K'
+  | 'STAR_M'
+  | 'STAR_WHITE_DWARF'
+  | 'STAR_NEUTRON_STAR'
+  | 'STAR_BLACK_HOLE'
+  | 'PLANET_VOLCANIC'
+  | 'PLANET_SCORCHED'
+  | 'PLANET_ARID'
+  | 'PLANET_TERRAN'
+  | 'PLANET_OCEANIC'
+  | 'PLANET_GAS_GIANT'
+  | 'PLANET_ICE_GIANT'
+  | 'PLANET_FROZEN'
+  | 'BODY_MOON'
+  | 'BODY_ASTEROID_BELT'
+  | 'POI_ROGUE_PLANET'
+  | 'POI_COMET_CLUSTER'
+  | 'POI_DENSE_NEBULA_POCKET'
+  | 'PHEN_SUPERNOVA_REMNANT'
+  | 'PHEN_MAGNETAR'
+  | 'PHEN_ION_STORM'
+  | 'PHEN_PROTO_PLANETARY_DISK'
+  | 'PHEN_ECCENTRIC_COMET'
+  | 'BIO_VOID_LEVIATHAN'
+  | 'BIO_CORONA_MANTA'
+  | 'BIO_ASTEROID_SWARMER'
+  | 'BIO_AETHER_JELLY';
+
+export interface ProspectedSiteRecord {
+  bodyId: string;
+  bodyName: string;
+  sectorKey: string;
+  sectorName: string;
+  gridX: number;
+  gridY: number;
+  deposits: ResourceDeposit[];
+  scannedAt: number;
+}
+
+export interface LogbookEntry {
+  archetypeId: LogbookArchetypeId;
+  category: LogbookCategory;
+  firstDiscoveredAt: number;
+  firstSectorKey: string;
+  firstSectorName: string;
+  firstGridX: number;
+  firstGridY: number;
+  firstBodyName: string;
+  scanCount: number;
+  /** Prospected sites for locating rich deposits later (capped compactly). */
+  prospectedSites: ProspectedSiteRecord[];
+}
+
+export interface ScannerPulseWave {
+  id: number;
+  originX: number;
+  originY: number;
+  radius: number;
+  maxRadius: number;
+  speed: number;
+  age: number;
+  duration: number;
+  /** Target IDs already analyzed by this wave so each target triggers once as the ring crosses it. */
+  analyzedTargetIds: string[];
+}
+
+export interface ScanHighlightBracket {
+  id: string;
+  targetId: string;
+  targetKind: ScanTargetKind;
+  label: string;
+  subtitle: string;
+  accentColor: string;
+  /** Fallback world coordinates if body is static (e.g., belt point or POI). */
+  fallbackX: number;
+  fallbackY: number;
+  fallbackRadius: number;
+  age: number;
+  duration: number;
+  isNewArchetype: boolean;
+}
+
+export interface ScanDiscoveryEvent {
+  id: number;
+  targetId: string;
+  targetKind: ScanTargetKind;
+  targetName: string;
+  classification: string;
+  summaryLine: string;
+  isNewLogbookEntry: boolean;
+  deposits: ResourceDeposit[];
+}
+
+export interface ScannerRuntimeState {
+  activePulses: ScannerPulseWave[];
+  highlights: ScanHighlightBracket[];
+  pulseCooldown: number;
+  lastDiscoveryEvent: ScanDiscoveryEvent | null;
+  pulseCounter: number;
+}

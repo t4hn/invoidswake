@@ -5,6 +5,7 @@ import {
 } from '../canvas/renderer';
 import {
   advanceWorldTimeOnly,
+  getLogbookMilestoneBonuses,
   tickRefineryJobs,
   tickShipyardJobs,
   updateSimulation,
@@ -162,10 +163,13 @@ export function useGameLoop({
       // Keep active Refinery & Shipyard construction timers running smoothly even while menus/overlays are open
       if (isPlaying && (overlayActive || systemMapActive || scannerActive)) {
         if (nextState.refineryJobs.length > 0) {
+          const refinerySpeedMult = getLogbookMilestoneBonuses(
+            nextState.logbook,
+          ).refinerySpeedMultiplier;
           const refineryTick = tickRefineryJobs(
             nextState.refineryJobs,
             nextState.outpostWarehouse,
-            dt,
+            dt * refinerySpeedMult,
           );
           nextState = {
             ...nextState,

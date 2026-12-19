@@ -151,6 +151,27 @@ export interface BioSporeDriftContext {
   colors: readonly string[];
 }
 
+interface GraveyardDebrisShard {
+  x: number;
+  y: number;
+  driftVx: number;
+  driftVy: number;
+  angle: number;
+  spinSpeed: number;
+  length: number;
+  width: number;
+  color: string;
+  edgeColor: string;
+  alpha: number;
+  hasEmber: boolean;
+  emberPhase: number;
+}
+
+export interface GraveyardDebrisContext {
+  seed: number;
+  intensity: number;
+}
+
 interface NebulaLobe {
   xNorm: number; // [-0.8..1.8] relative to screen span
   yNorm: number;
@@ -558,7 +579,9 @@ export function buildBioSporeDriftContext(
   sector: SectorData,
   ecology: SectorEcologyState,
 ): BioSporeDriftContext | null {
-  if (!sector.nebula.isNebula || sector.nebula.intensity < 0.35) {
+  const isBioSanctuary = sector.archetype === 'BIO_SANCTUARY';
+
+  if (!isBioSanctuary && (!sector.nebula.isNebula || sector.nebula.intensity < 0.35)) {
     return null;
   }
 
@@ -571,7 +594,7 @@ export function buildBioSporeDriftContext(
       }
     }
   }
-  if (!hasLeviathan) return null;
+  if (!hasLeviathan && !isBioSanctuary) return null;
 
   // Match the resident Void Leviathan's exact bioluminescent spore hues when available
   let colors: readonly string[] = DEFAULT_BIO_SPORE_COLORS;
@@ -584,12 +607,125 @@ export function buildBioSporeDriftContext(
     colors = [primaryAccent, secondaryAccent, '#CCFBF1'];
   }
 
-  const thicknessFactor = smoothstep(0.35, 0.86, sector.nebula.intensity);
+  const baseThickness = smoothstep(0.35, 0.86, sector.nebula.intensity);
+  const thicknessFactor = isBioSanctuary
+    ? Math.max(0.85, baseThickness)
+    : baseThickness;
   return {
     seed: sector.seed,
     thicknessFactor,
     colors,
   };
+}
+
+const GRAVEYARD_DEBRIS_TILE_SIZE = 1350;
+const graveyardDebrisCache = new Map<number, GraveyardDebrisShard[]>();
+
+function getGraveyardDebrisShards(seed: number): GraveyardDebrisShard[] {
+  const existing = graveyardDebrisCache.get(seed);
+  if (existing) return existing;
+
+  const rng = new SeededRng((seed ^ 0x47524156) >>> 0);
+  const shards: GraveyardDebrisShard[] = [];
+  const count = 26;
+  const fillColors = ['#475569', '#334155', '#57534E', '#3F3F46'];
+  const edgeColors = ['#94A3B8', '#CBD5E1', '#A8A29E', '#D97706'];
+  const driftDir = rng.range(0, Math.PI * 2);
+
+  for (let i = 0; i < count; i++) {
+    const a = driftDir + rng.range(-0.65, 0.65);
+    const speed = rng.range(4.2, 11.5);
+    shards.push({
+      x: rng.range(0, GRAVEYARD_DEBRIS_TILE_SIZE),
+      y: rng.range(0, GRAVEYARD_DEBRIS_TILE_SIZE),
+      driftVx: Math.cos(a) * speed,
+      driftVy: Math.sin(a) * speed,
+      angle: rng.range(0, Math.PI * 2),
+      spinSpeed: rng.range(-0.42, 0.42),
+      length: rng.range(4.5, 11.5),
+      width: rng.range(1.6, 4.2),
+      color: rng.pick(fillColors),
+      edgeColor: rng.pick(edgeColors),
+      alpha: rng.range(0.32, 0.64),
+      hasEmber: rng.chance(0.18),
+      emberPhase: rng.range(0, Math.PI * 2),
+    });
+  }
+  graveyardDebrisCache.set(seed, shards);
+  return shards;
+}
+
+export function buildGraveyardDebrisContext(
+  sector: SectorData,
+): GraveyardDebrisContext | null {
+  if (sector.archetype !== 'SHIP_GRAVEYARD') return null;
+  return {
+    seed: sector.seed,
+    intensity: 1,
+  };
+}
+
+export function drawGraveyardDebrisDrift(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  camX: number,
+  camY: number,
+  worldTime: number,
+  debris: GraveyardDebrisContext,
+): void {
+  const shards = getGraveyardDebrisShards(debris.seed);
+  const tile = GRAVEYARD_DEBRIS_TILE_SIZE;
+  const parallaxFactor = 0.28;
+
+  ctx.save();
+  for (let i = 0; i < shards.length; i++) {
+    const shard = shards[i];
+    const baseX = positiveMod(
+      shard.x + worldTime * shard.driftVx - camX * parallaxFactor,
+      tile,
+    );
+    const baseY = positiveMod(
+      shard.y + worldTime * shard.driftVy - camY * parallaxFactor,
+      tile,
+    );
+    const rot = shard.angle + worldTime * shard.spinSpeed;
+    const startX = baseX > tile - 24 ? baseX - tile : baseX;
+    const startY = baseY > tile - 24 ? baseY - tile : baseY;
+
+    for (let sx = startX; sx < width + 24; sx += tile) {
+      for (let sy = startY; sy < height + 24; sy += tile) {
+        if (sx < -24 || sy < -24) continue;
+
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(rot);
+        ctx.globalAlpha = shard.alpha * debris.intensity;
+        ctx.fillStyle = shard.color;
+        ctx.fillRect(-shard.length * 0.5, -shard.width * 0.5, shard.length, shard.width);
+
+        // Faint metallic glint along sheared edge
+        ctx.globalAlpha = shard.alpha * 0.55 * debris.intensity;
+        ctx.fillStyle = shard.edgeColor;
+        ctx.fillRect(-shard.length * 0.5, -shard.width * 0.5, shard.length, 0.9);
+
+        // Occasional flickering orange/amber distress spark on larger hull plates
+        if (shard.hasEmber) {
+          const blink = Math.sin(worldTime * 2.2 + shard.emberPhase);
+          if (blink > 0.65) {
+            ctx.globalAlpha = (blink - 0.65) * 2.1 * debris.intensity;
+            ctx.fillStyle = '#FB923C';
+            ctx.beginPath();
+            ctx.arc(shard.length * 0.25, 0, 1.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
 }
 
 function getNebulaLobes(cloudSeed: number): NebulaLobe[] {
@@ -806,76 +942,156 @@ export function drawNebulaBackdrop(
   const bandIntensity = computeGalacticBandIntensity(backdrop);
   drawMilkyWayBand(ctx, width, height, backdrop, bandIntensity);
 
-  const { nebula } = sector;
+  const { nebula, archetype } = sector;
   const maxSpan = Math.max(width, height);
 
   if (!nebula.isNebula) {
     // Subtle deep-space ambient wash for non-nebula sectors (fades almost completely out in deep voids)
-    const washVisibility = 1 - voidDepth * 0.92;
-    if (washVisibility <= 0.02) return;
+    const washVisibility =
+      archetype === 'BELT_CLUSTER' || archetype === 'FORGE_SYSTEM'
+        ? Math.max(0.65, 1 - voidDepth * 0.35)
+        : 1 - voidDepth * 0.92;
+    if (washVisibility > 0.02) {
+      const centerX = width * 0.52 - camX * 0.018;
+      const centerY = height * 0.48 - camY * 0.018;
+      const radius = maxSpan * 0.72;
+      const grad = ctx.createRadialGradient(
+        centerX,
+        centerY,
+        radius * 0.08,
+        centerX,
+        centerY,
+        radius,
+      );
+      const a = Math.min(0.11, nebula.intensity * 0.7) * washVisibility;
+      const midAlpha = 0.095 * washVisibility;
+      grad.addColorStop(0, `rgba(${nebula.rgb}, ${a.toFixed(4)})`);
+      grad.addColorStop(0.55, `rgba(15, 23, 42, ${midAlpha.toFixed(4)})`);
+      grad.addColorStop(1, 'rgba(5, 8, 17, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+    }
+  } else {
+    // Rich, multi-layered parallax nebula clouds for nebula-region sectors
+    const lobes = getNebulaLobes(nebula.cloudSeed);
+    const parallaxFactors = [0.022, 0.055, 0.105] as const;
+    const wrapW = width * 1.45;
+    const wrapH = height * 1.45;
 
-    const centerX = width * 0.52 - camX * 0.018;
-    const centerY = height * 0.48 - camY * 0.018;
-    const radius = maxSpan * 0.72;
+    ctx.save();
+    for (let i = 0; i < lobes.length; i++) {
+      const lobe = lobes[i];
+      const pf = parallaxFactors[lobe.layer];
+      const baseX = lobe.xNorm * wrapW;
+      const baseY = lobe.yNorm * wrapH;
+      const sx =
+        positiveMod(baseX - camX * pf, wrapW) - (wrapW - width) * 0.5;
+      const sy =
+        positiveMod(baseY - camY * pf, wrapH) - (wrapH - height) * 0.5;
+
+      const r = lobe.radiusFrac * maxSpan;
+      const rgb = lobe.useSecondary ? nebula.secondaryRgb : nebula.rgb;
+      const peakAlpha = Math.min(
+        0.34,
+        lobe.alphaScale * (0.72 + nebula.intensity * 0.65),
+      );
+
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(lobe.rotation);
+      ctx.scale(lobe.stretchX, lobe.stretchY);
+
+      const grad = ctx.createRadialGradient(0, 0, r * 0.05, 0, 0, r);
+      grad.addColorStop(0, `rgba(${rgb}, ${peakAlpha.toFixed(3)})`);
+      grad.addColorStop(0.45, `rgba(${rgb}, ${(peakAlpha * 0.48).toFixed(3)})`);
+      grad.addColorStop(1, `rgba(${rgb}, 0)`);
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // Archetype atmospheric mood washes (subtle, layered cleanly above nebula/deep space)
+  if (archetype === 'BELT_CLUSTER') {
+    // Dusty amber prospector haze
+    const hazeX = width * 0.5 - (camX * 0.024) % (width * 0.4);
+    const hazeY = height * 0.5 - (camY * 0.024) % (height * 0.4);
+    const hazeR = maxSpan * 0.85;
+    const grad = ctx.createRadialGradient(hazeX, hazeY, hazeR * 0.08, hazeX, hazeY, hazeR);
+    grad.addColorStop(0, 'rgba(217, 119, 6, 0.145)');
+    grad.addColorStop(0.45, 'rgba(180, 108, 42, 0.085)');
+    grad.addColorStop(1, 'rgba(15, 10, 5, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+  } else if (archetype === 'FORGE_SYSTEM') {
+    // Superheated inner-system ember wash
+    const glowR = maxSpan * 0.82;
     const grad = ctx.createRadialGradient(
-      centerX,
-      centerY,
-      radius * 0.08,
-      centerX,
-      centerY,
-      radius,
+      width * 0.5,
+      height * 0.5,
+      glowR * 0.06,
+      width * 0.5,
+      height * 0.5,
+      glowR,
     );
-    const a = Math.min(0.11, nebula.intensity * 0.7) * washVisibility;
-    const midAlpha = 0.095 * washVisibility;
-    grad.addColorStop(0, `rgba(${nebula.rgb}, ${a.toFixed(4)})`);
-    grad.addColorStop(0.55, `rgba(15, 23, 42, ${midAlpha.toFixed(4)})`);
+    grad.addColorStop(0, 'rgba(249, 115, 22, 0.105)');
+    grad.addColorStop(0.5, 'rgba(234, 88, 12, 0.048)');
     grad.addColorStop(1, 'rgba(5, 8, 17, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, width, height);
-    return;
-  }
-
-  // Rich, multi-layered parallax nebula clouds for nebula-region sectors
-  const lobes = getNebulaLobes(nebula.cloudSeed);
-  const parallaxFactors = [0.022, 0.055, 0.105] as const;
-  const wrapW = width * 1.45;
-  const wrapH = height * 1.45;
-
-  ctx.save();
-  for (let i = 0; i < lobes.length; i++) {
-    const lobe = lobes[i];
-    const pf = parallaxFactors[lobe.layer];
-    const baseX = lobe.xNorm * wrapW;
-    const baseY = lobe.yNorm * wrapH;
-    const sx =
-      positiveMod(baseX - camX * pf, wrapW) - (wrapW - width) * 0.5;
-    const sy =
-      positiveMod(baseY - camY * pf, wrapH) - (wrapH - height) * 0.5;
-
-    const r = lobe.radiusFrac * maxSpan;
-    const rgb = lobe.useSecondary ? nebula.secondaryRgb : nebula.rgb;
-    const peakAlpha = Math.min(
-      0.34,
-      lobe.alphaScale * (0.72 + nebula.intensity * 0.65),
+  } else if (archetype === 'SHIP_GRAVEYARD') {
+    // Cold eerie slate-ash mist
+    const mistR = maxSpan * 0.88;
+    const grad = ctx.createRadialGradient(
+      width * 0.48,
+      height * 0.52,
+      mistR * 0.08,
+      width * 0.5,
+      height * 0.5,
+      mistR,
     );
-
-    ctx.save();
-    ctx.translate(sx, sy);
-    ctx.rotate(lobe.rotation);
-    ctx.scale(lobe.stretchX, lobe.stretchY);
-
-    const grad = ctx.createRadialGradient(0, 0, r * 0.05, 0, 0, r);
-    grad.addColorStop(0, `rgba(${rgb}, ${peakAlpha.toFixed(3)})`);
-    grad.addColorStop(0.45, `rgba(${rgb}, ${(peakAlpha * 0.48).toFixed(3)})`);
-    grad.addColorStop(1, `rgba(${rgb}, 0)`);
-
+    grad.addColorStop(0, 'rgba(71, 85, 105, 0.10)');
+    grad.addColorStop(0.55, 'rgba(30, 41, 59, 0.07)');
+    grad.addColorStop(1, 'rgba(2, 4, 10, 0)');
     ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    ctx.fillRect(0, 0, width, height);
+  } else if (archetype === 'BIO_SANCTUARY') {
+    // Calm bioluminescent teal-emerald glow
+    const glowR = maxSpan * 0.85;
+    const grad = ctx.createRadialGradient(
+      width * 0.5,
+      height * 0.5,
+      glowR * 0.06,
+      width * 0.5,
+      height * 0.5,
+      glowR,
+    );
+    grad.addColorStop(0, 'rgba(45, 212, 191, 0.095)');
+    grad.addColorStop(0.52, 'rgba(16, 185, 129, 0.045)');
+    grad.addColorStop(1, 'rgba(5, 8, 17, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+  } else if (archetype === 'RELIC_ANOMALY') {
+    // Subtle ancient violet-indigo veil
+    const glowR = maxSpan * 0.82;
+    const grad = ctx.createRadialGradient(
+      width * 0.5,
+      height * 0.5,
+      glowR * 0.08,
+      width * 0.5,
+      height * 0.5,
+      glowR,
+    );
+    grad.addColorStop(0, 'rgba(168, 85, 247, 0.085)');
+    grad.addColorStop(0.52, 'rgba(56, 189, 248, 0.04)');
+    grad.addColorStop(1, 'rgba(5, 8, 17, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
   }
-  ctx.restore();
 }
 
 export function drawMidgroundPhenomenaBleed(
@@ -1302,6 +1518,7 @@ export function drawParallaxStarfields(
   titleScreenMode: boolean,
   phenomenaBleed: PhenomenaBleedContext | null,
   bioSporeDrift: BioSporeDriftContext | null,
+  graveyardDebris: GraveyardDebrisContext | null = null,
 ): void {
   const speed = Math.hypot(shipVx, shipVy);
   const streakScale =
@@ -1608,7 +1825,7 @@ export function drawParallaxStarfields(
       }
     }
 
-    // Mid-ground Bio-Luminescent Spore Drift floats gently among mid-layer stars in Void Leviathan nebulae
+    // Mid-ground Bio-Luminescent Spore Drift floats gently among mid-layer stars in Void Leviathan / Bio-Sanctuary nebulae
     if (l === 1 && bioSporeDrift) {
       ctx.globalAlpha = 1;
       drawBioluminescentSporeDrift(
@@ -1619,6 +1836,20 @@ export function drawParallaxStarfields(
         camY,
         worldTime,
         bioSporeDrift,
+      );
+    }
+
+    // Mid-ground drifting hull debris shards in Ship Graveyard sectors
+    if (l === 2 && graveyardDebris) {
+      ctx.globalAlpha = 1;
+      drawGraveyardDebrisDrift(
+        ctx,
+        width,
+        height,
+        camX,
+        camY,
+        worldTime,
+        graveyardDebris,
       );
     }
   }

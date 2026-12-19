@@ -1,5 +1,13 @@
 export type DiscoveryState = 'UNEXPLORED' | 'SCANNED' | 'VISITED';
 
+export type SystemArchetype =
+  | 'FRONTIER_STANDARD'
+  | 'BELT_CLUSTER'
+  | 'SHIP_GRAVEYARD'
+  | 'FORGE_SYSTEM'
+  | 'BIO_SANCTUARY'
+  | 'RELIC_ANOMALY';
+
 export type GalacticRegionKind =
   | 'STAR_CLUSTER'
   | 'GALACTIC_ARM'
@@ -44,6 +52,7 @@ export type DeepSpacePoiKind =
   | 'ROGUE_PLANET'
   | 'COMET_CLUSTER'
   | 'DENSE_NEBULA_POCKET'
+  | 'ANCIENT_RUINS'
   | 'SURVEY_PROBE'
   | 'DERELICT_WRECK'
   | 'SIGNAL_CACHE';

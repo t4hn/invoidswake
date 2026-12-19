@@ -2,7 +2,10 @@ import React, { useEffect, useRef } from 'react';
 import { Zap } from 'lucide-react';
 import { UniverseState } from '../types/universe';
 import { drawShipHullMiniSilhouette } from '../canvas/renderer';
-import { getCurrentSector } from '../simulation/engine';
+import {
+  getCurrentSector,
+  getLogbookMilestoneBonuses,
+} from '../simulation/engine';
 import {
   getSalvagePoiStatus,
   isSalvagePoiKind,
@@ -100,8 +103,15 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = ({
           state.hangarShips,
           state.activeShipId,
         );
-        const radarRangeUnits = getShipRadarRange(activeSpec);
-        const bioRadarRangeUnits = getShipBioRadarRange(activeSpec);
+        const milestoneBonuses = getLogbookMilestoneBonuses(state.logbook);
+        const radarRangeUnits = Math.round(
+          getShipRadarRange(activeSpec) *
+            milestoneBonuses.scannerRangeMultiplier,
+        );
+        const bioRadarRangeUnits = Math.round(
+          getShipBioRadarRange(activeSpec) *
+            milestoneBonuses.scannerRangeMultiplier,
+        );
         const sector = getCurrentSector(state);
         const dpr = canvas.width / Math.max(1, size);
         const half = size * 0.5;

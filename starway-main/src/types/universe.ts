@@ -10,6 +10,13 @@ import type {
   SalvagePoiResolution,
   SectorBookmark,
 } from './common';
+import type {
+  ContractEvent,
+  LogbookMilestoneEvent,
+  SalvageLead,
+  SalvageLeadEvent,
+  SurveyContract,
+} from './contracts';
 import type { BioSightingEvent, SectorEcologyState } from './ecology';
 import type { RefineryJob, WarehouseInventory } from './inventory';
 import type { PhenomenonSightingEvent, SectorPhenomenaState } from './phenomena';
@@ -35,6 +42,7 @@ import type {
 } from './ship';
 
 export * from './common';
+export * from './contracts';
 export * from './inventory';
 export * from './scanner';
 export * from './ecology';
@@ -60,6 +68,26 @@ export interface UniverseState {
   hangarShips: OwnedShip[];
   /** Unlimited consolidated Outpost Warehouse inventory keyed by itemId. */
   outpostWarehouse: WarehouseInventory;
+  /** Persistent galactic currency wallet earned from Survey Contracts, Leads & Logbook Milestones. */
+  credits: number;
+  /** Procedural Survey Contracts currently available to accept at the Outpost Command Bridge. */
+  offeredContracts: SurveyContract[];
+  /** Accepted & completed Survey Contracts awaiting progress or payout at the Command Bridge. */
+  activeContracts: SurveyContract[];
+  /** Total number of Survey Contracts claimed across this galaxy (scales contract board tiers & seeds). */
+  completedContractsCount: number;
+  /** Monotonic refresh counter for deterministic Command Bridge contract board cycling. */
+  contractBoardRevision: number;
+  /** Most recent contract completion or payout event for audio/toast feedback. */
+  lastContractEvent: ContractEvent | null;
+  /** Decoded multi-hop Distress Signals & Salvage Leads recovered from derelicts and black boxes. */
+  salvageLeads: SalvageLead[];
+  /** Most recent decoded or resolved salvage lead event for audio/toast feedback. */
+  lastSalvageLeadEvent: SalvageLeadEvent | null;
+  /** Logbook milestone IDs whose one-time Credit stipends have already been granted. */
+  claimedLogbookMilestones: string[];
+  /** Most recent newly unlocked Logbook Survey Milestone event for audio/toast feedback. */
+  lastLogbookMilestoneEvent: LogbookMilestoneEvent | null;
   /** Active timed Refinery & Processing jobs running at the Home Outpost. */
   refineryJobs: RefineryJob[];
   /** Incremented whenever a refinery batch completes for audio/toast/autosave hooks. */

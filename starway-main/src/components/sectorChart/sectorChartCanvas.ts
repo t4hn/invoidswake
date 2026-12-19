@@ -2,6 +2,7 @@ import { UniverseState } from "../../types/universe";
 import { getDiscoveryState } from "../../simulation/engine";
 import { axialToHexPlane, SQRT3 } from "../../simulation/hexMath";
 import {
+  getArchetypeAccentColor,
   getBioSpeciesAccentColor,
   getPhenomenonAccentColor,
   sectorKey,
@@ -136,17 +137,43 @@ export function renderSectorChartCanvas({
               : 0.1 + sector.nebula.intensity * 0.1;
           ctx.fillStyle = `rgba(${sector.nebula.rgb}, ${tintAlpha.toFixed(3)})`;
           ctx.fill();
+        } else if (
+          disc === 'VISITED' &&
+          sector &&
+          sector.archetype !== 'FRONTIER_STANDARD'
+        ) {
+          // Subtle archetype tint on visited non-nebula specialty sectors
+          const archTint =
+            sector.archetype === 'BELT_CLUSTER'
+              ? 'rgba(217, 119, 6, 0.14)'
+              : sector.archetype === 'FORGE_SYSTEM'
+                ? 'rgba(249, 115, 22, 0.14)'
+                : sector.archetype === 'SHIP_GRAVEYARD'
+                  ? 'rgba(100, 116, 139, 0.16)'
+                  : sector.archetype === 'RELIC_ANOMALY'
+                    ? 'rgba(168, 85, 247, 0.15)'
+                    : 'rgba(45, 212, 191, 0.14)';
+          ctx.fillStyle = archTint;
+          ctx.fill();
         }
 
         // Hex hairline border
+        const archBorder =
+          disc === 'VISITED' &&
+          sector &&
+          sector.archetype !== 'FRONTIER_STANDARD'
+            ? `${getArchetypeAccentColor(sector.archetype)}80`
+            : null;
         ctx.strokeStyle = isBookmarked
           ? 'rgba(245, 158, 11, 0.72)'
-          : disc === 'VISITED'
-            ? 'rgba(71, 85, 105, 0.68)'
-            : disc === 'SCANNED'
-              ? 'rgba(51, 65, 85, 0.52)'
-              : 'rgba(15, 23, 42, 0.78)';
-        ctx.lineWidth = isBookmarked ? 1.35 : 1;
+          : archBorder
+            ? archBorder
+            : disc === 'VISITED'
+              ? 'rgba(71, 85, 105, 0.68)'
+              : disc === 'SCANNED'
+                ? 'rgba(51, 65, 85, 0.52)'
+                : 'rgba(15, 23, 42, 0.78)';
+        ctx.lineWidth = isBookmarked ? 1.35 : archBorder ? 1.15 : 1;
         ctx.stroke();
 
         // Draw sector contents strictly according to fog of war
@@ -405,6 +432,50 @@ export function renderSectorChartCanvas({
       ctx.strokeStyle = '#38BDF8';
       ctx.lineWidth = 2.1;
       ctx.stroke();
+      ctx.restore();
+    }
+
+    // Decoded Salvage-Triggered Leads / Distress Signal Beacons (visible even through unexplored fog)
+    if (state.salvageLeads && state.salvageLeads.length > 0) {
+      ctx.save();
+      for (const lead of state.salvageLeads) {
+        if (lead.resolved) continue;
+        const plane = axialToHexPlane(lead.targetQ, lead.targetR);
+        const sx = halfW + (plane.x - cx) * hexR;
+        const sy = halfH + (plane.y - cy) * hexR;
+        if (
+          sx < -hexR * 1.5 ||
+          sx > width + hexR * 1.5 ||
+          sy < -hexR * 1.5 ||
+          sy > height + hexR * 1.5
+        ) {
+          continue;
+        }
+
+        const beaconColor =
+          lead.kind === 'ANOMALY_SIGNAL'
+            ? '#C084FC'
+            : lead.kind === 'WRECK_FIELD'
+              ? '#F59E0B'
+              : '#34D399';
+        traceFlatTopHex(sx, sy, Math.max(2, drawR - 1.4));
+        ctx.strokeStyle = beaconColor;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([Math.max(2.5, hexR * 0.16), Math.max(2, hexR * 0.12)]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Center signal diamond pip
+        const pr = Math.max(3, Math.min(5.2, hexR * 0.2));
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - pr);
+        ctx.lineTo(sx + pr, sy);
+        ctx.lineTo(sx, sy + pr);
+        ctx.lineTo(sx - pr, sy);
+        ctx.closePath();
+        ctx.fillStyle = beaconColor;
+        ctx.fill();
+      }
       ctx.restore();
     }
 

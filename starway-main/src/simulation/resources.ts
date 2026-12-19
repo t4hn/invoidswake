@@ -14,6 +14,7 @@ import {
   ResourceId,
   ResourceRarity,
   StarData,
+  SystemArchetype,
 } from '../types/universe';
 import { hashStringToSeed, SeededRng } from './prng';
 
@@ -522,6 +523,38 @@ function sampleWeightedDeposits(
   return deposits;
 }
 
+const FORGE_PRIORITY_RESOURCES = new Set<ResourceId>([
+  'titanium_ore',
+  'uranium_ore',
+  'gold_ore',
+]);
+
+function applyArchetypePoolModifiers(
+  pool: readonly WeightedResourcePoolEntry[],
+  archetype?: SystemArchetype,
+): WeightedResourcePoolEntry[] {
+  if (!archetype || archetype === 'FRONTIER_STANDARD') {
+    return [...pool];
+  }
+
+  return pool.map((entry) => {
+    if (archetype === 'FORGE_SYSTEM' && FORGE_PRIORITY_RESOURCES.has(entry.resourceId)) {
+      return {
+        ...entry,
+        weight: entry.weight * 1.9,
+        richBias: entry.richBias + 0.3,
+      };
+    }
+    if (archetype === 'BELT_CLUSTER') {
+      return {
+        ...entry,
+        richBias: entry.richBias + 0.16,
+      };
+    }
+    return { ...entry };
+  });
+}
+
 /**
  * Deterministically derives harvestable resource deposits for a planet using an isolated
  * seed (never touching worldGen's primary RNG stream, preserving 100% existing orbital layouts).
@@ -529,12 +562,47 @@ function sampleWeightedDeposits(
 export function generatePlanetDeposits(
   globalSeed: string,
   planet: Pick<PlanetData, 'id' | 'category' | 'seed'>,
+  archetype?: SystemArchetype,
 ): ResourceDeposit[] {
   const rng = new SeededRng(
     hashStringToSeed(`${globalSeed}::DEPOSITS::PLANET::${planet.id}::${planet.seed}`),
   );
-  const count = rng.chance(0.55) ? 3 : 2;
-  return sampleWeightedDeposits(rng, PLANET_RESOURCE_POOLS[planet.category], count);
+  const count = archetype === 'FORGE_SYSTEM' ? 3 : rng.chance(0.55) ? 3 : 2;
+  const pool = applyArchetypePoolModifiers(
+    PLANET_RESOURCE_POOLS[planet.category],
+    archetype,
+  );
+  const deposits = sampleWeightedDeposits(rng, pool, count);
+
+  // Forge Systems guarantee high Titanium/Uranium/Gold richness on inner scorched/volcanic worlds
+  if (
+    archetype === 'FORGE_SYSTEM' &&
+    (planet.category === 'VOLCANIC' || planet.category === 'SCORCHED')
+  ) {
+    let hasForgeMetal = false;
+    for (let i = 0; i < deposits.length; i++) {
+      if (FORGE_PRIORITY_RESOURCES.has(deposits[i].resourceId)) {
+        hasForgeMetal = true;
+        if (deposits[i].richness === 'TRACE') {
+          deposits[i] = { ...deposits[i], richness: 'MODERATE' };
+        }
+      }
+    }
+    if (!hasForgeMetal && deposits.length > 0) {
+      const forgeFallback: readonly ResourceId[] = [
+        'titanium_ore',
+        'uranium_ore',
+        'gold_ore',
+      ];
+      deposits[0] = {
+        resourceId: rng.pick(forgeFallback),
+        richness: 'RICH',
+      };
+      deposits.sort((a, b) => getRichnessRank(b.richness) - getRichnessRank(a.richness));
+    }
+  }
+
+  return deposits;
 }
 
 /**
@@ -544,6 +612,7 @@ export function generateMoonDeposits(
   globalSeed: string,
   moon: Pick<MoonData, 'id'>,
   parentCategory: PlanetCategory,
+  archetype?: SystemArchetype,
 ): ResourceDeposit[] {
   const rng = new SeededRng(
     hashStringToSeed(`${globalSeed}::DEPOSITS::MOON::${moon.id}`),
@@ -553,7 +622,8 @@ export function generateMoonDeposits(
     parentCategory === 'ICE_GIANT' ||
     parentCategory === 'GAS_GIANT' ||
     parentCategory === 'OCEANIC';
-  const pool = isIcyParent ? MOON_ICY_POOL : MOON_ROCKY_POOL;
+  const basePool = isIcyParent ? MOON_ICY_POOL : MOON_ROCKY_POOL;
+  const pool = applyArchetypePoolModifiers(basePool, archetype);
   const count = rng.chance(0.45) ? 2 : 1;
   return sampleWeightedDeposits(rng, pool, count);
 }
@@ -564,12 +634,15 @@ export function generateMoonDeposits(
 export function generateBeltDeposits(
   globalSeed: string,
   belt: Pick<AsteroidBeltData, 'id' | 'seed'>,
+  archetype?: SystemArchetype,
 ): ResourceDeposit[] {
   const rng = new SeededRng(
     hashStringToSeed(`${globalSeed}::DEPOSITS::BELT::${belt.id}::${belt.seed}`),
   );
-  const count = rng.chance(0.65) ? 3 : 2;
-  return sampleWeightedDeposits(rng, ASTEROID_BELT_POOL, count);
+  const count =
+    archetype === 'BELT_CLUSTER' ? 3 : rng.chance(0.65) ? 3 : 2;
+  const pool = applyArchetypePoolModifiers(ASTEROID_BELT_POOL, archetype);
+  return sampleWeightedDeposits(rng, pool, count);
 }
 
 /**
@@ -578,6 +651,7 @@ export function generateBeltDeposits(
 export function generatePoiDeposits(
   globalSeed: string,
   poi: Pick<DeepSpacePoiData, 'id' | 'kind' | 'seed'>,
+  archetype?: SystemArchetype,
 ): ResourceDeposit[] {
   const rng = new SeededRng(
     hashStringToSeed(`${globalSeed}::DEPOSITS::POI::${poi.id}::${poi.seed}`),
@@ -609,11 +683,35 @@ export function generatePoiDeposits(
   }
 
   if (poi.kind === 'DENSE_NEBULA_POCKET') {
+    if (archetype === 'BIO_SANCTUARY') {
+      const bioDeposit: ResourceId = rng.chance(0.55)
+        ? 'leviathan_spores'
+        : 'aether_gel';
+      return [
+        { resourceId: bioDeposit, richness: 'RICH' },
+        {
+          resourceId: rng.chance(0.5) ? 'hydrogen' : 'helium',
+          richness: 'RICH',
+        },
+      ];
+    }
     return sampleWeightedDeposits(
       rng,
       [
         { resourceId: 'hydrogen', weight: 3.4, richBias: 0.2 },
         { resourceId: 'helium', weight: 3.0, richBias: 0.18 },
+      ],
+      2,
+    );
+  }
+
+  if (poi.kind === 'ANCIENT_RUINS') {
+    return sampleWeightedDeposits(
+      rng,
+      [
+        { resourceId: 'quantum_crystal', weight: 3.6, richBias: 0.34 },
+        { resourceId: 'void_matter', weight: 3.1, richBias: 0.28 },
+        { resourceId: 'platinum_ore', weight: 1.4, richBias: 0.16 },
       ],
       2,
     );
@@ -770,6 +868,7 @@ export function generateBioSpecimenDeposits(
   globalSeed: string,
   sectorKey: string,
   species: BioSpeciesKind,
+  archetype?: SystemArchetype,
 ): ResourceDeposit[] {
   const rng = new SeededRng(
     hashStringToSeed(`${globalSeed}::DEPOSITS::BIO::${sectorKey}::${species}`),
@@ -783,7 +882,8 @@ export function generateBioSpecimenDeposits(
   return [
     {
       resourceId: specimenBySpecies[species],
-      richness: rollRichness(rng, 0.2),
+      richness:
+        archetype === 'BIO_SANCTUARY' ? 'RICH' : rollRichness(rng, 0.2),
     },
   ];
 }

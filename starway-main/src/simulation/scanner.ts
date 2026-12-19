@@ -14,6 +14,7 @@ import {
   UniverseState,
   WaypointTargetKind,
 } from '../types/universe';
+import { advanceContractsOnScan } from './contracts';
 import { getInventoryItemDef } from './inventory';
 import {
   formatSalvageHazardLabel,
@@ -23,7 +24,9 @@ import {
   rollSalvageLoot,
 } from './salvageCatalog';
 import {
+  evaluateNewLogbookMilestones,
   getBioArchetypeId,
+  getLogbookMilestoneBonuses,
   getLogbookSpec,
   getPhenomenonArchetypeId,
   getPlanetArchetypeId,
@@ -158,7 +161,10 @@ export function collectSectorScanContacts(
   if (!sector) return [];
 
   const activeSpec = getActiveShipSpec(state.hangarShips, state.activeShipId);
-  const sensorRange = getShipScannerRange(activeSpec);
+  const milestoneBonuses = getLogbookMilestoneBonuses(state.logbook);
+  const sensorRange = Math.round(
+    getShipScannerRange(activeSpec) * milestoneBonuses.scannerRangeMultiplier,
+  );
   const scannedSet = new Set(state.scannedBodies[sector.key] ?? []);
   const shipX = state.ship.x;
   const shipY = state.ship.y;
@@ -308,7 +314,8 @@ export function collectSectorScanContacts(
     const salvagePoi = isSalvagePoiKind(poi.kind);
     const deposits = salvagePoi
       ? []
-      : (poi.deposits ?? generatePoiDeposits(state.globalSeed, poi));
+      : (poi.deposits ??
+        generatePoiDeposits(state.globalSeed, poi, sector.archetype));
 
     let salvageStatus: SalvagePoiResolution | null | undefined;
     let salvageLootPreview: string | undefined;
@@ -480,6 +487,7 @@ export function collectSectorScanContacts(
         state.globalSeed,
         sector.key,
         species,
+        sector.archetype,
       );
 
       contacts.push({
@@ -511,7 +519,10 @@ export function collectSectorScanContacts(
  */
 export function getInRangeScanSummary(state: UniverseState): InRangeScanSummary {
   const activeSpec = getActiveShipSpec(state.hangarShips, state.activeShipId);
-  const sensorRange = getShipScannerRange(activeSpec);
+  const milestoneBonuses = getLogbookMilestoneBonuses(state.logbook);
+  const sensorRange = Math.round(
+    getShipScannerRange(activeSpec) * milestoneBonuses.scannerRangeMultiplier,
+  );
   const contacts = collectSectorScanContacts(state);
 
   let inRangeCount = 0;
@@ -551,7 +562,10 @@ export function triggerSensorPulse(state: UniverseState): UniverseState {
   }
 
   const activeSpec = getActiveShipSpec(state.hangarShips, state.activeShipId);
-  const maxRadius = getShipScannerRange(activeSpec);
+  const milestoneBonuses = getLogbookMilestoneBonuses(state.logbook);
+  const maxRadius = Math.round(
+    getShipScannerRange(activeSpec) * milestoneBonuses.scannerRangeMultiplier,
+  );
   const nextPulseId = state.scanner.pulseCounter + 1;
 
   const newPulse: ScannerPulseWave = {
@@ -615,6 +629,11 @@ export function tickScannerRuntime(
   let bioSightings = state.bioSightings;
   let phenomenonSightings = state.phenomenonSightings;
   let eventCounter = state.eventCounter;
+  let activeContracts = state.activeContracts;
+  let lastContractEvent = state.lastContractEvent;
+  let credits = state.credits;
+  let claimedLogbookMilestones = state.claimedLogbookMilestones;
+  let lastLogbookMilestoneEvent = state.lastLogbookMilestoneEvent;
   let lastDiscoveryEvent: ScanDiscoveryEvent | null = scanner.lastDiscoveryEvent;
 
   let cachedContacts: ScannerContact[] | null = null;
@@ -790,6 +809,19 @@ export function tickScannerRuntime(
             isNewLogbookEntry: isNewArchetype,
             deposits: contact.deposits,
           };
+
+          const scanContractRes = advanceContractsOnScan(
+            activeContracts,
+            contact.targetKind,
+            true,
+            eventCounter,
+            state.worldTime,
+          );
+          activeContracts = scanContractRes.nextActiveContracts;
+          eventCounter = scanContractRes.nextEventCounter;
+          if (scanContractRes.completedEvent) {
+            lastContractEvent = scanContractRes.completedEvent;
+          }
         }
       }
 
@@ -811,6 +843,22 @@ export function tickScannerRuntime(
     }
   }
 
+  // Evaluate newly achieved Logbook Survey Milestones (passive buffs + one-time Credit stipends)
+  if (logbook !== state.logbook) {
+    const milestoneRes = evaluateNewLogbookMilestones(
+      logbook,
+      claimedLogbookMilestones,
+      credits,
+      eventCounter,
+    );
+    claimedLogbookMilestones = milestoneRes.nextClaimedMilestones;
+    credits = milestoneRes.nextCredits;
+    eventCounter = milestoneRes.nextEventCounter;
+    if (milestoneRes.unlockedEvent) {
+      lastLogbookMilestoneEvent = milestoneRes.unlockedEvent;
+    }
+  }
+
   return {
     ...state,
     sectors,
@@ -818,6 +866,11 @@ export function tickScannerRuntime(
     phenomenonSightings,
     scannedBodies,
     logbook,
+    credits,
+    activeContracts,
+    lastContractEvent,
+    claimedLogbookMilestones,
+    lastLogbookMilestoneEvent,
     eventCounter,
     scanner: {
       ...scanner,

@@ -1,4 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import type { SectorData, SystemArchetype } from '../../types/universe';
+import { createUniverseState } from '../engine';
+import { findActiveScoopCandidate } from '../harvesting';
+import { evaluateSolarFlares } from '../phenomena';
+import { generateBioSpecimenDeposits } from '../resources';
+import { isHazardousSalvage, isSalvagePoiKind } from '../salvageCatalog';
+import { tickScannerRuntime, triggerSensorPulse } from '../scanner';
 import {
   createDefaultGalaxyConfig,
   detectGalaxyPreset,
@@ -107,5 +114,244 @@ describe('worldGen', () => {
       expect(Number.isFinite(oPos.x)).toBe(true);
       expect(Number.isFinite(oPos.y)).toBe(true);
     }
+  });
+
+  describe('System Archetypes', () => {
+    const config = createDefaultGalaxyConfig('ARCHETYPE-SEED-77');
+    const sampled: SectorData[] = [];
+    for (let q = 6; q < 26; q++) {
+      for (let r = 6; r < 26; r++) {
+        sampled.push(generateSector('ARCHETYPE-SEED-77', q, r, config));
+      }
+    }
+
+    it('keeps starter sector FRONTIER_STANDARD and distributes Frontier systems to ~30-45% of star systems', () => {
+      const starter = generateSector(
+        'ARCHETYPE-SEED-77',
+        START_GRID_X,
+        START_GRID_Y,
+        config,
+      );
+      expect(starter.archetype).toBe('FRONTIER_STANDARD');
+      expect(starter.stars.length).toBeGreaterThanOrEqual(1);
+      expect(starter.planets.length).toBeGreaterThanOrEqual(2);
+
+      const counts: Record<SystemArchetype, number> = {
+        FRONTIER_STANDARD: 0,
+        BELT_CLUSTER: 0,
+        SHIP_GRAVEYARD: 0,
+        FORGE_SYSTEM: 0,
+        BIO_SANCTUARY: 0,
+        RELIC_ANOMALY: 0,
+      };
+      let starSystems = 0;
+      let frontierStarSystems = 0;
+
+      for (const sec of sampled) {
+        counts[sec.archetype] += 1;
+        if (sec.stars.length > 0) {
+          starSystems += 1;
+          if (sec.archetype === 'FRONTIER_STANDARD') {
+            frontierStarSystems += 1;
+          }
+        }
+      }
+
+      for (const archetype of Object.keys(counts) as SystemArchetype[]) {
+        expect(counts[archetype]).toBeGreaterThan(15);
+      }
+
+      const frontierShareOfStarSystems = frontierStarSystems / starSystems;
+      expect(frontierShareOfStarSystems).toBeGreaterThan(0.28);
+      expect(frontierShareOfStarSystems).toBeLessThan(0.46);
+    });
+
+    it('generates BELT_CLUSTER with 2-3 dense overlapping belts, few rocky planets, and high mineral-node ratio', () => {
+      const beltClusters = sampled.filter((s) => s.archetype === 'BELT_CLUSTER');
+      expect(beltClusters.length).toBeGreaterThan(10);
+
+      for (const sec of beltClusters) {
+        expect(sec.asteroidBelts.length).toBeGreaterThanOrEqual(2);
+        expect(sec.asteroidBelts.length).toBeLessThanOrEqual(3);
+        expect(sec.planets.length).toBeLessThanOrEqual(2);
+
+        // Adjacent belts overlap radially
+        for (let i = 1; i < sec.asteroidBelts.length; i++) {
+          expect(sec.asteroidBelts[i].innerRadius).toBeLessThan(
+            sec.asteroidBelts[i - 1].outerRadius,
+          );
+        }
+
+        // Planets (if any) are rocky/scorched/arid/volcanic
+        for (const p of sec.planets) {
+          expect(['SCORCHED', 'ARID', 'VOLCANIC']).toContain(p.category);
+        }
+
+        // High mineral-node ratio (~90%+)
+        const allRocks = sec.asteroidBelts.flatMap((b) => b.asteroids);
+        const mineralRocks = allRocks.filter((a) => a.isMineralNode);
+        expect(mineralRocks.length / allRocks.length).toBeGreaterThan(0.84);
+      }
+    });
+
+    it('generates SHIP_GRAVEYARD with dim/old star or void and 3-5 clustered salvage POIs including hazards', () => {
+      const graveyards = sampled.filter((s) => s.archetype === 'SHIP_GRAVEYARD');
+      expect(graveyards.length).toBeGreaterThan(10);
+
+      for (const sec of graveyards) {
+        if (sec.stars.length > 0) {
+          const primary = sec.stars[0];
+          const isDimOrOld =
+            primary.objectKind === 'WHITE_DWARF' ||
+            primary.spectralClass === 'M' ||
+            primary.spectralClass === 'K';
+          expect(isDimOrOld).toBe(true);
+        } else {
+          expect(sec.kind).toBe('DEEP_SPACE');
+        }
+
+        const salvagePois = sec.pois.filter((p) => isSalvagePoiKind(p.kind));
+        expect(salvagePois.length).toBeGreaterThanOrEqual(3);
+        expect(salvagePois.length).toBeLessThanOrEqual(5);
+        expect(
+          salvagePois.some((p) => isHazardousSalvage(p.salvageHazard)),
+        ).toBe(true);
+      }
+    });
+
+    it('generates FORGE_SYSTEM with tight binary/O/B star, scorched/volcanic planets, frequent flares, and rich Ti/U/Au', () => {
+      const forges = sampled.filter((s) => s.archetype === 'FORGE_SYSTEM');
+      expect(forges.length).toBeGreaterThan(10);
+
+      let totalForgeFlares = 0;
+      for (const sec of forges) {
+        expect(sec.stars.length).toBeGreaterThanOrEqual(1);
+        if (sec.kind === 'SINGLE_STAR') {
+          expect(['O', 'B']).toContain(sec.stars[0].spectralClass);
+        } else {
+          expect(sec.kind).toBe('BINARY_STAR');
+          expect(sec.stars.length).toBe(2);
+          // Tight binary separation
+          const totalOrb = sec.stars[0].orbitRadius + sec.stars[1].orbitRadius;
+          expect(totalOrb).toBeLessThan(400);
+        }
+
+        expect(sec.planets.length).toBeGreaterThanOrEqual(2);
+        for (const p of sec.planets) {
+          expect(['VOLCANIC', 'SCORCHED']).toContain(p.category);
+          const hasForgeMetal = (p.deposits ?? []).some(
+            (d) =>
+              (d.resourceId === 'titanium_ore' ||
+                d.resourceId === 'uranium_ore' ||
+                d.resourceId === 'gold_ore') &&
+              (d.richness === 'RICH' || d.richness === 'MODERATE'),
+          );
+          expect(hasForgeMetal).toBe(true);
+        }
+
+        for (let t = 0; t < 20; t += 2) {
+          totalForgeFlares += evaluateSolarFlares(sec, t).length;
+        }
+      }
+      expect(totalForgeFlares / forges.length).toBeGreaterThan(12);
+    });
+
+    it('generates BIO_SANCTUARY with dense bioluminescent nebula, guaranteed multi-species spawns, and rich specimens', () => {
+      const sanctuaries = sampled.filter((s) => s.archetype === 'BIO_SANCTUARY');
+      expect(sanctuaries.length).toBeGreaterThan(10);
+
+      for (const sec of sanctuaries) {
+        expect(sec.nebula.isNebula).toBe(true);
+        expect(sec.nebula.intensity).toBeGreaterThanOrEqual(0.75);
+        expect(sec.pois.some((p) => p.kind === 'DENSE_NEBULA_POCKET')).toBe(true);
+
+        const uniqueSpecies = new Set(sec.bioSpawns.map((b) => b.species));
+        expect(uniqueSpecies.size).toBeGreaterThanOrEqual(2);
+        expect(uniqueSpecies.has('VOID_LEVIATHAN')).toBe(true);
+
+        const sporeDeposits = generateBioSpecimenDeposits(
+          'ARCHETYPE-SEED-77',
+          sec.key,
+          'VOID_LEVIATHAN',
+          sec.archetype,
+        );
+        expect(sporeDeposits[0].richness).toBe('RICH');
+      }
+    });
+
+    it('generates RELIC_ANOMALY with exotic remnant, unique scannable ANCIENT_RUINS, and exotic skimming after scan', () => {
+      const relics = sampled.filter((s) => s.archetype === 'RELIC_ANOMALY');
+      expect(relics.length).toBeGreaterThan(10);
+
+      for (const sec of relics) {
+        expect(sec.kind).toBe('EXOTIC_SYSTEM');
+        expect(['NEUTRON_STAR', 'BLACK_HOLE', 'WHITE_DWARF']).toContain(
+          sec.stars[0]?.objectKind,
+        );
+        if (sec.stars[0]?.objectKind === 'NEUTRON_STAR') {
+          expect(sec.phenomena.some((p) => p.kind === 'MAGNETAR')).toBe(true);
+        }
+
+        const ruins = sec.pois.filter((p) => p.kind === 'ANCIENT_RUINS');
+        expect(ruins.length).toBeGreaterThanOrEqual(1);
+        for (const ruin of ruins) {
+          expect(
+            (ruin.deposits ?? []).some(
+              (d) =>
+                d.resourceId === 'quantum_crystal' ||
+                d.resourceId === 'void_matter',
+            ),
+          ).toBe(true);
+        }
+      }
+
+      // Verify Sensor Pulse logs POI_ANCIENT_RUINS and unlocks EXOTIC_SKIM harvesting
+      const sampleRelic = relics[0];
+      const ruin = sampleRelic.pois.find((p) => p.kind === 'ANCIENT_RUINS')!;
+      const base = createUniverseState('ARCHETYPE-SEED-77');
+      let state = {
+        ...base,
+        currentGridX: sampleRelic.gridX,
+        currentGridY: sampleRelic.gridY,
+        sectors: { ...base.sectors, [sampleRelic.key]: sampleRelic },
+        ship: { ...base.ship, x: ruin.x + 80, y: ruin.y, isDocked: false },
+      };
+
+      // Before scanning, ruins are not passively skimmed
+      const beforeScan = findActiveScoopCandidate(
+        state.globalSeed,
+        sampleRelic,
+        state.ecology,
+        state.phenomenaState,
+        state.ship.x,
+        state.ship.y,
+        state.worldTime,
+        null,
+        state.scannedBodies[sampleRelic.key],
+      );
+      expect(beforeScan?.targetId).not.toBe(`relic-poi-${ruin.id}`);
+
+      state = triggerSensorPulse(state);
+      for (let i = 0; i < 30; i++) {
+        state = tickScannerRuntime(state, 0.05);
+      }
+
+      expect(state.scannedBodies[sampleRelic.key]).toContain(ruin.id);
+      expect(state.logbook.POI_ANCIENT_RUINS).toBeDefined();
+
+      const afterScan = findActiveScoopCandidate(
+        state.globalSeed,
+        sampleRelic,
+        state.ecology,
+        state.phenomenaState,
+        state.ship.x,
+        state.ship.y,
+        state.worldTime,
+        null,
+        state.scannedBodies[sampleRelic.key],
+      );
+      expect(afterScan?.mode).toBe('EXOTIC_SKIM');
+      expect(afterScan?.targetId).toBe(`relic-poi-${ruin.id}`);
+    });
   });
 });

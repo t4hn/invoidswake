@@ -5,6 +5,7 @@ import {
   LogbookArchetypeId,
   LogbookCategory,
   LogbookEntry,
+  LogbookMilestoneEvent,
   PlanetCategory,
   ProspectedSiteRecord,
   ResourceDeposit,
@@ -29,6 +30,35 @@ export interface SurveyMilestone {
   title: string;
   requiredCount: number;
   summary: string;
+  /** One-time Credits (CR) grant awarded when this milestone is reached. */
+  creditGrant: number;
+  /** Concise single-line reward callout shown on milestone cards & toasts. */
+  rewardSummary: string;
+  /** Detailed passive buffs / unlocks granted permanently by this milestone. */
+  rewardDetails: readonly string[];
+  scannerRangeBonusPct: number;
+  extractionSpeedBonusPct: number;
+  salvageSpeedBonusPct: number;
+  contractPayoutBonusPct: number;
+  refinerySpeedBonusPct: number;
+  unlockedBlueprintIds?: readonly string[];
+  unlockedBlueprintLabel?: string;
+}
+
+export interface LogbookMilestoneBonuses {
+  discoveredCount: number;
+  earnedMilestoneIds: readonly string[];
+  scannerRangeBonusPct: number;
+  extractionSpeedBonusPct: number;
+  salvageSpeedBonusPct: number;
+  contractPayoutBonusPct: number;
+  refinerySpeedBonusPct: number;
+  scannerRangeMultiplier: number;
+  extractionSpeedMultiplier: number;
+  salvageSpeedMultiplier: number;
+  contractPayoutMultiplier: number;
+  refinerySpeedMultiplier: number;
+  unlockedBlueprintIds: readonly string[];
 }
 
 export const LOGBOOK_CATEGORIES: readonly {
@@ -48,30 +78,95 @@ export const SURVEY_MILESTONES: readonly SurveyMilestone[] = [
     title: 'Initiate Cartographer',
     requiredCount: 4,
     summary: 'Catalog 4 distinct cosmic classifications.',
+    creditGrant: 750,
+    rewardSummary: '+12% Scanner & Radar Range · +750 CR',
+    rewardDetails: [
+      '+12% Active Scanner & Radar Range across all fleet hulls',
+      '+750 CR Frontier Survey Grant',
+    ],
+    scannerRangeBonusPct: 12,
+    extractionSpeedBonusPct: 0,
+    salvageSpeedBonusPct: 0,
+    contractPayoutBonusPct: 0,
+    refinerySpeedBonusPct: 0,
   },
   {
     id: 'prospector',
     title: 'Frontier Prospector',
     requiredCount: 10,
     summary: 'Catalog 10 distinct classifications across neighboring sectors.',
+    creditGrant: 1500,
+    rewardSummary: '+15% Extraction & Scoop Speed · +1,500 CR',
+    rewardDetails: [
+      '+15% Mining Beam, Orbital Probe & Scoop Harvest Speed',
+      '+1,500 CR Prospecting Stipend',
+    ],
+    scannerRangeBonusPct: 0,
+    extractionSpeedBonusPct: 15,
+    salvageSpeedBonusPct: 0,
+    contractPayoutBonusPct: 0,
+    refinerySpeedBonusPct: 0,
   },
   {
     id: 'naturalist',
     title: 'Deep-Space Naturalist',
     requiredCount: 18,
     summary: 'Catalog 18 classifications including outer worlds and anomalies.',
+    creditGrant: 3000,
+    rewardSummary: '+20% Contract Payouts · +15% Salvage Speed · +3,000 CR',
+    rewardDetails: [
+      '+20% Credits earned from Command Bridge Survey Contracts',
+      '+15% Salvage Tether Recovery Speed',
+      '+3,000 CR Xenobiology & Telemetry Grant',
+    ],
+    scannerRangeBonusPct: 0,
+    extractionSpeedBonusPct: 0,
+    salvageSpeedBonusPct: 15,
+    contractPayoutBonusPct: 20,
+    refinerySpeedBonusPct: 0,
   },
   {
     id: 'archivist',
     title: 'Galactic Archivist',
     requiredCount: 26,
     summary: 'Catalog 26 rare stellar, planetary, and biological profiles.',
+    creditGrant: 6000,
+    rewardSummary: '+25% Refinery Speed · +15% Scan Range · Archivist Blueprints',
+    rewardDetails: [
+      '+25% Outpost Refinery Processing Speed',
+      '+15% Additional Scanner & Radar Range',
+      'Unlocks 3 Masterwork Archivist Refinery Blueprints',
+      '+6,000 CR Archivist Commission',
+    ],
+    scannerRangeBonusPct: 15,
+    extractionSpeedBonusPct: 0,
+    salvageSpeedBonusPct: 0,
+    contractPayoutBonusPct: 0,
+    refinerySpeedBonusPct: 25,
+    unlockedBlueprintIds: [
+      'archivist-alloy-press',
+      'archivist-quantum-synthesis',
+      'archivist-bio-matrix',
+    ],
+    unlockedBlueprintLabel: 'Archivist Masterwork Blueprints',
   },
   {
     id: 'master',
     title: 'Master of the Wake',
     requiredCount: 35,
     summary: 'Complete the entire galactic field guide.',
+    creditGrant: 15000,
+    rewardSummary: 'Peak Fleet Mastery (+35% Scan / +25% Harvest / +40% Refinery)',
+    rewardDetails: [
+      '+8% Scanner Range (+35% total) & +10% Extraction/Salvage (+25% total)',
+      '+15% Contract Credit Payouts (+35% total) & +15% Refinery Speed (+40% total)',
+      '+15,000 CR Grand Cartography Laureate Grant',
+    ],
+    scannerRangeBonusPct: 8,
+    extractionSpeedBonusPct: 10,
+    salvageSpeedBonusPct: 10,
+    contractPayoutBonusPct: 15,
+    refinerySpeedBonusPct: 15,
   },
 ];
 
@@ -333,6 +428,17 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     typicalResources: ['hydrogen', 'helium'],
   },
   {
+    id: 'POI_ANCIENT_RUINS',
+    category: 'WORLDS_BELTS',
+    title: 'Ancient Ruins',
+    subtitle: 'Precursor Megastructure Fragment',
+    accentColor: '#C084FC',
+    description:
+      'Weathered geometric monolith rings and resonant conduits left orbiting exotic stellar remnants. Scanning decodes their containment lattice, revealing dense Quantum Crystal and Void Matter precipitates.',
+    fieldHint: 'Seek Relic Anomaly sectors anchored by Magnetars, Black Holes, or White Dwarfs.',
+    typicalResources: ['quantum_crystal', 'void_matter'],
+  },
+  {
     id: 'POI_SURVEY_PROBE',
     category: 'WORLDS_BELTS',
     title: 'Abandoned Survey Probe',
@@ -544,6 +650,8 @@ export function getPoiArchetypeId(kind: DeepSpacePoiKind): LogbookArchetypeId {
       return 'POI_COMET_CLUSTER';
     case 'DENSE_NEBULA_POCKET':
       return 'POI_DENSE_NEBULA_POCKET';
+    case 'ANCIENT_RUINS':
+      return 'POI_ANCIENT_RUINS';
     case 'SURVEY_PROBE':
       return 'POI_SURVEY_PROBE';
     case 'DERELICT_WRECK':
@@ -720,5 +828,138 @@ export function getLogbookProgressStats(logbook: Record<string, LogbookEntry>): 
     currentMilestone,
     nextMilestone,
     byCategory,
+  };
+}
+
+const VALID_MILESTONE_IDS = new Set<string>(SURVEY_MILESTONES.map((m) => m.id));
+
+export function getSurveyMilestoneById(id: string): SurveyMilestone | null {
+  return SURVEY_MILESTONES.find((m) => m.id === id) ?? null;
+}
+
+export function sanitizeClaimedLogbookMilestones(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    if (!VALID_MILESTONE_IDS.has(item) || seen.has(item)) continue;
+    seen.add(item);
+    out.push(item);
+  }
+  return out;
+}
+
+/**
+ * Computes the cumulative passive fleet & station bonuses currently unlocked by the player's
+ * Galactic Logbook survey milestones. Pure & deterministic from `logbook` alone.
+ */
+export function getLogbookMilestoneBonuses(
+  logbook: Record<string, LogbookEntry> | undefined,
+): LogbookMilestoneBonuses {
+  let discoveredCount = 0;
+  if (logbook) {
+    for (const spec of LOGBOOK_CATALOG) {
+      if (logbook[spec.id]) {
+        discoveredCount += 1;
+      }
+    }
+  }
+
+  const earnedMilestoneIds: string[] = [];
+  const unlockedBlueprintIds: string[] = [];
+  let scannerRangeBonusPct = 0;
+  let extractionSpeedBonusPct = 0;
+  let salvageSpeedBonusPct = 0;
+  let contractPayoutBonusPct = 0;
+  let refinerySpeedBonusPct = 0;
+
+  for (const m of SURVEY_MILESTONES) {
+    if (discoveredCount >= m.requiredCount) {
+      earnedMilestoneIds.push(m.id);
+      scannerRangeBonusPct += m.scannerRangeBonusPct;
+      extractionSpeedBonusPct += m.extractionSpeedBonusPct;
+      salvageSpeedBonusPct += m.salvageSpeedBonusPct;
+      contractPayoutBonusPct += m.contractPayoutBonusPct;
+      refinerySpeedBonusPct += m.refinerySpeedBonusPct;
+      if (m.unlockedBlueprintIds) {
+        for (const bpId of m.unlockedBlueprintIds) {
+          unlockedBlueprintIds.push(bpId);
+        }
+      }
+    }
+  }
+
+  return {
+    discoveredCount,
+    earnedMilestoneIds,
+    scannerRangeBonusPct,
+    extractionSpeedBonusPct,
+    salvageSpeedBonusPct,
+    contractPayoutBonusPct,
+    refinerySpeedBonusPct,
+    scannerRangeMultiplier: Number((1 + scannerRangeBonusPct / 100).toFixed(3)),
+    extractionSpeedMultiplier: Number(
+      (1 + extractionSpeedBonusPct / 100).toFixed(3),
+    ),
+    salvageSpeedMultiplier: Number((1 + salvageSpeedBonusPct / 100).toFixed(3)),
+    contractPayoutMultiplier: Number(
+      (1 + contractPayoutBonusPct / 100).toFixed(3),
+    ),
+    refinerySpeedMultiplier: Number(
+      (1 + refinerySpeedBonusPct / 100).toFixed(3),
+    ),
+    unlockedBlueprintIds,
+  };
+}
+
+/**
+ * Checks for any newly earned Survey Milestones not yet in `claimedMilestoneIds`,
+ * awards their one-time Credit grants, and emits a LogbookMilestoneEvent for UI/audio feedback.
+ */
+export function evaluateNewLogbookMilestones(
+  logbook: Record<string, LogbookEntry>,
+  claimedMilestoneIds: readonly string[],
+  currentCredits: number,
+  eventCounter: number,
+): {
+  nextClaimedMilestones: string[];
+  nextCredits: number;
+  nextEventCounter: number;
+  unlockedEvent: LogbookMilestoneEvent | null;
+} {
+  const bonuses = getLogbookMilestoneBonuses(logbook);
+  const claimedSet = new Set(claimedMilestoneIds);
+  let nextCredits = Math.max(0, Math.floor(currentCredits));
+  let nextEventCounter = eventCounter;
+  let unlockedEvent: LogbookMilestoneEvent | null = null;
+  let mutated = false;
+
+  for (const m of SURVEY_MILESTONES) {
+    if (bonuses.discoveredCount >= m.requiredCount && !claimedSet.has(m.id)) {
+      claimedSet.add(m.id);
+      mutated = true;
+      nextCredits += m.creditGrant;
+      nextEventCounter += 1;
+      unlockedEvent = {
+        id: nextEventCounter,
+        milestoneId: m.id,
+        title: m.title,
+        creditsAwarded: m.creditGrant,
+        bonusSummary: m.rewardSummary,
+        ...(m.unlockedBlueprintLabel
+          ? { unlockedBlueprintName: m.unlockedBlueprintLabel }
+          : {}),
+      };
+    }
+  }
+
+  return {
+    nextClaimedMilestones: mutated
+      ? Array.from(claimedSet)
+      : (claimedMilestoneIds as string[]),
+    nextCredits,
+    nextEventCounter,
+    unlockedEvent,
   };
 }

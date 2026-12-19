@@ -8,6 +8,7 @@ import {
 } from '../../types/universe';
 import {
   detectGalaxyPreset,
+  formatArchetypeLabel,
   formatBioSpeciesHabitat,
   formatBioSpeciesName,
   formatPhenomenonKindName,
@@ -17,6 +18,7 @@ import {
   formatSectorKindLabel,
   formatStarClassification,
   formatTagLabel,
+  getArchetypeAccentColor,
   getBioSpeciesAccentColor,
   getPhenomenonAccentColor,
   getSectorOutpost,
@@ -86,10 +88,28 @@ export const DrawerTelemetryView: React.FC<DrawerTelemetryViewProps> = ({
           <h3 className="font-display text-xl font-semibold text-slate-50 mt-0.5 truncate">
             {sector.name}
           </h3>
-          <p className="text-sm text-slate-400 mt-0.5">
-            {formatSectorKindLabel(sector)}
-            {sector.nebula.isNebula ? ' · Inside Nebula Cloud' : ''}
-          </p>
+          <div className="flex items-center flex-wrap gap-2 mt-1">
+            <span
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border font-mono text-[10px] font-medium uppercase tracking-wider"
+              style={{
+                borderColor: `${getArchetypeAccentColor(sector.archetype)}55`,
+                backgroundColor: `${getArchetypeAccentColor(sector.archetype)}18`,
+                color: getArchetypeAccentColor(sector.archetype),
+              }}
+            >
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{
+                  backgroundColor: getArchetypeAccentColor(sector.archetype),
+                }}
+              />
+              {formatArchetypeLabel(sector.archetype)}
+            </span>
+            <span className="text-xs sm:text-sm text-slate-400">
+              {formatSectorKindLabel(sector)}
+              {sector.nebula.isNebula ? ' · Inside Nebula Cloud' : ''}
+            </span>
+          </div>
         </div>
 
         {state.activeWaypoint && (

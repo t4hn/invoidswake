@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Anchor,
   ChevronLeft,
+  Coins,
   Compass,
   Flame,
   Package,
@@ -15,12 +16,13 @@ import {
   StationDeckLevelId,
   UniverseState,
 } from '../../types/universe';
+import { formatCredits } from '../../simulation/engine';
 import {
   DEFAULT_STATION_DECK_ORDER,
   formatStationDeckCode,
   sanitizeStationDeckOrder,
 } from '../../simulation/stationLayout';
-import { BridgeDeckView } from './BridgeDeckView';
+import { BridgeDeckView, BridgeFeedback } from './BridgeDeckView';
 import {
   RefineryDeckView,
   RefineryFeedback,
@@ -38,6 +40,7 @@ import {
 
 export type OutpostTab = StationDeckId;
 export type {
+  BridgeFeedback,
   RefineryFeedback,
   RepairUpgradeFeedback,
   ShipyardFeedback,
@@ -49,12 +52,20 @@ export interface StationModalProps {
   initialTab?: OutpostTab;
   state: UniverseState;
   deckOrder?: readonly StationDeckLevelId[];
+  lastBridgeFeedback?: BridgeFeedback | null;
   lastTransferFeedback?: StorageTransferFeedback | null;
   lastRefineryFeedback?: RefineryFeedback | null;
   lastRepairUpgradeFeedback?: RepairUpgradeFeedback | null;
   lastShipyardFeedback?: ShipyardFeedback | null;
   onClose: () => void;
   onChangeDeckOrder?: (nextOrder: StationDeckLevelId[]) => void;
+  onAcceptContract: (contractId: string) => void;
+  onAbandonContract: (contractId: string) => void;
+  onClaimContract: (contractId: string) => void;
+  onTogglePinContract: (contractId: string) => void;
+  onRefreshContracts: () => void;
+  onPlotRoute: (gridX: number, gridY: number, label?: string) => void;
+  onDismissSalvageLead: (leadId: string) => void;
   onBoardShip: (shipId: string) => void;
   onRenameShip: (shipId: string, newName: string) => void;
   onConstructShip: (hullType: ShipHullType) => void;
@@ -116,12 +127,20 @@ export const StationModal: React.FC<StationModalProps> = ({
   initialTab = 'HUB',
   state,
   deckOrder = DEFAULT_STATION_DECK_ORDER,
+  lastBridgeFeedback = null,
   lastTransferFeedback = null,
   lastRefineryFeedback = null,
   lastRepairUpgradeFeedback = null,
   lastShipyardFeedback = null,
   onClose,
   onChangeDeckOrder,
+  onAcceptContract,
+  onAbandonContract,
+  onClaimContract,
+  onTogglePinContract,
+  onRefreshContracts,
+  onPlotRoute,
+  onDismissSalvageLead,
   onBoardShip,
   onRenameShip,
   onConstructShip,
@@ -223,6 +242,10 @@ export const StationModal: React.FC<StationModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <div className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-amber-400/40 bg-amber-950/40 font-mono text-[11px] font-semibold text-amber-200 tabular-nums">
+              <Coins className="w-3.5 h-3.5 text-amber-300" />
+              <span>{formatCredits(state.credits)}</span>
+            </div>
             {isDocked && (
               <button
                 type="button"
@@ -288,7 +311,21 @@ export const StationModal: React.FC<StationModalProps> = ({
           )}
 
           {activeDeck === 'BRIDGE' && (
-            <BridgeDeckView state={state} stationLabel={stationLabel} />
+            <BridgeDeckView
+              state={state}
+              stationLabel={stationLabel}
+              lastFeedback={lastBridgeFeedback}
+              onAcceptContract={onAcceptContract}
+              onAbandonContract={onAbandonContract}
+              onClaimContract={onClaimContract}
+              onTogglePinContract={onTogglePinContract}
+              onRefreshContracts={onRefreshContracts}
+              onPlotRoute={(q, r, label) => {
+                onPlotRoute(q, r, label);
+                onClose();
+              }}
+              onDismissSalvageLead={onDismissSalvageLead}
+            />
           )}
 
           {activeDeck === 'SHIPYARD' && (

@@ -251,6 +251,10 @@ export const SectorChartModal: React.FC<SectorChartModalProps> = ({
     selectedCoords.y,
   );
   const selectedSector = state.sectors[selKey];
+  const selectedLead =
+    state.salvageLeads.find(
+      (l) => !l.resolved && l.targetSectorKey === selKey,
+    ) ?? null;
   const isSelectedCurrent =
     selectedCoords.x === state.currentGridX &&
     selectedCoords.y === state.currentGridY;
@@ -272,22 +276,26 @@ export const SectorChartModal: React.FC<SectorChartModalProps> = ({
   const peekSectorTitle =
     selectedDiscovery === 'VISITED' && selectedSector
       ? selectedSector.name
-      : selectedDiscovery === 'SCANNED' && selectedSector
-        ? selectedSector.kind === 'EXOTIC_SYSTEM'
-          ? 'Exotic Signature'
-          : selectedSector.stars.length > 0
-            ? 'Stellar Signature'
-            : selectedSector.nebula.isNebula
-              ? 'Nebula Gas Cloud'
-              : 'Empty Deep Space'
-        : 'Unexplored Space';
+      : selectedLead
+        ? selectedLead.title
+        : selectedDiscovery === 'SCANNED' && selectedSector
+          ? selectedSector.kind === 'EXOTIC_SYSTEM'
+            ? 'Exotic Signature'
+            : selectedSector.stars.length > 0
+              ? 'Stellar Signature'
+              : selectedSector.nebula.isNebula
+                ? 'Nebula Gas Cloud'
+                : 'Empty Deep Space'
+          : 'Unexplored Space';
 
   const peekStatusLabel =
     selectedDiscovery === 'VISITED'
       ? 'Charted'
-      : selectedDiscovery === 'SCANNED'
-        ? 'Scanned'
-        : 'Unexplored';
+      : selectedLead
+        ? 'Decoded Lead'
+        : selectedDiscovery === 'SCANNED'
+          ? 'Scanned'
+          : 'Unexplored';
 
   return (
     <div
@@ -409,7 +417,13 @@ export const SectorChartModal: React.FC<SectorChartModalProps> = ({
                       if (isRouteTarget) {
                         onClearRoute();
                       } else {
-                        onPlotRoute(selectedCoords.x, selectedCoords.y);
+                        onPlotRoute(
+                          selectedCoords.x,
+                          selectedCoords.y,
+                          selectedLead
+                            ? `Lead: ${selectedLead.targetSectorName}`
+                            : undefined,
+                        );
                       }
                     }}
                     aria-label={
@@ -536,10 +550,12 @@ export const SectorChartModal: React.FC<SectorChartModalProps> = ({
                 selectedCoords={selectedCoords}
                 selectedDiscovery={selectedDiscovery}
                 selectedSector={selectedSector}
+                selectedLead={selectedLead}
                 isSelectedHome={isSelectedHome}
                 homeBase={state.homeBase}
                 onSetHomeBase={onSetHomeBase}
                 onRenameHomeBase={onRenameHomeBase}
+                onPlotRoute={onPlotRoute}
               />
             ) : (
               <SectorBookmarksTab

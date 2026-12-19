@@ -1,6 +1,6 @@
 import React, { RefObject } from 'react';
-import { Cpu, Flame, Navigation, Package, Radar, Sparkles, X, Zap } from 'lucide-react';
-import type { ActiveSalvageFuseHud } from '../hooks/cockpitSnapshot';
+import { CheckCircle2, ClipboardList, Cpu, Flame, Navigation, Package, Radar, Sparkles, X, Zap } from 'lucide-react';
+import type { ActiveSalvageFuseHud, TrackedContractHud } from '../hooks/cockpitSnapshot';
 import { ToastMessage } from '../hooks/useToast';
 import { formatDamageCauseLabel } from '../simulation/engine';
 import type { RouteGuidance } from '../simulation/routing';
@@ -37,6 +37,7 @@ export interface FlightHudCockpitSlice {
   flareShimmerIntensity: number;
   routeGuidance: RouteGuidance | null;
   activeSalvageFuse: ActiveSalvageFuseHud | null;
+  trackedContract: TrackedContractHud | null;
 }
 
 export interface FlightHudOverlaysProps {
@@ -190,6 +191,37 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
                 >
                   <X className="w-3 h-3" />
                 </button>
+              </div>
+            )}
+
+            {cockpit.trackedContract && (
+              <div
+                className={`px-2.5 py-1 rounded-md font-mono text-[10px] sm:text-[11px] tracking-wide flex items-center gap-1.5 whitespace-nowrap tabular-nums shadow-md ${
+                  cockpit.trackedContract.completed
+                    ? 'border border-emerald-400/60 bg-[#051F17]/90 text-emerald-200'
+                    : 'border border-sky-400/45 bg-[#071626]/85 text-sky-200'
+                }`}
+              >
+                {cockpit.trackedContract.completed ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                ) : (
+                  <ClipboardList className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                )}
+                <span className="truncate max-w-[140px] sm:max-w-[185px]">
+                  {cockpit.trackedContract.title}
+                </span>
+                <span className="opacity-65">·</span>
+                <span
+                  className={
+                    cockpit.trackedContract.completed
+                      ? 'font-semibold text-emerald-300'
+                      : 'font-semibold text-sky-300'
+                  }
+                >
+                  {cockpit.trackedContract.completed
+                    ? 'CLAIM AT BRIDGE'
+                    : `${cockpit.trackedContract.progress}/${cockpit.trackedContract.target}`}
+                </span>
               </div>
             )}
 

@@ -99,6 +99,17 @@ import { tickRefineryJobs } from './refinery';
 import { tickShipyardJobs } from './shipyard';
 import { reconcileRouteAfterWarp } from './routing';
 import { stepSalvageSimulation } from './salvage';
+import {
+  advanceContractsOnHarvest,
+  advanceContractsOnSalvage,
+  advanceContractsOnSectorVisit,
+  generateContractBoard,
+} from './contracts';
+import {
+  resolveSalvageLeadsOnArrival,
+  tryDecodeSalvageLead,
+} from './leads';
+import { getLogbookMilestoneBonuses } from './logbook';
 
 export {
   ASTEROID_NODE_REGEN_DURATION,
@@ -185,6 +196,34 @@ export {
   findActiveSalvageTarget,
   stepSalvageSimulation,
 } from './salvage';
+export {
+  abandonSurveyContract,
+  acceptSurveyContract,
+  claimSurveyContract,
+  CONTRACT_BOARD_SIZE,
+  formatContractCategoryLabel,
+  formatContractTierLabel,
+  formatCredits,
+  generateContractBoard,
+  getEffectiveContractRewardCredits,
+  getPinnedOrFirstActiveContract,
+  getUnlockedContractMaxTier,
+  MAX_ACTIVE_CONTRACTS,
+  refreshContractBoard,
+  togglePinSurveyContract,
+} from './contracts';
+export {
+  dismissSalvageLead,
+  formatSalvageLeadKindLabel,
+  getLeadHopsFrom,
+  resolveSalvageLeadsOnArrival,
+  tryDecodeSalvageLead,
+} from './leads';
+export {
+  evaluateNewLogbookMilestones,
+  getLogbookMilestoneBonuses,
+  getSurveyMilestoneById,
+} from './logbook';
 export {
   formatSalvageHazardLabel,
   formatSalvagePoiKindName,
@@ -318,6 +357,22 @@ export function createUniverseState(
     activeShipId: DEFAULT_ACTIVE_SHIP_ID,
     hangarShips: starterHangarShips,
     outpostWarehouse: {},
+    credits: 0,
+    offeredContracts: generateContractBoard({
+      globalSeed,
+      revision: 0,
+      completedContractsCount: 0,
+      logbook: {},
+      activeContracts: [],
+    }),
+    activeContracts: [],
+    completedContractsCount: 0,
+    contractBoardRevision: 0,
+    lastContractEvent: null,
+    salvageLeads: [],
+    lastSalvageLeadEvent: null,
+    claimedLogbookMilestones: [],
+    lastLogbookMilestoneEvent: null,
     refineryJobs: [],
     refineryCompletedCounter: 0,
     shipyardJobs: [],
@@ -524,6 +579,14 @@ export function updateSimulation(
 
   let { x, y, vx, vy, angle } = state.ship;
   const activeSpec = getActiveShipSpec(state.hangarShips, state.activeShipId);
+  const milestoneBonuses = getLogbookMilestoneBonuses(state.logbook);
+  const effectiveSightingRangeMult =
+    activeSpec.sightingRangeMultiplier * milestoneBonuses.scannerRangeMultiplier;
+  let credits = state.credits;
+  let activeContracts = state.activeContracts;
+  let lastContractEvent = state.lastContractEvent;
+  let salvageLeads = state.salvageLeads;
+  let lastSalvageLeadEvent = state.lastSalvageLeadEvent;
   const activeSector = getCurrentSector(state);
   const activeOutpost = getSectorOutpost(activeSector, state.homeBase);
   const outpostPlanet = activeOutpost
@@ -1012,7 +1075,7 @@ export function updateSimulation(
     },
     worldTime,
     dt,
-    activeSpec.sightingRangeMultiplier,
+    effectiveSightingRangeMult,
   );
   let ecology = ecoResult.nextEcology;
 
@@ -1091,7 +1154,7 @@ export function updateSimulation(
     worldTime,
     dt,
     false,
-    activeSpec.sightingRangeMultiplier,
+    effectiveSightingRangeMult,
   );
   let phenomenaState = phenResult.nextState;
 
@@ -1357,6 +1420,36 @@ export function updateSimulation(
         };
       }
     }
+
+    // Advance active sector-survey contracts on newly discovered sectors
+    const surveyContractRes = advanceContractsOnSectorVisit(
+      activeContracts,
+      enteredSector,
+      newlyDiscovered,
+      eventCounter,
+      worldTime,
+    );
+    activeContracts = surveyContractRes.nextActiveContracts;
+    eventCounter = surveyContractRes.nextEventCounter;
+    if (surveyContractRes.completedEvent) {
+      lastContractEvent = surveyContractRes.completedEvent;
+    }
+
+    // Resolve any active Salvage-Triggered Leads whose target sector we just reached
+    const leadArrivalRes = resolveSalvageLeadsOnArrival({
+      salvageLeads,
+      arrivedQ: currentGridX,
+      arrivedR: currentGridY,
+      credits,
+      eventCounter,
+    });
+    salvageLeads = leadArrivalRes.nextSalvageLeads;
+    credits = leadArrivalRes.nextCredits;
+    eventCounter = leadArrivalRes.nextEventCounter;
+    if (leadArrivalRes.arrivedEvent) {
+      lastSalvageLeadEvent = leadArrivalRes.arrivedEvent;
+    }
+
     warpFlashAlpha = 1;
     warpFlashDirection = exitDir;
     warpFlashBlocked = false;
@@ -1413,7 +1506,9 @@ export function updateSimulation(
     activeSpec,
     MINING_BEAM_MAX_RANGE,
   );
-  const extractionSpeedMult = getShipExtractionSpeedMultiplier(activeSpec);
+  const extractionSpeedMult =
+    getShipExtractionSpeedMultiplier(activeSpec) *
+    milestoneBonuses.extractionSpeedMultiplier;
   const rawMiningBeam =
     exitDir !== null
       ? createIdleMiningBeamState()
@@ -1549,6 +1644,13 @@ export function updateSimulation(
             const accentColor =
               resDef?.accentColor ?? itemDef?.accentColor ?? '#FBBF24';
 
+            const minedPlanet =
+              rawMiningBeam.impactKind === 'PLANET'
+                ? currentBeamSector.planets.find(
+                    (p) => p.id === rawMiningBeam.targetId,
+                  )
+                : undefined;
+
             eventCounter += 1;
             lastMiningHarvestEvent = {
               id: eventCounter,
@@ -1557,7 +1659,29 @@ export function updateSimulation(
               quantity: added,
               targetName: resolved.targetName,
               accentColor,
+              context: {
+                sourceKind:
+                  rawMiningBeam.impactKind === 'PLANET'
+                    ? 'PLANET'
+                    : rawMiningBeam.impactKind === 'MOON'
+                      ? 'MOON'
+                      : 'ASTEROID_BELT',
+                ...(minedPlanet ? { planetCategory: minedPlanet.category } : {}),
+                regionKind: currentBeamSector.regionKind,
+              },
             };
+
+            const miningContractRes = advanceContractsOnHarvest(
+              activeContracts,
+              lastMiningHarvestEvent,
+              eventCounter,
+              worldTime,
+            );
+            activeContracts = miningContractRes.nextActiveContracts;
+            eventCounter = miningContractRes.nextEventCounter;
+            if (miningContractRes.completedEvent) {
+              lastContractEvent = miningContractRes.completedEvent;
+            }
 
             pushMiningPickup({
               x: x + (rawMiningBeam.endX - x) * 0.36,
@@ -1666,7 +1790,8 @@ export function updateSimulation(
       hangarShips,
       activeShipId: state.activeShipId,
       cargoSlots: activeSpec.cargoSlots,
-      extractionSpeedMultiplier: extractionSpeedMult,
+      extractionSpeedMultiplier:
+        extractionSpeedMult * milestoneBonuses.salvageSpeedMultiplier,
       salvageStates,
       activeSalvageFuses,
       salvageBlastEffects,
@@ -1686,6 +1811,39 @@ export function updateSimulation(
     salvageFuseAlarmCounter = salvageRes.salvageFuseAlarmCounter;
     if (salvageRes.completionEvent) {
       lastSalvageEvent = salvageRes.completionEvent;
+
+      // Advance active salvage contracts
+      const salvageContractRes = advanceContractsOnSalvage(
+        activeContracts,
+        salvageRes.completionEvent,
+        eventCounter,
+        worldTime,
+      );
+      activeContracts = salvageContractRes.nextActiveContracts;
+      eventCounter = salvageContractRes.nextEventCounter;
+      if (salvageContractRes.completedEvent) {
+        lastContractEvent = salvageContractRes.completedEvent;
+      }
+
+      // Decode a multi-hop Salvage Lead / Distress Signal and auto-plot via routing.ts when idle
+      const decodedLeadRes = tryDecodeSalvageLead({
+        globalSeed: state.globalSeed,
+        galaxyConfig: state.galaxyConfig,
+        currentGridX,
+        currentGridY,
+        discovery,
+        salvageLeads,
+        galacticRoute,
+        salvageEvent: salvageRes.completionEvent,
+        worldTime,
+        eventCounter,
+      });
+      salvageLeads = decodedLeadRes.nextSalvageLeads;
+      galacticRoute = decodedLeadRes.nextGalacticRoute;
+      eventCounter = decodedLeadRes.nextEventCounter;
+      if (decodedLeadRes.leadEvent) {
+        lastSalvageLeadEvent = decodedLeadRes.leadEvent;
+      }
     }
     if (salvageRes.detonationEvent) {
       lastSalvageDetonationEvent = salvageRes.detonationEvent;
@@ -1772,6 +1930,17 @@ export function updateSimulation(
   miningCargoFullCounter = scoopResult.miningCargoFullCounter;
   if (scoopResult.harvestEvent) {
     lastMiningHarvestEvent = scoopResult.harvestEvent;
+    const scoopContractRes = advanceContractsOnHarvest(
+      activeContracts,
+      scoopResult.harvestEvent,
+      eventCounter,
+      worldTime,
+    );
+    activeContracts = scoopContractRes.nextActiveContracts;
+    eventCounter = scoopContractRes.nextEventCounter;
+    if (scoopContractRes.completedEvent) {
+      lastContractEvent = scoopContractRes.completedEvent;
+    }
   }
   if (scoopResult.pickupReadout) {
     pushMiningPickup(scoopResult.pickupReadout);
@@ -1906,11 +2075,11 @@ export function updateSimulation(
     );
   }
 
-  // Advance active timed Refinery & Processing jobs at the Home Outpost
+  // Advance active timed Refinery & Processing jobs at the Home Outpost (boosted by Logbook milestones)
   const refineryTick = tickRefineryJobs(
     state.refineryJobs,
     state.outpostWarehouse,
-    dt,
+    dt * milestoneBonuses.refinerySpeedMultiplier,
   );
   const refineryCompletedCounter =
     state.refineryCompletedCounter + refineryTick.completedBatchesCount;
@@ -1936,6 +2105,11 @@ export function updateSimulation(
     currentGridY,
     hangarShips,
     outpostWarehouse: refineryTick.nextWarehouse,
+    credits,
+    activeContracts,
+    lastContractEvent,
+    salvageLeads,
+    lastSalvageLeadEvent,
     refineryJobs: refineryTick.nextJobs,
     refineryCompletedCounter,
     shipyardJobs: shipyardTick.nextJobs,

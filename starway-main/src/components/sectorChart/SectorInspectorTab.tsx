@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Home, Pencil, X } from 'lucide-react';
+import { Check, Home, Navigation, Pencil, Radio, X } from 'lucide-react';
 import {
+  formatCredits,
+  formatSalvageLeadKindLabel,
+} from '../../simulation/engine';
+import {
+  formatArchetypeLabel,
+  formatArchetypeSubtitle,
   formatBioSpeciesHabitat,
   formatBioSpeciesName,
   formatPhenomenonKindName,
@@ -9,12 +15,14 @@ import {
   formatSectorKindLabel,
   formatStarClassification,
   formatTagLabel,
+  getArchetypeAccentColor,
   getBioSpeciesAccentColor,
   getPhenomenonAccentColor,
 } from '../../simulation/worldGen';
 import {
   DiscoveryState,
   HomeBaseConfig,
+  SalvageLead,
   SectorData,
 } from '../../types/universe';
 
@@ -22,20 +30,24 @@ export interface SectorInspectorTabProps {
   selectedCoords: { x: number; y: number };
   selectedDiscovery: DiscoveryState;
   selectedSector: SectorData | undefined;
+  selectedLead?: SalvageLead | null;
   isSelectedHome: boolean;
   homeBase: HomeBaseConfig | null;
   onSetHomeBase: (gridX: number, gridY: number, stationName?: string) => void;
   onRenameHomeBase: (stationName: string) => void;
+  onPlotRoute?: (gridX: number, gridY: number, label?: string) => void;
 }
 
 export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
   selectedCoords,
   selectedDiscovery,
   selectedSector,
+  selectedLead = null,
   isSelectedHome,
   homeBase,
   onSetHomeBase,
   onRenameHomeBase,
+  onPlotRoute,
 }) => {
   const [confirmingRelocate, setConfirmingRelocate] = useState<boolean>(false);
   const [editingStationName, setEditingStationName] = useState<boolean>(false);
@@ -49,10 +61,35 @@ export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
   if (selectedDiscovery === 'VISITED' && selectedSector) {
     return (
       <div className="space-y-4 pb-3">
-        {/* System Type & Galactic Region */}
-        <div className="text-xs text-slate-400">
-          {formatSectorKindLabel(selectedSector)} ·{' '}
-          {formatRegionLabel(selectedSector.regionKind)}
+        {/* System Archetype, Type & Galactic Region */}
+        <div className="space-y-1.5">
+          <div className="flex items-center flex-wrap gap-2">
+            <span
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border font-mono text-[10.5px] font-medium uppercase tracking-wider"
+              style={{
+                borderColor: `${getArchetypeAccentColor(selectedSector.archetype)}55`,
+                backgroundColor: `${getArchetypeAccentColor(selectedSector.archetype)}18`,
+                color: getArchetypeAccentColor(selectedSector.archetype),
+              }}
+            >
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{
+                  backgroundColor: getArchetypeAccentColor(
+                    selectedSector.archetype,
+                  ),
+                }}
+              />
+              {formatArchetypeLabel(selectedSector.archetype)}
+            </span>
+            <span className="font-mono text-[11px] text-slate-400">
+              {formatArchetypeSubtitle(selectedSector.archetype)}
+            </span>
+          </div>
+          <div className="text-xs text-slate-400">
+            {formatSectorKindLabel(selectedSector)} ·{' '}
+            {formatRegionLabel(selectedSector.regionKind)}
+          </div>
         </div>
 
         {/* Home Base / Frontier Outpost Assignment */}
@@ -313,9 +350,52 @@ export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
     );
   }
 
+  const renderLeadCard = () => {
+    if (!selectedLead || selectedLead.resolved) return null;
+    return (
+      <div className="rounded-xl border border-purple-500/45 bg-purple-950/25 p-3.5 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-purple-200">
+            <Radio className="w-3.5 h-3.5 text-purple-300" />
+            {formatSalvageLeadKindLabel(selectedLead.kind)}
+          </span>
+          <span className="font-mono text-[10.5px] text-amber-300 tabular-nums">
+            +{formatCredits(selectedLead.bonusCredits)} arrival bonus
+          </span>
+        </div>
+        <div className="font-display text-sm font-semibold text-slate-100">
+          {selectedLead.title}
+        </div>
+        <p className="text-xs text-slate-300 leading-relaxed">
+          {selectedLead.signalDetail}
+        </p>
+        <div className="font-mono text-[10px] text-slate-400">
+          Decoded from {selectedLead.sourcePoiName}
+        </div>
+        {onPlotRoute && (
+          <button
+            type="button"
+            onClick={() =>
+              onPlotRoute(
+                selectedLead.targetQ,
+                selectedLead.targetR,
+                `Lead: ${selectedLead.targetSectorName}`,
+              )
+            }
+            className="w-full py-1.5 px-3 rounded-lg border border-emerald-400/55 bg-emerald-950/50 hover:bg-emerald-900/70 text-emerald-100 font-mono text-[10.5px] uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <Navigation className="w-3.5 h-3.5" />
+            Plot Route to Lead
+          </button>
+        )}
+      </div>
+    );
+  };
+
   if (selectedDiscovery === 'SCANNED' && selectedSector) {
     return (
       <div className="space-y-3 pb-3">
+        {renderLeadCard()}
         <h4 className="font-display text-sm sm:text-base font-semibold text-slate-100">
           {selectedSector.kind === 'EXOTIC_SYSTEM'
             ? 'Exotic Gravitational Signature'
@@ -348,14 +428,17 @@ export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
   }
 
   return (
-    <div className="space-y-2 pb-3">
-      <h4 className="font-display text-sm sm:text-base font-semibold text-slate-300">
-        Unexplored Space
-      </h4>
-      <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
-        Beyond sensor range. Warp into an adjacent sector to scan this
-        coordinate.
-      </p>
+    <div className="space-y-3 pb-3">
+      {renderLeadCard()}
+      <div className="space-y-2">
+        <h4 className="font-display text-sm sm:text-base font-semibold text-slate-300">
+          Unexplored Space
+        </h4>
+        <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+          Beyond sensor range. Warp into an adjacent sector to scan this
+          coordinate.
+        </p>
+      </div>
     </div>
   );
 };

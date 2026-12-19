@@ -7,6 +7,7 @@ import type {
   SalvagePoiResolution,
   SavedOptions,
 } from './common';
+import type { SalvageLead, SurveyContract } from './contracts';
 import type { RefineryJob, WarehouseInventory } from './inventory';
 import type { LogbookEntry } from './scanner';
 import type { HomeBaseConfig, OwnedShip, ShipyardJob } from './ship';
@@ -44,6 +45,13 @@ export interface HeliosSaveData {
   activeShipId: string;
   hangarShips: OwnedShip[];
   outpostWarehouse?: WarehouseInventory;
+  credits?: number;
+  offeredContracts?: SurveyContract[];
+  activeContracts?: SurveyContract[];
+  completedContractsCount?: number;
+  contractBoardRevision?: number;
+  salvageLeads?: SalvageLead[];
+  claimedLogbookMilestones?: string[];
   refineryJobs?: RefineryJob[];
   shipyardJobs?: ShipyardJob[];
   homeBase: HomeBaseConfig | null;

@@ -125,26 +125,36 @@ export function evaluateSolarFlares(
   if (sector.stars.length === 0) return [];
   const flares: SolarFlareEvent[] = [];
 
+  const isForge = sector.archetype === 'FORGE_SYSTEM';
+
   for (const star of sector.stars) {
     if (star.objectKind !== 'MAIN_SEQUENCE') continue;
     const cls = star.spectralClass;
-    if (cls !== 'M' && cls !== 'K' && cls !== 'B') continue;
+    if (!isForge && cls !== 'M' && cls !== 'K' && cls !== 'B') continue;
 
     const starPos = getStarPosition(star, worldTime);
     const starSeed = hashStringToSeed(`${sector.key}::FLARE::${star.id}`);
-    const channelCount = 2;
+    const channelCount = isForge ? 4 : 2;
 
     const flareColors =
-      cls === 'B'
-        ? { color: '#93C5FD', coreColor: '#F0F9FF' }
-        : cls === 'K'
-          ? { color: '#FB923C', coreColor: '#FEF3C7' }
-          : { color: '#F87171', coreColor: '#FDE68A' };
+      cls === 'O'
+        ? { color: '#60A5FA', coreColor: '#F0F9FF' }
+        : cls === 'B'
+          ? { color: '#93C5FD', coreColor: '#F0F9FF' }
+          : cls === 'A' || cls === 'F'
+            ? { color: '#FDE68A', coreColor: '#FFFBEB' }
+            : cls === 'K'
+              ? { color: '#FB923C', coreColor: '#FEF3C7' }
+              : { color: '#F87171', coreColor: '#FDE68A' };
 
     for (let ch = 0; ch < channelCount; ch++) {
-      const cyclePeriod = 11.5 + hashUnitFloat(starSeed, ch * 17 + 1) * 6.5;
+      const cyclePeriod = isForge
+        ? 6.4 + hashUnitFloat(starSeed, ch * 17 + 1) * 4.2
+        : 11.5 + hashUnitFloat(starSeed, ch * 17 + 1) * 6.5;
       const phaseOffset = hashUnitFloat(starSeed, ch * 17 + 2) * cyclePeriod;
-      const activeDuration = 4.6 + hashUnitFloat(starSeed, ch * 17 + 3) * 2.2;
+      const activeDuration = isForge
+        ? 4.6 + hashUnitFloat(starSeed, ch * 17 + 3) * 2.4
+        : 4.6 + hashUnitFloat(starSeed, ch * 17 + 3) * 2.2;
 
       const t = worldTime + phaseOffset;
       const cycleIndex = Math.floor(t / cyclePeriod);
@@ -159,9 +169,11 @@ export function evaluateSolarFlares(
       const angle =
         hashUnitFloat(starSeed, cycleIndex * 31 + ch * 13 + 7) * Math.PI * 2;
       const angularHalfSpan =
-        0.24 + hashUnitFloat(starSeed, cycleIndex * 31 + ch * 13 + 9) * 0.2;
+        (isForge ? 0.28 : 0.24) +
+        hashUnitFloat(starSeed, cycleIndex * 31 + ch * 13 + 9) * 0.2;
       const heightMult =
-        1.15 + hashUnitFloat(starSeed, cycleIndex * 31 + ch * 13 + 11) * 0.7;
+        (isForge ? 1.38 : 1.15) +
+        hashUnitFloat(starSeed, cycleIndex * 31 + ch * 13 + 11) * (isForge ? 0.85 : 0.7);
 
       flares.push({
         id: `${star.id}-flare-${ch}-${cycleIndex}`,

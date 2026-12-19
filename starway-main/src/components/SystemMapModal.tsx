@@ -31,12 +31,14 @@ import {
 } from '../simulation/hexMath';
 import { getActiveShipSpec } from '../simulation/ships';
 import {
+  formatArchetypeLabel,
   formatBioSpeciesName,
   formatPhenomenonKindName,
   formatPlanetCategory,
   formatRegionLabel,
   formatSectorKindLabel,
   formatStarClassification,
+  getArchetypeAccentColor,
   getAsteroidTransform,
   getMoonPosition,
   getOutpostPosition,
@@ -235,11 +237,13 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
                   ? ` · ${poi.salvageContext}`
                   : ''
           }`
-        : poi.kind === 'ROGUE_PLANET'
-          ? 'Rogue Planet'
-          : poi.kind === 'COMET_CLUSTER'
-            ? 'Comet Cluster'
-            : 'Dense Nebula Pocket';
+        : poi.kind === 'ANCIENT_RUINS'
+          ? 'Ancient Ruins'
+          : poi.kind === 'ROGUE_PLANET'
+            ? 'Rogue Planet'
+            : poi.kind === 'COMET_CLUSTER'
+              ? 'Comet Cluster'
+              : 'Dense Nebula Pocket';
       list.push({
         kind: 'POI',
         id: poi.id,
@@ -660,8 +664,18 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
               SYSTEM MAP · SECTOR ({sector.gridX}, {sector.gridY}) ·{' '}
               {formatRegionLabel(sector.regionKind)}
             </div>
-            <h2 className="font-display text-lg sm:text-xl font-semibold text-slate-50 truncate">
-              {sector.name}{' '}
+            <h2 className="font-display text-lg sm:text-xl font-semibold text-slate-50 flex items-center gap-2 flex-wrap">
+              <span className="truncate">{sector.name}</span>
+              <span
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[10px] font-medium uppercase tracking-wider shrink-0"
+                style={{
+                  borderColor: `${getArchetypeAccentColor(sector.archetype)}55`,
+                  backgroundColor: `${getArchetypeAccentColor(sector.archetype)}18`,
+                  color: getArchetypeAccentColor(sector.archetype),
+                }}
+              >
+                {formatArchetypeLabel(sector.archetype)}
+              </span>
               <span className="text-slate-400 font-normal text-sm">
                 · {formatSectorKindLabel(sector)}
               </span>

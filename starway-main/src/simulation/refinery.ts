@@ -8,6 +8,7 @@ import {
   UniverseState,
   WarehouseInventory,
 } from '../types/universe';
+import { getLogbookMilestoneBonuses } from './logbook';
 import { getActiveOwnedShip } from './ships';
 
 export interface RefinedMaterialDefinition {
@@ -43,6 +44,10 @@ export interface RefineryRecipe {
   processDurationSeconds: number;
   inputs: readonly RefineryInputCost[];
   summary: string;
+  /** Optional Logbook Survey Milestone ID required to unlock this special blueprint. */
+  requiredMilestoneId?: string;
+  /** Short badge label shown for milestone-unlocked blueprints. */
+  blueprintBadge?: string;
 }
 
 export interface QueueRefineryJobResult {
@@ -394,6 +399,58 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     inputs: [{ itemId: 'encrypted_black_box', quantity: 2 }],
     summary: 'Extract phase-locked crystal lattices from encrypted deep-space black boxes.',
   },
+
+  // --- ARCHIVIST MASTERWORK BLUEPRINTS (Unlocked via Galactic Logbook Milestone 4: 26 entries) ---
+  {
+    id: 'archivist-alloy-press',
+    name: 'Masterwork Alloy Press',
+    group: 'INDUSTRIAL',
+    outputItemId: 'reinforced_alloy',
+    outputQuantity: 2,
+    processDurationSeconds: 7,
+    inputs: [
+      { itemId: 'titanium_ore', quantity: 4 },
+      { itemId: 'iron_ore', quantity: 3 },
+    ],
+    summary:
+      'High-yield Archivist forging schematic producing double Reinforced Alloy with zero nickel loss.',
+    requiredMilestoneId: 'archivist',
+    blueprintBadge: 'Archivist Blueprint',
+  },
+  {
+    id: 'archivist-quantum-synthesis',
+    name: 'Archivist Quantum Synthesis',
+    group: 'ENERGY_EXOTIC',
+    outputItemId: 'quantum_matrix',
+    outputQuantity: 2,
+    processDurationSeconds: 14,
+    inputs: [
+      { itemId: 'encrypted_black_box', quantity: 1 },
+      { itemId: 'fused_power_core', quantity: 1 },
+      { itemId: 'quantum_crystal', quantity: 1 },
+    ],
+    summary:
+      'Resonant deep-archive synthesis combining salvage telemetry with crystal lattices for 2× Quantum Matrices.',
+    requiredMilestoneId: 'archivist',
+    blueprintBadge: 'Archivist Blueprint',
+  },
+  {
+    id: 'archivist-bio-matrix',
+    name: 'Archivist Bio-Catalyst Press',
+    group: 'XENOBIO',
+    outputItemId: 'bio_catalyst',
+    outputQuantity: 3,
+    processDurationSeconds: 12,
+    inputs: [
+      { itemId: 'leviathan_spores', quantity: 1 },
+      { itemId: 'aether_gel', quantity: 1 },
+      { itemId: 'water_ice', quantity: 2 },
+    ],
+    summary:
+      'Cross-species xenobiology synthesis yielding 3× Bio-Resonant Catalyst per batch.',
+    requiredMilestoneId: 'archivist',
+    blueprintBadge: 'Archivist Blueprint',
+  },
 ];
 
 export function isValidRefinedMaterialId(
@@ -437,6 +494,18 @@ export function getAvailableStationItemCount(
   return warehouseQty + shipQty;
 }
 
+export function isRefineryRecipeUnlocked(
+  state: Pick<UniverseState, 'logbook'>,
+  recipe: RefineryRecipe,
+): boolean {
+  if (!recipe.requiredMilestoneId) return true;
+  const bonuses = getLogbookMilestoneBonuses(state.logbook);
+  return (
+    bonuses.earnedMilestoneIds.includes(recipe.requiredMilestoneId) ||
+    bonuses.unlockedBlueprintIds.includes(recipe.id)
+  );
+}
+
 /**
  * Maximum whole batches of `recipe` currently affordable using Outpost Warehouse + active ship hold.
  */
@@ -445,6 +514,7 @@ export function getMaxRefinableBatches(
   recipe: RefineryRecipe,
 ): number {
   if (!state.ship.isDocked) return 0;
+  if (!isRefineryRecipeUnlocked(state, recipe)) return 0;
   if (recipe.inputs.length === 0) return 0;
   let maxBatches = Infinity;
   for (const input of recipe.inputs) {

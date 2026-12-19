@@ -22,6 +22,7 @@ import {
   SpectralClass,
   StarData,
   StellarObjectKind,
+  SystemArchetype,
   SystemMetadataTag,
 } from '../types/universe';
 import {
@@ -166,6 +167,21 @@ const NEBULA_PALETTES: readonly NebulaPaletteSpec[] = [
   { rgb: '244, 114, 182', secondaryRgb: '251, 146, 60', tintHex: '#F472B6' },
   { rgb: '52, 211, 153', secondaryRgb: '56, 189, 248', tintHex: '#34D399' },
 ];
+
+const BIO_SANCTUARY_PALETTES: readonly NebulaPaletteSpec[] = [
+  { rgb: '45, 212, 191', secondaryRgb: '52, 211, 153', tintHex: '#2DD4BF' },
+  { rgb: '34, 211, 238', secondaryRgb: '45, 212, 191', tintHex: '#22D3EE' },
+  { rgb: '52, 211, 153', secondaryRgb: '103, 232, 249', tintHex: '#34D399' },
+];
+
+const ANCIENT_RUINS_PREFIXES = [
+  'Monolith Array',
+  'Precursor Vault',
+  'Aether Spire',
+  'Relic Obelisk',
+  'Crystalline Conduit',
+  'Sunken Orrery',
+] as const;
 
 const SYSTEM_SYLLABLES_A = [
   'Hel',
@@ -493,17 +509,22 @@ export function sampleGalacticFields(
 function pickSpectralSpec(
   rng: SeededRng,
   regionKind: GalacticRegionKind,
+  allowedClasses?: readonly SpectralClass[],
 ): SpectralSpec {
-  const weights = SPECTRAL_SPECS.map((s) =>
+  const pool = allowedClasses
+    ? SPECTRAL_SPECS.filter((s) => allowedClasses.includes(s.spectralClass))
+    : SPECTRAL_SPECS;
+  const specs = pool.length > 0 ? pool : SPECTRAL_SPECS;
+  const weights = specs.map((s) =>
     regionKind === 'STAR_CLUSTER' ? s.baseWeight * s.clusterBoost : s.baseWeight,
   );
   const total = weights.reduce((a, b) => a + b, 0);
   let roll = rng.range(0, total);
-  for (let i = 0; i < SPECTRAL_SPECS.length; i++) {
+  for (let i = 0; i < specs.length; i++) {
     roll -= weights[i];
-    if (roll <= 0) return SPECTRAL_SPECS[i];
+    if (roll <= 0) return specs[i];
   }
-  return SPECTRAL_SPECS[4];
+  return specs[specs.length - 1] ?? SPECTRAL_SPECS[4];
 }
 
 function generateSystemName(
@@ -555,18 +576,23 @@ function buildPhysicalAsteroidClusters(
   innerRadius: number,
   outerRadius: number,
   baseOrbitSpeed: number,
+  options?: {
+    dense?: boolean;
+    palette?: readonly string[];
+  },
 ): PhysicalAsteroidData[] {
   const rng = new SeededRng(beltSeed ^ 0x51f15e);
-  const clusterCount = rng.int(5, 8);
+  const clusterCount = options?.dense ? rng.int(7, 10) : rng.int(5, 8);
   const asteroids: PhysicalAsteroidData[] = [];
-  const palette = ['#94A3B8', '#A8A29E', '#78716C', '#64748B'];
+  const palette = options?.palette ?? ['#94A3B8', '#A8A29E', '#78716C', '#64748B'];
 
   let idx = 0;
   for (let c = 0; c < clusterCount; c++) {
     const clusterAngle =
       (c * Math.PI * 2) / clusterCount + rng.range(-0.28, 0.28);
-    const clusterRadius = rng.range(innerRadius + 45, outerRadius - 45);
-    const rocksInCluster = rng.int(5, 8);
+    const pad = Math.min(45, (outerRadius - innerRadius) * 0.25);
+    const clusterRadius = rng.range(innerRadius + pad, outerRadius - pad);
+    const rocksInCluster = options?.dense ? rng.int(6, 9) : rng.int(5, 8);
 
     for (let r = 0; r < rocksInCluster; r++) {
       const angularSpread = rng.range(-0.085, 0.085);
@@ -592,14 +618,7 @@ function buildPhysicalAsteroidClusters(
   return asteroids;
 }
 
-/**
- * Assigns planet archetype deterministically from orbital distance and stellar luminosity.
- */
-function pickPlanetFromOrbitalZone(
-  rng: SeededRng,
-  orbitRadius: number,
-  totalLuminosity: number,
-): {
+interface PlanetAppearance {
   category: PlanetCategory;
   radius: number;
   color: string;
@@ -607,27 +626,12 @@ function pickPlanetFromOrbitalZone(
   atmosphereColor: string | null;
   hasRings: boolean;
   ringBands: PlanetRingBand[];
-} {
-  const effectiveLum = Math.max(0.14, totalLuminosity);
-  const insolation =
-    (Math.sqrt(effectiveLum) * 4000) / Math.max(875, orbitRadius);
+}
 
-  let category: PlanetCategory;
-  const r = rng.next();
-  if (insolation >= 2.25) {
-    category = r < 0.56 ? 'VOLCANIC' : 'SCORCHED';
-  } else if (insolation >= 1.38) {
-    category = r < 0.42 ? 'SCORCHED' : r < 0.85 ? 'ARID' : 'VOLCANIC';
-  } else if (insolation >= 0.78) {
-    category = r < 0.4 ? 'TERRAN' : r < 0.72 ? 'OCEANIC' : 'ARID';
-  } else if (insolation >= 0.42) {
-    category = r < 0.58 ? 'GAS_GIANT' : r < 0.88 ? 'ICE_GIANT' : 'ARID';
-  } else if (insolation >= 0.24) {
-    category = r < 0.44 ? 'ICE_GIANT' : r < 0.72 ? 'GAS_GIANT' : 'FROZEN';
-  } else {
-    category = r < 0.72 ? 'FROZEN' : 'ICE_GIANT';
-  }
-
+function buildPlanetAppearanceForCategory(
+  rng: SeededRng,
+  category: PlanetCategory,
+): PlanetAppearance {
   switch (category) {
     case 'VOLCANIC':
       return {
@@ -716,19 +720,91 @@ function pickPlanetFromOrbitalZone(
   }
 }
 
+/**
+ * Assigns planet archetype deterministically from orbital distance and stellar luminosity.
+ */
+function pickPlanetFromOrbitalZone(
+  rng: SeededRng,
+  orbitRadius: number,
+  totalLuminosity: number,
+  archetype: SystemArchetype = 'FRONTIER_STANDARD',
+): PlanetAppearance {
+  if (archetype === 'FORGE_SYSTEM') {
+    const category: PlanetCategory = rng.chance(0.56) ? 'VOLCANIC' : 'SCORCHED';
+    return buildPlanetAppearanceForCategory(rng, category);
+  }
+
+  if (archetype === 'BELT_CLUSTER') {
+    const r = rng.next();
+    const category: PlanetCategory =
+      r < 0.46 ? 'SCORCHED' : r < 0.82 ? 'ARID' : 'VOLCANIC';
+    return buildPlanetAppearanceForCategory(rng, category);
+  }
+
+  if (archetype === 'SHIP_GRAVEYARD') {
+    const category: PlanetCategory = rng.chance(0.55) ? 'FROZEN' : 'SCORCHED';
+    return buildPlanetAppearanceForCategory(rng, category);
+  }
+
+  if (archetype === 'RELIC_ANOMALY') {
+    const category: PlanetCategory = rng.chance(0.58) ? 'FROZEN' : 'SCORCHED';
+    return buildPlanetAppearanceForCategory(rng, category);
+  }
+
+  if (archetype === 'BIO_SANCTUARY') {
+    const r = rng.next();
+    const category: PlanetCategory =
+      r < 0.36
+        ? 'OCEANIC'
+        : r < 0.68
+          ? 'TERRAN'
+          : r < 0.86
+            ? 'GAS_GIANT'
+            : 'ICE_GIANT';
+    return buildPlanetAppearanceForCategory(rng, category);
+  }
+
+  const effectiveLum = Math.max(0.14, totalLuminosity);
+  const insolation =
+    (Math.sqrt(effectiveLum) * 4000) / Math.max(875, orbitRadius);
+
+  let category: PlanetCategory;
+  const r = rng.next();
+  if (insolation >= 2.25) {
+    category = r < 0.56 ? 'VOLCANIC' : 'SCORCHED';
+  } else if (insolation >= 1.38) {
+    category = r < 0.42 ? 'SCORCHED' : r < 0.85 ? 'ARID' : 'VOLCANIC';
+  } else if (insolation >= 0.78) {
+    category = r < 0.4 ? 'TERRAN' : r < 0.72 ? 'OCEANIC' : 'ARID';
+  } else if (insolation >= 0.42) {
+    category = r < 0.58 ? 'GAS_GIANT' : r < 0.88 ? 'ICE_GIANT' : 'ARID';
+  } else if (insolation >= 0.24) {
+    category = r < 0.44 ? 'ICE_GIANT' : r < 0.72 ? 'GAS_GIANT' : 'FROZEN';
+  } else {
+    category = r < 0.72 ? 'FROZEN' : 'ICE_GIANT';
+  }
+
+  return buildPlanetAppearanceForCategory(rng, category);
+}
+
 function buildExoticStar(
   rng: SeededRng,
   key: string,
   name: string,
+  forcedKind?: Exclude<StellarObjectKind, 'MAIN_SEQUENCE'>,
 ): StarData {
-  const roll = rng.next();
   let objectKind: StellarObjectKind;
-  if (roll < 0.42) {
-    objectKind = 'WHITE_DWARF';
-  } else if (roll < 0.74) {
-    objectKind = 'NEUTRON_STAR';
+  if (forcedKind) {
+    objectKind = forcedKind;
   } else {
-    objectKind = 'BLACK_HOLE';
+    const roll = rng.next();
+    if (roll < 0.42) {
+      objectKind = 'WHITE_DWARF';
+    } else if (roll < 0.74) {
+      objectKind = 'NEUTRON_STAR';
+    } else {
+      objectKind = 'BLACK_HOLE';
+    }
   }
 
   if (objectKind === 'WHITE_DWARF') {
@@ -832,29 +908,149 @@ function rollNaturalTags(
 }
 
 /**
- * Deterministic biome-weighted rare spaceborne life generator (~15-20% of sectors overall).
- * Rolls spawn chances directly within eligible biomes:
- * - Void Leviathans (1-2): ~25% chance in sectors tagged as Nebula Regions.
- * - Corona Mantas (2-4): ~20% chance in systems with an F, G, or K main-sequence star.
- * - Asteroid Swarmers (1-2 nest clusters): ~25% chance in systems containing an Asteroid Belt.
- * - Aether Jellies (2-5): ~20% chance in starless Void or Exotic Remnant sectors.
+ * Deterministically rolls one cohesive SystemArchetype for a sector.
+ * The starter sector (16, 16) is always FRONTIER_STANDARD so Home Outpost onboarding stays consistent.
+ * Across a standard galaxy, FRONTIER_STANDARD represents ~35-40% of systems while specialized
+ * archetypes (BELT_CLUSTER, SHIP_GRAVEYARD, FORGE_SYSTEM, BIO_SANCTUARY, RELIC_ANOMALY) provide
+ * distinct silhouettes, densities, hazards, resources, and moods.
+ */
+function rollSystemArchetype(
+  sectorSeed: number,
+  isStarter: boolean,
+  regionKind: GalacticRegionKind,
+  macroField: number,
+  nebula: NebulaRegionInfo,
+  config: GalaxyConfig,
+): SystemArchetype {
+  if (isStarter) return 'FRONTIER_STANDARD';
+
+  const archRng = new SeededRng((sectorSeed ^ 0x41524348) >>> 0);
+  const { starDensity, exoticFrequency, lifeRarity, nebulaCoverage } = config;
+  const isDeepFringe = macroField < 0.43;
+
+  const starScale = Math.min(1.4, Math.max(0.3, starDensity));
+  const frontierWeight = 0.39;
+  const beltWeight =
+    (regionKind === 'GALACTIC_VOID' ? 0.08 : 0.16) * starScale;
+  const graveyardWeight = regionKind === 'GALACTIC_VOID' ? 0.17 : 0.125;
+  const forgeWeight =
+    (regionKind === 'STAR_CLUSTER'
+      ? 0.155
+      : regionKind === 'GALACTIC_VOID'
+        ? 0.055
+        : 0.12) * starScale;
+  const bioWeight =
+    lifeRarity <= 0.001
+      ? 0
+      : (nebula.isNebula ? 0.17 : 0.085) *
+        Math.min(1.6, Math.max(0.4, lifeRarity)) *
+        (nebulaCoverage <= 0.001 ? 0.25 : 1.0);
+  const relicWeight =
+    exoticFrequency <= 0.001
+      ? 0
+      : (regionKind === 'GALACTIC_VOID' || isDeepFringe ? 0.145 : 0.095) *
+        Math.min(1.75, Math.max(0.35, exoticFrequency));
+
+  const entries: Array<{ archetype: SystemArchetype; weight: number }> = [
+    { archetype: 'FRONTIER_STANDARD', weight: frontierWeight },
+    { archetype: 'BELT_CLUSTER', weight: beltWeight },
+    { archetype: 'SHIP_GRAVEYARD', weight: graveyardWeight },
+    { archetype: 'FORGE_SYSTEM', weight: forgeWeight },
+    { archetype: 'BIO_SANCTUARY', weight: bioWeight },
+    { archetype: 'RELIC_ANOMALY', weight: relicWeight },
+  ];
+
+  const total = entries.reduce((sum, e) => sum + e.weight, 0);
+  let roll = archRng.range(0, total);
+  for (const entry of entries) {
+    roll -= entry.weight;
+    if (roll <= 0) return entry.archetype;
+  }
+  return 'FRONTIER_STANDARD';
+}
+
+function buildBioSpawnEntry(
+  bioRng: SeededRng,
+  key: string,
+  species: BioSpeciesKind,
+  warmStars: StarData[],
+  primaryBelt: AsteroidBeltData | undefined,
+  archetype: SystemArchetype,
+): SectorBioSpawn | null {
+  const spawnSeed = bioRng.int(1, 0x7fffffff);
+
+  if (species === 'VOID_LEVIATHAN') {
+    return {
+      id: `${key}-bio-leviathan`,
+      species: 'VOID_LEVIATHAN',
+      seed: spawnSeed,
+      count: archetype === 'BIO_SANCTUARY' ? bioRng.int(1, 2) : bioRng.int(1, 2),
+    };
+  }
+
+  if (species === 'CORONA_MANTA') {
+    if (warmStars.length === 0) return null;
+    const hostStar = bioRng.pick(warmStars);
+    return {
+      id: `${key}-bio-manta`,
+      species: 'CORONA_MANTA',
+      seed: spawnSeed,
+      count: archetype === 'BIO_SANCTUARY' ? bioRng.int(3, 5) : bioRng.int(2, 4),
+      hostStarId: hostStar.id,
+    };
+  }
+
+  if (species === 'ASTEROID_SWARMER') {
+    if (!primaryBelt || primaryBelt.asteroids.length < 2) return null;
+    const nestCount = bioRng.int(1, 2);
+    const chosenIds: string[] = [];
+    const totalRocks = primaryBelt.asteroids.length;
+    const firstIdx = bioRng.int(0, totalRocks - 1);
+    const indices =
+      nestCount === 1
+        ? [firstIdx]
+        : [firstIdx, (firstIdx + Math.floor(totalRocks / 2)) % totalRocks];
+
+    for (const idx of indices) {
+      const rock = primaryBelt.asteroids[idx];
+      rock.radius = Math.max(rock.radius, 34);
+      rock.isBioNest = true;
+      chosenIds.push(rock.id);
+    }
+
+    return {
+      id: `${key}-bio-swarmer`,
+      species: 'ASTEROID_SWARMER',
+      seed: spawnSeed,
+      count: nestCount,
+      hostBeltId: primaryBelt.id,
+      hostAsteroidIds: chosenIds,
+    };
+  }
+
+  return {
+    id: `${key}-bio-jelly`,
+    species: 'AETHER_JELLY',
+    seed: spawnSeed,
+    count: archetype === 'BIO_SANCTUARY' ? bioRng.int(3, 5) : bioRng.int(2, 5),
+  };
+}
+
+/**
+ * Deterministic biome-weighted rare spaceborne life generator (~15-20% of sectors overall,
+ * plus guaranteed multi-species spawns in BIO_SANCTUARY sectors).
  */
 function rollBiomeSpaceborneLife(
   sectorSeed: number,
   key: string,
   kind: SectorKind,
+  archetype: SystemArchetype,
   stars: StarData[],
   asteroidBelts: AsteroidBeltData[],
   nebula: NebulaRegionInfo,
   lifeRarity: number,
 ): SectorBioSpawn[] {
   if (lifeRarity <= 0.001) return [];
-
-  const eligible: Array<{ species: BioSpeciesKind; chance: number }> = [];
-
-  if (nebula.isNebula) {
-    eligible.push({ species: 'VOID_LEVIATHAN', chance: 0.25 });
-  }
 
   const warmStars = stars.filter(
     (s) =>
@@ -863,11 +1059,62 @@ function rollBiomeSpaceborneLife(
         s.spectralClass === 'G' ||
         s.spectralClass === 'K'),
   );
+  const primaryBelt = asteroidBelts[0];
+  const bioRng = new SeededRng((sectorSeed ^ 0x42494f37) >>> 0);
+
+  // BIO_SANCTUARY: guaranteed multi-species ecology spawns (2-3 distinct species)
+  if (archetype === 'BIO_SANCTUARY') {
+    const spawns: SectorBioSpawn[] = [];
+    const leviathan = buildBioSpawnEntry(
+      bioRng,
+      key,
+      'VOID_LEVIATHAN',
+      warmStars,
+      primaryBelt,
+      archetype,
+    );
+    if (leviathan) spawns.push(leviathan);
+
+    const secondaryPool: BioSpeciesKind[] = [];
+    if (warmStars.length > 0) secondaryPool.push('CORONA_MANTA');
+    if (primaryBelt && primaryBelt.asteroids.length >= 2) {
+      secondaryPool.push('ASTEROID_SWARMER');
+    }
+    secondaryPool.push('AETHER_JELLY');
+
+    // Shuffle secondary pool deterministically and spawn 1-2 additional species
+    for (let i = secondaryPool.length - 1; i > 0; i--) {
+      const j = bioRng.int(0, i);
+      const tmp = secondaryPool[i];
+      secondaryPool[i] = secondaryPool[j];
+      secondaryPool[j] = tmp;
+    }
+
+    const extraCount =
+      secondaryPool.length >= 2 && bioRng.chance(0.55) ? 2 : 1;
+    for (let i = 0; i < Math.min(extraCount, secondaryPool.length); i++) {
+      const entry = buildBioSpawnEntry(
+        bioRng,
+        key,
+        secondaryPool[i],
+        warmStars,
+        primaryBelt,
+        archetype,
+      );
+      if (entry) spawns.push(entry);
+    }
+
+    return spawns;
+  }
+
+  const eligible: Array<{ species: BioSpeciesKind; chance: number }> = [];
+
+  if (nebula.isNebula) {
+    eligible.push({ species: 'VOID_LEVIATHAN', chance: 0.25 });
+  }
   if (warmStars.length > 0) {
     eligible.push({ species: 'CORONA_MANTA', chance: 0.2 });
   }
-
-  const primaryBelt = asteroidBelts[0];
   if (primaryBelt && primaryBelt.asteroids.length >= 2) {
     eligible.push({ species: 'ASTEROID_SWARMER', chance: 0.25 });
   }
@@ -880,94 +1127,33 @@ function rollBiomeSpaceborneLife(
 
   if (eligible.length === 0) return [];
 
-  // Deterministically select one eligible biome niche, then scale target rate by lifeRarity
-  const bioRng = new SeededRng((sectorSeed ^ 0x42494f37) >>> 0);
   const candidate = bioRng.pick(eligible);
   const effectiveChance = Math.min(0.95, candidate.chance * lifeRarity);
   if (bioRng.next() >= effectiveChance) {
     return [];
   }
 
-  const chosen = candidate.species;
-  const spawnSeed = bioRng.int(1, 0x7fffffff);
-
-  if (chosen === 'VOID_LEVIATHAN') {
-    return [
-      {
-        id: `${key}-bio-leviathan`,
-        species: 'VOID_LEVIATHAN',
-        seed: spawnSeed,
-        count: bioRng.int(1, 2),
-      },
-    ];
-  }
-
-  if (chosen === 'CORONA_MANTA') {
-    const hostStar = bioRng.pick(warmStars);
-    return [
-      {
-        id: `${key}-bio-manta`,
-        species: 'CORONA_MANTA',
-        seed: spawnSeed,
-        count: bioRng.int(2, 4),
-        hostStarId: hostStar.id,
-      },
-    ];
-  }
-
-  if (chosen === 'ASTEROID_SWARMER' && primaryBelt) {
-    const nestCount = bioRng.int(1, 2);
-    const chosenIds: string[] = [];
-    const totalRocks = primaryBelt.asteroids.length;
-    const firstIdx = bioRng.int(0, totalRocks - 1);
-    // Space out second nest near opposite side of the belt if 2 clusters spawn
-    const indices =
-      nestCount === 1
-        ? [firstIdx]
-        : [firstIdx, (firstIdx + Math.floor(totalRocks / 2)) % totalRocks];
-
-    for (const idx of indices) {
-      const rock = primaryBelt.asteroids[idx];
-      // Make nest asteroid slightly larger and visually marked with bioluminescent veins
-      rock.radius = Math.max(rock.radius, 34);
-      rock.isBioNest = true;
-      chosenIds.push(rock.id);
-    }
-
-    return [
-      {
-        id: `${key}-bio-swarmer`,
-        species: 'ASTEROID_SWARMER',
-        seed: spawnSeed,
-        count: nestCount,
-        hostBeltId: primaryBelt.id,
-        hostAsteroidIds: chosenIds,
-      },
-    ];
-  }
-
-  // Aether Jellies (2-5 per spawn)
-  return [
-    {
-      id: `${key}-bio-jelly`,
-      species: 'AETHER_JELLY',
-      seed: spawnSeed,
-      count: bioRng.int(2, 5),
-    },
-  ];
+  const entry = buildBioSpawnEntry(
+    bioRng,
+    key,
+    candidate.species,
+    warmStars,
+    primaryBelt,
+    archetype,
+  );
+  return entry ? [entry] : [];
 }
 
 /**
- * Deterministic generator for Rare Cosmic Phenomena (~5% base chance per eligible sector at phenomenaRarity = 1.0):
- * - Supernova Remnants (Void / Exotic Remnant sectors)
- * - Magnetars (Exotic Neutron Star sectors) & Ion Storms (dense/volatile Nebula cores or Exotic Remnant sectors)
- * - Proto-Planetary Accretion Disks (young O, B, or A main-sequence primary stars)
+ * Deterministic generator for Rare Cosmic Phenomena (~5% base chance per eligible sector at phenomenaRarity = 1.0,
+ * plus archetype overrides for RELIC_ANOMALY and FORGE_SYSTEM).
  */
 function rollCosmicPhenomena(
   sectorSeed: number,
   key: string,
   sectorName: string,
   kind: SectorKind,
+  archetype: SystemArchetype,
   regionKind: GalacticRegionKind,
   stars: StarData[],
   nebula: NebulaRegionInfo,
@@ -986,13 +1172,19 @@ function rollCosmicPhenomena(
       primaryStar.spectralClass === 'A');
 
   if (isYoungMassiveStar) {
-    eligible.push({ kind: 'PROTO_PLANETARY_DISK', chance: 0.055 });
+    eligible.push({
+      kind: 'PROTO_PLANETARY_DISK',
+      chance: archetype === 'FORGE_SYSTEM' ? 0.24 : 0.055,
+    });
   }
 
   const isNeutronExotic =
     kind === 'EXOTIC_SYSTEM' && primaryStar?.objectKind === 'NEUTRON_STAR';
   if (isNeutronExotic) {
-    eligible.push({ kind: 'MAGNETAR', chance: 0.09 });
+    eligible.push({
+      kind: 'MAGNETAR',
+      chance: archetype === 'RELIC_ANOMALY' ? 1.0 : 0.09,
+    });
   }
 
   const isVoidOrRemnant =
@@ -1000,21 +1192,39 @@ function rollCosmicPhenomena(
     kind === 'EXOTIC_SYSTEM' ||
     regionKind === 'GALACTIC_VOID';
   if (isVoidOrRemnant) {
-    eligible.push({ kind: 'SUPERNOVA_REMNANT', chance: 0.05 });
+    eligible.push({
+      kind: 'SUPERNOVA_REMNANT',
+      chance: archetype === 'RELIC_ANOMALY' ? 0.42 : 0.05,
+    });
   }
 
   // Only dense, volatile nebula cores (intensity >= 0.72) or non-neutron exotic remnants can host Ion Storms
   const isDenseNebulaCoreOrRemnant =
     (nebula.isNebula && nebula.intensity >= 0.72) || kind === 'EXOTIC_SYSTEM';
   if (isDenseNebulaCoreOrRemnant && !isNeutronExotic) {
-    eligible.push({ kind: 'ION_STORM', chance: 0.05 });
+    eligible.push({
+      kind: 'ION_STORM',
+      chance:
+        archetype === 'RELIC_ANOMALY'
+          ? 0.36
+          : archetype === 'BIO_SANCTUARY'
+            ? 0.02
+            : 0.05,
+    });
   }
 
   if (eligible.length === 0) return [];
 
   const rng = new SeededRng((sectorSeed ^ 0x5048454e) >>> 0);
-  const candidate = rng.pick(eligible);
-  const effectiveChance = Math.min(0.75, candidate.chance * phenomenaRarity);
+  // Guarantee Magnetar phenomenon for Neutron Star RELIC_ANOMALY systems
+  const candidate =
+    archetype === 'RELIC_ANOMALY' && isNeutronExotic
+      ? { kind: 'MAGNETAR' as const, chance: 1.0 }
+      : rng.pick(eligible);
+  const effectiveChance =
+    candidate.chance >= 0.999
+      ? 1.0
+      : Math.min(0.8, candidate.chance * phenomenaRarity);
   if (rng.next() >= effectiveChance) {
     return [];
   }
@@ -1188,67 +1398,120 @@ export function generateSector(
   const seed = deriveSectorSeed(globalSeed, gridX, gridY);
   const rng = new SeededRng(seed);
   const key = sectorKey(gridX, gridY);
+  const isStarter = gridX === START_GRID_X && gridY === START_GRID_Y;
 
-  const { regionKind, macroField, nebula } = sampleGalacticFields(
+  const { regionKind, macroField, nebula: sampledNebula } = sampleGalacticFields(
     globalSeed,
     gridX,
     gridY,
     effectiveConfig,
   );
 
+  // Deterministically roll one cohesive SystemArchetype that coordinates layout, density, hazards, and mood
+  const archetype = rollSystemArchetype(
+    seed,
+    isStarter,
+    regionKind,
+    macroField,
+    sampledNebula,
+    effectiveConfig,
+  );
+
+  const nebula: NebulaRegionInfo = { ...sampledNebula };
+  if (archetype === 'BIO_SANCTUARY') {
+    const bioPaletteRng = new SeededRng((seed ^ 0x42494f50) >>> 0);
+    const bioPalette = bioPaletteRng.pick(BIO_SANCTUARY_PALETTES);
+    nebula.isNebula = true;
+    nebula.rgb = bioPalette.rgb;
+    nebula.secondaryRgb = bioPalette.secondaryRgb;
+    nebula.tintHex = bioPalette.tintHex;
+    nebula.intensity = Math.max(
+      0.76,
+      Math.min(0.96, 0.78 + bioPaletteRng.range(0, 0.18)),
+    );
+  } else if (archetype === 'BELT_CLUSTER' && !nebula.isNebula) {
+    nebula.rgb = '217, 119, 6';
+    nebula.secondaryRgb = '245, 158, 11';
+    nebula.tintHex = '#F59E0B';
+    nebula.intensity = Math.max(nebula.intensity, 0.24);
+  } else if (archetype === 'RELIC_ANOMALY' && nebula.isNebula) {
+    nebula.rgb = '139, 92, 246';
+    nebula.secondaryRgb = '56, 189, 248';
+    nebula.tintHex = '#A78BFA';
+  }
+
   // Outer galactic fringes & deep intergalactic voids yield higher exotic remnant rates anywhere in space
   const isDeepFringe = macroField < 0.43;
 
-  let baseSingle = 0.56;
-  let baseMulti = 0.11;
-  let baseExotic = 0.03;
-
-  if (regionKind === 'STAR_CLUSTER') {
-    baseSingle = 0.62;
-    baseMulti = 0.21;
-    baseExotic = isDeepFringe ? 0.05 : 0.025;
-  } else if (regionKind === 'GALACTIC_VOID') {
-    baseSingle = 0.24;
-    baseMulti = 0.04;
-    baseExotic = isDeepFringe ? 0.2 : 0.14;
-  } else if (isDeepFringe) {
-    baseExotic = 0.095;
-  }
-
-  // Apply Star Density and Exotic Remnants multipliers deterministically (exact identity at 1.0)
-  const { starDensity, exoticFrequency } = effectiveConfig;
-  let singleChance = baseSingle * starDensity;
-  let multiChance =
-    exoticFrequency <= 0.001
-      ? 0
-      : baseMulti * starDensity * exoticFrequency;
-  let exoticChance =
-    exoticFrequency <= 0.001 ? 0 : baseExotic * exoticFrequency;
-
-  const totalSystemChance = singleChance + multiChance + exoticChance;
-  const maxSystemCap = 0.96;
-  if (totalSystemChance > maxSystemCap) {
-    const norm = maxSystemCap / totalSystemChance;
-    singleChance *= norm;
-    multiChance *= norm;
-    exoticChance *= norm;
-  }
-
-  const kindRoll = rng.next();
   let kind: SectorKind;
-  if (kindRoll < singleChance) {
-    kind = 'SINGLE_STAR';
-  } else if (kindRoll < singleChance + multiChance) {
-    // Slightly higher trinary share when exoticFrequency is boosted (exact 0.72 binary at 1.0)
-    const binaryShare = Math.max(
-      0.56,
-      Math.min(0.82, 0.72 - (exoticFrequency - 1.0) * 0.08),
-    );
-    kind = rng.chance(binaryShare) ? 'BINARY_STAR' : 'TRINARY_STAR';
-  } else if (kindRoll < singleChance + multiChance + exoticChance) {
-    kind = 'EXOTIC_SYSTEM';
+  if (archetype === 'FRONTIER_STANDARD') {
+    let baseSingle = 0.56;
+    let baseMulti = 0.11;
+    let baseExotic = 0.03;
+
+    if (regionKind === 'STAR_CLUSTER') {
+      baseSingle = 0.62;
+      baseMulti = 0.21;
+      baseExotic = isDeepFringe ? 0.05 : 0.025;
+    } else if (regionKind === 'GALACTIC_VOID') {
+      baseSingle = 0.24;
+      baseMulti = 0.04;
+      baseExotic = isDeepFringe ? 0.2 : 0.14;
+    } else if (isDeepFringe) {
+      baseExotic = 0.095;
+    }
+
+    // Apply Star Density and Exotic Remnants multipliers deterministically (exact identity at 1.0)
+    const { starDensity, exoticFrequency } = effectiveConfig;
+    let singleChance = baseSingle * starDensity;
+    let multiChance =
+      exoticFrequency <= 0.001
+        ? 0
+        : baseMulti * starDensity * exoticFrequency;
+    let exoticChance =
+      exoticFrequency <= 0.001 ? 0 : baseExotic * exoticFrequency;
+
+    const totalSystemChance = singleChance + multiChance + exoticChance;
+    const maxSystemCap = 0.96;
+    if (totalSystemChance > maxSystemCap) {
+      const norm = maxSystemCap / totalSystemChance;
+      singleChance *= norm;
+      multiChance *= norm;
+      exoticChance *= norm;
+    }
+
+    const kindRoll = rng.next();
+    if (kindRoll < singleChance) {
+      kind = 'SINGLE_STAR';
+    } else if (kindRoll < singleChance + multiChance) {
+      // Slightly higher trinary share when exoticFrequency is boosted (exact 0.72 binary at 1.0)
+      const binaryShare = Math.max(
+        0.56,
+        Math.min(0.82, 0.72 - (exoticFrequency - 1.0) * 0.08),
+      );
+      kind = rng.chance(binaryShare) ? 'BINARY_STAR' : 'TRINARY_STAR';
+    } else if (kindRoll < singleChance + multiChance + exoticChance) {
+      kind = 'EXOTIC_SYSTEM';
+    } else {
+      kind = isStarter ? 'SINGLE_STAR' : 'DEEP_SPACE';
+    }
+  } else if (archetype === 'BELT_CLUSTER') {
+    kind = rng.chance(0.18) ? 'BINARY_STAR' : 'SINGLE_STAR';
+  } else if (archetype === 'SHIP_GRAVEYARD') {
+    const r = rng.next();
+    kind =
+      r < 0.48
+        ? 'DEEP_SPACE'
+        : r < 0.86
+          ? 'SINGLE_STAR'
+          : 'EXOTIC_SYSTEM';
+  } else if (archetype === 'FORGE_SYSTEM') {
+    kind = rng.chance(0.55) ? 'BINARY_STAR' : 'SINGLE_STAR';
+  } else if (archetype === 'BIO_SANCTUARY') {
+    kind = rng.chance(0.65) ? 'SINGLE_STAR' : 'DEEP_SPACE';
   } else {
-    kind = 'DEEP_SPACE';
+    // RELIC_ANOMALY: always anchored by a Magnetar / Black Hole / White Dwarf exotic remnant
+    kind = 'EXOTIC_SYSTEM';
   }
 
   const name = generateSystemName(rng, kind, gridX, gridY);
@@ -1258,7 +1521,17 @@ export function generateSector(
   const pois: DeepSpacePoiData[] = [];
 
   if (kind === 'SINGLE_STAR') {
-    const spec = pickSpectralSpec(rng, regionKind);
+    const allowedClasses: readonly SpectralClass[] | undefined =
+      archetype === 'FORGE_SYSTEM'
+        ? ['O', 'B']
+        : archetype === 'SHIP_GRAVEYARD'
+          ? ['K', 'M']
+          : archetype === 'BIO_SANCTUARY'
+            ? ['F', 'G', 'K']
+            : archetype === 'BELT_CLUSTER'
+              ? ['A', 'F', 'G', 'K', 'M']
+              : undefined;
+    const spec = pickSpectralSpec(rng, regionKind, allowedClasses);
     const radius = rng.range(spec.minRadius, spec.maxRadius);
     stars.push({
       id: `${key}-star-0`,
@@ -1277,12 +1550,22 @@ export function generateSector(
       gravityStrength: 135 * spec.gravityScale,
     });
   } else if (kind === 'BINARY_STAR') {
+    const isForge = archetype === 'FORGE_SYSTEM';
     const baseAngle = rng.range(0, Math.PI * 2);
-    const sharedSpeed = rng.range(0.052, 0.092) * (rng.chance(0.5) ? 1 : -1);
-    const sep = rng.range(370, 560);
+    const sharedSpeed =
+      (isForge ? rng.range(0.085, 0.135) : rng.range(0.052, 0.092)) *
+      (rng.chance(0.5) ? 1 : -1);
+    const sep = isForge ? rng.range(240, 345) : rng.range(370, 560);
     for (let i = 0; i < 2; i++) {
-      const spec = pickSpectralSpec(rng, regionKind);
-      const scale = i === 0 ? 0.92 : rng.range(0.68, 0.84);
+      const allowedClasses: readonly SpectralClass[] | undefined = isForge
+        ? i === 0
+          ? ['O', 'B']
+          : ['O', 'B', 'A', 'F']
+        : archetype === 'BELT_CLUSTER'
+          ? ['F', 'G', 'K', 'M']
+          : undefined;
+      const spec = pickSpectralSpec(rng, regionKind, allowedClasses);
+      const scale = i === 0 ? (isForge ? 0.86 : 0.92) : rng.range(0.66, 0.82);
       const radius = rng.range(spec.minRadius, spec.maxRadius) * scale;
       stars.push({
         id: `${key}-star-${i}`,
@@ -1327,7 +1610,17 @@ export function generateSector(
       });
     }
   } else if (kind === 'EXOTIC_SYSTEM') {
-    stars.push(buildExoticStar(rng, key, name));
+    const forcedExotic: Exclude<StellarObjectKind, 'MAIN_SEQUENCE'> | undefined =
+      archetype === 'SHIP_GRAVEYARD'
+        ? 'WHITE_DWARF'
+        : archetype === 'RELIC_ANOMALY'
+          ? rng.next() < 0.36
+            ? 'NEUTRON_STAR'
+            : rng.next() < 0.54
+              ? 'BLACK_HOLE'
+              : 'WHITE_DWARF'
+          : undefined;
+    stars.push(buildExoticStar(rng, key, name, forcedExotic));
   }
 
   if (kind !== 'DEEP_SPACE') {
@@ -1335,27 +1628,54 @@ export function generateSector(
     const isExotic = kind === 'EXOTIC_SYSTEM';
     const isBlackHole = stars[0]?.objectKind === 'BLACK_HOLE';
 
-    const basePlanetCount = isExotic
-      ? rng.int(0, 3)
-      : regionKind === 'STAR_CLUSTER'
-        ? rng.int(3, 7)
-        : rng.int(1, 7);
+    let basePlanetCount: number;
+    if (archetype === 'BELT_CLUSTER') {
+      const r = rng.next();
+      basePlanetCount = r < 0.45 ? 0 : r < 0.85 ? 1 : 2;
+    } else if (archetype === 'SHIP_GRAVEYARD') {
+      basePlanetCount = rng.chance(0.6) ? 0 : 1;
+    } else if (archetype === 'FORGE_SYSTEM') {
+      basePlanetCount = rng.int(2, 5);
+    } else if (archetype === 'BIO_SANCTUARY') {
+      basePlanetCount = rng.int(1, 4);
+    } else if (archetype === 'RELIC_ANOMALY') {
+      basePlanetCount = rng.int(0, 2);
+    } else {
+      basePlanetCount = isExotic
+        ? rng.int(0, 3)
+        : regionKind === 'STAR_CLUSTER'
+          ? rng.int(3, 7)
+          : rng.int(1, 7);
+    }
 
     const { planetAbundance } = effectiveConfig;
-    const planetCount =
+    const allowZeroPlanets =
+      isExotic ||
+      archetype === 'BELT_CLUSTER' ||
+      archetype === 'SHIP_GRAVEYARD' ||
+      archetype === 'RELIC_ANOMALY' ||
+      planetAbundance < 0.55;
+    let planetCount =
       Math.abs(planetAbundance - 1.0) < 0.005
         ? basePlanetCount
         : Math.max(
-            isExotic ? 0 : planetAbundance < 0.55 ? 0 : 1,
+            allowZeroPlanets ? 0 : 1,
             Math.min(12, Math.round(basePlanetCount * planetAbundance)),
           );
+    if (isStarter) {
+      planetCount = Math.max(2, planetCount);
+    }
 
     const innerStart = isBlackHole
       ? 3875
-      : kind === 'SINGLE_STAR' || isExotic
-        ? 1625
-        : 2310;
-    const outerLimit = 10625;
+      : archetype === 'FORGE_SYSTEM'
+        ? kind === 'BINARY_STAR'
+          ? 1850
+          : 1380
+        : kind === 'SINGLE_STAR' || isExotic
+          ? 1625
+          : 2310;
+    const outerLimit = archetype === 'FORGE_SYSTEM' ? 8400 : 10625;
     const availableSpan = Math.max(1250, outerLimit - innerStart);
     const step = availableSpan / Math.max(planetCount, 1);
 
@@ -1369,6 +1689,7 @@ export function generateSector(
         rng,
         orbitRadius,
         totalLuminosity,
+        archetype,
       );
       const orbitDirection = rng.chance(0.92) ? 1 : -1;
       const orbitSpeed =
@@ -1440,46 +1761,121 @@ export function generateSector(
       });
     }
 
-    const beltChance = isExotic ? 0.45 : planetCount >= 3 ? 0.65 : 0.35;
-    if (rng.chance(beltChance)) {
-      const beltCenter = rng.range(isBlackHole ? 5250 : 3250, 7500);
-      const beltHalfWidth = rng.range(300, 525);
-      const beltId = `${key}-belt-0`;
-      const beltSeed = rng.int(1, 0x7fffffff);
-      const beltOrbitSpeed = rng.range(0.008, 0.018);
-      const innerR = beltCenter - beltHalfWidth;
-      const outerR = beltCenter + beltHalfWidth;
+    if (archetype === 'BELT_CLUSTER') {
+      // 2-3 dense, overlapping asteroid belts forming an industrial prospector ring complex
+      const beltCount = rng.chance(0.55) ? 3 : 2;
+      const amberRockPalette = ['#B49A7A', '#A89074', '#948470', '#78716C'];
+      let prevOuter = 0;
 
-      asteroidBelts.push({
-        id: beltId,
-        innerRadius: innerR,
-        outerRadius: outerR,
-        orbitSpeed: beltOrbitSpeed,
-        rockCount: rng.int(120, 210),
-        seed: beltSeed,
-        color: rng.pick(['#94A3B8', '#A8A29E', '#78716C']),
-        asteroids: buildPhysicalAsteroidClusters(
-          beltSeed,
-          beltId,
-          innerR,
-          outerR,
-          beltOrbitSpeed,
-        ),
-      });
+      for (let b = 0; b < beltCount; b++) {
+        const halfWidth = rng.range(520, 760);
+        let innerR: number;
+        let outerR: number;
+        if (b === 0) {
+          const center = rng.range(2950, 3850);
+          innerR = center - halfWidth;
+          outerR = center + halfWidth;
+        } else {
+          // Overlap adjacent belt bands by 180-460 u for dense interlocking ring geometry
+          const overlap = rng.range(180, 460);
+          innerR = Math.max(2200, prevOuter - overlap);
+          outerR = Math.min(9650, innerR + halfWidth * 2);
+        }
+        prevOuter = outerR;
+
+        const beltId = `${key}-belt-${b}`;
+        const beltSeed = rng.int(1, 0x7fffffff);
+        const beltOrbitSpeed =
+          rng.range(0.007, 0.017) * (b % 2 === 1 && rng.chance(0.35) ? -1 : 1);
+
+        asteroidBelts.push({
+          id: beltId,
+          innerRadius: innerR,
+          outerRadius: outerR,
+          orbitSpeed: beltOrbitSpeed,
+          rockCount: rng.int(210, 310),
+          seed: beltSeed,
+          color: rng.pick(['#B49A7A', '#A89074', '#C2A878']),
+          asteroids: buildPhysicalAsteroidClusters(
+            beltSeed,
+            beltId,
+            innerR,
+            outerR,
+            beltOrbitSpeed,
+            { dense: true, palette: amberRockPalette },
+          ),
+        });
+      }
+    } else {
+      const beltChance =
+        archetype === 'BIO_SANCTUARY'
+          ? 0.72
+          : archetype === 'SHIP_GRAVEYARD'
+            ? 0.25
+            : archetype === 'FORGE_SYSTEM'
+              ? 0.38
+              : archetype === 'RELIC_ANOMALY'
+                ? 0.35
+                : isExotic
+                  ? 0.45
+                  : planetCount >= 3
+                    ? 0.65
+                    : 0.35;
+      if (rng.chance(beltChance)) {
+        const beltCenter = rng.range(isBlackHole ? 5250 : 3250, 7500);
+        const beltHalfWidth = rng.range(300, 525);
+        const beltId = `${key}-belt-0`;
+        const beltSeed = rng.int(1, 0x7fffffff);
+        const beltOrbitSpeed = rng.range(0.008, 0.018);
+        const innerR = beltCenter - beltHalfWidth;
+        const outerR = beltCenter + beltHalfWidth;
+
+        asteroidBelts.push({
+          id: beltId,
+          innerRadius: innerR,
+          outerRadius: outerR,
+          orbitSpeed: beltOrbitSpeed,
+          rockCount: rng.int(120, 210),
+          seed: beltSeed,
+          color: rng.pick(['#94A3B8', '#A8A29E', '#78716C']),
+          asteroids: buildPhysicalAsteroidClusters(
+            beltSeed,
+            beltId,
+            innerR,
+            outerR,
+            beltOrbitSpeed,
+          ),
+        });
+      }
     }
   } else {
-    const poiCount = rng.chance(0.22) ? 0 : rng.chance(0.62) ? 1 : 2;
+    const poiCount =
+      archetype === 'BIO_SANCTUARY'
+        ? rng.int(1, 2)
+        : archetype === 'SHIP_GRAVEYARD'
+          ? rng.chance(0.4)
+            ? 1
+            : 0
+          : rng.chance(0.22)
+            ? 0
+            : rng.chance(0.62)
+              ? 1
+              : 2;
     for (let i = 0; i < poiCount; i++) {
       let poiKind: DeepSpacePoiKind;
-      const r = rng.next();
-      if (nebula.isNebula && r < 0.52) {
+      if (archetype === 'BIO_SANCTUARY' && i === 0) {
         poiKind = 'DENSE_NEBULA_POCKET';
-      } else if (r < 0.42) {
-        poiKind = 'ROGUE_PLANET';
-      } else if (r < 0.78) {
-        poiKind = 'COMET_CLUSTER';
       } else {
-        poiKind = 'DENSE_NEBULA_POCKET';
+        const r = rng.next();
+        if (nebula.isNebula && r < 0.52) {
+          poiKind = 'DENSE_NEBULA_POCKET';
+        } else if (r < 0.42) {
+          poiKind = 'ROGUE_PLANET';
+        } else if (r < 0.78) {
+          poiKind = 'COMET_CLUSTER';
+        } else {
+          poiKind = 'DENSE_NEBULA_POCKET';
+        }
       }
 
       const angle = rng.range(0, Math.PI * 2) + i * Math.PI;
@@ -1533,6 +1929,52 @@ export function generateSector(
     }
   }
 
+  // Archetype-specific guaranteed landmark POIs
+  if (
+    archetype === 'BIO_SANCTUARY' &&
+    !pois.some((p) => p.kind === 'DENSE_NEBULA_POCKET')
+  ) {
+    const pocketRng = new SeededRng((seed ^ 0x42494f4b) >>> 0);
+    const angle = pocketRng.range(0, Math.PI * 2);
+    const dist = pocketRng.range(3200, 6800);
+    pois.push({
+      id: `${key}-poi-sanctuary-pocket`,
+      name: `Sanctuary Pocket ${stemCode(pocketRng)}`,
+      kind: 'DENSE_NEBULA_POCKET',
+      x: Math.cos(angle) * dist,
+      y: Math.sin(angle) * dist,
+      radius: pocketRng.range(310, 460),
+      seed: pocketRng.int(1, 0x7fffffff),
+      pulseSpeed: pocketRng.range(0.65, 1.05),
+      pulseOffset: pocketRng.range(0, Math.PI * 2),
+      color: nebula.tintHex,
+      secondaryColor: `rgb(${nebula.secondaryRgb})`,
+    });
+  }
+
+  if (archetype === 'RELIC_ANOMALY') {
+    const ruinsRng = new SeededRng((seed ^ 0x52454c43) >>> 0);
+    const ruinsCount = ruinsRng.chance(0.42) ? 2 : 1;
+    const baseAngle = ruinsRng.range(0, Math.PI * 2);
+    for (let rIdx = 0; rIdx < ruinsCount; rIdx++) {
+      const angle = baseAngle + rIdx * Math.PI + ruinsRng.range(-0.45, 0.45);
+      const dist = ruinsRng.range(2800, 7400);
+      pois.push({
+        id: `${key}-ruins-${rIdx}`,
+        name: `${ruinsRng.pick(ANCIENT_RUINS_PREFIXES)} ${stemCode(ruinsRng)}`,
+        kind: 'ANCIENT_RUINS',
+        x: Math.cos(angle) * dist,
+        y: Math.sin(angle) * dist,
+        radius: ruinsRng.range(48, 66),
+        seed: ruinsRng.int(1, 0x7fffffff),
+        pulseSpeed: ruinsRng.range(0.9, 1.45),
+        pulseOffset: ruinsRng.range(0, Math.PI * 2),
+        color: '#C084FC',
+        secondaryColor: '#22D3EE',
+      });
+    }
+  }
+
   const tags = rollNaturalTags(
     regionKind,
     kind,
@@ -1546,6 +1988,7 @@ export function generateSector(
     seed,
     key,
     kind,
+    archetype,
     stars,
     asteroidBelts,
     nebula,
@@ -1557,6 +2000,7 @@ export function generateSector(
     key,
     name,
     kind,
+    archetype,
     regionKind,
     stars,
     nebula,
@@ -1573,29 +2017,36 @@ export function generateSector(
   );
 
   // Deterministically attach harvestable resource deposits using isolated seeds
-  // (preserves 100% of existing orbital layouts, radii, and visuals).
   for (const planet of planets) {
-    planet.deposits = generatePlanetDeposits(globalSeed, planet);
+    planet.deposits = generatePlanetDeposits(globalSeed, planet, archetype);
     for (const moon of planet.moons) {
-      moon.deposits = generateMoonDeposits(globalSeed, moon, planet.category);
+      moon.deposits = generateMoonDeposits(
+        globalSeed,
+        moon,
+        planet.category,
+        archetype,
+      );
     }
   }
   for (const belt of asteroidBelts) {
-    belt.deposits = generateBeltDeposits(globalSeed, belt);
+    belt.deposits = generateBeltDeposits(globalSeed, belt, archetype);
     const beltDeposits = belt.deposits;
     if (beltDeposits.length > 0) {
+      const isBeltCluster = archetype === 'BELT_CLUSTER';
       for (let idx = 0; idx < belt.asteroids.length; idx++) {
         const ast = belt.asteroids[idx];
         const astRng = new SeededRng(ast.shapeSeed ^ 0x4f3a19);
-        // Designate ~65% of physical belt rocks (and at least every 3rd rock) as mineral-bearing nodes
-        const isMineralNode = idx % 3 === 0 || astRng.next() < 0.62;
+        // BELT_CLUSTER: ~91% mineral-bearing nodes; standard belts: ~65% mineral-bearing nodes
+        const isMineralNode = isBeltCluster
+          ? idx % 10 !== 9 || astRng.next() < 0.25
+          : idx % 3 === 0 || astRng.next() < 0.62;
         if (!isMineralNode) {
           ast.isMineralNode = false;
           continue;
         }
         const primary = beltDeposits[idx % beltDeposits.length];
         const rockDeposits = [primary];
-        if (beltDeposits.length > 1 && astRng.next() < 0.45) {
+        if (beltDeposits.length > 1 && astRng.next() < (isBeltCluster ? 0.68 : 0.45)) {
           const secondary = beltDeposits[(idx + 1) % beltDeposits.length];
           if (secondary.resourceId !== primary.resourceId) {
             rockDeposits.push(secondary);
@@ -1608,26 +2059,30 @@ export function generateSector(
             : primary.richness === 'MODERATE'
               ? 0.35
               : 0;
+        const clusterCycleBonus = isBeltCluster ? 0.65 : 0;
         ast.isMineralNode = true;
         ast.deposits = rockDeposits;
         ast.veinColor = RESOURCE_REGISTRY[primary.resourceId].accentColor;
         ast.maxCycles = Math.max(
           3,
-          Math.min(5, Math.round(3 + sizeFactor * 1.3 + richnessBonus)),
+          Math.min(
+            5,
+            Math.round(3 + sizeFactor * 1.3 + richnessBonus + clusterCycleBonus),
+          ),
         );
       }
     }
   }
   for (const poi of pois) {
-    poi.deposits = generatePoiDeposits(globalSeed, poi);
+    poi.deposits = generatePoiDeposits(globalSeed, poi, archetype);
   }
 
-  const isStarter = gridX === START_GRID_X && gridY === START_GRID_Y;
   const salvagePois = rollSalvagePois(
     globalSeed,
     key,
     isStarter,
     kind,
+    archetype,
     regionKind,
     stars,
     asteroidBelts,
@@ -1644,6 +2099,7 @@ export function generateSector(
     gridY,
     name,
     kind,
+    archetype,
     regionKind,
     seed,
     stars,
@@ -1698,6 +2154,7 @@ function rollSalvagePois(
   key: string,
   isStarterSector: boolean,
   kind: SectorKind,
+  archetype: SystemArchetype,
   regionKind: GalacticRegionKind,
   stars: StarData[],
   asteroidBelts: AsteroidBeltData[],
@@ -1716,7 +2173,11 @@ function rollSalvagePois(
     stars.reduce((maxR, s) => Math.max(maxR, s.orbitRadius + s.radius + 520), 0) ||
     900;
 
-  const isPositionClear = (px: number, py: number): boolean => {
+  const isPositionClear = (
+    px: number,
+    py: number,
+    minSalvageSpacing = 900,
+  ): boolean => {
     const distFromOrigin = Math.hypot(px, py);
     if (distFromOrigin > maxSafeRadius) return false;
     if (stars.length > 0 && distFromOrigin < Math.max(850, minStarClearance * 0.72)) {
@@ -1728,7 +2189,7 @@ function rollSalvagePois(
       }
     }
     for (const other of spawned) {
-      if (Math.hypot(px - other.x, py - other.y) < 900) {
+      if (Math.hypot(px - other.x, py - other.y) < minSalvageSpacing) {
         return false;
       }
     }
@@ -1738,8 +2199,15 @@ function rollSalvagePois(
   const rollHazardForKind = (
     poiKind: SalvagePoiKind,
     forceSafe: boolean,
+    forceHazardous = false,
   ): SalvageHazardKind => {
     if (forceSafe) return 'INTACT';
+    if (forceHazardous) {
+      if (poiKind === 'SIGNAL_CACHE') {
+        return rng.chance(0.65) ? 'ARMED_SCUTTLE' : 'UNSTABLE_CORE';
+      }
+      return rng.chance(0.55) ? 'UNSTABLE_CORE' : 'ARMED_SCUTTLE';
+    }
     const dangerBoost =
       regionKind === 'GALACTIC_VOID' || kind === 'EXOTIC_SYSTEM' ? 0.03 : 0;
     const roll = rng.next();
@@ -1766,9 +2234,10 @@ function rollSalvagePois(
     y: number,
     forceSafe: boolean,
     salvageContext?: string,
+    forceHazardous = false,
   ): DeepSpacePoiData => {
     const poiSeed = rng.int(1, 0x7fffffff);
-    const hazard = rollHazardForKind(poiKind, forceSafe);
+    const hazard = rollHazardForKind(poiKind, forceSafe, forceHazardous);
     const isVolatile = hazard !== 'INTACT';
 
     let name: string;
@@ -1849,8 +2318,80 @@ function rollSalvagePois(
     return spawned;
   }
 
+  // SHIP_GRAVEYARD: 3-5 clustered salvage POIs (with at least 1 armed/volatile wreck)
+  if (archetype === 'SHIP_GRAVEYARD') {
+    const targetCount = rng.int(3, 5);
+    const clusterAngle = rng.range(0, Math.PI * 2);
+    const clusterDist =
+      stars.length === 0
+        ? rng.range(1100, 3600)
+        : rng.range(Math.max(2400, minStarClearance + 900), 5600);
+    const clusterX = Math.cos(clusterAngle) * clusterDist;
+    const clusterY = Math.sin(clusterAngle) * clusterDist;
+    const graveyardContexts = [
+      'Graveyard Drift',
+      'Battlefield Hulk',
+      'Fractured Convoy',
+      'Debris Shoal',
+    ];
+
+    for (let i = 0; i < targetCount; i++) {
+      const r = rng.next();
+      const chosenKind: SalvagePoiKind =
+        i === 0
+          ? 'DERELICT_WRECK'
+          : r < 0.62
+            ? 'DERELICT_WRECK'
+            : r < 0.86
+              ? 'SIGNAL_CACHE'
+              : 'SURVEY_PROBE';
+      const context = rng.pick(graveyardContexts);
+      let px = clusterX;
+      let py = clusterY;
+      let placed = false;
+
+      for (let attempt = 0; attempt < 18; attempt++) {
+        const ringSpread =
+          attempt < 12 ? rng.range(380, 1450) : rng.range(1200, 2600);
+        const a =
+          (i * Math.PI * 2) / targetCount +
+          rng.range(-0.55, 0.55) +
+          attempt * 0.41;
+        const candX = clusterX + Math.cos(a) * ringSpread;
+        const candY = clusterY + Math.sin(a) * ringSpread;
+        if (isPositionClear(candX, candY, 440)) {
+          px = candX;
+          py = candY;
+          placed = true;
+          break;
+        }
+      }
+
+      if (placed) {
+        // Guarantee at least one volatile/armed wreck per graveyard; keep extras modest
+        const forceHazardous = i === 0;
+        spawned.push(
+          buildSalvagePoi(
+            i,
+            chosenKind,
+            px,
+            py,
+            false,
+            context,
+            forceHazardous,
+          ),
+        );
+      }
+    }
+    return spawned;
+  }
+
   let targetCount = 0;
-  if (kind === 'DEEP_SPACE') {
+  if (archetype === 'RELIC_ANOMALY') {
+    targetCount = rng.chance(0.85) ? (rng.chance(0.45) ? 2 : 1) : 0;
+  } else if (archetype === 'BELT_CLUSTER') {
+    targetCount = rng.chance(0.62) ? 1 : 0;
+  } else if (kind === 'DEEP_SPACE') {
     const r = rng.next();
     targetCount = r < 0.22 ? 2 : r < 0.72 ? 1 : 0;
   } else if (kind === 'EXOTIC_SYSTEM' || phenomena.length > 0) {
@@ -1868,6 +2409,7 @@ function rollSalvagePois(
     ? asteroidBelts.find((b) => b.id === swarmerSpawn.hostBeltId)
     : undefined;
   const freePhenomenon = phenomena.find((p) => !p.hostStarId);
+  const ruinsPoi = existingPois.find((p) => p.kind === 'ANCIENT_RUINS');
 
   for (let i = 0; i < targetCount; i++) {
     let chosenKind: SalvagePoiKind;
@@ -1876,8 +2418,26 @@ function rollSalvagePois(
     let context: string | undefined;
     let placed = false;
 
+    // 0. RELIC_ANOMALY: place high-value Signal Cache near Ancient Ruins
+    if (archetype === 'RELIC_ANOMALY' && ruinsPoi && i === 0) {
+      chosenKind = 'SIGNAL_CACHE';
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const angle = rng.range(0, Math.PI * 2);
+        const dist = ruinsPoi.radius + rng.range(420, 950);
+        const candX = ruinsPoi.x + Math.cos(angle) * dist;
+        const candY = ruinsPoi.y + Math.sin(angle) * dist;
+        if (isPositionClear(candX, candY)) {
+          px = candX;
+          py = candY;
+          context = 'Relic Perimeter';
+          placed = true;
+          break;
+        }
+      }
+    }
+
     // 1. Contextual placement near Asteroid Swarmer Nest (Derelict Wreck)
-    if (i === 0 && swarmerBelt && rng.chance(0.65)) {
+    if (!placed && i === 0 && swarmerBelt && rng.chance(0.65)) {
       chosenKind = 'DERELICT_WRECK';
       const angle = rng.range(0, Math.PI * 2);
       const dist = Math.min(
@@ -1933,7 +2493,8 @@ function rollSalvagePois(
       px = Math.cos(angle) * dist;
       py = Math.sin(angle) * dist;
       if (isPositionClear(px, py)) {
-        context = 'Belt Perimeter';
+        context =
+          archetype === 'BELT_CLUSTER' ? 'Prospector Claim' : 'Belt Perimeter';
         placed = true;
       }
     }
@@ -1941,7 +2502,9 @@ function rollSalvagePois(
     // 5. General Deep Space / Outer System placement
     if (!placed) {
       const r = rng.next();
-      if (kind === 'DEEP_SPACE') {
+      if (archetype === 'RELIC_ANOMALY') {
+        chosenKind = r < 0.72 ? 'SIGNAL_CACHE' : 'SURVEY_PROBE';
+      } else if (kind === 'DEEP_SPACE') {
         chosenKind =
           r < 0.4 ? 'SURVEY_PROBE' : r < 0.75 ? 'SIGNAL_CACHE' : 'DERELICT_WRECK';
       } else {
@@ -1949,11 +2512,13 @@ function rollSalvagePois(
           r < 0.45 ? 'SURVEY_PROBE' : r < 0.78 ? 'DERELICT_WRECK' : 'SIGNAL_CACHE';
       }
       context =
-        kind === 'DEEP_SPACE'
-          ? nebula.isNebula
-            ? 'Nebula Drift'
-            : 'Deep Void'
-          : 'Outer Orbit';
+        archetype === 'RELIC_ANOMALY'
+          ? 'Relic Signal Fringe'
+          : kind === 'DEEP_SPACE'
+            ? nebula.isNebula
+              ? 'Nebula Drift'
+              : 'Deep Void'
+            : 'Outer Orbit';
 
       for (let attempt = 0; attempt < 8; attempt++) {
         const angle = rng.range(0, Math.PI * 2) + i * 2.1;

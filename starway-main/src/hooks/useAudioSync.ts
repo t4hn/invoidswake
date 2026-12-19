@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { spaceAudio } from '../simulation/audio';
-import { formatDamageCauseLabel } from '../simulation/engine';
+import {
+  formatCredits,
+  formatDamageCauseLabel,
+} from '../simulation/engine';
 import { getActiveOwnedShip, getShipSpec } from '../simulation/ships';
 import { computeSoundscapeTargets } from '../simulation/soundscape';
 import {
@@ -61,6 +64,9 @@ interface EventCursors {
   refineryCompleted: number;
   shipyardCompleted: number;
   routeArrivalId: number;
+  contractEventId: number;
+  salvageLeadEventId: number;
+  logbookMilestoneEventId: number;
   lastRefineryUiSyncMs: number;
 }
 
@@ -87,6 +93,9 @@ function buildCursorsFromState(state: UniverseState): EventCursors {
     refineryCompleted: state.refineryCompletedCounter,
     shipyardCompleted: state.shipyardCompletedCounter,
     routeArrivalId: state.lastRouteArrivalEvent?.id ?? 0,
+    contractEventId: state.lastContractEvent?.id ?? 0,
+    salvageLeadEventId: state.lastSalvageLeadEvent?.id ?? 0,
+    logbookMilestoneEventId: state.lastLogbookMilestoneEvent?.id ?? 0,
     lastRefineryUiSyncMs: 0,
   };
 }
@@ -211,6 +220,77 @@ export function useAudioSync({
             tone: 'info',
           },
           3000,
+        );
+      }
+
+      // Survey Contract completion toast & chime
+      const contractEvt = nextState.lastContractEvent;
+      if (contractEvt && contractEvt.id !== cursors.contractEventId) {
+        cursors.contractEventId = contractEvt.id;
+        if (contractEvt.kind === 'COMPLETED') {
+          spaceAudio.playRepairComplete();
+          setCockpit(buildCockpitSnapshot(nextState));
+          setOverlaySnapshot(nextState);
+          scheduleAutoSave(nextState);
+          showToast(
+            {
+              title: `CONTRACT COMPLETE · ${contractEvt.title.toUpperCase()}`,
+              subtitle:
+                'Return to Outpost Command Bridge (Deck 01) to claim Credits',
+              tone: 'info',
+            },
+            3800,
+          );
+        }
+      }
+
+      // Salvage-Triggered Lead decoded / reached toast & chime
+      const leadEvt = nextState.lastSalvageLeadEvent;
+      if (leadEvt && leadEvt.id !== cursors.salvageLeadEventId) {
+        cursors.salvageLeadEventId = leadEvt.id;
+        setCockpit(buildCockpitSnapshot(nextState));
+        setOverlaySnapshot(nextState);
+        scheduleAutoSave(nextState);
+        if (leadEvt.kind === 'DECODED') {
+          spaceAudio.playScanLock(true);
+          showToast(
+            {
+              title: `DISTRESS LEAD DECODED · ${leadEvt.targetSectorName.toUpperCase()} (${leadEvt.targetQ}, ${leadEvt.targetR})`,
+              subtitle: leadEvt.autoPlotted
+                ? `${leadEvt.signalDetail} · Multi-hop route plotted`
+                : `${leadEvt.signalDetail} · Saved in Comms & Bridge`,
+              tone: 'info',
+            },
+            4200,
+          );
+        } else {
+          spaceAudio.playRepairComplete();
+          showToast(
+            {
+              title: `LEAD SECTOR REACHED · +${formatCredits(leadEvt.bonusCredits ?? 0)}`,
+              subtitle: `${leadEvt.title} · ${leadEvt.signalDetail}`,
+              tone: 'info',
+            },
+            4000,
+          );
+        }
+      }
+
+      // Logbook Survey Milestone unlocked toast & chime
+      const milestoneEvt = nextState.lastLogbookMilestoneEvent;
+      if (milestoneEvt && milestoneEvt.id !== cursors.logbookMilestoneEventId) {
+        cursors.logbookMilestoneEventId = milestoneEvt.id;
+        spaceAudio.playRepairComplete();
+        setCockpit(buildCockpitSnapshot(nextState));
+        setOverlaySnapshot(nextState);
+        scheduleAutoSave(nextState);
+        showToast(
+          {
+            title: `SURVEY MILESTONE · ${milestoneEvt.title.toUpperCase()}`,
+            subtitle: `${milestoneEvt.bonusSummary} (+${formatCredits(milestoneEvt.creditsAwarded)})`,
+            tone: 'info',
+          },
+          4400,
         );
       }
 

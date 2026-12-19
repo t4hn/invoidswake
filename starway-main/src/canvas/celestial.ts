@@ -1561,6 +1561,101 @@ export function drawDeepSpacePois(
       ctx.beginPath();
       ctx.arc(poi.x, poi.y, 6, 0, Math.PI * 2);
       ctx.fill();
+    } else if (poi.kind === 'ANCIENT_RUINS') {
+      // ANCIENT_RUINS: Precursor geometric monolith rings, orbiting obelisk pylons, & glowing resonance core
+      const r = poi.radius;
+      const pulse = 0.5 + 0.5 * Math.sin(worldTime * poi.pulseSpeed * 1.9 + poi.pulseOffset);
+      const outerRot = ((poi.seed % 100) / 100) * Math.PI * 2 + worldTime * 0.14;
+      const innerRot = -worldTime * 0.28 + poi.pulseOffset;
+
+      ctx.save();
+      ctx.translate(poi.x, poi.y);
+
+      // Soft ancient violet-cyan resonance aura
+      const auraGrad = ctx.createRadialGradient(0, 0, r * 0.15, 0, 0, r * 1.95);
+      auraGrad.addColorStop(0, `rgba(192, 132, 252, ${(0.24 + pulse * 0.14).toFixed(3)})`);
+      auraGrad.addColorStop(0.5, `rgba(34, 211, 238, ${(0.1 + pulse * 0.06).toFixed(3)})`);
+      auraGrad.addColorStop(1, 'rgba(5, 8, 17, 0)');
+      ctx.fillStyle = auraGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.95, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Outer fractured geometric monolith ring (3 arc segments)
+      ctx.save();
+      ctx.rotate(outerRot);
+      ctx.strokeStyle = '#94A3B8';
+      ctx.lineWidth = Math.max(3.5, r * 0.11);
+      for (let seg = 0; seg < 3; seg++) {
+        const startA = (seg * Math.PI * 2) / 3 + 0.14;
+        const endA = ((seg + 1) * Math.PI * 2) / 3 - 0.22;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.96, startA, endA);
+        ctx.stroke();
+
+        // Luminous precursor circuit inlay along each monolith arc
+        ctx.strokeStyle = '#C084FC';
+        ctx.lineWidth = 1.6 * invZoom;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.96, startA + 0.06, endA - 0.06);
+        ctx.stroke();
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = Math.max(3.5, r * 0.11);
+      }
+
+      // 4 orbiting monolith obelisk pylons
+      for (let p = 0; p < 4; p++) {
+        const a = (p * Math.PI) / 2;
+        ctx.save();
+        ctx.rotate(a);
+        ctx.translate(r * 1.24, 0);
+        ctx.fillStyle = '#1E1B4B';
+        ctx.strokeStyle = '#22D3EE';
+        ctx.lineWidth = 1.3 * invZoom;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.22, 0);
+        ctx.lineTo(0, r * 0.11);
+        ctx.lineTo(-r * 0.18, 0);
+        ctx.lineTo(0, -r * 0.11);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // Counter-rotating inner octagonal glyph lattice
+      ctx.save();
+      ctx.rotate(innerRot);
+      ctx.strokeStyle = `rgba(34, 211, 238, ${(0.55 + pulse * 0.35).toFixed(3)})`;
+      ctx.lineWidth = 1.4 * invZoom;
+      ctx.beginPath();
+      for (let v = 0; v < 6; v++) {
+        const a = (v / 6) * Math.PI * 2;
+        const vx = Math.cos(a) * r * 0.56;
+        const vy = Math.sin(a) * r * 0.56;
+        if (v === 0) ctx.moveTo(vx, vy);
+        else ctx.lineTo(vx, vy);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+
+      // Pulsing central quantum singularity / crystal core
+      ctx.fillStyle = '#F5D0FE';
+      ctx.globalAlpha = 0.72 + pulse * 0.28;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * (0.2 + pulse * 0.05), 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#22D3EE';
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 1.4 * invZoom;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * (0.32 + pulse * 0.08), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.restore();
     } else {
       // Interactive Salvage POIs: SURVEY_PROBE, DERELICT_WRECK, SIGNAL_CACHE
       const r = poi.radius;
@@ -1766,9 +1861,11 @@ export function drawDeepSpacePois(
         poi.y +
         (poi.kind === 'DENSE_NEBULA_POCKET'
           ? poi.radius * 0.75
-          : salvagePoi
-            ? poi.radius * 1.35
-            : poi.radius) +
+          : poi.kind === 'ANCIENT_RUINS'
+            ? poi.radius * 1.45
+            : salvagePoi
+              ? poi.radius * 1.35
+              : poi.radius) +
         20 / zoom;
       const labelScreenX = cssWidth * 0.5 + (poi.x - camX) * zoom;
       const labelScreenY = cssHeight * 0.5 + (labelWorldY - camY) * zoom;

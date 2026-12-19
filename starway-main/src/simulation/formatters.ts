@@ -5,6 +5,7 @@ import {
   PlanetCategory,
   SectorData,
   StarData,
+  SystemArchetype,
   SystemMetadataTag,
 } from '../types/universe';
 
@@ -26,6 +27,57 @@ export function formatTagLabel(tag: SystemMetadataTag): string {
       return 'High Luminosity';
     case 'BINARY_DYNAMICS':
       return 'Multi-Star Orbit';
+  }
+}
+
+export function formatArchetypeLabel(archetype: SystemArchetype): string {
+  switch (archetype) {
+    case 'FRONTIER_STANDARD':
+      return 'Frontier Standard';
+    case 'BELT_CLUSTER':
+      return 'Belt Cluster';
+    case 'SHIP_GRAVEYARD':
+      return 'Ship Graveyard';
+    case 'FORGE_SYSTEM':
+      return 'Forge System';
+    case 'BIO_SANCTUARY':
+      return 'Bio-Sanctuary';
+    case 'RELIC_ANOMALY':
+      return 'Relic Anomaly';
+  }
+}
+
+export function formatArchetypeSubtitle(archetype: SystemArchetype): string {
+  switch (archetype) {
+    case 'FRONTIER_STANDARD':
+      return 'Balanced Planetary Architecture';
+    case 'BELT_CLUSTER':
+      return 'Dense Prospector Asteroid Rings';
+    case 'SHIP_GRAVEYARD':
+      return 'Clustered Derelict Salvage Field';
+    case 'FORGE_SYSTEM':
+      return 'Extreme Inner Thermal Foundry';
+    case 'BIO_SANCTUARY':
+      return 'Living Multi-Species Nebula Pocket';
+    case 'RELIC_ANOMALY':
+      return 'Exotic Remnant & Ancient Ruins';
+  }
+}
+
+export function getArchetypeAccentColor(archetype: SystemArchetype): string {
+  switch (archetype) {
+    case 'FRONTIER_STANDARD':
+      return '#38BDF8';
+    case 'BELT_CLUSTER':
+      return '#F59E0B';
+    case 'SHIP_GRAVEYARD':
+      return '#94A3B8';
+    case 'FORGE_SYSTEM':
+      return '#F97316';
+    case 'BIO_SANCTUARY':
+      return '#2DD4BF';
+    case 'RELIC_ANOMALY':
+      return '#C084FC';
   }
 }
 

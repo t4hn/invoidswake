@@ -1,7 +1,9 @@
 import { hexDistance } from '../../simulation/hexMath';
 import {
+  formatArchetypeLabel,
   formatBioSpeciesName,
   formatPhenomenonKindName,
+  getArchetypeAccentColor,
   getBioSpeciesAccentColor,
   getPhenomenonAccentColor,
 } from '../../simulation/worldGen';
@@ -130,6 +132,20 @@ export function deriveNotableDiscoveries(
             priority: 3,
           });
         }
+      } else if (sector.archetype !== 'FRONTIER_STANDARD') {
+        items.push({
+          key,
+          gridX: sector.gridX,
+          gridY: sector.gridY,
+          title: sector.name,
+          category: formatArchetypeLabel(sector.archetype),
+          accentColor: getArchetypeAccentColor(sector.archetype),
+          priority:
+            sector.archetype === 'RELIC_ANOMALY' ||
+            sector.archetype === 'BIO_SANCTUARY'
+              ? 4
+              : 5,
+        });
       } else if (sector.kind === 'TRINARY_STAR') {
         items.push({
           key,

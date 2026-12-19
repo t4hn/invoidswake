@@ -363,8 +363,10 @@ export function computeSoundscapeTargets(
     const wPulsar = env.pulsar;
     const baseSum = Math.max(0.001, wVoid + wNebula + wSystem + wBh + wPulsar);
 
+    const archetype = sector.archetype;
+
     // Base pitch: deep void leans low (55 Hz), star/nebula follow sector root, black hole redshifts downward
-    const baseRoot =
+    let baseRoot =
       (wVoid * 55.0 +
         wSystem * env.sectorRootHz +
         wNebula * env.sectorRootHz +
@@ -372,8 +374,16 @@ export function computeSoundscapeTargets(
         wBh * (44.0 - wBh * 5.5)) /
       baseSum;
 
-    // Harmonic fifth ratio: open 1.5x fifth normally, eerie flattened tritone-leaning interval near black holes
-    const fifthRatio = 1.5 - wBh * 0.086 + wPulsar * 0.004;
+    if (archetype === 'SHIP_GRAVEYARD') {
+      // Eerie low-frequency salvage soundscape: deeper sub-rooted drone
+      baseRoot = Math.min(baseRoot * 0.82, 48.5);
+    }
+
+    // Harmonic fifth ratio: open 1.5x fifth normally, eerie flattened tritone-leaning interval near black holes & ship graveyards
+    let fifthRatio = 1.5 - wBh * 0.086 + wPulsar * 0.004;
+    if (archetype === 'SHIP_GRAVEYARD') {
+      fifthRatio = Math.min(fifthRatio, 1.435);
+    }
     const fifthFreqHz = baseRoot * fifthRatio;
 
     // Upper shimmer harmonic: lush major-9th (2.25x) in nebulae, glassy octave-fifth (3.0x) near pulsars, pure octave (2.0x) in void/systems
@@ -387,22 +397,34 @@ export function computeSoundscapeTargets(
     const shimmerFreqHz = baseRoot * shimmerRatio;
 
     // Stereo shimmer detune width (lush slow chorus in nebulae, stark stillness in void)
-    const detuneCents =
+    let detuneCents =
       (wVoid * 2.0 +
         wSystem * 5.0 +
         wNebula * 11.5 +
         wPulsar * 7.5 +
         wBh * 14.0) /
       baseSum;
+    if (archetype === 'SHIP_GRAVEYARD') {
+      detuneCents = Math.max(detuneCents, 9.5);
+    } else if (archetype === 'BIO_SANCTUARY') {
+      detuneCents = Math.max(detuneCents, 12.5);
+    }
 
-    // Pad lowpass brightness: dark in void/black hole, warm in star systems, airy in nebulae, bright near pulsars
-    const rawFilterHz =
+    // Pad lowpass brightness: dark in void/black hole/graveyard, warm in star systems, airy in nebulae, bright near pulsars
+    let rawFilterHz =
       (wVoid * 205 +
         wSystem * (350 + env.starWarmth * 140) +
         wNebula * 840 +
         wPulsar * (980 + env.beamSweepGlow * 480) +
         wBh * 215) /
       baseSum;
+    if (archetype === 'SHIP_GRAVEYARD') {
+      rawFilterHz = Math.min(rawFilterHz * 0.65, 225);
+    } else if (archetype === 'FORGE_SYSTEM') {
+      rawFilterHz = Math.max(rawFilterHz, 440 + env.starWarmth * 180);
+    } else if (archetype === 'BELT_CLUSTER') {
+      rawFilterHz = Math.min(rawFilterHz, 340);
+    }
     const filterFreqHz = Math.max(
       140,
       Math.min(1800, rawFilterHz * overlaySoftenFactor),
@@ -502,17 +524,28 @@ export function computeSoundscapeTargets(
       ),
     );
 
-    // Dedicated Black Hole / heavy gravity sub-bass rumble (gravitational redshift pitch bend)
-    const gravityDepth = Math.max(wBh, clamp01(ship.gravityPullIntensity) * 0.48);
+    // Dedicated Black Hole / heavy gravity / Ship Graveyard eerie low-frequency sub-bass rumble
+    const graveyardSubFloor = archetype === 'SHIP_GRAVEYARD' ? 0.56 : 0;
+    const gravityDepth = Math.max(
+      wBh,
+      clamp01(ship.gravityPullIntensity) * 0.48,
+      graveyardSubFloor,
+    );
     const subFreqHz = Math.max(32, 43.5 - gravityDepth * 8.5);
     const subGain =
       gravityDepth > 0.04
         ? Math.min(0.032, 0.003 + Math.pow(gravityDepth, 1.25) * 0.028)
         : 0.0001;
 
-    // Dedicated Pulsar / Magnetar rhythmic crystalline shimmer layer
+    // Dedicated Pulsar / Magnetar / Relic Anomaly rhythmic crystalline shimmer layer
+    const relicShimmerFloor = archetype === 'RELIC_ANOMALY' ? 0.28 : 0;
     const pulsarEnergy = clamp01(
-      Math.max(wPulsar, env.beamSweepGlow * 0.9, env.emIntensity * 0.55),
+      Math.max(
+        wPulsar,
+        env.beamSweepGlow * 0.9,
+        env.emIntensity * 0.55,
+        relicShimmerFloor,
+      ),
     );
     const pulsarFreqHz = env.sectorRootHz * 6.0; // Glassy harmonic overtone (~330..495 Hz)
     const pulsarHarmonicHz = pulsarFreqHz * 1.5; // Crystalline upper fifth

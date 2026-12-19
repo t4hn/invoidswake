@@ -1,5 +1,8 @@
 import type {
+  BioSpeciesKind,
+  GalacticRegionKind,
   HexDirection,
+  PlanetCategory,
   SalvageHazardKind,
   SalvagePoiKind,
 } from './common';
@@ -318,6 +321,14 @@ export interface MiningPickupReadout {
   isWarning?: boolean;
 }
 
+export interface MiningHarvestContext {
+  sourceKind: 'ASTEROID_BELT' | 'PLANET' | 'MOON' | 'SCOOP' | 'BIO';
+  planetCategory?: PlanetCategory;
+  scoopMode?: ScoopMode;
+  bioSpecies?: BioSpeciesKind;
+  regionKind?: GalacticRegionKind;
+}
+
 export interface MiningHarvestEvent {
   id: number;
   itemId: string;
@@ -325,6 +336,7 @@ export interface MiningHarvestEvent {
   quantity: number;
   targetName: string;
   accentColor: string;
+  context?: MiningHarvestContext;
 }
 
 export interface MiningBeamState {

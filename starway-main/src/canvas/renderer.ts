@@ -17,6 +17,7 @@ import {
 } from '../simulation/worldGen';
 import {
   buildBioSporeDriftContext,
+  buildGraveyardDebrisContext,
   buildPhenomenaBleedContext,
   drawBioluminescentSporeDrift,
   drawCoordinateGridAndBounds,
@@ -266,8 +267,11 @@ export function renderUniverse(
     cssHeight,
   );
 
-  // Evaluate mid-ground bioluminescent spore drift in thick nebulae inhabited by Void Leviathans
+  // Evaluate mid-ground bioluminescent spore drift in thick nebulae inhabited by Void Leviathans / Bio-Sanctuaries
   const bioSporeDrift = buildBioSporeDriftContext(sector, state.ecology);
+
+  // Evaluate mid-ground drifting hull debris shards in Ship Graveyard sectors
+  const graveyardDebris = buildGraveyardDebrisContext(sector);
 
   // 1. Adaptive deep-space base, sweeping golden Milky Way band, & 3-layer parallax nebula clouds
   drawNebulaBackdrop(
@@ -280,7 +284,7 @@ export function renderUniverse(
     galacticBackdrop,
   );
 
-  // 2. Adaptive parallax starfields, phenomena bleed-through, & mid-ground bioluminescent spore drift
+  // 2. Adaptive parallax starfields, phenomena bleed-through, spore drift, & graveyard debris
   drawParallaxStarfields(
     ctx,
     cssWidth,
@@ -295,6 +299,7 @@ export function renderUniverse(
     showcaseBlend > 0.2,
     phenomenaBleed,
     bioSporeDrift,
+    graveyardDebris,
   );
 
   // 3. World-space geometry
@@ -692,11 +697,13 @@ export function renderUniverse(
 
       const shortLabel = isSalvagePoiKind(poi.kind)
         ? formatSalvagePoiShortLabel(poi.kind)
-        : poi.kind === 'ROGUE_PLANET'
-          ? 'ROGUE'
-          : poi.kind === 'COMET_CLUSTER'
-            ? 'COMETS'
-            : 'POCKET';
+        : poi.kind === 'ANCIENT_RUINS'
+          ? 'RUINS'
+          : poi.kind === 'ROGUE_PLANET'
+            ? 'ROGUE'
+            : poi.kind === 'COMET_CLUSTER'
+              ? 'COMETS'
+              : 'POCKET';
       drawOffscreenTargetIndicator(
         ctx,
         cssWidth,

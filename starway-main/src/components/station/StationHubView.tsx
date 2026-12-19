@@ -13,6 +13,10 @@ import {
   Wrench,
 } from 'lucide-react';
 import { StationDeckLevelId, UniverseState } from '../../types/universe';
+import {
+  formatCredits,
+  MAX_ACTIVE_CONTRACTS,
+} from '../../simulation/contracts';
 import { calculateHullRepairCost } from '../../simulation/health';
 import {
   getShipCargoCapacity,
@@ -163,25 +167,55 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
   const warehouseKinds = Object.values(state.outpostWarehouse).filter(
     (qty) => qty > 0,
   ).length;
+  const activeContractsCount = state.activeContracts.length;
+  const readyContractsCount = state.activeContracts.filter(
+    (c) => c.status === 'COMPLETED',
+  ).length;
+  const unresolvedLeadsCount = state.salvageLeads.filter(
+    (l) => !l.resolved,
+  ).length;
 
   const deckDescriptors: Record<StationDeckLevelId, DeckCardDescriptor> = {
     BRIDGE: {
       id: 'BRIDGE',
       title: 'Command Bridge',
-      subtitle: 'Station Operations & Comms Relay',
+      subtitle: 'Survey Contracts, Credits & Distress Signals',
       description:
-        'Orbital traffic command, sector relay status, and future station administration & contracts.',
-      accentBorder: 'border-sky-500/35 hover:border-sky-400/65',
+        'Accept tiered frontier survey contracts for Credits and plot multi-hop routes to decoded derelict distress signals.',
+      accentBorder:
+        readyContractsCount > 0
+          ? 'border-emerald-400/55 hover:border-emerald-300/80'
+          : 'border-sky-500/35 hover:border-sky-400/65',
       accentBg: 'bg-ui-card/85 hover:bg-ui-band/90',
       accentText: 'text-sky-300',
       iconBg: 'border-sky-500/35 bg-sky-950/50 text-sky-300',
       icon: Compass,
       badges: [
         {
-          label: `Sector (${state.homeBase?.q ?? state.currentGridX}, ${state.homeBase?.r ?? state.currentGridY})`,
-          tone: 'sky',
+          label: formatCredits(state.credits),
+          tone: 'amber',
         },
-        { label: 'Standby · Coming Soon', tone: 'neutral' },
+        ...(readyContractsCount > 0
+          ? [
+              {
+                label: `${readyContractsCount} Contract${readyContractsCount === 1 ? '' : 's'} Ready to Claim`,
+                tone: 'emerald' as const,
+              },
+            ]
+          : [
+              {
+                label: `Contracts ${activeContractsCount}/${MAX_ACTIVE_CONTRACTS}`,
+                tone: activeContractsCount > 0 ? ('sky' as const) : ('neutral' as const),
+              },
+            ]),
+        ...(unresolvedLeadsCount > 0
+          ? [
+              {
+                label: `${unresolvedLeadsCount} Distress Lead${unresolvedLeadsCount === 1 ? '' : 's'}`,
+                tone: 'purple' as const,
+              },
+            ]
+          : []),
       ],
     },
     SHIPYARD: {

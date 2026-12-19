@@ -473,6 +473,42 @@ describe('Adaptive Ambient Soundscape & Engine Audio', () => {
       expect(magTargets.ambient.pulsarGain).toBeGreaterThan(0.01);
     });
 
+    it('shifts SHIP_GRAVEYARD sectors into an eerie low-frequency soundscape with sub-bass presence', () => {
+      const base = createUniverseState('AUDIO-GRAVEYARD');
+      const standardState = withCurrentSectorOverride(base, (sector) => ({
+        ...sector,
+        archetype: 'FRONTIER_STANDARD',
+        kind: 'SINGLE_STAR',
+        nebula: { ...sector.nebula, isNebula: false, intensity: 0 },
+        phenomena: [],
+      }));
+      const graveyardState = withCurrentSectorOverride(base, (sector) => ({
+        ...sector,
+        archetype: 'SHIP_GRAVEYARD',
+        kind: 'SINGLE_STAR',
+        nebula: { ...sector.nebula, isNebula: false, intensity: 0 },
+        phenomena: [],
+      }));
+
+      const standardTargets = computeSoundscapeTargets(standardState, {
+        controlsActive: true,
+        screen: 'PLAYING',
+      });
+      const graveyardTargets = computeSoundscapeTargets(graveyardState, {
+        controlsActive: true,
+        screen: 'PLAYING',
+      });
+
+      expect(graveyardTargets.ambient.rootFreqHz).toBeLessThanOrEqual(48.6);
+      expect(graveyardTargets.ambient.rootFreqHz).toBeLessThan(
+        standardTargets.ambient.rootFreqHz,
+      );
+      expect(graveyardTargets.ambient.filterFreqHz).toBeLessThan(
+        standardTargets.ambient.filterFreqHz,
+      );
+      expect(graveyardTargets.ambient.subGain).toBeGreaterThan(0.012);
+    });
+
     it('keeps every audio target finite and bounded even with non-finite ship telemetry', () => {
       const base = createUniverseState('AUDIO-FINITE');
       const corrupt: UniverseState = {

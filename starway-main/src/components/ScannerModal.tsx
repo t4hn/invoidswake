@@ -427,11 +427,14 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
                                   (contact.targetKind === 'PLANET' &&
                                     contact.archetypeId !== 'PLANET_GAS_GIANT' &&
                                     contact.archetypeId !== 'PLANET_ICE_GIANT') ||
-                                  contact.archetypeId === 'POI_ROGUE_PLANET') && (
+                                  contact.archetypeId === 'POI_ROGUE_PLANET' ||
+                                  contact.archetypeId === 'POI_ANCIENT_RUINS') && (
                                   <div className="pt-1.5 mt-1 border-t border-slate-800/70 font-mono text-[10px] text-amber-300/90">
-                                    {contact.archetypeId === 'POI_ROGUE_PLANET'
-                                      ? 'Approach at maneuver speed to deploy Orbital Extraction Probes.'
-                                      : 'Orbit-sync at maneuver speed to deploy Orbital Extraction Probes.'}
+                                    {contact.archetypeId === 'POI_ANCIENT_RUINS'
+                                      ? 'Approach at maneuver speed to skim decoded exotic precipitates.'
+                                      : contact.archetypeId === 'POI_ROGUE_PLANET'
+                                        ? 'Approach at maneuver speed to deploy Orbital Extraction Probes.'
+                                        : 'Orbit-sync at maneuver speed to deploy Orbital Extraction Probes.'}
                                   </div>
                                 )}
                               </div>

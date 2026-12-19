@@ -42,11 +42,19 @@ import {
   readStoredUiTheme,
 } from './themes';
 import {
+  generateContractBoard,
+  sanitizeCredits,
+  sanitizeSurveyContracts,
+} from './contracts';
+import { sanitizeSalvageLeads } from './leads';
+import {
+  evaluateNewLogbookMilestones,
   getBioArchetypeId,
   getLogbookSpec,
   getPhenomenonArchetypeId,
   isValidLogbookArchetypeId,
   recordLogbookDiscovery,
+  sanitizeClaimedLogbookMilestones,
 } from './logbook';
 import { createSectorPhenomenaState } from './phenomena';
 import {
@@ -80,7 +88,7 @@ import {
   START_GRID_Y,
 } from './worldGen';
 
-export const CURRENT_SAVE_VERSION = 9;
+export const CURRENT_SAVE_VERSION = 10;
 export const SAVE_STORAGE_KEY = 'helios_drift_save_v3';
 
 const LEGACY_SAVE_STORAGE_KEY = 'helios_drift_save_v2';
@@ -877,6 +885,27 @@ export function migrateSaveData(
     restoredGridX,
     restoredGridY,
   );
+  const sanitizedCredits = sanitizeCredits(working.credits);
+  const sanitizedActiveContracts = sanitizeSurveyContracts(
+    working.activeContracts,
+    'ACTIVE',
+  );
+  const sanitizedOfferedContracts = sanitizeSurveyContracts(
+    working.offeredContracts,
+    'OFFERED',
+  );
+  const sanitizedCompletedContractsCount = Math.max(
+    0,
+    Math.min(99999, Math.trunc(finiteNumber(working.completedContractsCount, 0))),
+  );
+  const sanitizedContractBoardRevision = Math.max(
+    0,
+    Math.min(99999, Math.trunc(finiteNumber(working.contractBoardRevision, 0))),
+  );
+  const sanitizedSalvageLeads = sanitizeSalvageLeads(working.salvageLeads);
+  const sanitizedClaimedMilestones = sanitizeClaimedLogbookMilestones(
+    working.claimedLogbookMilestones,
+  );
 
   return {
     saveVersion: CURRENT_SAVE_VERSION,
@@ -899,6 +928,25 @@ export function migrateSaveData(
     homeBase: sanitizeHomeBase(working.homeBase),
     ...(sanitizedRoute ? { galacticRoute: sanitizedRoute } : {}),
     outpostWarehouse: sanitizeWarehouseInventory(working.outpostWarehouse),
+    credits: sanitizedCredits,
+    ...(sanitizedOfferedContracts.length > 0
+      ? { offeredContracts: sanitizedOfferedContracts }
+      : {}),
+    ...(sanitizedActiveContracts.length > 0
+      ? { activeContracts: sanitizedActiveContracts }
+      : {}),
+    ...(sanitizedCompletedContractsCount > 0
+      ? { completedContractsCount: sanitizedCompletedContractsCount }
+      : {}),
+    ...(sanitizedContractBoardRevision > 0
+      ? { contractBoardRevision: sanitizedContractBoardRevision }
+      : {}),
+    ...(sanitizedSalvageLeads.length > 0
+      ? { salvageLeads: sanitizedSalvageLeads }
+      : {}),
+    ...(sanitizedClaimedMilestones.length > 0
+      ? { claimedLogbookMilestones: sanitizedClaimedMilestones }
+      : {}),
     ...(sanitizedRefineryJobs.length > 0
       ? { refineryJobs: sanitizedRefineryJobs }
       : {}),
@@ -1018,6 +1066,25 @@ export function serializeSaveData(
         }
       : {}),
     outpostWarehouse: { ...state.outpostWarehouse },
+    credits: sanitizeCredits(state.credits),
+    ...(state.offeredContracts.length > 0
+      ? { offeredContracts: state.offeredContracts.map((c) => ({ ...c })) }
+      : {}),
+    ...(state.activeContracts.length > 0
+      ? { activeContracts: state.activeContracts.map((c) => ({ ...c })) }
+      : {}),
+    ...(state.completedContractsCount > 0
+      ? { completedContractsCount: state.completedContractsCount }
+      : {}),
+    ...(state.contractBoardRevision > 0
+      ? { contractBoardRevision: state.contractBoardRevision }
+      : {}),
+    ...(state.salvageLeads.length > 0
+      ? { salvageLeads: state.salvageLeads.map((l) => ({ ...l })) }
+      : {}),
+    ...(state.claimedLogbookMilestones.length > 0
+      ? { claimedLogbookMilestones: [...state.claimedLogbookMilestones] }
+      : {}),
     ...(state.refineryJobs.length > 0
       ? { refineryJobs: state.refineryJobs.map((j) => ({ ...j })) }
       : {}),
@@ -1235,6 +1302,42 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     ),
   );
 
+  const restoredActiveContracts = sanitizeSurveyContracts(
+    save.activeContracts,
+    'ACTIVE',
+  );
+  const restoredCompletedContractsCount = Math.max(
+    0,
+    Math.trunc(finiteNumber(save.completedContractsCount, 0)),
+  );
+  const restoredContractBoardRevision = Math.max(
+    0,
+    Math.trunc(finiteNumber(save.contractBoardRevision, 0)),
+  );
+  const rawOfferedContracts = sanitizeSurveyContracts(
+    save.offeredContracts,
+    'OFFERED',
+  );
+  const restoredOfferedContracts =
+    rawOfferedContracts.length > 0
+      ? rawOfferedContracts
+      : generateContractBoard({
+          globalSeed,
+          revision: restoredContractBoardRevision,
+          completedContractsCount: restoredCompletedContractsCount,
+          logbook: restoredLogbook,
+          activeContracts: restoredActiveContracts,
+        });
+  const restoredSalvageLeads = sanitizeSalvageLeads(save.salvageLeads);
+
+  // Retroactively credit any earned Logbook milestones on migrated saves without double-granting
+  const milestoneSync = evaluateNewLogbookMilestones(
+    restoredLogbook,
+    sanitizeClaimedLogbookMilestones(save.claimedLogbookMilestones),
+    sanitizeCredits(save.credits),
+    0,
+  );
+
   const state: UniverseState = {
     ...base,
     worldTime: restoredWorldTime,
@@ -1246,6 +1349,16 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     galacticRoute: sanitizeGalacticRoute(save.galacticRoute, gx, gy),
     lastRouteArrivalEvent: null,
     outpostWarehouse: sanitizeWarehouseInventory(save.outpostWarehouse),
+    credits: milestoneSync.nextCredits,
+    offeredContracts: restoredOfferedContracts,
+    activeContracts: restoredActiveContracts,
+    completedContractsCount: restoredCompletedContractsCount,
+    contractBoardRevision: restoredContractBoardRevision,
+    lastContractEvent: null,
+    salvageLeads: restoredSalvageLeads,
+    lastSalvageLeadEvent: null,
+    claimedLogbookMilestones: milestoneSync.nextClaimedMilestones,
+    lastLogbookMilestoneEvent: null,
     refineryJobs: sanitizeRefineryJobs(save.refineryJobs),
     refineryCompletedCounter: 0,
     shipyardJobs: sanitizeShipyardJobs(save.shipyardJobs, fleet.hangarShips),

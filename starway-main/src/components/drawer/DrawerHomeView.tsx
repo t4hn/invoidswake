@@ -3,13 +3,16 @@ import {
   Activity,
   Anchor,
   BookOpen,
+  Coins,
   Map as MapIcon,
   Orbit,
   Package,
   Radar,
+  Radio,
   Sliders,
 } from 'lucide-react';
 import { SectorData, UniverseState } from '../../types/universe';
+import { formatCredits } from '../../simulation/contracts';
 import { getShipCargoCapacity } from '../../simulation/inventory';
 import { getLogbookProgressStats } from '../../simulation/logbook';
 import { getActiveOwnedShip } from '../../simulation/ships';
@@ -28,6 +31,7 @@ export interface DrawerHomeViewProps {
   onOpenScanner: () => void;
   onOpenLogbook: () => void;
   onOpenCargo: () => void;
+  onOpenComms: () => void;
   onOfflineSubsystemTap: (subsystemName: string) => void;
 }
 
@@ -43,6 +47,7 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
   onOpenScanner,
   onOpenLogbook,
   onOpenCargo,
+  onOpenComms,
   onOfflineSubsystemTap,
 }) => {
   const activeOwnedShip = getActiveOwnedShip(
@@ -56,6 +61,13 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
   const logbookStats = getLogbookProgressStats(state.logbook);
   const maxCargoSlots = getShipCargoCapacity(activeOwnedShip);
   const usedCargoSlots = activeOwnedShip.cargo.length;
+  const readyContractsCount = state.activeContracts.filter(
+    (c) => c.status === 'COMPLETED',
+  ).length;
+  const unresolvedLeadsCount = state.salvageLeads.filter(
+    (l) => !l.resolved,
+  ).length;
+  const commsBadgeCount = readyContractsCount + unresolvedLeadsCount;
 
   return (
     <>
@@ -118,9 +130,10 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
             </div>
           </div>
           <div className="text-right min-w-0">
-            <div className="text-[10px] text-slate-500">Seed</div>
-            <div className="text-slate-300 mt-0.5 truncate">
-              {state.globalSeed}
+            <div className="text-[10px] text-slate-500">Credits</div>
+            <div className="text-amber-300 mt-0.5 truncate inline-flex items-center justify-end gap-1">
+              <Coins className="w-3 h-3 shrink-0" />
+              <span>{formatCredits(state.credits)}</span>
             </div>
           </div>
         </div>
@@ -226,6 +239,27 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
           </div>
           <span className="font-display text-[11px] sm:text-xs font-medium text-slate-200 text-center leading-tight whitespace-nowrap">
             Cargo
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenComms}
+          className="group flex flex-col items-center gap-2 focus-visible:outline-none cursor-pointer"
+        >
+          <div className="relative w-full aspect-square rounded-2xl border border-purple-500/45 bg-[#1B122B] group-hover:bg-[#26193C] group-active:scale-95 transition-all duration-150 flex flex-col items-center justify-center gap-0.5 group-focus-visible:ring-2 group-focus-visible:ring-purple-400">
+            <Radio className="w-5 h-5 text-purple-300" />
+            <span className="font-mono text-[9.5px] text-purple-200/85 tabular-nums">
+              {state.activeContracts.length}/3
+            </span>
+            {commsBadgeCount > 0 && (
+              <span className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-md bg-emerald-400 text-[#050A14] font-mono text-[10px] font-semibold flex items-center justify-center tabular-nums">
+                {commsBadgeCount}
+              </span>
+            )}
+          </div>
+          <span className="font-display text-[11px] sm:text-xs font-medium text-slate-200 text-center leading-tight whitespace-nowrap">
+            Comms
           </span>
         </button>
 

@@ -1,7 +1,9 @@
 import {
+  BioSpeciesKind,
   MiningHarvestEvent,
   MiningPickupReadout,
   OwnedShip,
+  PlanetCategory,
   ResourceDeposit,
   ScoopMode,
   ScoopState,
@@ -73,6 +75,10 @@ export interface ScoopCandidate {
   cycleDuration: number;
   /** Optional priority tier (lower wins when overlapping). */
   priority: number;
+  /** Optional planet category for orbital probes / gas giants. */
+  planetCategory?: PlanetCategory;
+  /** Optional bio species for xenobiology sampling. */
+  bioSpecies?: BioSpeciesKind;
 }
 
 function toScannedSet(
@@ -131,6 +137,8 @@ export function findActiveScoopCandidate(
     }
   };
 
+  const bioCycleScale = sector.archetype === 'BIO_SANCTUARY' ? 0.85 : 1.0;
+
   // 1. Non-lethal Spaceborne Life sampling (highest priority — rare & dynamic!)
   for (const lev of ecology.leviathans) {
     // Check drifting luminous spore wake first
@@ -151,9 +159,11 @@ export function findActiveScoopCandidate(
               globalSeed,
               sector.key,
               'VOID_LEVIATHAN',
+              sector.archetype,
             ),
-            cycleDuration: 0.9,
+            cycleDuration: 0.9 * bioCycleScale,
             priority: 0,
+            bioSpecies: 'VOID_LEVIATHAN',
           },
           dSq,
         );
@@ -176,9 +186,11 @@ export function findActiveScoopCandidate(
             globalSeed,
             sector.key,
             'VOID_LEVIATHAN',
+            sector.archetype,
           ),
-          cycleDuration: 1.75,
+          cycleDuration: 1.75 * bioCycleScale,
           priority: 0,
+          bioSpecies: 'VOID_LEVIATHAN',
         },
         dSq,
       );
@@ -202,9 +214,11 @@ export function findActiveScoopCandidate(
             globalSeed,
             sector.key,
             'CORONA_MANTA',
+            sector.archetype,
           ),
-          cycleDuration: 1.75,
+          cycleDuration: 1.75 * bioCycleScale,
           priority: 0,
+          bioSpecies: 'CORONA_MANTA',
         },
         dSq,
       );
@@ -228,9 +242,11 @@ export function findActiveScoopCandidate(
             globalSeed,
             sector.key,
             'AETHER_JELLY',
+            sector.archetype,
           ),
-          cycleDuration: 1.85,
+          cycleDuration: 1.85 * bioCycleScale,
           priority: 0,
+          bioSpecies: 'AETHER_JELLY',
         },
         dSq,
       );
@@ -344,6 +360,34 @@ export function findActiveScoopCandidate(
       continue;
     }
 
+    if (poi.kind === 'ANCIENT_RUINS') {
+      const relicRadius = Math.max(poi.radius * 3.6, poi.radius + 185);
+      if (dSq <= relicRadius * relicRadius && scannedSet.has(poi.id)) {
+        const deposits =
+          poi.deposits && poi.deposits.length > 0
+            ? poi.deposits
+            : generatePoiDeposits(globalSeed, poi, sector.archetype);
+        if (deposits.length > 0) {
+          consider(
+            {
+              mode: 'EXOTIC_SKIM',
+              targetId: `relic-poi-${poi.id}`,
+              sourceName: poi.name,
+              accentColor: '#C084FC',
+              sourceX: poi.x,
+              sourceY: poi.y,
+              sourceRadius: poi.radius,
+              deposits,
+              cycleDuration: 2.15,
+              priority: 1,
+            },
+            dSq,
+          );
+        }
+      }
+      continue;
+    }
+
     if (poi.kind !== 'DENSE_NEBULA_POCKET' && poi.kind !== 'COMET_CLUSTER') {
       continue;
     }
@@ -353,7 +397,7 @@ export function findActiveScoopCandidate(
       const deposits =
         poi.deposits && poi.deposits.length > 0
           ? poi.deposits
-          : generatePoiDeposits(globalSeed, poi);
+          : generatePoiDeposits(globalSeed, poi, sector.archetype);
       consider(
         {
           mode: isComet ? 'COMET_SCOOP' : 'GAS_SCOOP',
@@ -442,6 +486,7 @@ export function findActiveScoopCandidate(
               deposits: gasDeposits,
               cycleDuration: SCOOP_CYCLE_DURATION,
               priority: 3,
+              planetCategory: planet.category,
             },
             dSq,
           );
@@ -464,6 +509,7 @@ export function findActiveScoopCandidate(
             deposits: planetDeposits,
             cycleDuration: ORBITAL_PROBE_PLANET_CYCLE_DURATION,
             priority: 3,
+            planetCategory: planet.category,
           },
           dSq,
         );
@@ -551,12 +597,21 @@ function findUnscannedProbeTarget(
   }
 
   for (const poi of sector.pois) {
-    if (poi.kind !== 'ROGUE_PLANET' || scannedSet.has(poi.id)) continue;
+    if (
+      (poi.kind !== 'ROGUE_PLANET' && poi.kind !== 'ANCIENT_RUINS') ||
+      scannedSet.has(poi.id)
+    ) {
+      continue;
+    }
     const dx = shipX - poi.x;
     const dy = shipY - poi.y;
-    const probeR = getRoguePlanetProbeRadius(poi.radius);
+    const probeR =
+      poi.kind === 'ANCIENT_RUINS'
+        ? Math.max(poi.radius * 3.6, poi.radius + 185)
+        : getRoguePlanetProbeRadius(poi.radius);
     if (dx * dx + dy * dy <= probeR * probeR) {
-      const deposits = poi.deposits ?? generatePoiDeposits(globalSeed, poi);
+      const deposits =
+        poi.deposits ?? generatePoiDeposits(globalSeed, poi, sector.archetype);
       if (deposits.length > 0) {
         return {
           targetId: `probe-poi-${poi.id}`,
@@ -782,6 +837,22 @@ export function stepProximityScoop(
         quantity: added,
         targetName: candidate.sourceName,
         accentColor,
+        context: {
+          sourceKind:
+            candidate.mode === 'BIO_SAMPLE'
+              ? 'BIO'
+              : candidate.mode === 'ORBITAL_PROBE'
+                ? candidate.planetCategory
+                  ? 'PLANET'
+                  : 'MOON'
+                : 'SCOOP',
+          ...(candidate.planetCategory
+            ? { planetCategory: candidate.planetCategory }
+            : {}),
+          scoopMode: candidate.mode,
+          ...(candidate.bioSpecies ? { bioSpecies: candidate.bioSpecies } : {}),
+          regionKind: input.sector.regionKind,
+        },
       };
       pickupReadout = {
         x: input.shipX,

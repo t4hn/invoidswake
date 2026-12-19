@@ -295,12 +295,19 @@ export default function App() {
     });
 
   const {
+    bridgeFeedback,
     storageFeedback,
     refineryFeedback,
     repairUpgradeFeedback,
     shipyardFeedback,
     clearStationFeedback,
     pushShipyardCompletionFeedback,
+    handleAcceptContract,
+    handleAbandonContract,
+    handleClaimContract,
+    handleTogglePinContract,
+    handleRefreshContracts,
+    handleDismissSalvageLead,
     handleSetHomeBase,
     handleRenameHomeBase,
     handleUndock,
@@ -934,6 +941,10 @@ export default function App() {
                 }
                 onDebugLoadSampleCargo={handleDebugLoadSampleCargo}
                 onToggleAdminTestCruiser={handleToggleAdminTestCruiser}
+                onTogglePinContract={handleTogglePinContract}
+                onAbandonContract={handleAbandonContract}
+                onPlotRoute={handlePlotRoute}
+                onDismissSalvageLead={handleDismissSalvageLead}
                 onOfflineSubsystemTap={handleOfflineSubsystemTap}
               />
             )}
@@ -987,6 +998,7 @@ export default function App() {
                 initialTab={outpostInitialTab}
                 state={overlaySnapshot}
                 deckOrder={stationDeckOrder}
+                lastBridgeFeedback={bridgeFeedback}
                 lastTransferFeedback={storageFeedback}
                 lastRefineryFeedback={refineryFeedback}
                 lastRepairUpgradeFeedback={repairUpgradeFeedback}
@@ -997,6 +1009,13 @@ export default function App() {
                   setShipyardOpen(false);
                 }}
                 onChangeDeckOrder={handleChangeStationDeckOrder}
+                onAcceptContract={handleAcceptContract}
+                onAbandonContract={handleAbandonContract}
+                onClaimContract={handleClaimContract}
+                onTogglePinContract={handleTogglePinContract}
+                onRefreshContracts={handleRefreshContracts}
+                onPlotRoute={handlePlotRoute}
+                onDismissSalvageLead={handleDismissSalvageLead}
                 onBoardShip={handleBoardShip}
                 onRenameShip={handleRenameShip}
                 onConstructShip={handleConstructShip}

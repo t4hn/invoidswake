@@ -1,5 +1,6 @@
 import { MutableRefObject, useCallback, useRef, useState } from 'react';
 import type {
+  BridgeFeedback,
   RefineryFeedback,
   RepairUpgradeFeedback,
   ShipyardFeedback,
@@ -7,20 +8,27 @@ import type {
 } from '../components/ShipyardModal';
 import { spaceAudio } from '../simulation/audio';
 import {
+  abandonSurveyContract,
+  acceptSurveyContract,
   boardHangarShip,
   cancelRefineryJob,
   cancelShipyardJob,
+  claimSurveyContract,
+  dismissSalvageLead,
+  formatCredits,
   formatRefineryDuration,
   getRefinedMaterialDef,
   installShipUpgrade,
   queueRefineryJob,
   queueShipConstruction,
+  refreshContractBoard,
   renameHangarShip,
   renameHomeBaseStation,
   repairHangarShip,
   setAdminTestCruiserEnabled,
   setHomeBaseSystem,
   SHIP_UPGRADE_CATALOG,
+  togglePinSurveyContract,
   undockShip,
 } from '../simulation/engine';
 import {
@@ -88,7 +96,12 @@ export function useStationActions({
     useState<ShipyardFeedback | null>(null);
   const shipyardFeedbackIdRef = useRef<number>(0);
 
+  const [bridgeFeedback, setBridgeFeedback] =
+    useState<BridgeFeedback | null>(null);
+  const bridgeFeedbackIdRef = useRef<number>(0);
+
   const clearStationFeedback = useCallback(() => {
+    setBridgeFeedback(null);
     setStorageFeedback(null);
     setRefineryFeedback(null);
     setRepairUpgradeFeedback(null);
@@ -588,13 +601,139 @@ export function useStationActions({
     [universeRef, setOverlaySnapshot, scheduleAutoSave],
   );
 
+  const handleAcceptContract = useCallback(
+    (contractId: string) => {
+      const prev = universeRef.current;
+      const result = acceptSurveyContract(prev, contractId);
+      if (!result.accepted || !result.contract) {
+        spaceAudio.playCargoHoldFull();
+        return;
+      }
+      spaceAudio.playUiTick();
+      universeRef.current = result.nextState;
+      setOverlaySnapshot(result.nextState);
+      setCockpit(buildCockpitSnapshot(result.nextState));
+      scheduleAutoSave(result.nextState);
+      bridgeFeedbackIdRef.current += 1;
+      setBridgeFeedback({
+        id: bridgeFeedbackIdRef.current,
+        tone: 'info',
+        headline: `Contract Accepted · ${result.contract.title}`,
+        detail: result.contract.description,
+      });
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave],
+  );
+
+  const handleAbandonContract = useCallback(
+    (contractId: string) => {
+      const prev = universeRef.current;
+      const result = abandonSurveyContract(prev, contractId);
+      if (!result.abandoned) return;
+      spaceAudio.playUiTick();
+      universeRef.current = result.nextState;
+      setOverlaySnapshot(result.nextState);
+      setCockpit(buildCockpitSnapshot(result.nextState));
+      scheduleAutoSave(result.nextState);
+      bridgeFeedbackIdRef.current += 1;
+      setBridgeFeedback({
+        id: bridgeFeedbackIdRef.current,
+        tone: 'warning',
+        headline: `Contract Abandoned · ${result.title}`,
+        detail: 'Active contract slot freed on the Command Bridge',
+      });
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave],
+  );
+
+  const handleClaimContract = useCallback(
+    (contractId: string) => {
+      const prev = universeRef.current;
+      const result = claimSurveyContract(prev, contractId);
+      if (!result.claimed) return;
+      spaceAudio.playRepairComplete();
+      universeRef.current = result.nextState;
+      setOverlaySnapshot(result.nextState);
+      setCockpit(buildCockpitSnapshot(result.nextState));
+      scheduleAutoSave(result.nextState);
+      bridgeFeedbackIdRef.current += 1;
+      setBridgeFeedback({
+        id: bridgeFeedbackIdRef.current,
+        tone: 'success',
+        headline: `Contract Paid · +${formatCredits(result.creditsAwarded)}`,
+        detail: `${result.title} complete · Wallet balance: ${formatCredits(result.nextState.credits)}`,
+      });
+      showToast(
+        {
+          title: `PAYOUT CREDITED · +${formatCredits(result.creditsAwarded)}`,
+          subtitle: `${result.title} · Total: ${formatCredits(result.nextState.credits)}`,
+          tone: 'info',
+        },
+        3000,
+      );
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast],
+  );
+
+  const handleTogglePinContract = useCallback(
+    (contractId: string) => {
+      const prev = universeRef.current;
+      const next = togglePinSurveyContract(prev, contractId);
+      if (next === prev) return;
+      spaceAudio.playUiTick();
+      universeRef.current = next;
+      setOverlaySnapshot(next);
+      setCockpit(buildCockpitSnapshot(next));
+      scheduleAutoSave(next);
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave],
+  );
+
+  const handleRefreshContracts = useCallback(() => {
+    const prev = universeRef.current;
+    const next = refreshContractBoard(prev);
+    if (next === prev) return;
+    spaceAudio.playUiTick();
+    universeRef.current = next;
+    setOverlaySnapshot(next);
+    scheduleAutoSave(next);
+    bridgeFeedbackIdRef.current += 1;
+    setBridgeFeedback({
+      id: bridgeFeedbackIdRef.current,
+      tone: 'info',
+      headline: 'Subspace Comms Cycled',
+      detail: 'Fresh frontier survey contracts received on the Bridge',
+    });
+  }, [universeRef, setOverlaySnapshot, scheduleAutoSave]);
+
+  const handleDismissSalvageLead = useCallback(
+    (leadId: string) => {
+      const prev = universeRef.current;
+      const next = dismissSalvageLead(prev, leadId);
+      if (next === prev) return;
+      spaceAudio.playUiTick();
+      universeRef.current = next;
+      setOverlaySnapshot(next);
+      setCockpit(buildCockpitSnapshot(next));
+      scheduleAutoSave(next);
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave],
+  );
+
   return {
+    bridgeFeedback,
     storageFeedback,
     refineryFeedback,
     repairUpgradeFeedback,
     shipyardFeedback,
     clearStationFeedback,
     pushShipyardCompletionFeedback,
+    handleAcceptContract,
+    handleAbandonContract,
+    handleClaimContract,
+    handleTogglePinContract,
+    handleRefreshContracts,
+    handleDismissSalvageLead,
     handleSetHomeBase,
     handleRenameHomeBase,
     handleUndock,

@@ -21,6 +21,10 @@ import {
   UniverseState,
 } from '../types/universe';
 import {
+  formatCredits,
+} from '../simulation/contracts';
+import {
+  getLogbookMilestoneBonuses,
   getLogbookProgressStats,
   LOGBOOK_CATALOG,
   LOGBOOK_CATEGORIES,
@@ -82,6 +86,10 @@ export const LogbookModal: React.FC<LogbookModalProps> = ({
 
   const stats = useMemo(
     () => getLogbookProgressStats(state.logbook),
+    [state.logbook],
+  );
+  const milestoneBonuses = useMemo(
+    () => getLogbookMilestoneBonuses(state.logbook),
     [state.logbook],
   );
 
@@ -229,6 +237,45 @@ export const LogbookModal: React.FC<LogbookModalProps> = ({
             />
           </div>
 
+          {/* Active Milestone Fleet Bonuses Pill Bar */}
+          {milestoneBonuses.earnedMilestoneIds.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] tabular-nums">
+              <span className="text-slate-500 uppercase tracking-wider">
+                Active Buffs:
+              </span>
+              {milestoneBonuses.scannerRangeBonusPct > 0 && (
+                <span className="px-2 py-0.5 rounded border border-cyan-500/40 bg-cyan-950/40 text-cyan-200">
+                  +{milestoneBonuses.scannerRangeBonusPct}% Scan &amp; Radar
+                </span>
+              )}
+              {milestoneBonuses.extractionSpeedBonusPct > 0 && (
+                <span className="px-2 py-0.5 rounded border border-amber-500/40 bg-amber-950/40 text-amber-200">
+                  +{milestoneBonuses.extractionSpeedBonusPct}% Extraction
+                </span>
+              )}
+              {milestoneBonuses.salvageSpeedBonusPct > 0 && (
+                <span className="px-2 py-0.5 rounded border border-orange-500/40 bg-orange-950/40 text-orange-200">
+                  +{milestoneBonuses.salvageSpeedBonusPct}% Salvage
+                </span>
+              )}
+              {milestoneBonuses.contractPayoutBonusPct > 0 && (
+                <span className="px-2 py-0.5 rounded border border-emerald-500/40 bg-emerald-950/40 text-emerald-200">
+                  +{milestoneBonuses.contractPayoutBonusPct}% Contract CR
+                </span>
+              )}
+              {milestoneBonuses.refinerySpeedBonusPct > 0 && (
+                <span className="px-2 py-0.5 rounded border border-purple-500/40 bg-purple-950/40 text-purple-200">
+                  +{milestoneBonuses.refinerySpeedBonusPct}% Refinery
+                </span>
+              )}
+              {milestoneBonuses.unlockedBlueprintIds.length > 0 && (
+                <span className="px-2 py-0.5 rounded border border-fuchsia-500/40 bg-fuchsia-950/40 text-fuchsia-200">
+                  Archivist Blueprints Unlocked
+                </span>
+              )}
+            </div>
+          )}
+
           {showMilestones && (
             <div className="pt-1.5 grid grid-cols-1 sm:grid-cols-5 gap-2">
               {SURVEY_MILESTONES.map((m) => {
@@ -236,30 +283,45 @@ export const LogbookModal: React.FC<LogbookModalProps> = ({
                 return (
                   <div
                     key={m.id}
-                    className={`rounded-lg border px-2.5 py-2 ${
+                    className={`rounded-lg border px-2.5 py-2 flex flex-col justify-between gap-1.5 ${
                       earned
                         ? 'border-amber-400/45 bg-amber-950/25'
                         : 'border-slate-800/80 bg-ui-base/80'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-1 font-mono text-[10px] tabular-nums">
-                      <span
-                        className={
-                          earned ? 'text-amber-300' : 'text-slate-500'
-                        }
+                    <div>
+                      <div className="flex items-center justify-between gap-1 font-mono text-[10px] tabular-nums">
+                        <span
+                          className={
+                            earned ? 'text-amber-300' : 'text-slate-500'
+                          }
+                        >
+                          {m.requiredCount} entries
+                        </span>
+                        {earned && (
+                          <Check className="w-3 h-3 text-amber-300 shrink-0" />
+                        )}
+                      </div>
+                      <div
+                        className={`font-display text-xs font-medium mt-0.5 leading-snug ${
+                          earned ? 'text-amber-100' : 'text-slate-300'
+                        }`}
                       >
-                        {m.requiredCount} entries
-                      </span>
-                      {earned && (
-                        <Check className="w-3 h-3 text-amber-300 shrink-0" />
-                      )}
+                        {m.title}
+                      </div>
                     </div>
-                    <div
-                      className={`font-display text-xs font-medium mt-0.5 leading-snug ${
-                        earned ? 'text-amber-100' : 'text-slate-400'
-                      }`}
-                    >
-                      {m.title}
+
+                    <div className="space-y-1 pt-1 border-t border-slate-800/60">
+                      <div
+                        className={`font-mono text-[9.5px] leading-snug ${
+                          earned ? 'text-emerald-300' : 'text-slate-400'
+                        }`}
+                      >
+                        {m.rewardSummary}
+                      </div>
+                      <div className="font-mono text-[9.5px] text-amber-300/90 tabular-nums">
+                        +{formatCredits(m.creditGrant)}
+                      </div>
                     </div>
                   </div>
                 );

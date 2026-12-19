@@ -1,5 +1,4 @@
 import React from 'react';
-import { Radio } from 'lucide-react';
 import { GalaxyConfig, RadarSettings } from '../../types/universe';
 import {
   formatModifierMultiplier,
@@ -31,9 +30,11 @@ export const RADAR_FILTER_OPTIONS: readonly {
   },
 ];
 
-export const OFFLINE_TILES = [
-  { id: 'comms', label: 'Comms', icon: Radio },
-] as const;
+export const OFFLINE_TILES: readonly {
+  id: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [];
 
 const MODIFIER_BADGE_ITEMS: readonly {
   key: GalaxyModifierKey;

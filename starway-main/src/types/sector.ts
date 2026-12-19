@@ -8,6 +8,7 @@ import type {
   SectorKind,
   SpectralClass,
   StellarObjectKind,
+  SystemArchetype,
   SystemMetadataTag,
 } from './common';
 import type { SectorBioSpawn } from './ecology';
@@ -157,6 +158,7 @@ export interface SectorData {
   gridY: number;
   name: string;
   kind: SectorKind;
+  archetype: SystemArchetype;
   regionKind: GalacticRegionKind;
   seed: number;
   stars: StarData[];

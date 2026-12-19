@@ -1,4 +1,7 @@
-import { getRouteGuidance } from '../simulation/engine';
+import {
+  getPinnedOrFirstActiveContract,
+  getRouteGuidance,
+} from '../simulation/engine';
 import type { RouteGuidance } from '../simulation/routing';
 import {
   getInRangeScanSummary,
@@ -20,6 +23,14 @@ export interface ActiveSalvageFuseHud {
   poiName: string;
   hazardKind: Exclude<SalvageHazardKind, 'INTACT'>;
   remaining: number;
+}
+
+export interface TrackedContractHud {
+  id: string;
+  title: string;
+  progress: number;
+  target: number;
+  completed: boolean;
 }
 
 export type GameScreen = 'TITLE_MENU' | 'TRANSITIONING' | 'PLAYING';
@@ -57,11 +68,22 @@ export interface CockpitSnapshot {
   scanSummary: InRangeScanSummary;
   routeGuidance: RouteGuidance | null;
   activeSalvageFuse: ActiveSalvageFuseHud | null;
+  credits: number;
+  trackedContract: TrackedContractHud | null;
+  readyContractsCount: number;
+  unresolvedLeadsCount: number;
 }
 
 export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
   const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
   const activeSpec = getEffectiveShipSpec(activeShip);
+  const tracked = getPinnedOrFirstActiveContract(state.activeContracts);
+  const readyContractsCount = state.activeContracts.filter(
+    (c) => c.status === 'COMPLETED',
+  ).length;
+  const unresolvedLeadsCount = state.salvageLeads.filter(
+    (l) => !l.resolved,
+  ).length;
   const urgentFuse =
     state.activeSalvageFuses && state.activeSalvageFuses.length > 0
       ? state.activeSalvageFuses.reduce((best, cur) =>
@@ -111,5 +133,17 @@ export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
           remaining: Math.max(0, urgentFuse.duration - urgentFuse.elapsed),
         }
       : null,
+    credits: state.credits,
+    trackedContract: tracked
+      ? {
+          id: tracked.id,
+          title: tracked.title,
+          progress: tracked.progress,
+          target: tracked.target,
+          completed: tracked.status === 'COMPLETED',
+        }
+      : null,
+    readyContractsCount,
+    unresolvedLeadsCount,
   };
 }

@@ -8,6 +8,7 @@ import {
   UniverseState,
 } from '../types/universe';
 import { getCurrentSector } from '../simulation/engine';
+import { DrawerCommsView } from './drawer/DrawerCommsView';
 import { DrawerHomeView } from './drawer/DrawerHomeView';
 import { DrawerOptionsView } from './drawer/DrawerOptionsView';
 import { RadarFilterKey } from './drawer/DrawerShared';
@@ -15,7 +16,7 @@ import { DrawerTelemetryView } from './drawer/DrawerTelemetryView';
 
 export type { JoystickSide, RadarFilterKey };
 
-type DrawerView = 'HOME' | 'TELEMETRY' | 'OPTIONS';
+type DrawerView = 'HOME' | 'TELEMETRY' | 'OPTIONS' | 'COMMS';
 
 export interface AppDrawerProps {
   isOpen: boolean;
@@ -57,6 +58,10 @@ export interface AppDrawerProps {
   onDebugSpawnPhenomenaNearShip: () => void;
   onDebugLoadSampleCargo: () => void;
   onToggleAdminTestCruiser: () => void;
+  onTogglePinContract: (contractId: string) => void;
+  onAbandonContract: (contractId: string) => void;
+  onPlotRoute: (gridX: number, gridY: number, label?: string) => void;
+  onDismissSalvageLead: (leadId: string) => void;
   onOfflineSubsystemTap: (subsystemName: string) => void;
 }
 
@@ -100,6 +105,10 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
   onDebugSpawnPhenomenaNearShip,
   onDebugLoadSampleCargo,
   onToggleAdminTestCruiser,
+  onTogglePinContract,
+  onAbandonContract,
+  onPlotRoute,
+  onDismissSalvageLead,
   onOfflineSubsystemTap,
 }) => {
   const [view, setView] = useState<DrawerView>('HOME');
@@ -210,7 +219,9 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
                     ? 'Ship OS'
                     : view === 'TELEMETRY'
                       ? 'System Telemetry'
-                      : 'Flight Options'}
+                      : view === 'COMMS'
+                        ? 'Subspace Comms'
+                        : 'Flight Options'}
                 </h2>
               </div>
             </div>
@@ -253,7 +264,19 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
                 onOpenScanner={onOpenScanner}
                 onOpenLogbook={onOpenLogbook}
                 onOpenCargo={onOpenCargo}
+                onOpenComms={() => setView('COMMS')}
                 onOfflineSubsystemTap={onOfflineSubsystemTap}
+              />
+            )}
+
+            {view === 'COMMS' && (
+              <DrawerCommsView
+                state={state}
+                onTogglePinContract={onTogglePinContract}
+                onAbandonContract={onAbandonContract}
+                onPlotRoute={onPlotRoute}
+                onDismissSalvageLead={onDismissSalvageLead}
+                onCloseDrawer={onClose}
               />
             )}
 

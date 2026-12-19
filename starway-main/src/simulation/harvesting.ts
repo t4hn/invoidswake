@@ -1,0 +1,585 @@
+import {
+  MiningHarvestEvent,
+  MiningPickupReadout,
+  OwnedShip,
+  ResourceDeposit,
+  ScoopMode,
+  ScoopState,
+  SectorData,
+  SectorEcologyState,
+  SectorPhenomenaState,
+} from '../types/universe';
+import {
+  addItemToShipHold,
+  getInventoryItemDef,
+  getShipFreeCapacityForItem,
+} from './inventory';
+import { rollRichnessWeightedDeposit } from './mining';
+import {
+  getPhenomenonPosition,
+  getPlanetPosition,
+  getStarPosition,
+} from './orbitalMath';
+import {
+  generateBioSpecimenDeposits,
+  generateCometDeposits,
+  generatePhenomenonDeposits,
+  generatePoiDeposits,
+  generateStarDeposits,
+  RESOURCE_REGISTRY,
+} from './resources';
+
+export const SCOOP_CYCLE_DURATION = 2.1;
+const LEVIATHAN_SPORE_COLLECT_RADIUS = 78;
+const LEVIATHAN_BODY_SAMPLE_RADIUS = 250;
+const MANTA_SAMPLE_RADIUS = 230;
+const JELLY_SAMPLE_RADIUS = 240;
+const COMET_SCOOP_RADIUS = 240;
+
+export function createIdleScoopState(): ScoopState {
+  return {
+    active: false,
+    mode: null,
+    targetId: null,
+    sourceName: '',
+    accentColor: '#38BDF8',
+    sourceX: 0,
+    sourceY: 0,
+    progress: 0,
+    cargoFull: false,
+  };
+}
+
+export interface ScoopCandidate {
+  mode: ScoopMode;
+  targetId: string;
+  sourceName: string;
+  accentColor: string;
+  sourceX: number;
+  sourceY: number;
+  deposits: ResourceDeposit[];
+  /** Cycle duration in seconds (lower = faster collection). */
+  cycleDuration: number;
+  /** Optional priority tier (lower wins when overlapping). */
+  priority: number;
+}
+
+/**
+ * Evaluates all valid proximity harvesting sources (gas atmospheres, dense nebula pockets,
+ * star coronas & exotic remnants, cosmic phenomena, comets, and non-lethal spaceborne life)
+ * around `(shipX, shipY)`.
+ */
+export function findActiveScoopCandidate(
+  globalSeed: string,
+  sector: SectorData,
+  ecology: SectorEcologyState,
+  phenomenaState: SectorPhenomenaState,
+  shipX: number,
+  shipY: number,
+  worldTime: number,
+): ScoopCandidate | null {
+  let best: ScoopCandidate | null = null;
+  let bestDistSq = Infinity;
+
+  const consider = (cand: ScoopCandidate, distSq: number) => {
+    if (cand.deposits.length === 0) return;
+    if (
+      !best ||
+      cand.priority < best.priority ||
+      (cand.priority === best.priority && distSq < bestDistSq)
+    ) {
+      best = cand;
+      bestDistSq = distSq;
+    }
+  };
+
+  // 1. Non-lethal Spaceborne Life sampling (highest priority — rare & dynamic!)
+  for (const lev of ecology.leviathans) {
+    // Check drifting luminous spore wake first
+    for (const spore of lev.spores) {
+      const dx = shipX - spore.x;
+      const dy = shipY - spore.y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq <= LEVIATHAN_SPORE_COLLECT_RADIUS * LEVIATHAN_SPORE_COLLECT_RADIUS) {
+        consider(
+          {
+            mode: 'BIO_SAMPLE',
+            targetId: `bio-leviathan-${lev.id}`,
+            sourceName: 'Void Leviathan Wake',
+            accentColor: '#2DD4BF',
+            sourceX: spore.x,
+            sourceY: spore.y,
+            deposits: generateBioSpecimenDeposits(
+              globalSeed,
+              sector.key,
+              'VOID_LEVIATHAN',
+            ),
+            cycleDuration: 0.9,
+            priority: 0,
+          },
+          dSq,
+        );
+      }
+    }
+
+    const dx = shipX - lev.x;
+    const dy = shipY - lev.y;
+    const dSq = dx * dx + dy * dy;
+    if (dSq <= LEVIATHAN_BODY_SAMPLE_RADIUS * LEVIATHAN_BODY_SAMPLE_RADIUS) {
+      consider(
+        {
+          mode: 'BIO_SAMPLE',
+          targetId: `bio-leviathan-${lev.id}`,
+          sourceName: 'Void Leviathan',
+          accentColor: '#2DD4BF',
+          sourceX: lev.x,
+          sourceY: lev.y,
+          deposits: generateBioSpecimenDeposits(
+            globalSeed,
+            sector.key,
+            'VOID_LEVIATHAN',
+          ),
+          cycleDuration: 1.75,
+          priority: 0,
+        },
+        dSq,
+      );
+    }
+  }
+
+  for (const manta of ecology.mantas) {
+    const dx = shipX - manta.x;
+    const dy = shipY - manta.y;
+    const dSq = dx * dx + dy * dy;
+    if (dSq <= MANTA_SAMPLE_RADIUS * MANTA_SAMPLE_RADIUS) {
+      consider(
+        {
+          mode: 'BIO_SAMPLE',
+          targetId: `bio-manta-${manta.id}`,
+          sourceName: 'Corona Manta',
+          accentColor: '#FBBF24',
+          sourceX: manta.x,
+          sourceY: manta.y,
+          deposits: generateBioSpecimenDeposits(
+            globalSeed,
+            sector.key,
+            'CORONA_MANTA',
+          ),
+          cycleDuration: 1.75,
+          priority: 0,
+        },
+        dSq,
+      );
+    }
+  }
+
+  for (const jelly of ecology.jellies) {
+    const dx = shipX - jelly.x;
+    const dy = shipY - jelly.y;
+    const dSq = dx * dx + dy * dy;
+    if (dSq <= JELLY_SAMPLE_RADIUS * JELLY_SAMPLE_RADIUS) {
+      consider(
+        {
+          mode: 'BIO_SAMPLE',
+          targetId: `bio-jelly-${jelly.id}`,
+          sourceName: 'Aether Jelly',
+          accentColor: '#C084FC',
+          sourceX: jelly.x,
+          sourceY: jelly.y,
+          deposits: generateBioSpecimenDeposits(
+            globalSeed,
+            sector.key,
+            'AETHER_JELLY',
+          ),
+          cycleDuration: 1.85,
+          priority: 0,
+        },
+        dSq,
+      );
+    }
+  }
+
+  // 2. Cosmic Phenomena (Exotic Skimming & Ion/Disk Siphoning)
+  for (const phen of phenomenaState.activePhenomena) {
+    const pos = getPhenomenonPosition(phen, sector, worldTime);
+    const dx = shipX - pos.x;
+    const dy = shipY - pos.y;
+    const dSq = dx * dx + dy * dy;
+    const outerLimit = phen.outerRadius * 1.05;
+    if (dSq <= outerLimit * outerLimit) {
+      const isExotic =
+        phen.kind === 'SUPERNOVA_REMNANT' || phen.kind === 'MAGNETAR';
+      consider(
+        {
+          mode: isExotic ? 'EXOTIC_SKIM' : 'GAS_SCOOP',
+          targetId: `phen-${phen.id}`,
+          sourceName: phen.name,
+          accentColor: phen.accentColor,
+          sourceX: pos.x,
+          sourceY: pos.y,
+          deposits: generatePhenomenonDeposits(globalSeed, phen.id, phen.kind),
+          cycleDuration: isExotic ? 2.3 : 2.0,
+          priority: 1,
+        },
+        dSq,
+      );
+    }
+  }
+
+  // 3. Eccentric Comets (Cryogenic Ice Coma / Tail Scooping)
+  for (const comet of phenomenaState.liveComets) {
+    const dx = shipX - comet.x;
+    const dy = shipY - comet.y;
+    const dSq = dx * dx + dy * dy;
+    if (dSq <= COMET_SCOOP_RADIUS * COMET_SCOOP_RADIUS) {
+      consider(
+        {
+          mode: 'COMET_SCOOP',
+          targetId: `comet-${comet.data.id}`,
+          sourceName: comet.data.name,
+          accentColor: '#67E8F9',
+          sourceX: comet.x,
+          sourceY: comet.y,
+          deposits: generateCometDeposits(globalSeed, comet.data),
+          cycleDuration: 1.8,
+          priority: 1,
+        },
+        dSq,
+      );
+    }
+  }
+
+  // 4. Stars & Stellar Remnants (Corona Gas Scoop / Exotic Remnant Skimming)
+  for (const star of sector.stars) {
+    const pos = getStarPosition(star, worldTime);
+    const dx = shipX - pos.x;
+    const dy = shipY - pos.y;
+    const dSq = dx * dx + dy * dy;
+    const skimRadius = Math.max(star.radius * 2.75, star.radius + 260);
+    if (dSq <= skimRadius * skimRadius) {
+      const isExotic = star.objectKind !== 'MAIN_SEQUENCE';
+      consider(
+        {
+          mode: isExotic ? 'EXOTIC_SKIM' : 'GAS_SCOOP',
+          targetId: `star-${star.id}`,
+          sourceName: star.name,
+          accentColor: isExotic ? '#E879F9' : '#60A5FA',
+          sourceX: pos.x,
+          sourceY: pos.y,
+          deposits: generateStarDeposits(globalSeed, star),
+          cycleDuration: isExotic ? 2.4 : 2.1,
+          priority: 2,
+        },
+        dSq,
+      );
+    }
+  }
+
+  // 5. Deep Space POIs (Dense Nebula Pockets & Comet Clusters)
+  for (const poi of sector.pois) {
+    if (poi.kind !== 'DENSE_NEBULA_POCKET' && poi.kind !== 'COMET_CLUSTER') {
+      continue;
+    }
+    const dx = shipX - poi.x;
+    const dy = shipY - poi.y;
+    const dSq = dx * dx + dy * dy;
+    const radius = poi.radius * 1.35;
+    if (dSq <= radius * radius) {
+      const isComet = poi.kind === 'COMET_CLUSTER';
+      const deposits =
+        poi.deposits && poi.deposits.length > 0
+          ? poi.deposits
+          : generatePoiDeposits(globalSeed, poi);
+      consider(
+        {
+          mode: isComet ? 'COMET_SCOOP' : 'GAS_SCOOP',
+          targetId: `poi-${poi.id}`,
+          sourceName: poi.name,
+          accentColor: isComet ? '#67E8F9' : '#60A5FA',
+          sourceX: poi.x,
+          sourceY: poi.y,
+          deposits,
+          cycleDuration: 1.9,
+          priority: 2,
+        },
+        dSq,
+      );
+    }
+  }
+
+  // 6. Gas Giants & Ice Giants (Passive Upper-Atmosphere Gas Scooping)
+  for (const planet of sector.planets) {
+    if (planet.category !== 'GAS_GIANT' && planet.category !== 'ICE_GIANT') {
+      continue;
+    }
+    const pos = getPlanetPosition(planet, worldTime);
+    const dx = shipX - pos.x;
+    const dy = shipY - pos.y;
+    const dSq = dx * dx + dy * dy;
+    const atmoRadius = planet.radius * 1.95;
+    if (dSq <= atmoRadius * atmoRadius) {
+      const gasDeposits = (planet.deposits ?? []).filter((d) => {
+        const def = RESOURCE_REGISTRY[d.resourceId];
+        return def && (def.category === 'VOLATILE_GAS' || def.category === 'ICE');
+      });
+      if (gasDeposits.length > 0) {
+        consider(
+          {
+            mode: 'GAS_SCOOP',
+            targetId: `atmo-${planet.id}`,
+            sourceName: `${planet.name} Atmosphere`,
+            accentColor: planet.category === 'ICE_GIANT' ? '#67E8F9' : '#60A5FA',
+            sourceX: pos.x,
+            sourceY: pos.y,
+            deposits: gasDeposits,
+            cycleDuration: SCOOP_CYCLE_DURATION,
+            priority: 3,
+          },
+          dSq,
+        );
+      }
+    }
+  }
+
+  return best;
+}
+
+export interface ProximityScoopStepInput {
+  globalSeed: string;
+  sector: SectorData;
+  ecology: SectorEcologyState;
+  phenomenaState: SectorPhenomenaState;
+  prevScoop: ScoopState;
+  shipX: number;
+  shipY: number;
+  isDocked: boolean;
+  cruiseActive: boolean;
+  miningBeamActive: boolean;
+  hangarShips: OwnedShip[];
+  activeShipId: string;
+  cargoSlots: number;
+  miningCycleCounter: number;
+  eventCounter: number;
+  miningCargoFullCounter: number;
+  worldTime: number;
+  dt: number;
+}
+
+export interface ProximityScoopStepResult {
+  scoop: ScoopState;
+  hangarShips: OwnedShip[];
+  miningCycleCounter: number;
+  eventCounter: number;
+  miningCargoFullCounter: number;
+  harvestEvent: MiningHarvestEvent | null;
+  pickupReadout: Omit<MiningPickupReadout, 'id' | 'age'> | null;
+}
+
+/**
+ * Advances passive proximity scooping, exotic skimming, comet harvesting, and
+ * non-lethal xenobiology sampling for one simulation frame.
+ */
+export function stepProximityScoop(
+  input: ProximityScoopStepInput,
+): ProximityScoopStepResult {
+  let {
+    hangarShips,
+    miningCycleCounter,
+    eventCounter,
+    miningCargoFullCounter,
+  } = input;
+
+  // Scooping requires undocked maneuver flight (and pauses while actively firing the mining beam)
+  if (input.isDocked || input.cruiseActive || input.miningBeamActive) {
+    return {
+      scoop: createIdleScoopState(),
+      hangarShips,
+      miningCycleCounter,
+      eventCounter,
+      miningCargoFullCounter,
+      harvestEvent: null,
+      pickupReadout: null,
+    };
+  }
+
+  const candidate = findActiveScoopCandidate(
+    input.globalSeed,
+    input.sector,
+    input.ecology,
+    input.phenomenaState,
+    input.shipX,
+    input.shipY,
+    input.worldTime,
+  );
+
+  if (!candidate) {
+    return {
+      scoop: createIdleScoopState(),
+      hangarShips,
+      miningCycleCounter,
+      eventCounter,
+      miningCargoFullCounter,
+      harvestEvent: null,
+      pickupReadout: null,
+    };
+  }
+
+  const activeShip =
+    hangarShips.find((s) => s.id === input.activeShipId) ?? hangarShips[0];
+  const fittableDeposits = activeShip
+    ? candidate.deposits.filter(
+        (dep) =>
+          getShipFreeCapacityForItem(
+            activeShip.cargo,
+            input.cargoSlots,
+            dep.resourceId,
+          ) > 0,
+      )
+    : [];
+
+  if (!activeShip || fittableDeposits.length === 0) {
+    const newlyBlocked = !input.prevScoop.cargoFull;
+    let pickupReadout: Omit<MiningPickupReadout, 'id' | 'age'> | null = null;
+    if (newlyBlocked) {
+      miningCargoFullCounter += 1;
+      pickupReadout = {
+        x: input.shipX,
+        y: input.shipY - 34,
+        text: 'CARGO HOLD FULL',
+        accentColor: '#FB7185',
+        maxAge: 2.0,
+        isWarning: true,
+      };
+    }
+    return {
+      scoop: {
+        active: true,
+        mode: candidate.mode,
+        targetId: candidate.targetId,
+        sourceName: candidate.sourceName,
+        accentColor: candidate.accentColor,
+        sourceX: candidate.sourceX,
+        sourceY: candidate.sourceY,
+        progress: 0,
+        cargoFull: true,
+      },
+      hangarShips,
+      miningCycleCounter,
+      eventCounter,
+      miningCargoFullCounter,
+      harvestEvent: null,
+      pickupReadout,
+    };
+  }
+
+  const sameTarget =
+    input.prevScoop.active &&
+    !input.prevScoop.cargoFull &&
+    input.prevScoop.targetId === candidate.targetId;
+  const baseProgress = sameTarget ? input.prevScoop.progress : 0;
+  let nextProgress = baseProgress + input.dt / candidate.cycleDuration;
+  let harvestEvent: MiningHarvestEvent | null = null;
+  let pickupReadout: Omit<MiningPickupReadout, 'id' | 'age'> | null = null;
+  let cargoFullAfter = false;
+
+  if (nextProgress >= 1.0) {
+    miningCycleCounter += 1;
+    const rolled = rollRichnessWeightedDeposit(
+      fittableDeposits,
+      miningCycleCounter,
+      candidate.targetId,
+    );
+    // Keep exotic & xenobiology harvests crisp & rare (1-3 units per cycle)
+    const def = RESOURCE_REGISTRY[rolled.deposit.resourceId];
+    const tunedQty =
+      def && (def.category === 'EXOTIC_MATTER' || def.category === 'XENOBIOLOGY')
+        ? Math.max(1, Math.min(3, Math.ceil(rolled.quantity * 0.5)))
+        : rolled.quantity;
+
+    const { nextCargo, added } = addItemToShipHold(
+      activeShip.cargo,
+      input.cargoSlots,
+      rolled.deposit.resourceId,
+      tunedQty,
+    );
+
+    if (added > 0) {
+      hangarShips = hangarShips.map((s) =>
+        s.id === activeShip.id ? { ...s, cargo: nextCargo } : s,
+      );
+      const itemDef = getInventoryItemDef(rolled.deposit.resourceId);
+      const itemName = itemDef?.name ?? def?.name ?? rolled.deposit.resourceId;
+      const accentColor =
+        def?.accentColor ?? itemDef?.accentColor ?? candidate.accentColor;
+
+      eventCounter += 1;
+      harvestEvent = {
+        id: eventCounter,
+        itemId: rolled.deposit.resourceId,
+        itemName,
+        quantity: added,
+        targetName: candidate.sourceName,
+        accentColor,
+      };
+      pickupReadout = {
+        x: input.shipX,
+        y: input.shipY - 30,
+        text: `+${added} ${itemName}`,
+        accentColor,
+        maxAge: 1.8,
+      };
+
+      // If sampling a Leviathan spore wake, gently consume the closest spore for tactile feedback
+      if (candidate.mode === 'BIO_SAMPLE' && candidate.targetId.startsWith('bio-leviathan-')) {
+        for (const lev of input.ecology.leviathans) {
+          const idx = lev.spores.findIndex(
+            (sp) =>
+              Math.hypot(sp.x - input.shipX, sp.y - input.shipY) <=
+              LEVIATHAN_SPORE_COLLECT_RADIUS,
+          );
+          if (idx >= 0) {
+            lev.spores.splice(idx, 1);
+            break;
+          }
+        }
+      }
+
+      const stillFits = candidate.deposits.some(
+        (d) =>
+          getShipFreeCapacityForItem(nextCargo, input.cargoSlots, d.resourceId) >
+          0,
+      );
+      if (!stillFits) {
+        cargoFullAfter = true;
+        nextProgress = 0;
+        miningCargoFullCounter += 1;
+      } else {
+        nextProgress = Math.max(0, nextProgress - 1.0);
+      }
+    } else {
+      cargoFullAfter = true;
+      nextProgress = 0;
+      miningCargoFullCounter += 1;
+    }
+  }
+
+  return {
+    scoop: {
+      active: true,
+      mode: candidate.mode,
+      targetId: candidate.targetId,
+      sourceName: candidate.sourceName,
+      accentColor: candidate.accentColor,
+      sourceX: candidate.sourceX,
+      sourceY: candidate.sourceY,
+      progress: Math.min(1, Math.max(0, nextProgress)),
+      cargoFull: cargoFullAfter,
+    },
+    hangarShips,
+    miningCycleCounter,
+    eventCounter,
+    miningCargoFullCounter,
+    harvestEvent,
+    pickupReadout,
+  };
+}

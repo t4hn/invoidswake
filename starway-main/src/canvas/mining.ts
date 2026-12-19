@@ -428,3 +428,81 @@ export function drawMiningBeamEmitterFlare(
     ctx.restore();
   }
 }
+
+/**
+ * Renders a sleek diegetic siphoning arc, flowing resource motes, and radial progress ring
+ * around the ship when actively gas-scooping, exotic-skimming, comet-scooping, or bio-sampling.
+ */
+export function drawProximityScoopEffect(
+  ctx: CanvasRenderingContext2D,
+  ship: UniverseState['ship'],
+  worldTime: number,
+  zoom: number,
+): void {
+  const scoop = ship.scoop;
+  if (!scoop || !scoop.active) return;
+
+  const accent = scoop.cargoFull ? '#FB7185' : scoop.accentColor;
+  const invZoom = 1 / Math.max(zoom, 0.25);
+
+  ctx.save();
+
+  // 1. Subtle radial intake ring & progress arc around the ship
+  const ringRadius = 36;
+  ctx.strokeStyle = scoop.cargoFull
+    ? 'rgba(251, 113, 133, 0.35)'
+    : 'rgba(148, 163, 184, 0.22)';
+  ctx.lineWidth = 1.6 * invZoom;
+  ctx.beginPath();
+  ctx.arc(ship.x, ship.y, ringRadius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  if (!scoop.cargoFull && scoop.progress > 0.01) {
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2.6 * invZoom;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(
+      ship.x,
+      ship.y,
+      ringRadius,
+      -Math.PI / 2,
+      -Math.PI / 2 + Math.PI * 2 * Math.min(1, scoop.progress),
+    );
+    ctx.stroke();
+  }
+
+  // 2. Flowing motes drawn inward from the source direction toward the ship
+  if (!scoop.cargoFull) {
+    const dx = scoop.sourceX - ship.x;
+    const dy = scoop.sourceY - ship.y;
+    const dist = Math.hypot(dx, dy);
+    const streamLen = Math.min(Math.max(dist, 55), 190);
+    const dirX = dist > 1 ? dx / dist : Math.cos(ship.angle);
+    const dirY = dist > 1 ? dy / dist : Math.sin(ship.angle);
+    const perpX = -dirY;
+    const perpY = dirX;
+
+    const moteCount = 7;
+    ctx.fillStyle = accent;
+    for (let i = 0; i < moteCount; i++) {
+      const phase = ((worldTime * 0.95 + i / moteCount) % 1 + 1) % 1;
+      // Travel inward from streamLen -> 14 u
+      const r = streamLen * (1 - phase) + 14 * phase;
+      const sway =
+        Math.sin(phase * Math.PI * 2 + i * 1.7 + worldTime * 2.4) *
+        (1 - phase) *
+        18;
+      const mx = ship.x + dirX * r + perpX * sway;
+      const my = ship.y + dirY * r + perpY * sway;
+      const alpha = Math.sin(phase * Math.PI) * 0.78;
+      const size = (1.6 + (1 - phase) * 1.4) * invZoom;
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.arc(mx, my, size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+}

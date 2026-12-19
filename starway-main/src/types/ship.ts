@@ -125,8 +125,28 @@ export interface ShipState {
   dockedStationName: string | null;
   /** Short cooldown in seconds after undocking to prevent instant re-capture. */
   dockingCooldown: number;
-  /** Live forward industrial mining beam state (visual aiming & surface contact, no yield yet). */
+  /** Live forward industrial mining beam state. */
   miningBeam: MiningBeamState;
+  /** Live passive proximity scoop / exotic skim / bio-sampling state. */
+  scoop: ScoopState;
+}
+
+export type ScoopMode =
+  | 'GAS_SCOOP'
+  | 'EXOTIC_SKIM'
+  | 'COMET_SCOOP'
+  | 'BIO_SAMPLE';
+
+export interface ScoopState {
+  active: boolean;
+  mode: ScoopMode | null;
+  targetId: string | null;
+  sourceName: string;
+  accentColor: string;
+  sourceX: number;
+  sourceY: number;
+  progress: number;
+  cargoFull: boolean;
 }
 
 export type MiningBeamHitKind = 'PLANET' | 'MOON' | 'ASTEROID' | 'BELT_RING';

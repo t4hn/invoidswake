@@ -77,6 +77,10 @@ import {
   ensureSectorCached,
   getCurrentSector,
 } from './sectorCache';
+import {
+  createIdleScoopState,
+  stepProximityScoop,
+} from './harvesting';
 import { DOCKING_RECAPTURE_COOLDOWN } from './hangar';
 
 export {
@@ -167,6 +171,7 @@ export function createUniverseState(
       dockedStationName: null,
       dockingCooldown: 0,
       miningBeam: createIdleMiningBeamState(),
+      scoop: createIdleScoopState(),
     },
     activeShipId: DEFAULT_ACTIVE_SHIP_ID,
     hangarShips: createStarterHangarShips(),
@@ -284,6 +289,7 @@ export function advanceWorldTimeOnly(
         state.ship.miningBeam.active || state.ship.miningBeam.intensity > 0
           ? createIdleMiningBeamState()
           : state.ship.miningBeam,
+      scoop: state.ship.scoop?.active ? createIdleScoopState() : state.ship.scoop ?? createIdleScoopState(),
     },
   };
   return tickScannerRuntime(nextWorldOnly, dt);
@@ -1399,6 +1405,50 @@ export function updateSimulation(
     }
   }
 
+  // Proximity Scoop: Gas Atmospheres, Nebulae, Star Coronas, Exotics, Comets & Non-Lethal Bio-Sampling
+  const scoopResult =
+    exitDir !== null
+      ? {
+          scoop: createIdleScoopState(),
+          hangarShips,
+          miningCycleCounter,
+          eventCounter,
+          miningCargoFullCounter,
+          harvestEvent: null,
+          pickupReadout: null,
+        }
+      : stepProximityScoop({
+          globalSeed: state.globalSeed,
+          sector: currentBeamSector,
+          ecology,
+          phenomenaState,
+          prevScoop: state.ship.scoop ?? createIdleScoopState(),
+          shipX: x,
+          shipY: y,
+          isDocked,
+          cruiseActive,
+          miningBeamActive: nextMiningBeam.active,
+          hangarShips,
+          activeShipId: state.activeShipId,
+          cargoSlots: activeSpec.cargoSlots,
+          miningCycleCounter,
+          eventCounter,
+          miningCargoFullCounter,
+          worldTime,
+          dt,
+        });
+
+  hangarShips = scoopResult.hangarShips;
+  miningCycleCounter = scoopResult.miningCycleCounter;
+  eventCounter = scoopResult.eventCounter;
+  miningCargoFullCounter = scoopResult.miningCargoFullCounter;
+  if (scoopResult.harvestEvent) {
+    lastMiningHarvestEvent = scoopResult.harvestEvent;
+  }
+  if (scoopResult.pickupReadout) {
+    pushMiningPickup(scoopResult.pickupReadout);
+  }
+
   const stepped: UniverseState = {
     ...state,
     worldTime,
@@ -1454,6 +1504,7 @@ export function updateSimulation(
       dockedStationName,
       dockingCooldown,
       miningBeam: nextMiningBeam,
+      scoop: scoopResult.scoop,
     },
   };
 

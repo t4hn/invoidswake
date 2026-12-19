@@ -114,7 +114,11 @@ export function resolveMiningTargetInfo(
   if (impactKind === 'ASTEROID') {
     const found = findPhysicalAsteroidInSector(sector, targetId);
     const ast = found?.asteroid;
-    if (!ast || !ast.isMineralNode || !ast.deposits || ast.deposits.length === 0) {
+    const isBioNest = Boolean(ast?.isBioNest);
+    const isMineral = Boolean(
+      ast?.isMineralNode && ast.deposits && ast.deposits.length > 0,
+    );
+    if (!ast || (!isMineral && !isBioNest)) {
       return {
         mineable: false,
         status: 'NON_MINEABLE',
@@ -125,13 +129,16 @@ export function resolveMiningTargetInfo(
         remainingCycles: null,
       };
     }
-    const maxCycles = ast.maxCycles ?? 4;
+    const resolvedDeposits: ResourceDeposit[] = isBioNest
+      ? [{ resourceId: 'hive_resin', richness: 'MODERATE' }]
+      : ast.deposits!;
+    const maxCycles = ast.maxCycles ?? (isBioNest ? 3 : 4);
     if (isAsteroidNodeDepleted(asteroidNodes, ast.id, worldTime)) {
       return {
         mineable: false,
         status: 'DEPLETED',
-        deposits: ast.deposits,
-        targetName: 'Depleted Asteroid',
+        deposits: resolvedDeposits,
+        targetName: isBioNest ? 'Depleted Bio-Nest' : 'Depleted Asteroid',
         isAsteroidNode: true,
         maxCycles,
         remainingCycles: 0,
@@ -145,8 +152,8 @@ export function resolveMiningTargetInfo(
     return {
       mineable: true,
       status: 'EXTRACTING',
-      deposits: ast.deposits,
-      targetName: 'Mineral Asteroid',
+      deposits: resolvedDeposits,
+      targetName: isBioNest ? 'Swarmer Bio-Nest' : 'Mineral Asteroid',
       isAsteroidNode: true,
       maxCycles,
       remainingCycles,
@@ -483,12 +490,18 @@ function raycastMiningBeam(
       const tf = getAsteroidTransform(ast, worldTime);
       tryCircleHit(
         ast.id,
-        ast.isMineralNode ? 'Mineral Asteroid' : 'Asteroid',
+        ast.isBioNest
+          ? 'Swarmer Bio-Nest'
+          : ast.isMineralNode
+            ? 'Mineral Asteroid'
+            : 'Asteroid',
         tf.x,
         tf.y,
         ast.radius,
         'ASTEROID',
-        (ast.isMineralNode ? ast.veinColor : undefined) || ast.color || belt.color,
+        (ast.isBioNest ? '#A3E635' : ast.isMineralNode ? ast.veinColor : undefined) ||
+          ast.color ||
+          belt.color,
       );
     }
   }
@@ -747,16 +760,26 @@ export function computeMiningBeamState(
     for (const ast of belt.asteroids) {
       const tf = getAsteroidTransform(ast, worldTime);
       const isActiveMineral =
-        Boolean(ast.isMineralNode) &&
+        Boolean(ast.isMineralNode || ast.isBioNest) &&
         !isAsteroidNodeDepleted(asteroidNodes, ast.id, worldTime);
       considerCircleTarget(
         ast.id,
-        isActiveMineral ? 'Mineral Asteroid' : 'Asteroid',
+        ast.isBioNest
+          ? 'Swarmer Bio-Nest'
+          : isActiveMineral
+            ? 'Mineral Asteroid'
+            : 'Asteroid',
         tf.x,
         tf.y,
         ast.radius,
         'ASTEROID',
-        (isActiveMineral ? ast.veinColor : undefined) || ast.color || belt.color,
+        (ast.isBioNest
+          ? '#A3E635'
+          : isActiveMineral
+            ? ast.veinColor
+            : undefined) ||
+          ast.color ||
+          belt.color,
         isActiveMineral ? 1 : 3,
       );
     }

@@ -1,7 +1,11 @@
 import { ShipHullType, ShipSpec, UniverseState, Vec2 } from '../types/universe';
 import { getActiveShipSpec } from '../simulation/ships';
 import { getHeavyCruiserSprite } from '../assets/heavyCruiserSprite';
-import { drawMiningBeam, drawMiningBeamEmitterFlare } from './mining';
+import {
+  drawMiningBeam,
+  drawMiningBeamEmitterFlare,
+  drawProximityScoopEffect,
+} from './mining';
 
 /**
  * Draws a crisp hull-matched miniature vector silhouette centered at (0, 0) pointing along +X.
@@ -684,6 +688,8 @@ export function drawExhaustAndShip(
 
   // Industrial mining laser/plasma beam extending forward from ship nose
   drawMiningBeam(ctx, ship, worldTime, zoom);
+  // Passive proximity gas scoop / exotic skim / comet / bio-sampling intake shimmer
+  drawProximityScoopEffect(ctx, ship, worldTime, zoom);
 
   ctx.save();
   ctx.translate(ship.x, ship.y);

@@ -4,7 +4,7 @@
  */
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Flame, Package, Zap } from 'lucide-react';
+import { Flame, Package, Sparkles, Zap } from 'lucide-react';
 import {
   getDockedOutpostScreenBounds,
   renderUniverse,
@@ -100,6 +100,7 @@ import {
   MiningExtractionStatus,
   NavigationWaypoint,
   SavedOptions,
+  ScoopMode,
   UniverseState,
 } from './types/universe';
 
@@ -111,6 +112,11 @@ interface CockpitSnapshot {
   speed: number;
   miningBeamActive: boolean;
   miningExtractionStatus: MiningExtractionStatus;
+  scoopActive: boolean;
+  scoopMode: ScoopMode | null;
+  scoopSourceName: string;
+  scoopProgress: number;
+  scoopCargoFull: boolean;
   cargoUsedSlots: number;
   cargoMaxSlots: number;
   seed: string;
@@ -132,6 +138,11 @@ function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
     speed: state.ship.speed,
     miningBeamActive: state.ship.miningBeam.active,
     miningExtractionStatus: state.ship.miningBeam.extractionStatus,
+    scoopActive: Boolean(state.ship.scoop?.active),
+    scoopMode: state.ship.scoop?.mode ?? null,
+    scoopSourceName: state.ship.scoop?.sourceName ?? '',
+    scoopProgress: state.ship.scoop?.progress ?? 0,
+    scoopCargoFull: Boolean(state.ship.scoop?.cargoFull),
     cargoUsedSlots: activeShip.cargo.length,
     cargoMaxSlots: activeSpec.cargoSlots,
     seed: state.globalSeed,
@@ -1573,7 +1584,23 @@ export default function App() {
                 </div>
               )}
 
-              {cockpit.miningExtractionStatus === 'CARGO_FULL' && (
+              {cockpit.scoopActive && !cockpit.scoopCargoFull && (
+                <div className="px-2.5 py-1 rounded-md border border-cyan-400/55 bg-[#061824]/88 font-mono text-[10px] sm:text-[11px] text-cyan-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap tabular-nums">
+                  <Sparkles className="w-3.5 h-3.5 text-cyan-300 shrink-0 animate-pulse" />
+                  {cockpit.scoopMode === 'EXOTIC_SKIM'
+                    ? 'EXOTIC SKIM'
+                    : cockpit.scoopMode === 'BIO_SAMPLE'
+                      ? 'BIO SAMPLE'
+                      : cockpit.scoopMode === 'COMET_SCOOP'
+                        ? 'COMET SCOOP'
+                        : 'GAS SCOOP'}{' '}
+                  {Math.round(cockpit.scoopProgress * 100)}% ·{' '}
+                  {cockpit.scoopSourceName}
+                </div>
+              )}
+
+              {(cockpit.miningExtractionStatus === 'CARGO_FULL' ||
+                cockpit.scoopCargoFull) && (
                 <div className="px-2.5 py-1 rounded-md border border-rose-400/65 bg-[#230B14]/88 font-mono text-[10px] sm:text-[11px] text-rose-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap tabular-nums">
                   <Package className="w-3.5 h-3.5 text-rose-300 shrink-0" />
                   CARGO HOLD FULL · {cockpit.cargoUsedSlots}/{cockpit.cargoMaxSlots}

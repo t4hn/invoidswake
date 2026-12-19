@@ -1,6 +1,7 @@
 import {
   CargoSlotStack,
   RefinedMaterialId,
+  RefineryJob,
   ResourceId,
   ResourceRarity,
   UniverseState,
@@ -33,16 +34,36 @@ export interface RefineryRecipe {
   group: RefineryRecipeGroup;
   outputItemId: RefinedMaterialId;
   outputQuantity: number;
+  /** Processing duration in seconds per batch. */
+  processDurationSeconds: number;
   inputs: readonly RefineryInputCost[];
   summary: string;
 }
 
-export interface RefineBatchResult {
+export interface QueueRefineryJobResult {
   nextState: UniverseState;
-  refined: boolean;
-  batchesCompleted: number;
+  queued: boolean;
+  batchesQueued: number;
   outputItemId: RefinedMaterialId;
   outputQuantity: number;
+  totalDurationSeconds: number;
+}
+
+export interface CancelRefineryJobResult {
+  nextState: UniverseState;
+  cancelled: boolean;
+  refundedBatches: number;
+  outputItemId: RefinedMaterialId | null;
+}
+
+export interface TickRefineryResult {
+  nextJobs: RefineryJob[];
+  nextWarehouse: WarehouseInventory;
+  completedBatchesCount: number;
+  completedOutputs: Array<{
+    outputItemId: RefinedMaterialId;
+    quantity: number;
+  }>;
 }
 
 export const REFINED_MATERIAL_REGISTRY: Readonly<
@@ -154,6 +175,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'INDUSTRIAL',
     outputItemId: 'structural_plating',
     outputQuantity: 1,
+    processDurationSeconds: 4,
     inputs: [
       { itemId: 'iron_ore', quantity: 4 },
       { itemId: 'aluminium_ore', quantity: 2 },
@@ -166,6 +188,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'INDUSTRIAL',
     outputItemId: 'conduit_coil',
     outputQuantity: 1,
+    processDurationSeconds: 5,
     inputs: [
       { itemId: 'copper_ore', quantity: 4 },
       { itemId: 'nickel_ore', quantity: 2 },
@@ -178,6 +201,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'INDUSTRIAL',
     outputItemId: 'cryo_coolant',
     outputQuantity: 1,
+    processDurationSeconds: 7,
     inputs: [
       { itemId: 'water_ice', quantity: 3 },
       { itemId: 'ammonia_ice', quantity: 2 },
@@ -191,6 +215,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'INDUSTRIAL',
     outputItemId: 'reinforced_alloy',
     outputQuantity: 1,
+    processDurationSeconds: 9,
     inputs: [
       { itemId: 'titanium_ore', quantity: 3 },
       { itemId: 'nickel_ore', quantity: 3 },
@@ -204,6 +229,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'INDUSTRIAL',
     outputItemId: 'avionics_core',
     outputQuantity: 1,
+    processDurationSeconds: 12,
     inputs: [
       { itemId: 'gold_ore', quantity: 2 },
       { itemId: 'platinum_ore', quantity: 2 },
@@ -219,6 +245,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'ENERGY_EXOTIC',
     outputItemId: 'flux_cell',
     outputQuantity: 1,
+    processDurationSeconds: 14,
     inputs: [
       { itemId: 'uranium_ore', quantity: 2 },
       { itemId: 'hydrogen', quantity: 3 },
@@ -232,6 +259,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'ENERGY_EXOTIC',
     outputItemId: 'quantum_matrix',
     outputQuantity: 1,
+    processDurationSeconds: 20,
     inputs: [
       { itemId: 'quantum_crystal', quantity: 2 },
       { itemId: 'void_matter', quantity: 1 },
@@ -247,6 +275,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'XENOBIO',
     outputItemId: 'bio_catalyst',
     outputQuantity: 1,
+    processDurationSeconds: 15,
     inputs: [
       { itemId: 'leviathan_spores', quantity: 2 },
       { itemId: 'water_ice', quantity: 2 },
@@ -259,6 +288,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'XENOBIO',
     outputItemId: 'bio_catalyst',
     outputQuantity: 1,
+    processDurationSeconds: 15,
     inputs: [
       { itemId: 'manta_scale', quantity: 2 },
       { itemId: 'water_ice', quantity: 2 },
@@ -271,6 +301,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'XENOBIO',
     outputItemId: 'bio_catalyst',
     outputQuantity: 1,
+    processDurationSeconds: 15,
     inputs: [
       { itemId: 'hive_resin', quantity: 2 },
       { itemId: 'water_ice', quantity: 2 },
@@ -283,6 +314,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'XENOBIO',
     outputItemId: 'bio_catalyst',
     outputQuantity: 1,
+    processDurationSeconds: 15,
     inputs: [
       { itemId: 'aether_gel', quantity: 2 },
       { itemId: 'water_ice', quantity: 2 },
@@ -429,24 +461,99 @@ export function deductStationResources(
   return { nextWarehouse, nextHangarShips };
 }
 
+export function getRefineryJobBatchRemainingSeconds(job: RefineryJob): number {
+  return Math.max(0, job.durationPerBatch - job.elapsedInBatch);
+}
+
+export function getRefineryJobTotalRemainingSeconds(job: RefineryJob): number {
+  const remainingBatches = Math.max(0, job.totalBatches - job.completedBatches);
+  if (remainingBatches <= 0) return 0;
+  return Math.max(
+    0,
+    remainingBatches * job.durationPerBatch - job.elapsedInBatch,
+  );
+}
+
+export function formatRefineryDuration(seconds: number): string {
+  const safe = Math.max(0, Math.ceil(seconds));
+  if (safe < 60) {
+    return `${safe}s`;
+  }
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
+}
+
+export function sanitizeRefineryJobs(raw: unknown): RefineryJob[] {
+  if (!Array.isArray(raw)) return [];
+  const out: RefineryJob[] = [];
+  const seenIds = new Set<string>();
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null) continue;
+    const rec = item as Record<string, unknown>;
+    const recipeId = typeof rec.recipeId === 'string' ? rec.recipeId : '';
+    const recipe = getRefineryRecipeById(recipeId);
+    if (!recipe) continue;
+
+    const totalBatches =
+      typeof rec.totalBatches === 'number' && Number.isFinite(rec.totalBatches)
+        ? Math.max(1, Math.min(999, Math.floor(rec.totalBatches)))
+        : 0;
+    const completedBatches =
+      typeof rec.completedBatches === 'number' &&
+      Number.isFinite(rec.completedBatches)
+        ? Math.max(0, Math.min(totalBatches, Math.floor(rec.completedBatches)))
+        : 0;
+    if (completedBatches >= totalBatches) continue;
+
+    const durationPerBatch = recipe.processDurationSeconds;
+    const elapsedInBatch =
+      typeof rec.elapsedInBatch === 'number' &&
+      Number.isFinite(rec.elapsedInBatch)
+        ? Math.max(0, Math.min(durationPerBatch, rec.elapsedInBatch))
+        : 0;
+
+    const rawId =
+      typeof rec.id === 'string' && rec.id.trim().length > 0
+        ? rec.id.trim().slice(0, 64)
+        : `job-${recipe.id}-${out.length + 1}`;
+    if (seenIds.has(rawId)) continue;
+    seenIds.add(rawId);
+
+    out.push({
+      id: rawId,
+      recipeId: recipe.id,
+      outputItemId: recipe.outputItemId,
+      outputPerBatch: recipe.outputQuantity,
+      totalBatches,
+      completedBatches,
+      durationPerBatch,
+      elapsedInBatch,
+    });
+    if (out.length >= 24) break;
+  }
+  return out;
+}
+
 /**
- * Executes instant batch refining while docked at the Home Outpost.
- * Pulls inputs from Warehouse first (then active ship hold) and deposits
- * refined output directly into the Outpost Warehouse.
+ * Queues a timed refinery job while docked at the Home Outpost.
+ * Deducts raw inputs immediately from Outpost Warehouse (spilling into active ship cargo).
+ * If a job for the same recipe is already running, appends the new batches to it cleanly.
  */
-export function refineMaterial(
+export function queueRefineryJob(
   state: UniverseState,
   recipeId: string,
   requestedBatches = 1,
-): RefineBatchResult {
+): QueueRefineryJobResult {
   const recipe = getRefineryRecipeById(recipeId);
   if (!recipe || !state.ship.isDocked) {
     return {
       nextState: state,
-      refined: false,
-      batchesCompleted: 0,
+      queued: false,
+      batchesQueued: 0,
       outputItemId: recipe?.outputItemId ?? 'structural_plating',
       outputQuantity: 0,
+      totalDurationSeconds: 0,
     };
   }
 
@@ -458,10 +565,11 @@ export function refineMaterial(
   if (batches <= 0) {
     return {
       nextState: state,
-      refined: false,
-      batchesCompleted: 0,
+      queued: false,
+      batchesQueued: 0,
       outputItemId: recipe.outputItemId,
       outputQuantity: 0,
+      totalDurationSeconds: 0,
     };
   }
 
@@ -475,21 +583,170 @@ export function refineMaterial(
     scaledCosts,
   );
 
-  const outputQty = recipe.outputQuantity * batches;
-  nextWarehouse[recipe.outputItemId] = Math.min(
-    9999999,
-    (nextWarehouse[recipe.outputItemId] ?? 0) + outputQty,
+  const existingIdx = state.refineryJobs.findIndex(
+    (j) => j.recipeId === recipe.id,
   );
+  let nextJobs: RefineryJob[];
+  let nextEventCounter = state.eventCounter;
+
+  if (existingIdx >= 0) {
+    nextJobs = state.refineryJobs.map((job, idx) =>
+      idx === existingIdx
+        ? { ...job, totalBatches: job.totalBatches + batches }
+        : job,
+    );
+  } else {
+    nextEventCounter += 1;
+    nextJobs = [
+      ...state.refineryJobs,
+      {
+        id: `refinery-${recipe.id}-${nextEventCounter}`,
+        recipeId: recipe.id,
+        outputItemId: recipe.outputItemId,
+        outputPerBatch: recipe.outputQuantity,
+        totalBatches: batches,
+        completedBatches: 0,
+        durationPerBatch: recipe.processDurationSeconds,
+        elapsedInBatch: 0,
+      },
+    ];
+  }
 
   return {
     nextState: {
       ...state,
+      eventCounter: nextEventCounter,
       hangarShips: nextHangarShips,
       outpostWarehouse: nextWarehouse,
+      refineryJobs: nextJobs,
     },
-    refined: true,
-    batchesCompleted: batches,
+    queued: true,
+    batchesQueued: batches,
     outputItemId: recipe.outputItemId,
-    outputQuantity: outputQty,
+    outputQuantity: recipe.outputQuantity * batches,
+    totalDurationSeconds: recipe.processDurationSeconds * batches,
   };
 }
+
+/**
+ * Cancels an active refinery job and refunds raw inputs for any uncompleted batches
+ * back into the Outpost Warehouse.
+ */
+export function cancelRefineryJob(
+  state: UniverseState,
+  jobId: string,
+): CancelRefineryJobResult {
+  const idx = state.refineryJobs.findIndex((j) => j.id === jobId);
+  if (idx < 0) {
+    return {
+      nextState: state,
+      cancelled: false,
+      refundedBatches: 0,
+      outputItemId: null,
+    };
+  }
+
+  const job = state.refineryJobs[idx];
+  const remainingBatches = Math.max(0, job.totalBatches - job.completedBatches);
+  const recipe = getRefineryRecipeById(job.recipeId);
+  const nextWarehouse: WarehouseInventory = { ...state.outpostWarehouse };
+
+  if (recipe && remainingBatches > 0) {
+    for (const inp of recipe.inputs) {
+      const refund = inp.quantity * remainingBatches;
+      nextWarehouse[inp.itemId] = Math.min(
+        9999999,
+        (nextWarehouse[inp.itemId] ?? 0) + refund,
+      );
+    }
+  }
+
+  const nextJobs = state.refineryJobs.filter((j) => j.id !== jobId);
+
+  return {
+    nextState: {
+      ...state,
+      outpostWarehouse: nextWarehouse,
+      refineryJobs: nextJobs,
+    },
+    cancelled: true,
+    refundedBatches: remainingBatches,
+    outputItemId: job.outputItemId,
+  };
+}
+
+/**
+ * Advances all active timed refinery jobs by `dt` seconds.
+ * Deposits each completed batch directly into the Outpost Warehouse as it finishes.
+ */
+export function tickRefineryJobs(
+  jobs: readonly RefineryJob[],
+  warehouse: WarehouseInventory,
+  dt: number,
+): TickRefineryResult {
+  if (jobs.length === 0 || dt <= 0) {
+    return {
+      nextJobs: jobs as RefineryJob[],
+      nextWarehouse: warehouse,
+      completedBatchesCount: 0,
+      completedOutputs: [],
+    };
+  }
+
+  let nextWarehouse: WarehouseInventory | null = null;
+  const nextJobs: RefineryJob[] = [];
+  let completedBatchesCount = 0;
+  const completedOutputs: Array<{
+    outputItemId: RefinedMaterialId;
+    quantity: number;
+  }> = [];
+
+  for (const job of jobs) {
+    const duration = Math.max(0.5, job.durationPerBatch);
+    let elapsed = job.elapsedInBatch + dt;
+    let completed = job.completedBatches;
+    let newlyCompleted = 0;
+
+    while (elapsed >= duration && completed < job.totalBatches) {
+      elapsed -= duration;
+      completed += 1;
+      newlyCompleted += 1;
+    }
+
+    if (newlyCompleted > 0) {
+      if (!nextWarehouse) {
+        nextWarehouse = { ...warehouse };
+      }
+      const producedQty = newlyCompleted * job.outputPerBatch;
+      nextWarehouse[job.outputItemId] = Math.min(
+        9999999,
+        (nextWarehouse[job.outputItemId] ?? 0) + producedQty,
+      );
+      completedBatchesCount += newlyCompleted;
+      completedOutputs.push({
+        outputItemId: job.outputItemId,
+        quantity: producedQty,
+      });
+    }
+
+    if (completed < job.totalBatches) {
+      nextJobs.push({
+        ...job,
+        completedBatches: completed,
+        elapsedInBatch: elapsed,
+      });
+    }
+  }
+
+  return {
+    nextJobs,
+    nextWarehouse: nextWarehouse ?? warehouse,
+    completedBatchesCount,
+    completedOutputs,
+  };
+}
+
+/**
+ * Backwards-compatible alias for queuing a refinery job.
+ */
+export const refineMaterial = queueRefineryJob;

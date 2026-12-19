@@ -2,16 +2,21 @@ import React, { useState } from 'react';
 import {
   ArrowRight,
   Check,
+  Clock,
   Flame,
   Lock,
   Wrench,
+  X,
 } from 'lucide-react';
 import { UniverseState } from '../../types/universe';
 import { getInventoryItemDef } from '../../simulation/inventory';
 import {
+  formatRefineryDuration,
   getAvailableStationItemCount,
   getMaxRefinableBatches,
   getRefinedMaterialDef,
+  getRefineryJobBatchRemainingSeconds,
+  getRefineryJobTotalRemainingSeconds,
   REFINERY_RECIPES,
   RefineryRecipeGroup,
 } from '../../simulation/refinery';
@@ -31,6 +36,7 @@ export interface RefineryDeckViewProps {
   state: UniverseState;
   lastFeedback?: RefineryFeedback | null;
   onRefineMaterial: (recipeId: string, batches: number) => void;
+  onCancelRefineryJob: (jobId: string) => void;
   onOpenRepairUpgrade: () => void;
 }
 
@@ -48,12 +54,14 @@ export const RefineryDeckView: React.FC<RefineryDeckViewProps> = ({
   state,
   lastFeedback = null,
   onRefineMaterial,
+  onCancelRefineryJob,
   onOpenRepairUpgrade,
 }) => {
   const [groupFilter, setGroupFilter] = useState<RefineryRecipeGroup | 'ALL'>(
     'ALL',
   );
   const isDocked = state.ship.isDocked;
+  const activeJobs = state.refineryJobs;
 
   const visibleRecipes =
     groupFilter === 'ALL'
@@ -73,9 +81,10 @@ export const RefineryDeckView: React.FC<RefineryDeckViewProps> = ({
               Deck 04 · Industrial Refinery
             </div>
             <p className="text-xs text-slate-300 mt-0.5 max-w-xl">
-              Smelt raw ores, ices, gases, exotics, and xenobiology specimens
-              into refined upgrade components. Pulls from Warehouse first, then
-              active ship hold, and stores output directly in the Warehouse.
+              Feed raw ores, ices, gases, exotics, and xenobiology into station
+              smelters. Each material has its own processing time—completed
+              units deposit automatically into the Warehouse, even while you
+              fly.
             </p>
           </div>
         </div>
@@ -90,6 +99,104 @@ export const RefineryDeckView: React.FC<RefineryDeckViewProps> = ({
           <ArrowRight className="w-3.5 h-3.5" />
         </button>
       </div>
+
+      {/* Active Timed Processing Bays */}
+      {activeJobs.length > 0 && (
+        <section className="rounded-2xl border border-amber-500/45 bg-ui-band/85 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-orange-400 animate-pulse" />
+              <span className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-amber-200 font-semibold">
+                Active Processing Bays ({activeJobs.length})
+              </span>
+            </div>
+            <span className="font-mono text-[10px] text-slate-400">
+              Depositing finished units directly to Warehouse
+            </span>
+          </div>
+
+          <div className="space-y-2.5">
+            {activeJobs.map((job) => {
+              const outDef = getRefinedMaterialDef(job.outputItemId);
+              const batchPct = Math.max(
+                0,
+                Math.min(
+                  100,
+                  (job.elapsedInBatch / Math.max(0.1, job.durationPerBatch)) *
+                    100,
+                ),
+              );
+              const batchRem = getRefineryJobBatchRemainingSeconds(job);
+              const totalRem = getRefineryJobTotalRemainingSeconds(job);
+              const currentBatchNum = Math.min(
+                job.totalBatches,
+                job.completedBatches + 1,
+              );
+
+              return (
+                <div
+                  key={job.id}
+                  className="rounded-xl border border-slate-700/80 bg-ui-inset px-3.5 py-3 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <InventoryCategoryIcon
+                        category={outDef.category}
+                        color={outDef.accentColor}
+                        className="w-4 h-4 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-display text-sm font-semibold text-slate-100 truncate">
+                            {outDef.name}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-orange-500/15 border border-orange-400/35 font-mono text-[9.5px] text-orange-200 tabular-nums">
+                            Unit {currentBatchNum} / {job.totalBatches}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <div className="text-right font-mono text-[10.5px] tabular-nums">
+                        <span className="text-amber-200 font-semibold">
+                          {batchRem.toFixed(1)}s
+                        </span>
+                        {job.totalBatches - job.completedBatches > 1 && (
+                          <span className="text-slate-400 ml-1.5">
+                            ({formatRefineryDuration(totalRem)} total)
+                          </span>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => onCancelRefineryJob(job.id)}
+                        title="Cancel remaining batches and refund inputs to Warehouse"
+                        className="px-2 py-1 rounded-lg border border-slate-700/80 bg-ui-card hover:border-rose-500/50 hover:text-rose-200 text-slate-400 font-mono text-[10px] uppercase tracking-wider inline-flex items-center gap-1 cursor-pointer transition-colors"
+                      >
+                        <X className="w-3 h-3" />
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Live Batch Progress Bar */}
+                  <div className="h-2 w-full rounded-full bg-slate-800/95 overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-[width] duration-100 ease-linear"
+                      style={{
+                        width: `${batchPct}%`,
+                        backgroundColor: outDef.accentColor,
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Live Feedback */}
       {lastFeedback && (
@@ -135,7 +242,7 @@ export const RefineryDeckView: React.FC<RefineryDeckViewProps> = ({
         {!isDocked && (
           <span className="inline-flex items-center gap-1 font-mono text-[10px] text-amber-300">
             <Lock className="w-3 h-3" />
-            Dock to Operate Smelters
+            Dock to Queue New Batches
           </span>
         )}
       </div>
@@ -150,14 +257,28 @@ export const RefineryDeckView: React.FC<RefineryDeckViewProps> = ({
           );
           const maxBatches = getMaxRefinableBatches(state, recipe);
           const canCraft = isDocked && maxBatches > 0;
+          const runningJob = activeJobs.find((j) => j.recipeId === recipe.id);
+          const runningPct = runningJob
+            ? Math.max(
+                0,
+                Math.min(
+                  100,
+                  (runningJob.elapsedInBatch /
+                    Math.max(0.1, runningJob.durationPerBatch)) *
+                    100,
+                ),
+              )
+            : 0;
 
           return (
             <div
               key={recipe.id}
               className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-colors ${
-                canCraft
-                  ? 'border-orange-500/45 bg-ui-card/95'
-                  : 'border-slate-800/90 bg-ui-card/75'
+                runningJob
+                  ? 'border-amber-400/55 bg-ui-card/95'
+                  : canCraft
+                    ? 'border-orange-500/45 bg-ui-card/95'
+                    : 'border-slate-800/90 bg-ui-card/75'
               }`}
             >
               <div className="space-y-2.5">
@@ -190,15 +311,47 @@ export const RefineryDeckView: React.FC<RefineryDeckViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="text-right shrink-0">
-                    <div className="font-mono text-[9.5px] uppercase text-slate-500">
-                      In Vault
+                  <div className="text-right shrink-0 space-y-1">
+                    <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-700/80 bg-ui-inset font-mono text-[10px] text-amber-200 tabular-nums">
+                      <Clock className="w-3 h-3 text-amber-300" />
+                      {formatRefineryDuration(recipe.processDurationSeconds)} /
+                      u
                     </div>
-                    <div className="font-mono text-sm font-semibold text-slate-100 tabular-nums">
-                      {inStock.toLocaleString('en-US')}
+                    <div className="font-mono text-[10px] text-slate-400 tabular-nums">
+                      Vault:{' '}
+                      <span className="text-slate-100 font-semibold">
+                        {inStock.toLocaleString('en-US')}
+                      </span>
                     </div>
                   </div>
                 </div>
+
+                {/* Inline Running Indicator on the Schematic Card */}
+                {runningJob && (
+                  <div className="rounded-lg border border-amber-500/35 bg-amber-950/30 px-2.5 py-1.5 space-y-1">
+                    <div className="flex items-center justify-between gap-2 font-mono text-[10px] tabular-nums">
+                      <span className="text-amber-200">
+                        Processing {runningJob.completedBatches + 1}/
+                        {runningJob.totalBatches}
+                      </span>
+                      <span className="text-amber-100">
+                        {getRefineryJobBatchRemainingSeconds(
+                          runningJob,
+                        ).toFixed(1)}
+                        s left
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-slate-800/90 overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-[width] duration-100 ease-linear"
+                        style={{
+                          width: `${runningPct}%`,
+                          backgroundColor: outDef.accentColor,
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
 
                 {/* Required Inputs */}
                 <div className="rounded-xl border border-slate-800/80 bg-ui-inset p-2.5 space-y-1.5">
@@ -243,7 +396,7 @@ export const RefineryDeckView: React.FC<RefineryDeckViewProps> = ({
                 </div>
               </div>
 
-              {/* Batch Refine Buttons */}
+              {/* Batch Queue Buttons */}
               <div className="grid grid-cols-3 gap-2 pt-0.5">
                 <button
                   type="button"
@@ -255,7 +408,7 @@ export const RefineryDeckView: React.FC<RefineryDeckViewProps> = ({
                       : 'border-slate-800 bg-ui-inset text-slate-600 cursor-not-allowed'
                   }`}
                 >
-                  Refine ×1
+                  Queue ×1
                 </button>
                 <button
                   type="button"
@@ -267,7 +420,7 @@ export const RefineryDeckView: React.FC<RefineryDeckViewProps> = ({
                       : 'border-slate-800 bg-ui-inset text-slate-600 cursor-not-allowed'
                   }`}
                 >
-                  ×5
+                  ×5 ({formatRefineryDuration(recipe.processDurationSeconds * 5)})
                 </button>
                 <button
                   type="button"

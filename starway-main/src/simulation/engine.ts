@@ -95,6 +95,7 @@ import {
   respawnShipAtHomeBase,
   triggerShipDestruction,
 } from './health';
+import { tickRefineryJobs } from './refinery';
 
 export {
   ASTEROID_NODE_REGEN_DURATION,
@@ -127,15 +128,21 @@ export {
   triggerShipDestruction,
 } from './health';
 export {
+  cancelRefineryJob,
   canRefineRecipe,
+  formatRefineryDuration,
   getAvailableStationItemCount,
   getMaxRefinableBatches,
   getRefinedMaterialDef,
+  getRefineryJobBatchRemainingSeconds,
+  getRefineryJobTotalRemainingSeconds,
   getRefineryRecipeById,
   isValidRefinedMaterialId,
+  queueRefineryJob,
   REFINED_MATERIAL_REGISTRY,
   REFINERY_RECIPES,
   refineMaterial,
+  tickRefineryJobs,
 } from './refinery';
 export {
   canAffordShipUpgrade,
@@ -259,6 +266,8 @@ export function createUniverseState(
     activeShipId: DEFAULT_ACTIVE_SHIP_ID,
     hangarShips: starterHangarShips,
     outpostWarehouse: {},
+    refineryJobs: [],
+    refineryCompletedCounter: 0,
     activeWaypoint: null,
     homeBase: initialHomeBase,
     lastDockingEvent: null,
@@ -1718,12 +1727,24 @@ export function updateSimulation(
     );
   }
 
+  // Advance active timed Refinery & Processing jobs at the Home Outpost
+  const refineryTick = tickRefineryJobs(
+    state.refineryJobs,
+    state.outpostWarehouse,
+    dt,
+  );
+  const refineryCompletedCounter =
+    state.refineryCompletedCounter + refineryTick.completedBatchesCount;
+
   const stepped: UniverseState = {
     ...state,
     worldTime,
     currentGridX,
     currentGridY,
     hangarShips,
+    outpostWarehouse: refineryTick.nextWarehouse,
+    refineryJobs: refineryTick.nextJobs,
+    refineryCompletedCounter,
     activeWaypoint,
     lastDockingEvent,
     shieldHitCounter,

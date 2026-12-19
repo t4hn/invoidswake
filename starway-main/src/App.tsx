@@ -57,14 +57,16 @@ import { spaceAudio } from './simulation/audio';
 import {
   advanceWorldTimeOnly,
   boardHangarShip,
+  cancelRefineryJob,
   createUniverseState,
   DEFAULT_SEED,
   formatDamageCauseLabel,
+  formatRefineryDuration,
   getCurrentSector,
   getDiscoveryState,
   getRefinedMaterialDef,
   installShipUpgrade,
-  refineMaterial,
+  queueRefineryJob,
   renameHangarShip,
   renameHomeBaseStation,
   repairHangarShip,
@@ -330,6 +332,10 @@ export default function App() {
   drawerOpenRef.current = drawerOpen;
   const shipyardOpenRef = useRef<boolean>(shipyardOpen);
   shipyardOpenRef.current = shipyardOpen;
+  const lastRefineryCompletedRef = useRef<number>(
+    universeRef.current.refineryCompletedCounter,
+  );
+  const lastRefineryUiSyncMsRef = useRef<number>(0);
   const scannerOpenRef = useRef<boolean>(scannerOpen);
   scannerOpenRef.current = scannerOpen;
   const logbookOpenRef = useRef<boolean>(logbookOpen);
@@ -626,26 +632,48 @@ export default function App() {
   const handleRefineMaterial = useCallback(
     (recipeId: string, batches: number) => {
       const prev = universeRef.current;
-      const result = refineMaterial(prev, recipeId, batches);
-      if (!result.refined) {
+      const result = queueRefineryJob(prev, recipeId, batches);
+      if (!result.queued) {
         spaceAudio.playCargoHoldFull();
         return;
       }
 
-      spaceAudio.playCargoTransfer();
+      spaceAudio.playUiTick();
       universeRef.current = result.nextState;
       setOverlaySnapshot(result.nextState);
       setCockpit(buildCockpitSnapshot(result.nextState));
       scheduleAutoSave(result.nextState);
 
       const outDef = getRefinedMaterialDef(result.outputItemId);
-      const totalInVault =
-        result.nextState.outpostWarehouse[result.outputItemId] ?? 0;
       refineryFeedbackIdRef.current += 1;
       setRefineryFeedback({
         id: refineryFeedbackIdRef.current,
-        headline: `Refined +${result.outputQuantity.toLocaleString('en-US')}× ${outDef.name}`,
-        detail: `Stored in Outpost Warehouse · ${totalInVault.toLocaleString('en-US')} total in vault`,
+        headline: `Queued ${result.outputQuantity.toLocaleString('en-US')}× ${outDef.name}`,
+        detail: `Processing time: ${formatRefineryDuration(result.totalDurationSeconds)} · Deposits automatically into Warehouse`,
+      });
+    },
+    [scheduleAutoSave],
+  );
+
+  const handleCancelRefineryJob = useCallback(
+    (jobId: string) => {
+      const prev = universeRef.current;
+      const result = cancelRefineryJob(prev, jobId);
+      if (!result.cancelled) return;
+
+      spaceAudio.playUiTick();
+      universeRef.current = result.nextState;
+      setOverlaySnapshot(result.nextState);
+      scheduleAutoSave(result.nextState);
+
+      const outName = result.outputItemId
+        ? getRefinedMaterialDef(result.outputItemId).name
+        : 'Processing Job';
+      refineryFeedbackIdRef.current += 1;
+      setRefineryFeedback({
+        id: refineryFeedbackIdRef.current,
+        headline: `Cancelled ${outName} Job`,
+        detail: `Refunded raw inputs for ${result.refundedBatches} remaining batch${result.refundedBatches === 1 ? '' : 'es'} to Outpost Warehouse`,
       });
     },
     [scheduleAutoSave],
@@ -1481,6 +1509,26 @@ export default function App() {
         spaceAudio.playEmPulse();
       }
 
+      // Refinery batch completion audio, auto-save & live timer sync while Station UI is open
+      if (
+        nextState.refineryCompletedCounter !== lastRefineryCompletedRef.current
+      ) {
+        lastRefineryCompletedRef.current = nextState.refineryCompletedCounter;
+        spaceAudio.playCargoTransfer();
+        scheduleAutoSave(nextState);
+        if (shipyardOpenRef.current) {
+          lastRefineryUiSyncMsRef.current = now;
+          setOverlaySnapshot(nextState);
+        }
+      } else if (
+        shipyardOpenRef.current &&
+        nextState.refineryJobs.length > 0 &&
+        now - lastRefineryUiSyncMsRef.current >= 100
+      ) {
+        lastRefineryUiSyncMsRef.current = now;
+        setOverlaySnapshot(nextState);
+      }
+
       // Mining extraction cycle harvest feedback, live hold sync & auto-save
       const harvestEvt = nextState.lastMiningHarvestEvent;
       if (
@@ -2082,6 +2130,7 @@ export default function App() {
                 onRepairShip={handleRepairShip}
                 onInstallUpgrade={handleInstallUpgrade}
                 onRefineMaterial={handleRefineMaterial}
+                onCancelRefineryJob={handleCancelRefineryJob}
                 onTransferShipToWarehouse={handleTransferShipToWarehouse}
                 onOffloadAllToWarehouse={handleOffloadAllToWarehouse}
                 onTransferWarehouseToShip={handleTransferWarehouseToShip}

@@ -14,7 +14,9 @@ import {
   getShipTotalUnits,
 } from '../../simulation/inventory';
 import {
+  formatRefineryDuration,
   getMaxRefinableBatches,
+  getRefineryJobTotalRemainingSeconds,
   REFINERY_RECIPES,
 } from '../../simulation/refinery';
 import {
@@ -100,6 +102,12 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
   const craftableRecipesCount = REFINERY_RECIPES.filter(
     (r) => getMaxRefinableBatches(state, r) > 0,
   ).length;
+  const activeRefineryJobsCount = state.refineryJobs.length;
+  const maxRefineryRemainingSec = state.refineryJobs.reduce(
+    (maxSec, job) =>
+      Math.max(maxSec, getRefineryJobTotalRemainingSeconds(job)),
+    0,
+  );
 
   const usedSlots = activeShip.cargo.length;
   const maxSlots = getShipCargoCapacity(activeShip);
@@ -211,10 +219,18 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
       iconBg: 'border-orange-500/40 bg-orange-950/50 text-orange-300',
       icon: Flame,
       badges: [
+        ...(activeRefineryJobsCount > 0
+          ? [
+              {
+                label: `Processing ${activeRefineryJobsCount} · ${formatRefineryDuration(maxRefineryRemainingSec)} left`,
+                tone: 'amber' as const,
+              },
+            ]
+          : []),
         craftableRecipesCount > 0
           ? {
               label: `${craftableRecipesCount} Recipe${craftableRecipesCount === 1 ? '' : 's'} Ready`,
-              tone: 'amber',
+              tone: 'emerald',
             }
           : { label: 'Feed Raw Materials to Refine', tone: 'neutral' },
         {

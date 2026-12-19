@@ -71,3 +71,19 @@ export interface CargoSlotStack {
 }
 
 export type WarehouseInventory = Record<string, number>;
+
+export interface RefineryJob {
+  id: string;
+  recipeId: string;
+  outputItemId: RefinedMaterialId;
+  /** Units produced per completed batch. */
+  outputPerBatch: number;
+  /** Total batches queued in this processing job. */
+  totalBatches: number;
+  /** Batches already completed and deposited into the Outpost Warehouse. */
+  completedBatches: number;
+  /** Processing duration in seconds for a single batch. */
+  durationPerBatch: number;
+  /** Elapsed seconds on the currently active batch. */
+  elapsedInBatch: number;
+}

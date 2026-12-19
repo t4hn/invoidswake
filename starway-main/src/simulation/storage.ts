@@ -28,6 +28,7 @@ import {
   sanitizeCargoSlots,
   sanitizeWarehouseInventory,
 } from './inventory';
+import { sanitizeRefineryJobs } from './refinery';
 import {
   DEFAULT_UI_THEME,
   isValidUiThemeId,
@@ -950,6 +951,9 @@ export function serializeSaveData(
     })),
     homeBase: state.homeBase ? { ...state.homeBase } : null,
     outpostWarehouse: { ...state.outpostWarehouse },
+    ...(state.refineryJobs.length > 0
+      ? { refineryJobs: state.refineryJobs.map((j) => ({ ...j })) }
+      : {}),
     visitedAndScannedSectors,
     logbook: serializedLogbook,
     options: sanitizeOptions(options),
@@ -1162,6 +1166,8 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     hangarShips: fleet.hangarShips,
     homeBase: restoredHomeBase,
     outpostWarehouse: sanitizeWarehouseInventory(save.outpostWarehouse),
+    refineryJobs: sanitizeRefineryJobs(save.refineryJobs),
+    refineryCompletedCounter: 0,
     sectors: nextSectors,
     discovery: nextDiscovery,
     bookmarks: restoredBookmarks,

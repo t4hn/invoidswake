@@ -5,7 +5,7 @@ import type {
   GalaxyConfig,
   SavedOptions,
 } from './common';
-import type { WarehouseInventory } from './inventory';
+import type { RefineryJob, WarehouseInventory } from './inventory';
 import type { LogbookEntry } from './scanner';
 import type { HomeBaseConfig, OwnedShip } from './ship';
 
@@ -41,6 +41,7 @@ export interface HeliosSaveData {
   activeShipId: string;
   hangarShips: OwnedShip[];
   outpostWarehouse?: WarehouseInventory;
+  refineryJobs?: RefineryJob[];
   homeBase: HomeBaseConfig | null;
   visitedAndScannedSectors: Record<string, SavedSectorDelta>;
   logbook?: Record<string, LogbookEntry>;

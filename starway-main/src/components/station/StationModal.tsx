@@ -46,6 +46,7 @@ export interface StationModalProps {
   onRepairShip: (shipId: string) => void;
   onInstallUpgrade: (shipId: string, slotId: ShipUpgradeSlotId) => void;
   onRefineMaterial: (recipeId: string, batches: number) => void;
+  onCancelRefineryJob: (jobId: string) => void;
   onTransferShipToWarehouse: (
     slotIndex: number,
     quantity: number | 'ALL',
@@ -121,6 +122,7 @@ export const StationModal: React.FC<StationModalProps> = ({
   onRepairShip,
   onInstallUpgrade,
   onRefineMaterial,
+  onCancelRefineryJob,
   onTransferShipToWarehouse,
   onOffloadAllToWarehouse,
   onTransferWarehouseToShip,
@@ -299,6 +301,7 @@ export const StationModal: React.FC<StationModalProps> = ({
               state={state}
               lastFeedback={lastRefineryFeedback}
               onRefineMaterial={onRefineMaterial}
+              onCancelRefineryJob={onCancelRefineryJob}
               onOpenRepairUpgrade={() => setActiveDeck('REPAIR_UPGRADE')}
             />
           )}

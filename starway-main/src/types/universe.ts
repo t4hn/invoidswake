@@ -8,7 +8,7 @@ import type {
   SectorBookmark,
 } from './common';
 import type { BioSightingEvent, SectorEcologyState } from './ecology';
-import type { WarehouseInventory } from './inventory';
+import type { RefineryJob, WarehouseInventory } from './inventory';
 import type { PhenomenonSightingEvent, SectorPhenomenaState } from './phenomena';
 import type { LogbookEntry, ScannerRuntimeState } from './scanner';
 import type { SectorData } from './sector';
@@ -51,6 +51,10 @@ export interface UniverseState {
   hangarShips: OwnedShip[];
   /** Unlimited consolidated Outpost Warehouse inventory keyed by itemId. */
   outpostWarehouse: WarehouseInventory;
+  /** Active timed Refinery & Processing jobs running at the Home Outpost. */
+  refineryJobs: RefineryJob[];
+  /** Incremented whenever a refinery batch completes for audio/toast/autosave hooks. */
+  refineryCompletedCounter: number;
   /** Active user-selected Navigation Waypoint in the current sector (cleared on sector warp). */
   activeWaypoint: NavigationWaypoint | null;
   /** Designated player Home Base system & Orbital Outpost configuration (null if unassigned). */

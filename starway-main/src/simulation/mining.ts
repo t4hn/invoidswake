@@ -391,6 +391,7 @@ function raycastMiningBeam(
   rayAngle: number,
   sector: SectorData,
   worldTime: number,
+  maxRange: number = MINING_BEAM_MAX_RANGE,
 ): {
   length: number;
   hasImpact: boolean;
@@ -402,7 +403,7 @@ function raycastMiningBeam(
 } {
   const dx = Math.cos(rayAngle);
   const dy = Math.sin(rayAngle);
-  let bestT = MINING_BEAM_MAX_RANGE;
+  let bestT = maxRange;
   let hasImpact = false;
   let impactKind: MiningBeamHitKind | null = null;
   let impactColor: string | null = null;
@@ -594,6 +595,7 @@ export function computeMiningBeamState(
   scannedSet: Set<string>,
   worldTime: number,
   dt: number,
+  maxRange: number = MINING_BEAM_MAX_RANGE,
 ): MiningBeamState {
   const noseOffset = getShipNoseOffset(hullType);
   const noseDx = Math.cos(angle);
@@ -649,7 +651,7 @@ export function computeMiningBeamState(
     const vy = cy - originY;
     const centerDist = Math.hypot(vx, vy);
     const minSurfaceDist = Math.max(0, centerDist - radius);
-    if (minSurfaceDist > MINING_BEAM_MAX_RANGE) return;
+    if (minSurfaceDist > maxRange) return;
 
     const toCenterAngle = centerDist > 0.001 ? Math.atan2(vy, vx) : angle;
     const centerOffset = normalizeAngleDiff(toCenterAngle, angle);
@@ -677,9 +679,9 @@ export function computeMiningBeamState(
       cx,
       cy,
       radius,
-      MINING_BEAM_MAX_RANGE,
+      maxRange,
     );
-    if (t === null || t > MINING_BEAM_MAX_RANGE) return;
+    if (t === null || t > maxRange) return;
 
     const candidate: MiningGimbalCandidate = {
       id,
@@ -820,14 +822,14 @@ export function computeMiningBeamState(
           belt.innerRadius * belt.innerRadius;
         const disc = b * b - 4 * c;
         const tRim = disc >= 0 ? (-b + Math.sqrt(disc)) * 0.5 : null;
-        if (tRim !== null && tRim >= 0 && tRim <= MINING_BEAM_MAX_RANGE) {
+        if (tRim !== null && tRim >= 0 && tRim <= maxRange) {
           const candidate: MiningGimbalCandidate = {
             id: belt.id,
             name: 'Asteroid Belt',
             kind: 'BELT_RING',
             color: belt.color,
             aimAngle,
-            hitDistance: Math.min(MINING_BEAM_MAX_RANGE, tRim + 14),
+            hitDistance: Math.min(maxRange, tRim + 14),
             priorityTier: 4,
           };
           if (isBetterCandidate(candidate, bestCandidate)) {
@@ -850,16 +852,16 @@ export function computeMiningBeamState(
           0,
           0,
           belt.outerRadius,
-          MINING_BEAM_MAX_RANGE,
+          maxRange,
         );
-        if (tOuter !== null && tOuter <= MINING_BEAM_MAX_RANGE) {
+        if (tOuter !== null && tOuter <= maxRange) {
           const candidate: MiningGimbalCandidate = {
             id: belt.id,
             name: 'Asteroid Belt',
             kind: 'BELT_RING',
             color: belt.color,
             aimAngle,
-            hitDistance: Math.min(MINING_BEAM_MAX_RANGE, tOuter + 14),
+            hitDistance: Math.min(maxRange, tOuter + 14),
             priorityTier: 4,
           };
           if (isBetterCandidate(candidate, bestCandidate)) {
@@ -889,7 +891,14 @@ export function computeMiningBeamState(
     }
   }
 
-  const hit = raycastMiningBeam(originX, originY, beamAngle, sector, worldTime);
+  const hit = raycastMiningBeam(
+    originX,
+    originY,
+    beamAngle,
+    sector,
+    worldTime,
+    maxRange,
+  );
   const dx = Math.cos(beamAngle);
   const dy = Math.sin(beamAngle);
 

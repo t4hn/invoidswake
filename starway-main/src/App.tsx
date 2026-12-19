@@ -12,6 +12,8 @@ import {
 import { MinimapRadar } from './components/MinimapRadar';
 import type {
   OutpostTab,
+  RefineryFeedback,
+  RepairUpgradeFeedback,
   StorageTransferFeedback,
 } from './components/ShipyardModal';
 import { TitleScreen } from './components/TitleScreen';
@@ -60,10 +62,14 @@ import {
   formatDamageCauseLabel,
   getCurrentSector,
   getDiscoveryState,
+  getRefinedMaterialDef,
+  installShipUpgrade,
+  refineMaterial,
   renameHangarShip,
   renameHomeBaseStation,
   repairHangarShip,
   setHomeBaseSystem,
+  SHIP_UPGRADE_CATALOG,
   undockShip,
   updateSimulation,
 } from './simulation/engine';
@@ -80,7 +86,11 @@ import {
   InRangeScanSummary,
   triggerSensorPulse,
 } from './simulation/scanner';
-import { getActiveOwnedShip, getShipSpec } from './simulation/ships';
+import {
+  getActiveOwnedShip,
+  getEffectiveShipSpec,
+  getShipSpec,
+} from './simulation/ships';
 import { spawnDebugBioNearShip } from './simulation/ecology';
 import { spawnDebugPhenomenaNearShip } from './simulation/phenomena';
 import {
@@ -104,6 +114,7 @@ import {
   SavedOptions,
   ScoopMode,
   ShipDamageCause,
+  ShipUpgradeSlotId,
   UniverseState,
 } from './types/universe';
 
@@ -133,6 +144,8 @@ interface CockpitSnapshot {
   maxHull: number;
   shield: number;
   maxShield: number;
+  shieldHitFlash: number;
+  hullHitFlash: number;
   activeHazardCause: ShipDamageCause | null;
   isDestroyed: boolean;
   respawnTimer: number;
@@ -141,7 +154,7 @@ interface CockpitSnapshot {
 
 function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
   const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
-  const activeSpec = getShipSpec(activeShip.hullType);
+  const activeSpec = getEffectiveShipSpec(activeShip);
   return {
     cruiseActive: state.ship.cruiseActive,
     cruiseToggled: state.ship.cruiseToggled,
@@ -166,6 +179,8 @@ function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
     maxHull: state.ship.maxHull,
     shield: state.ship.shield,
     maxShield: state.ship.maxShield,
+    shieldHitFlash: state.ship.shieldHitFlash,
+    hullHitFlash: state.ship.hullHitFlash,
     activeHazardCause: state.ship.activeHazardCause,
     isDestroyed: state.ship.isDestroyed,
     respawnTimer: state.ship.respawnTimer,
@@ -229,11 +244,16 @@ export default function App() {
   );
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [shipyardOpen, setShipyardOpen] = useState<boolean>(false);
-  const [outpostInitialTab, setOutpostInitialTab] =
-    useState<OutpostTab>('SHIPYARD');
+  const [outpostInitialTab, setOutpostInitialTab] = useState<OutpostTab>('HUB');
   const [storageFeedback, setStorageFeedback] =
     useState<StorageTransferFeedback | null>(null);
   const storageFeedbackIdRef = useRef<number>(0);
+  const [refineryFeedback, setRefineryFeedback] =
+    useState<RefineryFeedback | null>(null);
+  const refineryFeedbackIdRef = useRef<number>(0);
+  const [repairUpgradeFeedback, setRepairUpgradeFeedback] =
+    useState<RepairUpgradeFeedback | null>(null);
+  const repairUpgradeFeedbackIdRef = useRef<number>(0);
   const [scannerOpen, setScannerOpen] = useState<boolean>(false);
   const [logbookOpen, setLogbookOpen] = useState<boolean>(false);
   const [cargoOpen, setCargoOpen] = useState<boolean>(false);
@@ -476,8 +496,10 @@ export default function App() {
     setScannerOpen(false);
     setLogbookOpen(false);
     setCargoOpen(false);
-    setOutpostInitialTab('SHIPYARD');
+    setOutpostInitialTab('HUB');
     setStorageFeedback(null);
+    setRefineryFeedback(null);
+    setRepairUpgradeFeedback(null);
     setOverlaySnapshot(universeRef.current);
     setShipyardOpen(true);
   }, []);
@@ -538,6 +560,13 @@ export default function App() {
       const repairedShip = result.nextState.hangarShips.find(
         (s) => s.id === shipId,
       );
+      repairUpgradeFeedbackIdRef.current += 1;
+      setRepairUpgradeFeedback({
+        id: repairUpgradeFeedbackIdRef.current,
+        tone: 'success',
+        headline: `Hull Repaired · ${repairedShip?.customName ?? 'Vessel'}`,
+        detail: `Restored +${result.repairedHull} Hull Integrity to 100%`,
+      });
       showToast(
         {
           title: `HULL REPAIRED · ${(repairedShip?.customName ?? 'VESSEL').toUpperCase()}`,
@@ -548,6 +577,78 @@ export default function App() {
       );
     },
     [scheduleAutoSave, showToast],
+  );
+
+  const handleInstallUpgrade = useCallback(
+    (shipId: string, slotId: ShipUpgradeSlotId) => {
+      const prev = universeRef.current;
+      const result = installShipUpgrade(prev, shipId, slotId);
+      if (!result.installed) {
+        spaceAudio.playCargoHoldFull();
+        showToast(
+          {
+            title: 'CANNOT INSTALL UPGRADE',
+            subtitle: 'Refine required components in the Refinery Deck first',
+            tone: 'warning',
+          },
+          2400,
+        );
+        return;
+      }
+
+      spaceAudio.playRepairComplete();
+      universeRef.current = result.nextState;
+      setOverlaySnapshot(result.nextState);
+      setCockpit(buildCockpitSnapshot(result.nextState));
+      scheduleAutoSave(result.nextState);
+
+      const track = SHIP_UPGRADE_CATALOG[slotId];
+      const tierLabel = `Mk ${result.newTier}`;
+      repairUpgradeFeedbackIdRef.current += 1;
+      setRepairUpgradeFeedback({
+        id: repairUpgradeFeedbackIdRef.current,
+        tone: 'success',
+        headline: `Installed ${track.name} ${tierLabel} on ${result.shipName}`,
+        detail: track.tiers[result.newTier - 1]?.effectSummary ?? 'System upgraded',
+      });
+      showToast(
+        {
+          title: `UPGRADE INSTALLED · ${track.shortName.toUpperCase()} ${tierLabel}`,
+          subtitle: `${result.shipName} — ${track.tiers[result.newTier - 1]?.effectSummary ?? ''}`,
+          tone: 'info',
+        },
+        2600,
+      );
+    },
+    [scheduleAutoSave, showToast],
+  );
+
+  const handleRefineMaterial = useCallback(
+    (recipeId: string, batches: number) => {
+      const prev = universeRef.current;
+      const result = refineMaterial(prev, recipeId, batches);
+      if (!result.refined) {
+        spaceAudio.playCargoHoldFull();
+        return;
+      }
+
+      spaceAudio.playCargoTransfer();
+      universeRef.current = result.nextState;
+      setOverlaySnapshot(result.nextState);
+      setCockpit(buildCockpitSnapshot(result.nextState));
+      scheduleAutoSave(result.nextState);
+
+      const outDef = getRefinedMaterialDef(result.outputItemId);
+      const totalInVault =
+        result.nextState.outpostWarehouse[result.outputItemId] ?? 0;
+      refineryFeedbackIdRef.current += 1;
+      setRefineryFeedback({
+        id: refineryFeedbackIdRef.current,
+        headline: `Refined +${result.outputQuantity.toLocaleString('en-US')}× ${outDef.name}`,
+        detail: `Stored in Outpost Warehouse · ${totalInVault.toLocaleString('en-US')} total in vault`,
+      });
+    },
+    [scheduleAutoSave],
   );
 
   const handleRenameShip = useCallback(
@@ -669,7 +770,7 @@ export default function App() {
         nextState.hangarShips,
         nextState.activeShipId,
       );
-      const maxSlots = getShipSpec(activeShip.hullType).cargoSlots;
+      const maxSlots = getEffectiveShipSpec(activeShip).cargoSlots;
       storageFeedbackIdRef.current += 1;
       setStorageFeedback({
         id: storageFeedbackIdRef.current,
@@ -1659,7 +1760,7 @@ export default function App() {
               />
             )}
 
-          {/* Top-Center Compact Shield & Hull Telemetry Strip */}
+          {/* Minimal Fallback Health Bar (only shown if Minimap Radar is disabled AND taking damage) + Live Hazard Pill */}
           {!mapOpen &&
             !systemMapOpen &&
             !drawerOpen &&
@@ -1667,75 +1768,57 @@ export default function App() {
             !scannerOpen &&
             !logbookOpen &&
             !cargoOpen &&
-            !galaxyModalOpen && (
+            !galaxyModalOpen &&
+            !cockpit.isDestroyed && (
               <div className="fixed top-[max(0.85rem,env(safe-area-inset-top,14px))] left-1/2 -translate-x-1/2 z-25 pointer-events-none flex flex-col items-center gap-1.5">
-                <div className="w-[178px] sm:w-[228px] px-2.5 py-1.5 rounded-lg border border-slate-700/70 bg-[#060E17]/78 backdrop-blur-md shadow-lg">
-                  {/* Shield Bar */}
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="font-mono text-[9px] font-semibold tracking-wider text-sky-300 w-7 shrink-0">
-                      SHD
-                    </span>
-                    <div className="flex-1 h-1.5 rounded-full bg-slate-900/90 overflow-hidden border border-sky-500/20">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-[width] duration-100"
-                        style={{
-                          width: `${Math.max(
-                            0,
-                            Math.min(
-                              100,
-                              cockpit.maxShield > 0
-                                ? (cockpit.shield / cockpit.maxShield) * 100
-                                : 0,
-                            ),
-                          )}%`,
-                        }}
-                      />
+                {!radarSettings.enabled &&
+                  (cockpit.activeHazardCause !== null ||
+                    cockpit.shieldHitFlash > 0.05 ||
+                    cockpit.hullHitFlash > 0.05) && (
+                    <div className="w-[144px] sm:w-[172px] px-2 py-1.5 rounded-full border border-slate-700/70 bg-[#060E17]/80 backdrop-blur-md shadow-lg space-y-1">
+                      <div className="h-1.5 rounded-full bg-slate-900/90 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-[width] duration-100"
+                          style={{
+                            width: `${Math.max(
+                              0,
+                              Math.min(
+                                100,
+                                cockpit.maxShield > 0
+                                  ? (cockpit.shield / cockpit.maxShield) * 100
+                                  : 0,
+                              ),
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                      <div className="h-1.5 rounded-full bg-slate-900/90 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-[width] duration-100 ${
+                            cockpit.maxHull > 0 && cockpit.hull / cockpit.maxHull <= 0.3
+                              ? 'bg-gradient-to-r from-rose-600 to-rose-400'
+                              : cockpit.maxHull > 0 && cockpit.hull / cockpit.maxHull <= 0.6
+                                ? 'bg-gradient-to-r from-amber-500 to-amber-300'
+                                : 'bg-gradient-to-r from-emerald-500 to-emerald-300'
+                          }`}
+                          style={{
+                            width: `${Math.max(
+                              0,
+                              Math.min(
+                                100,
+                                cockpit.maxHull > 0
+                                  ? (cockpit.hull / cockpit.maxHull) * 100
+                                  : 0,
+                              ),
+                            )}%`,
+                          }}
+                        />
+                      </div>
                     </div>
-                    <span className="font-mono text-[9px] tabular-nums text-sky-200/90 w-9 text-right shrink-0">
-                      {Math.ceil(cockpit.shield)}
-                    </span>
-                  </div>
-                  {/* Hull Bar */}
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-[9px] font-semibold tracking-wider text-emerald-300 w-7 shrink-0">
-                      HULL
-                    </span>
-                    <div className="flex-1 h-1.5 rounded-full bg-slate-900/90 overflow-hidden border border-slate-700/60">
-                      <div
-                        className={`h-full rounded-full transition-[width] duration-100 ${
-                          cockpit.maxHull > 0 && cockpit.hull / cockpit.maxHull <= 0.3
-                            ? 'bg-gradient-to-r from-rose-600 to-rose-400'
-                            : cockpit.maxHull > 0 && cockpit.hull / cockpit.maxHull <= 0.6
-                              ? 'bg-gradient-to-r from-amber-500 to-amber-300'
-                              : 'bg-gradient-to-r from-emerald-500 to-emerald-300'
-                        }`}
-                        style={{
-                          width: `${Math.max(
-                            0,
-                            Math.min(
-                              100,
-                              cockpit.maxHull > 0
-                                ? (cockpit.hull / cockpit.maxHull) * 100
-                                : 0,
-                            ),
-                          )}%`,
-                        }}
-                      />
-                    </div>
-                    <span
-                      className={`font-mono text-[9px] tabular-nums w-9 text-right shrink-0 ${
-                        cockpit.maxHull > 0 && cockpit.hull / cockpit.maxHull <= 0.3
-                          ? 'text-rose-300'
-                          : 'text-emerald-200/90'
-                      }`}
-                    >
-                      {Math.ceil(cockpit.hull)}
-                    </span>
-                  </div>
-                </div>
+                  )}
 
                 {/* Live Hazard Alert Pill */}
-                {cockpit.activeHazardCause && !cockpit.isDestroyed && (
+                {cockpit.activeHazardCause && (
                   <div className="px-2.5 py-0.5 rounded-md border border-rose-500/60 bg-rose-950/80 font-mono text-[10px] font-semibold text-rose-200 tracking-wider uppercase animate-pulse shadow-md">
                     ⚠ {formatDamageCauseLabel(cockpit.activeHazardCause)}
                   </div>
@@ -1985,14 +2068,20 @@ export default function App() {
                 initialTab={outpostInitialTab}
                 state={overlaySnapshot}
                 lastTransferFeedback={storageFeedback}
+                lastRefineryFeedback={refineryFeedback}
+                lastRepairUpgradeFeedback={repairUpgradeFeedback}
                 onClose={() => {
                   spaceAudio.playUiTick();
                   setStorageFeedback(null);
+                  setRefineryFeedback(null);
+                  setRepairUpgradeFeedback(null);
                   setShipyardOpen(false);
                 }}
                 onBoardShip={handleBoardShip}
                 onRenameShip={handleRenameShip}
                 onRepairShip={handleRepairShip}
+                onInstallUpgrade={handleInstallUpgrade}
+                onRefineMaterial={handleRefineMaterial}
                 onTransferShipToWarehouse={handleTransferShipToWarehouse}
                 onOffloadAllToWarehouse={handleOffloadAllToWarehouse}
                 onTransferWarehouseToShip={handleTransferWarehouseToShip}

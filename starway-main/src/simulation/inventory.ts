@@ -13,7 +13,11 @@ import {
   resolveResourceId,
   RESOURCE_REGISTRY,
 } from './resources';
-import { getActiveOwnedShip, getShipSpec } from './ships';
+import {
+  isValidRefinedMaterialId,
+  REFINED_MATERIAL_REGISTRY,
+} from './refinery';
+import { getActiveOwnedShip, getEffectiveShipSpec } from './ships';
 
 export interface InventoryItemDefinition {
   id: string;
@@ -32,6 +36,7 @@ export const INVENTORY_FILTER_CATEGORIES: readonly {
   label: string;
 }[] = [
   { id: 'ALL', label: 'All' },
+  { id: 'REFINED_MATERIAL', label: 'Refined' },
   { id: 'RAW_ORE', label: 'Ores' },
   { id: 'ICE', label: 'Ices' },
   { id: 'VOLATILE_GAS', label: 'Gases' },
@@ -50,6 +55,9 @@ export function getInventoryItemDef(
   if (isValidResourceId(itemId)) {
     return RESOURCE_REGISTRY[itemId];
   }
+  if (isValidRefinedMaterialId(itemId)) {
+    return REFINED_MATERIAL_REGISTRY[itemId];
+  }
   return null;
 }
 
@@ -60,6 +68,7 @@ export function isKnownInventoryItemId(value: unknown): value is string {
 export function formatInventoryCategory(
   category: InventoryItemCategory,
 ): string {
+  if (category === 'REFINED_MATERIAL') return 'Refined Material';
   if (category === 'SALVAGE') return 'Salvage';
   if (category === 'SHIP_MODULE') return 'Ship Module';
   return formatResourceCategory(category);
@@ -70,7 +79,7 @@ export function getItemMaxStackSize(itemId: string): number {
 }
 
 export function getShipCargoCapacity(ship: OwnedShip): number {
-  return getShipSpec(ship.hullType).cargoSlots;
+  return getEffectiveShipSpec(ship).cargoSlots;
 }
 
 export function getShipUsedSlots(ship: OwnedShip): number {

@@ -28,6 +28,16 @@ export type ResourceId =
   | 'hive_resin'
   | 'aether_gel';
 
+export type RefinedMaterialId =
+  | 'structural_plating'
+  | 'conduit_coil'
+  | 'cryo_coolant'
+  | 'reinforced_alloy'
+  | 'avionics_core'
+  | 'flux_cell'
+  | 'quantum_matrix'
+  | 'bio_catalyst';
+
 export type DepositRichness = 'TRACE' | 'MODERATE' | 'RICH';
 
 export interface ResourceDefinition {
@@ -51,6 +61,7 @@ export interface ResourceDeposit {
 
 export type InventoryItemCategory =
   | ResourceCategory
+  | 'REFINED_MATERIAL'
   | 'SALVAGE'
   | 'SHIP_MODULE';
 

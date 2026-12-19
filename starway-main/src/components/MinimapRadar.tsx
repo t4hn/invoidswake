@@ -101,7 +101,8 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = ({
         const sector = getCurrentSector(state);
         const dpr = canvas.width / Math.max(1, size);
         const half = size * 0.5;
-        const maxR = half - 5;
+        const dishRadius = half - 8;
+        const maxR = dishRadius - 4;
         const scale = maxR / radarRangeUnits;
         const sx0 = state.ship.x;
         const sy0 = state.ship.y;
@@ -117,10 +118,10 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = ({
           isValidUiThemeId(rawThemeAttr) ? rawThemeAttr : DEFAULT_UI_THEME,
         );
 
-        // Translucent dark circular radar dish
+        // Translucent dark circular radar dish (nested inside outer Shield/Hull arcs)
         ctx.save();
         ctx.beginPath();
-        ctx.arc(half, half, half - 1, 0, Math.PI * 2);
+        ctx.arc(half, half, dishRadius, 0, Math.PI * 2);
         ctx.globalAlpha = 0.78;
         ctx.fillStyle = activeTheme.panelHex;
         ctx.fill();
@@ -148,7 +149,7 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = ({
         ctx.font = '600 8px "IBM Plex Mono", monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
-        ctx.fillText('N', half, 4);
+        ctx.fillText('N', half, half - dishRadius + 3);
 
         // Hexagonal sector perimeter wall in ship-relative radar space
         const hexVerts = getHexVertices(state.sectorHexRadius);
@@ -653,7 +654,7 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = ({
 
         ctx.restore();
 
-        // Crisp outer circular border ring
+        // Crisp inner circular radar dish border ring
         ctx.strokeStyle =
           emAmp > 0.14
             ? `rgba(216, 180, 254, ${(0.62 + emAmp * 0.35).toFixed(3)})`
@@ -667,10 +668,91 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = ({
                   : state.ship.orbitSyncPlanetId
                     ? 'rgba(52, 211, 153, 0.55)'
                     : 'rgba(148, 163, 184, 0.34)';
-        ctx.lineWidth = emAmp > 0.14 ? 1.7 : 1.3;
+        ctx.lineWidth = emAmp > 0.14 ? 1.6 : 1.2;
         ctx.beginPath();
-        ctx.arc(half, half, half - 1.2, 0, Math.PI * 2);
+        ctx.arc(half, half, dishRadius, 0, Math.PI * 2);
         ctx.stroke();
+
+        // Outer Dual Semi-Circle Health Ring:
+        // Upper semi-circle (cyan) = Shield integrity, Lower semi-circle (emerald->amber->crimson) = Hull integrity
+        // Both drain symmetrically toward their center apex (12 o'clock / 6 o'clock).
+        const arcR = half - 3.2;
+        const arcLineWidth = 3.6;
+        const gapAngle = 0.14;
+        const maxHalfSpan = Math.PI * 0.5 - gapAngle;
+
+        const shieldRatio =
+          state.ship.maxShield > 0
+            ? Math.max(0, Math.min(1, state.ship.shield / state.ship.maxShield))
+            : 0;
+        const hullRatio =
+          state.ship.maxHull > 0
+            ? Math.max(0, Math.min(1, state.ship.hull / state.ship.maxHull))
+            : 0;
+
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineWidth = arcLineWidth;
+
+        // Upper track (Shield background)
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+        ctx.beginPath();
+        ctx.arc(half, half, arcR, -Math.PI + gapAngle, -gapAngle);
+        ctx.stroke();
+
+        // Upper fill (Shield active — symmetrical around -PI/2)
+        if (shieldRatio > 0.005) {
+          const sSpan = maxHalfSpan * shieldRatio;
+          const sFlash = Math.min(1, state.ship.shieldHitFlash);
+          ctx.strokeStyle = sFlash > 0.1 ? '#BAE6FD' : '#38BDF8';
+          ctx.shadowColor = sFlash > 0.1 ? 'rgba(186, 230, 253, 0.85)' : 'rgba(56, 189, 248, 0.55)';
+          ctx.shadowBlur = sFlash > 0.1 ? 8 : 4;
+          ctx.beginPath();
+          ctx.arc(half, half, arcR, -Math.PI * 0.5 - sSpan, -Math.PI * 0.5 + sSpan);
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+        }
+
+        // Lower track (Hull background)
+        ctx.strokeStyle =
+          hullRatio <= 0.3
+            ? 'rgba(244, 63, 94, 0.22)'
+            : 'rgba(16, 185, 129, 0.16)';
+        ctx.beginPath();
+        ctx.arc(half, half, arcR, gapAngle, Math.PI - gapAngle);
+        ctx.stroke();
+
+        // Lower fill (Hull active — symmetrical around +PI/2)
+        if (hullRatio > 0.005) {
+          const hSpan = maxHalfSpan * hullRatio;
+          const hFlash = Math.min(1, state.ship.hullHitFlash);
+          const lowPulse =
+            hullRatio <= 0.3
+              ? 0.72 + Math.sin(state.worldTime * 11) * 0.28
+              : 1;
+          const hullColor =
+            hFlash > 0.15
+              ? '#FECDD3'
+              : hullRatio <= 0.3
+                ? `rgba(244, 63, 94, ${lowPulse.toFixed(3)})`
+                : hullRatio <= 0.6
+                  ? '#F59E0B'
+                  : '#10B981';
+          ctx.strokeStyle = hullColor;
+          ctx.shadowColor =
+            hullRatio <= 0.3
+              ? 'rgba(244, 63, 94, 0.65)'
+              : hullRatio <= 0.6
+                ? 'rgba(245, 158, 11, 0.5)'
+                : 'rgba(16, 185, 129, 0.5)';
+          ctx.shadowBlur = hFlash > 0.15 ? 8 : 4;
+          ctx.beginPath();
+          ctx.arc(half, half, arcR, Math.PI * 0.5 - hSpan, Math.PI * 0.5 + hSpan);
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+        }
+
+        ctx.restore();
       }
 
       rafDraw = window.requestAnimationFrame(draw);
@@ -697,7 +779,7 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = ({
         onPointerDown={(e) => e.stopPropagation()}
         aria-label="Minimap radar — tap to open System Map"
         title="Open System Map"
-        className="pointer-events-auto relative w-[104px] h-[104px] sm:w-[118px] sm:h-[118px] rounded-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 active:scale-[0.97] transition-transform cursor-pointer"
+        className="pointer-events-auto relative w-[120px] h-[120px] sm:w-[134px] sm:h-[134px] rounded-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 active:scale-[0.97] transition-transform cursor-pointer"
       >
         <canvas
           ref={canvasRef}

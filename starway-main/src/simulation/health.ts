@@ -17,7 +17,7 @@ import {
 } from './orbitalMath';
 import { createSectorPhenomenaState } from './phenomena';
 import { ensureSectorCached } from './sectorCache';
-import { getActiveOwnedShip, getShipSpec } from './ships';
+import { getActiveOwnedShip, getEffectiveShipSpec } from './ships';
 import { START_GRID_X, START_GRID_Y } from './worldGen';
 
 export const SHIP_RESPAWN_DELAY_SECONDS = 2.0;
@@ -162,7 +162,7 @@ export function computeAsteroidImpactDamage(impactSpeed: number): number {
  * from 1-2 mining trips while the OP Valkyrie stays practical to repair during gametesting.
  */
 export function calculateHullRepairCost(ship: OwnedShip): HullRepairQuote {
-  const spec = getShipSpec(ship.hullType);
+  const spec = getEffectiveShipSpec(ship);
   const clampedHull = Math.max(0, Math.min(spec.maxHull, ship.currentHull));
   const missingHull = Math.max(0, spec.maxHull - clampedHull);
   const missingRatio = spec.maxHull > 0 ? missingHull / spec.maxHull : 0;
@@ -258,7 +258,7 @@ export function repairHangarShip(
   }
 
   const targetShip = state.hangarShips[targetIndex];
-  const targetSpec = getShipSpec(targetShip.hullType);
+  const targetSpec = getEffectiveShipSpec(targetShip);
   const quote = calculateHullRepairCost(targetShip);
   if (quote.costs.length === 0) {
     return { nextState: state, repaired: false, repairedHull: 0, costsPaid: [] };
@@ -428,7 +428,7 @@ export function triggerShipDestruction(
  */
 export function respawnShipAtHomeBase(state: UniverseState): UniverseState {
   const activeOwned = getActiveOwnedShip(state.hangarShips, state.activeShipId);
-  const spec = getShipSpec(activeOwned.hullType);
+  const spec = getEffectiveShipSpec(activeOwned);
 
   const nextSectors = { ...state.sectors };
   const targetQ = state.homeBase?.q ?? START_GRID_X;

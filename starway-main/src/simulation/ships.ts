@@ -1,4 +1,5 @@
 import { OwnedShip, ShipHullType, ShipSpec } from '../types/universe';
+import { applyUpgradesToShipSpec } from './upgrades';
 
 export const BASE_RADAR_RANGE_UNITS = 4600;
 export const BASE_BIO_RADAR_RANGE_UNITS = 18125;
@@ -262,11 +263,23 @@ export function getActiveOwnedShip(
   );
 }
 
+export function getEffectiveShipSpec(ship: OwnedShip): ShipSpec {
+  return applyUpgradesToShipSpec(getShipSpec(ship.hullType), ship.upgrades);
+}
+
 export function getActiveShipSpec(
   hangarShips: readonly OwnedShip[],
   activeShipId: string,
 ): ShipSpec {
-  return getShipSpec(getActiveOwnedShip(hangarShips, activeShipId).hullType);
+  return getEffectiveShipSpec(getActiveOwnedShip(hangarShips, activeShipId));
+}
+
+export function getShipMiningBeamRange(spec: ShipSpec, baseRange = 380): number {
+  return Math.round(baseRange * (spec.miningRangeMultiplier ?? 1));
+}
+
+export function getShipExtractionSpeedMultiplier(spec: ShipSpec): number {
+  return spec.extractionSpeedMultiplier ?? 1;
 }
 
 export function getShipRadarRange(spec: ShipSpec): number {

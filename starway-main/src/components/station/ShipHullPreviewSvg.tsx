@@ -1,0 +1,299 @@
+import React, { useEffect, useState } from 'react';
+import { ShipHullType } from '../../types/universe';
+import {
+  getHeavyCruiserSprite,
+  preloadHeavyCruiserSprite,
+} from '../../assets/heavyCruiserSprite';
+
+/**
+ * Crisp top-down procedural vector blueprint SVG matching the live canvas hull geometry
+ * (unified titanium-ceramic aerospace hull with calibrated class accent trims).
+ */
+export const ShipHullPreviewSvg: React.FC<{
+  hullType: ShipHullType;
+  accentColor: string;
+  secondaryAccent: string;
+  size?: 'lg' | 'sm';
+}> = ({ hullType, accentColor, secondaryAccent, size = 'sm' }) => {
+  const [cruiserSpriteUrl, setCruiserSpriteUrl] = useState<string | null>(
+    () => getHeavyCruiserSprite()?.dataUrl ?? null,
+  );
+
+  useEffect(() => {
+    if (hullType !== 'HEAVY_CRUISER' || cruiserSpriteUrl) return;
+    let active = true;
+    void preloadHeavyCruiserSprite().then((processed) => {
+      if (active && processed?.dataUrl) {
+        setCruiserSpriteUrl(processed.dataUrl);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [hullType, cruiserSpriteUrl]);
+
+  const boxClass =
+    size === 'lg'
+      ? 'w-24 h-24 sm:w-28 sm:h-28'
+      : 'w-16 h-16 sm:w-[72px] sm:h-[72px]';
+
+  if (hullType === 'HEAVY_CRUISER') {
+    return (
+      <div
+        className={`${boxClass} relative shrink-0 rounded-xl border border-emerald-500/40 bg-ui-inset flex items-center justify-center overflow-hidden shadow-[inset_0_0_22px_rgba(34,197,94,0.14)]`}
+        aria-hidden="true"
+      >
+        <svg
+          viewBox="-30 -30 60 60"
+          className="absolute inset-0 w-full h-full pointer-events-none"
+        >
+          <line
+            x1="-26"
+            y1="0"
+            x2="26"
+            y2="0"
+            stroke="rgba(74,222,128,0.16)"
+            strokeWidth="0.7"
+          />
+          <line
+            x1="0"
+            y1="-26"
+            x2="0"
+            y2="26"
+            stroke="rgba(74,222,128,0.16)"
+            strokeWidth="0.7"
+          />
+          <circle
+            cx="0"
+            cy="0"
+            r="22"
+            fill="none"
+            stroke="rgba(34,197,94,0.22)"
+            strokeWidth="0.75"
+            strokeDasharray="2 3"
+          />
+        </svg>
+
+        {cruiserSpriteUrl ? (
+          <img
+            src={cruiserSpriteUrl}
+            alt=""
+            className="relative z-10 h-[86%] w-auto object-contain select-none pointer-events-none drop-shadow-[0_0_10px_rgba(34,197,94,0.28)]"
+          />
+        ) : (
+          <svg
+            viewBox="-34 -34 68 68"
+            className="relative z-10 w-full h-full"
+          >
+            <g transform="rotate(-90)">
+              <polygon
+                points="28,0 14,-6 6,-9 13,-14 1,-18 -14,-17 -24,-11 -20,-7 -25,-4 -28,0 -25,4 -20,7 -24,11 -14,17 1,18 13,14 6,9 14,6"
+                fill="#1E242B"
+                stroke="#22C55E"
+                strokeWidth="1.2"
+              />
+              <polygon
+                points="19,0 14,-2.2 10,0 14,2.2"
+                fill="#4ADE80"
+              />
+            </g>
+          </svg>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`${boxClass} shrink-0 rounded-xl border border-slate-800/90 bg-ui-inset flex items-center justify-center overflow-hidden`}
+      aria-hidden="true"
+    >
+      <svg viewBox="-30 -30 60 60" className="w-full h-full">
+        <line
+          x1="-26"
+          y1="0"
+          x2="26"
+          y2="0"
+          stroke="rgba(148,163,184,0.12)"
+          strokeWidth="0.7"
+        />
+        <line
+          x1="0"
+          y1="-26"
+          x2="0"
+          y2="26"
+          stroke="rgba(148,163,184,0.12)"
+          strokeWidth="0.7"
+        />
+        <circle
+          cx="0"
+          cy="0"
+          r="21"
+          fill="none"
+          stroke="rgba(148,163,184,0.14)"
+          strokeWidth="0.7"
+          strokeDasharray="2 3"
+        />
+
+        <g transform="rotate(-90)">
+          {hullType === 'VANGUARD_DART' && (
+            <>
+              <polygon
+                points="-13,-8.2 -22,-6.2 -13,-4.2"
+                fill="rgba(34,211,238,0.45)"
+              />
+              <polygon
+                points="-13,4.2 -22,6.2 -13,8.2"
+                fill="rgba(34,211,238,0.45)"
+              />
+              <polygon
+                points="23,0 6.5,-5.2 12,-14.5 3.6,-16 -9.5,-9.8 -12.8,-8.2 -12.8,-3.2 -8,0 -12.8,3.2 -12.8,8.2 -9.5,9.8 3.6,16 12,14.5 6.5,5.2"
+                fill="#E2E8F0"
+                stroke="#0F172A"
+                strokeWidth="1.1"
+              />
+              <polygon
+                points="23,0 6.5,5.2 12,14.5 3.6,16 -9.5,9.8 -12.8,8.2 -12.8,3.2 -8,0"
+                fill="#94A3B8"
+              />
+              <polyline
+                points="5,-14.2 10.4,-13.2 4,-6.8"
+                fill="none"
+                stroke={accentColor}
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <polyline
+                points="5,14.2 10.4,13.2 4,6.8"
+                fill="none"
+                stroke={accentColor}
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <rect x="-13" y="-7.6" width="3.4" height="3.5" fill="#334155" />
+              <rect x="-13" y="4.1" width="3.4" height="3.5" fill="#334155" />
+              <polygon
+                points="14,0 3.8,-2.5 -2.2,0 3.8,2.5"
+                fill="#06B6D4"
+              />
+            </>
+          )}
+
+          {hullType === 'HELIOS_SURVEYOR' && (
+            <>
+              <polygon
+                points="-14.5,-10 -22.5,-7.5 -14.5,-5"
+                fill="rgba(56,189,248,0.4)"
+              />
+              <polygon
+                points="-14.5,5 -22.5,7.5 -14.5,10"
+                fill="rgba(56,189,248,0.4)"
+              />
+              <polygon
+                points="22,0 7.5,-5.6 0,-10.8 4.2,-12.8 -13.6,-12.8 -14.6,-4.8 -7.5,-4.2 -9.8,0 -7.5,4.2 -14.6,4.8 -13.6,12.8 4.2,12.8 0,10.8 7.5,5.6"
+                fill="#E2E8F0"
+                stroke="#0F172A"
+                strokeWidth="1.1"
+              />
+              <polygon
+                points="22,0 7.5,5.6 0,10.8 4.2,12.8 -13.6,12.8 -14.6,4.8 -7.5,4.2 -9.8,0"
+                fill="#94A3B8"
+              />
+              <rect x="-14.6" y="-9.8" width="3.8" height="5" fill="#334155" />
+              <rect x="-14.6" y="4.8" width="3.8" height="5" fill="#334155" />
+              <line
+                x1="1.4"
+                y1="-10.5"
+                x2="-8.8"
+                y2="-10.5"
+                stroke={accentColor}
+                strokeWidth="1.5"
+              />
+              <line
+                x1="1.4"
+                y1="10.5"
+                x2="-8.8"
+                y2="10.5"
+                stroke={accentColor}
+                strokeWidth="1.5"
+              />
+              <circle
+                cx="-2.4"
+                cy="0"
+                r="3.7"
+                fill="#1E293B"
+                stroke={secondaryAccent}
+                strokeWidth="1.25"
+              />
+              <circle cx="-2.4" cy="0" r="1.25" fill="#FCD34D" />
+              <polygon
+                points="13.2,0 6,-3.2 3,0 6,3.2"
+                fill="#0EA5E9"
+              />
+            </>
+          )}
+
+          {hullType === 'AEGIS_CARTOGRAPHER' && (
+            <>
+              <polygon
+                points="-16.5,-13.5 -22.5,-11.2 -16.5,-8.9"
+                fill="rgba(251,191,36,0.38)"
+              />
+              <polygon
+                points="-17.5,-3.6 -25.5,0 -17.5,3.6"
+                fill="rgba(56,189,248,0.44)"
+              />
+              <polygon
+                points="-16.5,8.9 -22.5,11.2 -16.5,13.5"
+                fill="rgba(251,191,36,0.38)"
+              />
+              <polygon
+                points="21.5,0 14,-6 16.8,-8.8 9.2,-10.8 3.8,-21 -6,-21 -8.4,-13.5 -15.4,-14.8 -16.4,-8 -14.4,-5.1 -17.2,-4.1 -17.2,4.1 -14.4,5.1 -16.4,8 -15.4,14.8 -8.4,13.5 -6,21 3.8,21 9.2,10.8 16.8,8.8 14,6"
+                fill="#E2E8F0"
+                stroke="#0F172A"
+                strokeWidth="1.1"
+              />
+              <polygon
+                points="21.5,0 14,6 16.8,8.8 9.2,10.8 3.8,21 -6,21 -8.4,13.5 -15.4,14.8 -16.4,8 -14.4,5.1 -17.2,4.1 -17.2,0"
+                fill="#94A3B8"
+              />
+              <line
+                x1="2.2"
+                y1="-17.6"
+                x2="-5.4"
+                y2="-17.6"
+                stroke={accentColor}
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+              <line
+                x1="2.2"
+                y1="17.6"
+                x2="-5.4"
+                y2="17.6"
+                stroke={accentColor}
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+              <circle
+                cx="-3.5"
+                cy="0"
+                r="4.2"
+                fill="#1E293B"
+                stroke={secondaryAccent}
+                strokeWidth="1.35"
+              />
+              <circle cx="-3.5" cy="0" r="1.4" fill="#6EE7B7" />
+              <polygon
+                points="14.2,0 6.5,-3.6 3.2,0 6.5,3.6"
+                fill="#38BDF8"
+              />
+            </>
+          )}
+        </g>
+      </svg>
+    </div>
+  );
+};

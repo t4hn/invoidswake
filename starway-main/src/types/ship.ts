@@ -52,6 +52,16 @@ export type ShipHullType =
   | 'AEGIS_CARTOGRAPHER'
   | 'HEAVY_CRUISER';
 
+export type ShipUpgradeSlotId =
+  | 'HULL_PLATING'
+  | 'SHIELD_CAPACITOR'
+  | 'THRUSTER_DRIVE'
+  | 'CARGO_EXPANSION'
+  | 'SENSOR_ARRAY'
+  | 'MINING_BEAM';
+
+export type ShipUpgrades = Partial<Record<ShipUpgradeSlotId, number>>;
+
 export interface ThrusterPort {
   /** Local X offset aft of ship center in ship-space world units. */
   x: number;
@@ -99,6 +109,10 @@ export interface ShipSpec {
   shieldRegenRate: number;
   /** Delay in seconds after taking damage before shields begin recharging. */
   shieldRegenDelay: number;
+  /** Multiplier for mining beam maximum range (default 1.0). */
+  miningRangeMultiplier?: number;
+  /** Multiplier for mining beam and proximity scoop extraction speed (default 1.0). */
+  extractionSpeedMultiplier?: number;
   /** True for Admin / Debug / OP gametest hulls. */
   isAdminTestShip?: boolean;
   thrusterPorts: readonly ThrusterPort[];
@@ -122,6 +136,8 @@ export interface OwnedShip {
   currentHull: number;
   /** Individual slot-based onboard cargo hold retained per vessel across ship swaps. */
   cargo: CargoSlotStack[];
+  /** Installed per-ship crafted upgrade tiers (0..3 per subsystem). */
+  upgrades?: ShipUpgrades;
 }
 
 export interface ShipState {

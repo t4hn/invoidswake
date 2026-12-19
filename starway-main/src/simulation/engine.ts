@@ -44,6 +44,8 @@ import {
   createStarterHangarShips,
   DEFAULT_ACTIVE_SHIP_ID,
   getActiveShipSpec,
+  getShipExtractionSpeedMultiplier,
+  getShipMiningBeamRange,
 } from './ships';
 import {
   createDefaultGalaxyConfig,
@@ -69,6 +71,7 @@ import {
   createIdleMiningBeamState,
   findPhysicalAsteroidInSector,
   MAX_MINING_PICKUPS,
+  MINING_BEAM_MAX_RANGE,
   MINING_EXTRACTION_CYCLE_DURATION,
   normalizeAngleDiff,
   resolveMiningTargetInfo,
@@ -123,6 +126,29 @@ export {
   respawnShipAtHomeBase,
   triggerShipDestruction,
 } from './health';
+export {
+  canRefineRecipe,
+  getAvailableStationItemCount,
+  getMaxRefinableBatches,
+  getRefinedMaterialDef,
+  getRefineryRecipeById,
+  isValidRefinedMaterialId,
+  REFINED_MATERIAL_REGISTRY,
+  REFINERY_RECIPES,
+  refineMaterial,
+} from './refinery';
+export {
+  canAffordShipUpgrade,
+  countAffordableUpgrades,
+  getMaxPossibleUpgradeTiers,
+  getNextUpgradeTier,
+  getShipUpgradeLevel,
+  getTotalInstalledUpgradeTiers,
+  installShipUpgrade,
+  MAX_SHIP_UPGRADE_TIER,
+  SHIP_UPGRADE_CATALOG,
+  SHIP_UPGRADE_ORDER,
+} from './upgrades';
 
 export const DEFAULT_SEED = 'HELIOS-265X';
 
@@ -1291,6 +1317,11 @@ export function updateSimulation(
   let miningCycleCounter = state.miningCycleCounter;
 
   const scannedSet = new Set(state.scannedBodies[currentBeamSector.key] ?? []);
+  const miningBeamMaxRange = getShipMiningBeamRange(
+    activeSpec,
+    MINING_BEAM_MAX_RANGE,
+  );
+  const extractionSpeedMult = getShipExtractionSpeedMultiplier(activeSpec);
   const rawMiningBeam =
     exitDir !== null
       ? createIdleMiningBeamState()
@@ -1307,6 +1338,7 @@ export function updateSimulation(
           scannedSet,
           worldTime,
           dt,
+          miningBeamMaxRange,
         );
 
   let nextMiningBeam: MiningBeamState = rawMiningBeam;
@@ -1395,7 +1427,8 @@ export function updateSimulation(
           ? state.ship.miningBeam.extractionProgress
           : 0;
         let nextProgress =
-          baseProgress + dt / MINING_EXTRACTION_CYCLE_DURATION;
+          baseProgress +
+          (dt * extractionSpeedMult) / MINING_EXTRACTION_CYCLE_DURATION;
         let nextStatus: MiningExtractionStatus = 'EXTRACTING';
         let nextCyclesRemaining = resolved.remainingCycles;
 
@@ -1545,6 +1578,7 @@ export function updateSimulation(
           miningCycleCounter,
           eventCounter,
           miningCargoFullCounter,
+          extractionSpeedMultiplier: extractionSpeedMult,
           worldTime,
           dt,
         });

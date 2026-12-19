@@ -28,8 +28,8 @@ import {
 } from '../simulation/scanner';
 import {
   getActiveOwnedShip,
+  getEffectiveShipSpec,
   getShipScannerRange,
-  getShipSpec,
 } from '../simulation/ships';
 
 export interface ScannerModalProps {
@@ -110,7 +110,7 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
   const state = getLiveState();
   const sector = getCurrentSector(state);
   const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
-  const shipSpec = getShipSpec(activeShip.hullType);
+  const shipSpec = getEffectiveShipSpec(activeShip);
   const sensorRange = getShipScannerRange(shipSpec);
 
   const allContacts = collectSectorScanContacts(state);

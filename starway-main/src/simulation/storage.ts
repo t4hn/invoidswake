@@ -52,10 +52,12 @@ import { createInitialScannerState, getBioScanTargetId } from './scanner';
 import {
   createStarterHangarShips,
   DEFAULT_ACTIVE_SHIP_ID,
+  getEffectiveShipSpec,
   getShipSpec,
   isValidShipHullType,
   sanitizeShipName,
 } from './ships';
+import { applyUpgradesToShipSpec, sanitizeShipUpgrades } from './upgrades';
 import {
   formatBioSpeciesName,
   formatPhenomenonKindName,
@@ -69,7 +71,7 @@ import {
   START_GRID_Y,
 } from './worldGen';
 
-export const CURRENT_SAVE_VERSION = 6;
+export const CURRENT_SAVE_VERSION = 7;
 export const SAVE_STORAGE_KEY = 'helios_drift_save_v3';
 
 const LEGACY_SAVE_STORAGE_KEY = 'helios_drift_save_v2';
@@ -440,7 +442,11 @@ function sanitizeFleet(
       if (seenIds.has(rawId)) continue;
       seenIds.add(rawId);
 
-      const spec = getShipSpec(entry.hullType);
+      const upgrades = sanitizeShipUpgrades(entry.upgrades);
+      const spec = applyUpgradesToShipSpec(
+        getShipSpec(entry.hullType),
+        upgrades,
+      );
       const rawHull = finiteNumber(entry.currentHull, spec.maxHull);
       const currentHull = Math.max(1, Math.min(spec.maxHull, rawHull));
 
@@ -454,6 +460,7 @@ function sanitizeFleet(
         ),
         currentHull,
         cargo: sanitizeCargoSlots(entry.cargo, spec.cargoSlots),
+        ...(Object.keys(upgrades).length > 0 ? { upgrades } : {}),
       });
     }
   }
@@ -937,6 +944,9 @@ export function serializeSaveData(
         itemId: slot.itemId,
         quantity: slot.quantity,
       })),
+      ...(s.upgrades && Object.keys(s.upgrades).length > 0
+        ? { upgrades: sanitizeShipUpgrades(s.upgrades) }
+        : {}),
     })),
     homeBase: state.homeBase ? { ...state.homeBase } : null,
     outpostWarehouse: { ...state.outpostWarehouse },
@@ -1132,9 +1142,9 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
   const restoredActiveShip =
     fleet.hangarShips.find((s) => s.id === fleet.activeShipId) ??
     fleet.hangarShips[0];
-  const restoredSpec = getShipSpec(
-    restoredActiveShip?.hullType ?? 'HELIOS_SURVEYOR',
-  );
+  const restoredSpec = restoredActiveShip
+    ? getEffectiveShipSpec(restoredActiveShip)
+    : getShipSpec('HELIOS_SURVEYOR');
   const restoredHull = Math.max(
     1,
     Math.min(

@@ -361,6 +361,7 @@ export interface ProximityScoopStepInput {
   miningCycleCounter: number;
   eventCounter: number;
   miningCargoFullCounter: number;
+  extractionSpeedMultiplier?: number;
   worldTime: number;
   dt: number;
 }
@@ -477,7 +478,9 @@ export function stepProximityScoop(
     !input.prevScoop.cargoFull &&
     input.prevScoop.targetId === candidate.targetId;
   const baseProgress = sameTarget ? input.prevScoop.progress : 0;
-  let nextProgress = baseProgress + input.dt / candidate.cycleDuration;
+  const speedMult = Math.max(0.25, input.extractionSpeedMultiplier ?? 1);
+  let nextProgress =
+    baseProgress + (input.dt * speedMult) / candidate.cycleDuration;
   let harvestEvent: MiningHarvestEvent | null = null;
   let pickupReadout: Omit<MiningPickupReadout, 'id' | 'age'> | null = null;
   let cargoFullAfter = false;

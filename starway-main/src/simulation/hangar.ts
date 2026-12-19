@@ -1,5 +1,5 @@
 import { HomeBaseConfig, UniverseState } from '../types/universe';
-import { getShipSpec, sanitizeShipName } from './ships';
+import { getEffectiveShipSpec, sanitizeShipName } from './ships';
 import {
   DEFAULT_STATION_NAME,
   getOutpostRelativeVelocity,
@@ -186,7 +186,7 @@ export function boardHangarShip(
   if (state.activeShipId === shipId) return state;
   const target = state.hangarShips.find((s) => s.id === shipId);
   if (!target) return state;
-  const targetSpec = getShipSpec(target.hullType);
+  const targetSpec = getEffectiveShipSpec(target);
   const clampedHull = Math.max(
     1,
     Math.min(targetSpec.maxHull, target.currentHull ?? targetSpec.maxHull),

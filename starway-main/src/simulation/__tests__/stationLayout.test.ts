@@ -39,6 +39,7 @@ describe('Outpost Station Deck Layout & Reordering', () => {
       'REPAIR_UPGRADE',
       'OBSERVATORY',
       'POWER_CORE',
+      'CREW_QUARTERS',
     ]);
   });
 
@@ -62,6 +63,7 @@ describe('Outpost Station Deck Layout & Reordering', () => {
       'REFINERY',
       'OBSERVATORY',
       'POWER_CORE',
+      'CREW_QUARTERS',
     ]);
     expect(isDefaultStationDeckOrder(movedTop)).toBe(false);
 
@@ -78,6 +80,7 @@ describe('Outpost Station Deck Layout & Reordering', () => {
       'REFINERY',
       'OBSERVATORY',
       'POWER_CORE',
+      'CREW_QUARTERS',
     ]);
   });
 
@@ -96,6 +99,7 @@ describe('Outpost Station Deck Layout & Reordering', () => {
       'REPAIR_UPGRADE',
       'OBSERVATORY',
       'POWER_CORE',
+      'CREW_QUARTERS',
     ]);
 
     const json = exportSaveJson(state, {

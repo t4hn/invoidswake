@@ -11,10 +11,12 @@ import {
   Hammer,
   Lock,
   Package,
+  Palette,
   Radar,
   Rocket,
   RotateCcw,
   Timer,
+  Users,
   Wrench,
   X,
   Zap,
@@ -52,6 +54,9 @@ import {
   getStationModifiers,
   isStationDeckUnlocked,
   MAX_STATION_DECK_LEVEL,
+  resolveStationDeckColor,
+  resolveStationPrimaryColor,
+  STATION_COLOR_SWATCHES,
   STATION_DECK_CATALOG,
 } from '../../simulation/stationDecks';
 import {
@@ -79,6 +84,9 @@ export interface StationHubViewProps {
   onChangeDeckOrder: (nextOrder: StationDeckLevelId[]) => void;
   onBuildOrUpgradeDeck?: (deckId: StationDeckLevelId) => void;
   onCancelStationBuildJob?: (jobId: string) => void;
+  onSetStationPrimaryColor?: (hex: string | null) => void;
+  onSetStationDeckColor?: (deckId: StationDeckLevelId, hex: string | null) => void;
+  onResetStationColors?: () => void;
 }
 
 interface DeckCardDescriptor {
@@ -135,6 +143,9 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
   onChangeDeckOrder,
   onBuildOrUpgradeDeck,
   onCancelStationBuildJob,
+  onSetStationPrimaryColor,
+  onSetStationDeckColor,
+  onResetStationColors,
 }) => {
   const orderedIds = useMemo(
     () => sanitizeStationDeckOrder(deckOrder),
@@ -152,6 +163,11 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
 
   const [expandedUpgradeDeckId, setExpandedUpgradeDeckId] =
     useState<StationDeckLevelId | null>(null);
+  const [paintStudioOpen, setPaintStudioOpen] = useState(false);
+  const primaryStationColor = resolveStationPrimaryColor(state);
+  const hasCustomColors =
+    Boolean(state.stationColors?.primaryColor) ||
+    Object.keys(state.stationColors?.deckColors ?? {}).length > 0;
   const [draggingDeckId, setDraggingDeckId] =
     useState<StationDeckLevelId | null>(null);
   const [dropIndicator, setDropIndicator] = useState<DropIndicatorState | null>(
@@ -426,6 +442,41 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
           : { label: 'Full Reactor Load', tone: 'sky' },
       ],
     },
+    CREW_QUARTERS: {
+      id: 'CREW_QUARTERS',
+      title: STATION_DECK_CATALOG.CREW_QUARTERS.name,
+      subtitle: STATION_DECK_CATALOG.CREW_QUARTERS.subtitle,
+      description: STATION_DECK_CATALOG.CREW_QUARTERS.description,
+      accentBorder: 'border-purple-500/35 hover:border-purple-400/70',
+      accentBg: 'bg-ui-card/85 hover:bg-ui-band/90',
+      accentText: 'text-purple-300',
+      iconBg: 'border-purple-500/40 bg-purple-950/50 text-purple-300',
+      icon: Users,
+      badges: [
+        {
+          label: `Berths ${state.crewRoster.recruits.length}/${stationMods.crewBerthCapacity}`,
+          tone:
+            state.crewRoster.recruits.length > 0 ? 'purple' : 'neutral',
+        },
+        {
+          label: `${state.crewRoster.recruits.filter((r) => r.assignedDeck !== null).length} On Duty`,
+          tone:
+            state.crewRoster.recruits.some((r) => r.assignedDeck !== null)
+              ? 'emerald'
+              : 'neutral',
+        },
+        ...(state.crewRoster.recruits.some(
+          (r) => r.assignedDeck !== null && r.assignedDeck === r.dreamDeck,
+        )
+          ? [
+              {
+                label: `${state.crewRoster.recruits.filter((r) => r.assignedDeck === r.dreamDeck).length} Dream Match`,
+                tone: 'sky' as const,
+              },
+            ]
+          : []),
+      ],
+    },
     STORAGE: {
       id: 'STORAGE',
       title: STATION_DECK_CATALOG.STORAGE.name,
@@ -693,6 +744,22 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setPaintStudioOpen((prev) => !prev)}
+            className={`px-2.5 py-1 rounded-lg border font-mono text-[10px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              paintStudioOpen
+                ? 'border-sky-400/70 bg-sky-950/60 text-sky-100'
+                : 'border-slate-700/85 bg-ui-card hover:bg-ui-hover text-slate-300 hover:text-slate-100'
+            }`}
+          >
+            <Palette className="w-3 h-3" />
+            <span>Station Colors</span>
+            <span
+              className="w-2.5 h-2.5 rounded-full border border-white/30"
+              style={{ backgroundColor: primaryStationColor }}
+            />
+          </button>
           {isCustomOrder && (
             <button
               type="button"
@@ -711,12 +778,161 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
         </div>
       </div>
 
+      {/* Expandable Station Livery & Per-Deck Color Customizer */}
+      {paintStudioOpen && (
+        <div className="rounded-2xl border border-slate-700/85 bg-ui-card/90 p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-sky-300 flex items-center gap-1.5">
+                <Palette className="w-3.5 h-3.5" />
+                Station Livery &amp; Deck Paint Studio
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Customize your orbital outpost&apos;s primary trim and individual
+                deck colors — updates both the Tower UI and your physical
+                station in space.
+              </p>
+            </div>
+            {hasCustomColors && onResetStationColors && (
+              <button
+                type="button"
+                onClick={onResetStationColors}
+                className="px-2.5 py-1 rounded-lg border border-slate-700/85 bg-ui-inset hover:bg-ui-hover text-slate-300 hover:text-slate-100 font-mono text-[10px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <RotateCcw className="w-3 h-3" />
+                Reset All Colors
+              </button>
+            )}
+          </div>
+
+          {/* Primary Outpost Livery Color */}
+          <div className="rounded-xl border border-slate-800/90 bg-ui-inset/75 p-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span
+                className="w-5 h-5 rounded-md border border-white/25 shrink-0"
+                style={{ backgroundColor: primaryStationColor }}
+              />
+              <div>
+                <div className="font-mono text-[10.5px] uppercase tracking-wider text-slate-200">
+                  Primary Station Hull Trim
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  Solar wings, orbital glow, docking ring &amp; tower spine
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {STATION_COLOR_SWATCHES.map((swatch) => {
+                const isSelected =
+                  primaryStationColor.toUpperCase() === swatch.hex.toUpperCase();
+                return (
+                  <button
+                    key={swatch.hex}
+                    type="button"
+                    title={swatch.label}
+                    aria-label={`Set primary station color to ${swatch.label}`}
+                    onClick={() => onSetStationPrimaryColor?.(swatch.hex)}
+                    className={`w-5 h-5 rounded-full border cursor-pointer transition-transform hover:scale-110 ${
+                      isSelected
+                        ? 'border-white scale-110 ring-2 ring-white/40'
+                        : 'border-slate-900/80'
+                    }`}
+                    style={{ backgroundColor: swatch.hex }}
+                  />
+                );
+              })}
+              <label
+                title="Pick custom hex color"
+                className="ml-1 px-2 py-0.5 rounded-md border border-slate-700/80 bg-ui-card hover:bg-ui-hover font-mono text-[10px] text-slate-300 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>Custom</span>
+                <input
+                  type="color"
+                  value={primaryStationColor}
+                  onChange={(e) => onSetStationPrimaryColor?.(e.target.value)}
+                  className="w-4 h-4 bg-transparent border-0 p-0 cursor-pointer"
+                />
+              </label>
+            </div>
+          </div>
+
+          {/* Per-Deck Custom Paint */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {unlockedIds.map((deckId) => {
+              const def = STATION_DECK_CATALOG[deckId];
+              const deckColor = resolveStationDeckColor(state, deckId);
+              const isDeckCustom = Boolean(
+                state.stationColors?.deckColors?.[deckId],
+              );
+              return (
+                <div
+                  key={deckId}
+                  className="rounded-xl border border-slate-800/90 bg-ui-inset/70 px-3 py-2.5 flex items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="w-3.5 h-3.5 rounded-full border border-white/25 shrink-0"
+                      style={{ backgroundColor: deckColor }}
+                    />
+                    <span className="font-mono text-[10.5px] uppercase tracking-wider text-slate-200 truncate">
+                      {def.shortName}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {STATION_COLOR_SWATCHES.slice(0, 6).map((swatch) => (
+                      <button
+                        key={swatch.hex}
+                        type="button"
+                        title={`${def.shortName}: ${swatch.label}`}
+                        onClick={() =>
+                          onSetStationDeckColor?.(deckId, swatch.hex)
+                        }
+                        className={`w-4 h-4 rounded-full border cursor-pointer transition-transform hover:scale-110 ${
+                          deckColor.toUpperCase() === swatch.hex.toUpperCase()
+                            ? 'border-white ring-1 ring-white/50 scale-110'
+                            : 'border-slate-900/70'
+                        }`}
+                        style={{ backgroundColor: swatch.hex }}
+                      />
+                    ))}
+                    <input
+                      type="color"
+                      aria-label={`Custom color for ${def.name}`}
+                      value={deckColor}
+                      onChange={(e) =>
+                        onSetStationDeckColor?.(deckId, e.target.value)
+                      }
+                      className="w-5 h-5 ml-0.5 bg-transparent border-0 p-0 cursor-pointer"
+                    />
+                    {isDeckCustom && (
+                      <button
+                        type="button"
+                        title={`Reset ${def.shortName} color`}
+                        onClick={() => onSetStationDeckColor?.(deckId, null)}
+                        className="w-5 h-5 rounded border border-slate-700/80 bg-ui-card hover:bg-ui-hover text-slate-400 hover:text-slate-100 flex items-center justify-center cursor-pointer"
+                      >
+                        <RotateCcw className="w-2.5 h-2.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Operational Vertical Elevator / Deck Stack */}
       <div className="relative pl-5 sm:pl-7 space-y-3">
         {/* Vertical station spine conduit */}
         <div
           aria-hidden="true"
-          className="absolute left-2 sm:left-3 top-4 bottom-4 w-px bg-gradient-to-b from-sky-500/45 via-amber-500/40 to-teal-500/45"
+          className="absolute left-2 sm:left-3 top-4 bottom-4 w-px"
+          style={{
+            background: `linear-gradient(to bottom, ${primaryStationColor}88, ${primaryStationColor}44, ${primaryStationColor}88)`,
+          }}
         />
 
         {unlockedIds.map((deckId, idx) => {
@@ -725,6 +941,8 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
           const deckCode = formatStationDeckCode(idx);
           const isLockedTop = deckId === LOCKED_TOP_STATION_DECK;
           const level = getStationDeckLevel(state, deckId);
+          const customDeckColor = state.stationColors?.deckColors?.[deckId];
+          const resolvedDeckColor = resolveStationDeckColor(state, deckId);
           const activeJob = getActiveStationBuildJob(state, deckId);
           const upgradeEval = evaluateDeckBuildOrUpgrade(state, deckId);
           const isUpgradeExpanded = expandedUpgradeDeckId === deckId;
@@ -803,6 +1021,14 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
                     ? 'opacity-55 scale-[0.99] border-sky-400/75 border-dashed bg-ui-band/90 cursor-grabbing'
                     : `${deck.accentBorder} ${deck.accentBg} cursor-pointer`
                 }`}
+                style={
+                  !isDragging && customDeckColor
+                    ? {
+                        borderColor: `${customDeckColor}75`,
+                        boxShadow: `inset 3px 0 0 ${customDeckColor}`,
+                      }
+                    : undefined
+                }
               >
                 <div className="flex items-start gap-2.5 sm:gap-3.5">
                   {/* Left Drag Handle or Locked Anchor */}
@@ -830,6 +1056,15 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
 
                   <div
                     className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl border shrink-0 flex items-center justify-center transition-transform duration-150 group-hover:scale-105 ${deck.iconBg}`}
+                    style={
+                      customDeckColor
+                        ? {
+                            borderColor: `${customDeckColor}70`,
+                            backgroundColor: `${customDeckColor}22`,
+                            color: customDeckColor,
+                          }
+                        : undefined
+                    }
                   >
                     <Icon className="w-5 h-5 sm:w-6 sm:h-6" />
                   </div>
@@ -839,6 +1074,11 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
                         <span
                           className={`font-mono text-[10px] font-semibold uppercase tracking-[0.16em] ${deck.accentText}`}
+                          style={
+                            customDeckColor
+                              ? { color: resolvedDeckColor }
+                              : undefined
+                          }
                         >
                           {deckCode}
                         </span>

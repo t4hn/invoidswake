@@ -312,7 +312,14 @@ export default function App() {
     handleCancelStationBuildJob,
     handleSetPowerAllocation,
     handleResetPowerAllocation,
+    handleSetStationPrimaryColor,
+    handleSetStationDeckColor,
+    handleResetStationColors,
     handleRunObservatorySweep,
+    handleHireCrewSpecialist,
+    handleAssignCrewSpecialist,
+    handleDismissCrewSpecialist,
+    handleRefreshCrewApplicants,
     handleSetHomeBase,
     handleRenameHomeBase,
     handleUndock,
@@ -1025,7 +1032,14 @@ export default function App() {
                 onCancelStationBuildJob={handleCancelStationBuildJob}
                 onSetPowerAllocation={handleSetPowerAllocation}
                 onResetPowerAllocation={handleResetPowerAllocation}
+                onSetStationPrimaryColor={handleSetStationPrimaryColor}
+                onSetStationDeckColor={handleSetStationDeckColor}
+                onResetStationColors={handleResetStationColors}
                 onRunObservatorySweep={handleRunObservatorySweep}
+                onHireCrew={handleHireCrewSpecialist}
+                onAssignCrew={handleAssignCrewSpecialist}
+                onDismissCrew={handleDismissCrewSpecialist}
+                onRefreshCrewApplicants={handleRefreshCrewApplicants}
                 onBoardShip={handleBoardShip}
                 onRenameShip={handleRenameShip}
                 onConstructShip={handleConstructShip}

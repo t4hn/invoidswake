@@ -32,9 +32,11 @@ import {
 import { sanitizeRefineryJobs } from './refinery';
 import { sanitizeGalacticRoute } from './routing';
 import { sanitizeShipyardJobs } from './shipyard';
+import { sanitizeCrewRoster } from './crew';
 import {
   sanitizeObservatoryState,
   sanitizeStationBuildJobs,
+  sanitizeStationColors,
   sanitizeStationDecks,
   sanitizeStationPowerAllocation,
 } from './stationDecks';
@@ -897,6 +899,11 @@ export function migrateSaveData(
   const sanitizedObservatoryState = sanitizeObservatoryState(
     working.observatoryState,
   );
+  const sanitizedStationColors = sanitizeStationColors(working.stationColors);
+  const sanitizedCrewRoster = sanitizeCrewRoster(
+    working.crewRoster,
+    galaxyConfig.seed,
+  );
   const sanitizedRoute = sanitizeGalacticRoute(
     working.galacticRoute,
     restoredGridX,
@@ -976,6 +983,8 @@ export function migrateSaveData(
       : {}),
     stationPowerAllocation: sanitizedStationPowerAllocation,
     observatoryState: sanitizedObservatoryState,
+    stationColors: sanitizedStationColors,
+    crewRoster: sanitizedCrewRoster,
     visitedAndScannedSectors,
     logbook: sanitizeLogbook(working.logbook),
     options: sanitizeOptions(working.options, fallbackOptions),
@@ -1134,6 +1143,12 @@ export function serializeSaveData(
             ),
           }
         : null,
+    },
+    stationColors: sanitizeStationColors(state.stationColors),
+    crewRoster: {
+      recruits: state.crewRoster.recruits.map((r) => ({ ...r })),
+      applicants: state.crewRoster.applicants.map((a) => ({ ...a })),
+      applicantBoardRevision: state.crewRoster.applicantBoardRevision,
     },
     visitedAndScannedSectors,
     logbook: serializedLogbook,
@@ -1417,6 +1432,8 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
       sanitizeStationDecks(save.stationDecks),
     ),
     observatoryState: sanitizeObservatoryState(save.observatoryState),
+    stationColors: sanitizeStationColors(save.stationColors),
+    crewRoster: sanitizeCrewRoster(save.crewRoster, globalSeed),
     sectors: nextSectors,
     discovery: nextDiscovery,
     bookmarks: restoredBookmarks,

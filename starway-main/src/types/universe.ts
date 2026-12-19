@@ -41,9 +41,11 @@ import type {
   WarpEvent,
 } from './ship';
 import type {
+  CrewRosterState,
   ObservatoryState,
   StationBuildCompletedEvent,
   StationBuildJob,
+  StationColorPalette,
   StationDeckState,
   StationPowerAllocation,
 } from './station';
@@ -118,6 +120,10 @@ export interface UniverseState {
   stationPowerAllocation: StationPowerAllocation;
   /** Subspace Observatory cooldown and latest deep-space sweep telemetry. */
   observatoryState: ObservatoryState;
+  /** Custom primary & per-deck hex accent colors for the Orbital Outpost and Tower UI. */
+  stationColors: StationColorPalette;
+  /** Crew Quarters roster of recruited specialists and available frontier applicants. */
+  crewRoster: CrewRosterState;
   /** Active user-selected Navigation Waypoint in the current sector (cleared on sector warp). */
   activeWaypoint: NavigationWaypoint | null;
   /** Active multi-sector plotted Galactic Route across hexes (persists across warps until arrival). */

@@ -9,6 +9,7 @@ export const DEFAULT_STATION_DECK_ORDER: readonly StationDeckLevelId[] = [
   'REFINERY',
   'OBSERVATORY',
   'POWER_CORE',
+  'CREW_QUARTERS',
   'STORAGE',
 ];
 

@@ -9,6 +9,7 @@ import {
   StationBuildCompletedEvent,
   StationBuildCostItem,
   StationBuildJob,
+  StationColorPalette,
   StationDeckLevel,
   StationDeckLevelId,
   StationDeckState,
@@ -369,6 +370,54 @@ export const STATION_DECK_CATALOG: Readonly<
         ],
         buildDurationSeconds: 70,
         effectSummary: '7 Power Pips available · Maximum station overclock capacity',
+      },
+    ],
+  },
+  CREW_QUARTERS: {
+    id: 'CREW_QUARTERS',
+    name: 'Crew Quarters',
+    shortName: 'Crew',
+    subtitle: 'Frontier Specialists & Dream-Deck Staffing',
+    description:
+      'Recruit frontier specialists with Credits and assign them to unlocked decks for tailored perks and double dream-deck bonuses.',
+    category: 'OPERATIONS',
+    startsUnlocked: false,
+    tiers: [
+      {
+        level: 1,
+        label: 'Mk I',
+        credits: 750,
+        materials: [
+          { itemId: 'iron_ore', quantity: 10 },
+          { itemId: 'water_ice', quantity: 10 },
+          { itemId: 'copper_ore', quantity: 6 },
+        ],
+        buildDurationSeconds: 26,
+        effectSummary: '3 Crew Berths · Recruit & assign specialists to unlocked decks',
+      },
+      {
+        level: 2,
+        label: 'Mk II',
+        credits: 1650,
+        materials: [
+          { itemId: 'structural_plating', quantity: 5 },
+          { itemId: 'cryo_coolant', quantity: 4 },
+          { itemId: 'damaged_avionics', quantity: 2 },
+        ],
+        buildDurationSeconds: 44,
+        effectSummary: '5 Crew Berths · +25% bonus from dream-deck matches',
+      },
+      {
+        level: 3,
+        label: 'Mk III',
+        credits: 3300,
+        materials: [
+          { itemId: 'reinforced_alloy', quantity: 6 },
+          { itemId: 'bio_catalyst', quantity: 2 },
+          { itemId: 'avionics_core', quantity: 3 },
+        ],
+        buildDurationSeconds: 64,
+        effectSummary: '8 Crew Berths · +50% bonus from dream-deck matches',
       },
     ],
   },
@@ -1110,5 +1159,149 @@ export function runObservatorySweep(
     swept: true,
     reason: null,
     result: sweepResult,
+  };
+}
+
+export const DEFAULT_STATION_PRIMARY_COLOR = '#38BDF8';
+
+export const DEFAULT_STATION_DECK_COLORS: Readonly<
+  Record<StationDeckLevelId, string>
+> = {
+  BRIDGE: '#38BDF8',
+  SHIPYARD: '#F59E0B',
+  REPAIR_UPGRADE: '#34D399',
+  REFINERY: '#FB923C',
+  OBSERVATORY: '#818CF8',
+  POWER_CORE: '#FACC15',
+  CREW_QUARTERS: '#C084FC',
+  STORAGE: '#2DD4BF',
+};
+
+export interface StationColorSwatch {
+  label: string;
+  hex: string;
+}
+
+export const STATION_COLOR_SWATCHES: readonly StationColorSwatch[] = [
+  { label: 'Frontier Cyan', hex: '#38BDF8' },
+  { label: 'Solar Amber', hex: '#F59E0B' },
+  { label: 'Emerald Drift', hex: '#34D399' },
+  { label: 'Forge Orange', hex: '#FB923C' },
+  { label: 'Astral Indigo', hex: '#818CF8' },
+  { label: 'Reactor Gold', hex: '#FACC15' },
+  { label: 'Plasma Teal', hex: '#2DD4BF' },
+  { label: 'Nebula Violet', hex: '#C084FC' },
+  { label: 'Crimson Core', hex: '#FB7185' },
+  { label: 'Titanium', hex: '#CBD5E1' },
+];
+
+const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
+
+export function normalizeHexColor(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!HEX_COLOR_RE.test(trimmed)) return undefined;
+  return trimmed.toUpperCase();
+}
+
+export function createInitialStationColors(): StationColorPalette {
+  return {
+    deckColors: {},
+  };
+}
+
+export function sanitizeStationColors(raw: unknown): StationColorPalette {
+  const base = createInitialStationColors();
+  if (!raw || typeof raw !== 'object') return base;
+  const src = raw as Record<string, unknown>;
+  const primaryColor = normalizeHexColor(src.primaryColor);
+  const deckColors: Partial<Record<StationDeckLevelId, string>> = {};
+  if (src.deckColors && typeof src.deckColors === 'object') {
+    const rawDecks = src.deckColors as Record<string, unknown>;
+    for (const id of DEFAULT_STATION_DECK_ORDER) {
+      const hex = normalizeHexColor(rawDecks[id]);
+      if (hex) {
+        deckColors[id] = hex;
+      }
+    }
+  }
+  return {
+    ...(primaryColor ? { primaryColor } : {}),
+    deckColors,
+  };
+}
+
+export function resolveStationPrimaryColor(
+  state: Pick<UniverseState, 'stationColors'>,
+): string {
+  return (
+    normalizeHexColor(state.stationColors?.primaryColor) ??
+    DEFAULT_STATION_PRIMARY_COLOR
+  );
+}
+
+export function resolveStationDeckColor(
+  state: Pick<UniverseState, 'stationColors'>,
+  deckId: StationDeckLevelId,
+): string {
+  return (
+    normalizeHexColor(state.stationColors?.deckColors?.[deckId]) ??
+    DEFAULT_STATION_DECK_COLORS[deckId]
+  );
+}
+
+export function setStationPrimaryColor(
+  state: UniverseState,
+  hex: string | null,
+): UniverseState {
+  const normalized = hex === null ? undefined : normalizeHexColor(hex);
+  if (hex !== null && !normalized) return state;
+  const current = sanitizeStationColors(state.stationColors);
+  if (current.primaryColor === normalized) return state;
+  return {
+    ...state,
+    stationColors: {
+      ...(normalized ? { primaryColor: normalized } : {}),
+      deckColors: { ...current.deckColors },
+    },
+  };
+}
+
+export function setStationDeckColor(
+  state: UniverseState,
+  deckId: StationDeckLevelId,
+  hex: string | null,
+): UniverseState {
+  if (!isValidStationDeckLevelId(deckId)) return state;
+  const normalized = hex === null ? undefined : normalizeHexColor(hex);
+  if (hex !== null && !normalized) return state;
+  const current = sanitizeStationColors(state.stationColors);
+  if (current.deckColors[deckId] === normalized) return state;
+  const nextDeckColors = { ...current.deckColors };
+  if (normalized) {
+    nextDeckColors[deckId] = normalized;
+  } else {
+    delete nextDeckColors[deckId];
+  }
+  return {
+    ...state,
+    stationColors: {
+      ...(current.primaryColor ? { primaryColor: current.primaryColor } : {}),
+      deckColors: nextDeckColors,
+    },
+  };
+}
+
+export function resetStationColors(state: UniverseState): UniverseState {
+  const current = sanitizeStationColors(state.stationColors);
+  if (
+    !current.primaryColor &&
+    Object.keys(current.deckColors).length === 0
+  ) {
+    return state;
+  }
+  return {
+    ...state,
+    stationColors: createInitialStationColors(),
   };
 }

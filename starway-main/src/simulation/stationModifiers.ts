@@ -6,6 +6,11 @@ import {
   StationPowerAllocation,
   UniverseState,
 } from '../types/universe';
+import {
+  computeCrewBonuses,
+  getCrewBerthCapacityForLevel,
+  getCrewDreamMatchMultiplierForLevel,
+} from './crew';
 
 export const MAX_STATION_DECK_LEVEL = 3 as const;
 export const MAX_POWER_PIPS_PER_TARGET = 2;
@@ -52,6 +57,10 @@ export interface StationModifiers {
   powerBudget: number;
   powerAllocated: number;
   powerAvailable: number;
+  // Crew Quarters
+  crewQuartersUnlocked: boolean;
+  crewBerthCapacity: number;
+  crewDreamMatchMultiplier: number;
 }
 
 export function createInitialStationDecks(): StationDeckState {
@@ -62,6 +71,7 @@ export function createInitialStationDecks(): StationDeckState {
     REFINERY: 0,
     OBSERVATORY: 0,
     POWER_CORE: 0,
+    CREW_QUARTERS: 0,
     SHIPYARD: 0,
   };
 }
@@ -128,7 +138,9 @@ export function isStationDeckUnlocked(
  * Combines Mk I–III deck levels and optional Power Core pip routing into one pure snapshot.
  */
 export function getStationModifiers(
-  state: Pick<UniverseState, 'stationDecks' | 'stationPowerAllocation'>,
+  state: Pick<UniverseState, 'stationDecks' | 'stationPowerAllocation'> & {
+    crewRoster?: UniverseState['crewRoster'];
+  },
 ): StationModifiers {
   const decks = state.stationDecks ?? createInitialStationDecks();
   const power = sanitizeStationPowerAllocation(
@@ -143,6 +155,13 @@ export function getStationModifiers(
   const shipyardLvl = decks.SHIPYARD ?? 0;
   const obsLvl = decks.OBSERVATORY ?? 0;
   const powerLvl = decks.POWER_CORE ?? 0;
+  const crewLvl = decks.CREW_QUARTERS ?? 0;
+
+  const crewBonuses = computeCrewBonuses(
+    state.crewRoster?.recruits ?? [],
+    crewLvl,
+    decks,
+  );
 
   const powerBudget = getPowerBudgetForLevel(powerLvl);
   const powerAllocated =
@@ -152,47 +171,64 @@ export function getStationModifiers(
   const contractBoardSize = bridgeLvl >= 3 ? 6 : bridgeLvl === 2 ? 5 : 4;
   const maxActiveContracts = bridgeLvl >= 3 ? 4 : 3;
   const contractPayoutMultiplier =
-    bridgeLvl >= 3 ? 1.3 : bridgeLvl === 2 ? 1.15 : 1.0;
+    (bridgeLvl >= 3 ? 1.3 : bridgeLvl === 2 ? 1.15 : 1.0) +
+    crewBonuses.bridgePayoutBonus;
 
   // Storage
   const fleetBonusCargoSlots = storageLvl >= 3 ? 2 : storageLvl === 2 ? 1 : 0;
 
-  // Repair & Upgrade Bay (+ Power Core Repair pips: +1.5/s regen & -10% cost per pip)
+  // Repair & Upgrade Bay (+ Power Core Repair pips + Crew)
   const baseRepairCostMult =
     repairLvl >= 3 ? 0.6 : repairLvl === 2 ? 0.8 : 1.0;
   const repairCostMultiplier = Math.max(
-    0.4,
-    baseRepairCostMult - power.REPAIR_UPGRADE * 0.1,
+    0.25,
+    baseRepairCostMult -
+      power.REPAIR_UPGRADE * 0.1 -
+      crewBonuses.repairCostDiscount,
   );
   const baseDockedRegen = repairLvl >= 3 ? 5 : repairLvl === 2 ? 2 : 0;
-  const dockedHullRegenPerSec = baseDockedRegen + power.REPAIR_UPGRADE * 1.5;
+  const dockedHullRegenPerSec =
+    baseDockedRegen +
+    power.REPAIR_UPGRADE * 1.5 +
+    crewBonuses.repairDockedRegenBonus;
 
-  // Refinery (+ Power Core Refinery pips: +20% speed per pip)
+  // Refinery (+ Power Core Refinery pips + Crew)
   const baseRefinerySpeed =
     refineryLvl >= 3 ? 1.55 : refineryLvl === 2 ? 1.25 : 1.0;
-  const refinerySpeedMultiplier = baseRefinerySpeed + power.REFINERY * 0.2;
-  const refineryBonusOutputChance =
-    refineryLvl >= 3 ? 0.2 : refineryLvl === 2 ? 0.1 : 0;
+  const refinerySpeedMultiplier =
+    baseRefinerySpeed + power.REFINERY * 0.2 + crewBonuses.refinerySpeedBonus;
+  const refineryBonusOutputChance = Math.min(
+    0.75,
+    (refineryLvl >= 3 ? 0.2 : refineryLvl === 2 ? 0.1 : 0) +
+      crewBonuses.refineryYieldBonus,
+  );
 
-  // Shipyard (+ Power Core Shipyard pips: +20% speed per pip)
+  // Shipyard (+ Power Core Shipyard pips + Crew)
   const baseShipyardSpeed =
     shipyardLvl >= 3 ? 1.5 : shipyardLvl === 2 ? 1.25 : 1.0;
-  const shipyardSpeedMultiplier = baseShipyardSpeed + power.SHIPYARD * 0.2;
+  const shipyardSpeedMultiplier =
+    baseShipyardSpeed + power.SHIPYARD * 0.2 + crewBonuses.shipyardSpeedBonus;
   const maxConcurrentShipyardJobs = shipyardLvl >= 3 ? 2 : 1;
 
-  // Observatory (+ Power Core Observatory pips: -20% cooldown & +15% lead chance per pip)
+  // Observatory (+ Power Core Observatory pips + Crew)
   const observatoryScanRadiusHexes =
     obsLvl >= 3 ? 4 : obsLvl === 2 ? 3 : obsLvl === 1 ? 2 : 0;
   const baseObsCooldown = obsLvl >= 3 ? 20 : obsLvl === 2 ? 30 : 45;
   const observatoryCooldownSeconds = Math.max(
-    8,
-    Math.round(baseObsCooldown * (1 - power.OBSERVATORY * 0.2)),
+    6,
+    Math.round(
+      baseObsCooldown *
+        Math.max(
+          0.3,
+          1 - power.OBSERVATORY * 0.2 - crewBonuses.observatoryCooldownReduction,
+        ),
+    ),
   );
   const observatorySweepCreditCost = obsLvl >= 3 ? 300 : obsLvl === 2 ? 240 : 180;
   const baseLeadChance = obsLvl >= 3 ? 1.0 : obsLvl === 2 ? 0.7 : 0.4;
   const observatoryLeadDecodeChance = Math.min(
     1.0,
-    baseLeadChance + power.OBSERVATORY * 0.15,
+    baseLeadChance + power.OBSERVATORY * 0.15 + crewBonuses.observatoryLeadBonus,
   );
 
   return {
@@ -217,5 +253,8 @@ export function getStationModifiers(
     powerBudget,
     powerAllocated,
     powerAvailable: Math.max(0, powerBudget - powerAllocated),
+    crewQuartersUnlocked: crewLvl >= 1,
+    crewBerthCapacity: getCrewBerthCapacityForLevel(crewLvl),
+    crewDreamMatchMultiplier: getCrewDreamMatchMultiplierForLevel(crewLvl),
   };
 }

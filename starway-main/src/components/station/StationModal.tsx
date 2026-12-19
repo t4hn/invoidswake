@@ -8,11 +8,13 @@ import {
   Package,
   Radar,
   Rocket,
+  Users,
   Wrench,
   X,
   Zap,
 } from 'lucide-react';
 import {
+  CrewAssignableDeckId,
   PowerGridTargetId,
   ShipHullType,
   ShipUpgradeSlotId,
@@ -30,6 +32,7 @@ import {
   sanitizeStationDeckOrder,
 } from '../../simulation/stationLayout';
 import { BridgeDeckView, BridgeFeedback } from './BridgeDeckView';
+import { CrewQuartersDeckView } from './CrewQuartersDeckView';
 import { ObservatoryDeckView } from './ObservatoryDeckView';
 import { PowerCoreDeckView } from './PowerCoreDeckView';
 import {
@@ -79,7 +82,17 @@ export interface StationModalProps {
   onCancelStationBuildJob?: (jobId: string) => void;
   onSetPowerAllocation?: (target: PowerGridTargetId, pips: number) => void;
   onResetPowerAllocation?: () => void;
+  onSetStationPrimaryColor?: (hex: string | null) => void;
+  onSetStationDeckColor?: (deckId: StationDeckLevelId, hex: string | null) => void;
+  onResetStationColors?: () => void;
   onRunObservatorySweep?: () => void;
+  onHireCrew?: (applicantId: string) => void;
+  onAssignCrew?: (
+    specialistId: string,
+    deckId: CrewAssignableDeckId | null,
+  ) => void;
+  onDismissCrew?: (specialistId: string) => void;
+  onRefreshCrewApplicants?: () => void;
   onBoardShip: (shipId: string) => void;
   onRenameShip: (shipId: string, newName: string) => void;
   onConstructShip: (hullType: ShipHullType) => void;
@@ -139,6 +152,11 @@ const DECK_META: Record<
     shortLabel: 'Power Grid',
     icon: Zap,
   },
+  CREW_QUARTERS: {
+    label: 'Crew Quarters',
+    shortLabel: 'Crew',
+    icon: Users,
+  },
   STORAGE: {
     label: 'Storage Bays',
     shortLabel: 'Storage',
@@ -169,7 +187,14 @@ export const StationModal: React.FC<StationModalProps> = ({
   onCancelStationBuildJob,
   onSetPowerAllocation,
   onResetPowerAllocation,
+  onSetStationPrimaryColor,
+  onSetStationDeckColor,
+  onResetStationColors,
   onRunObservatorySweep,
+  onHireCrew,
+  onAssignCrew,
+  onDismissCrew,
+  onRefreshCrewApplicants,
   onBoardShip,
   onRenameShip,
   onConstructShip,
@@ -359,6 +384,13 @@ export const StationModal: React.FC<StationModalProps> = ({
               onCancelStationBuildJob={(jobId) =>
                 onCancelStationBuildJob?.(jobId)
               }
+              onSetStationPrimaryColor={(hex) =>
+                onSetStationPrimaryColor?.(hex)
+              }
+              onSetStationDeckColor={(deckId, hex) =>
+                onSetStationDeckColor?.(deckId, hex)
+              }
+              onResetStationColors={() => onResetStationColors?.()}
             />
           )}
 
@@ -442,6 +474,16 @@ export const StationModal: React.FC<StationModalProps> = ({
                 onSetPowerAllocation?.(target, pips)
               }
               onResetPowerAllocation={() => onResetPowerAllocation?.()}
+            />
+          )}
+
+          {effectiveActiveDeck === 'CREW_QUARTERS' && (
+            <CrewQuartersDeckView
+              state={state}
+              onHireCrew={(id) => onHireCrew?.(id)}
+              onAssignCrew={(id, deck) => onAssignCrew?.(id, deck)}
+              onDismissCrew={(id) => onDismissCrew?.(id)}
+              onRefreshApplicants={() => onRefreshCrewApplicants?.()}
             />
           )}
 

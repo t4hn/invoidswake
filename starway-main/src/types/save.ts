@@ -12,8 +12,10 @@ import type { RefineryJob, WarehouseInventory } from './inventory';
 import type { LogbookEntry } from './scanner';
 import type { HomeBaseConfig, OwnedShip, ShipyardJob } from './ship';
 import type {
+  CrewRosterState,
   ObservatoryState,
   StationBuildJob,
+  StationColorPalette,
   StationDeckState,
   StationPowerAllocation,
 } from './station';
@@ -64,6 +66,8 @@ export interface HeliosSaveData {
   stationBuildJobs?: StationBuildJob[];
   stationPowerAllocation?: StationPowerAllocation;
   observatoryState?: ObservatoryState;
+  stationColors?: StationColorPalette;
+  crewRoster?: CrewRosterState;
   homeBase: HomeBaseConfig | null;
   galacticRoute?: GalacticRoute | null;
   visitedAndScannedSectors: Record<string, SavedSectorDelta>;

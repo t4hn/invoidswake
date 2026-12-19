@@ -84,3 +84,37 @@ export interface ObservatoryState {
   /** Most recent sweep telemetry summary shown in the Observatory deck console. */
   lastSweepResult: ObservatorySweepResult | null;
 }
+
+export interface StationColorPalette {
+  /** Optional custom hex color (#RRGGBB) for the station's primary hull/accent trim. */
+  primaryColor?: string;
+  /** Optional per-deck custom hex colors (#RRGGBB) applied to both Tower UI cards and orbital outpost modules. */
+  deckColors: Partial<Record<StationDeckLevelId, string>>;
+}
+
+export type CrewAssignableDeckId =
+  | 'BRIDGE'
+  | 'REFINERY'
+  | 'SHIPYARD'
+  | 'REPAIR_UPGRADE'
+  | 'OBSERVATORY';
+
+export interface CrewSpecialist {
+  id: string;
+  name: string;
+  callsign: string;
+  roleTitle: string;
+  dreamDeck: CrewAssignableDeckId;
+  /** Specialist skill rating (1 = Apprentice, 2 = Veteran, 3 = Master). */
+  skill: 1 | 2 | 3;
+  hireCostCredits: number;
+  bio: string;
+  avatarColor: string;
+  assignedDeck: CrewAssignableDeckId | null;
+}
+
+export interface CrewRosterState {
+  recruits: CrewSpecialist[];
+  applicants: CrewSpecialist[];
+  applicantBoardRevision: number;
+}

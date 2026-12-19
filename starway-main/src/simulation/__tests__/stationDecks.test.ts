@@ -1,17 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assignCrewSpecialist,
   cancelStationBuildJob,
   createUniverseState,
+  dismissCrewSpecialist,
   evaluateDeckBuildOrUpgrade,
   getObservatoryCooldownRemaining,
   getStationModifiers,
+  hireCrewSpecialist,
   isStationDeckUnlocked,
   queueRefineryJob,
   queueShipConstruction,
   queueStationBuildJob,
+  refreshCrewApplicants,
+  resetStationColors,
   resetStationPowerAllocation,
+  resolveStationDeckColor,
+  resolveStationPrimaryColor,
   runObservatorySweep,
+  setStationDeckColor,
   setStationPowerAllocation,
+  setStationPrimaryColor,
   STATION_DECK_CATALOG,
   tickStationBuildJobs,
 } from '../engine';
@@ -108,6 +117,7 @@ describe('Station Deck Construction, Upgrades, Power Grid & Observatory', () => 
         REFINERY: 2,
         OBSERVATORY: 2,
         POWER_CORE: 1,
+        CREW_QUARTERS: 0,
         SHIPYARD: 3,
       },
     };
@@ -217,5 +227,112 @@ describe('Station Deck Construction, Upgrades, Power Grid & Observatory', () => 
     expect(hydrated.state.stationDecks.POWER_CORE).toBe(1);
     expect(hydrated.state.stationPowerAllocation.REFINERY).toBe(2);
     expect(hydrated.state.stationPowerAllocation.REPAIR_UPGRADE).toBe(1);
+  });
+
+  it('validates, updates, resets, and persists custom primary and per-deck station colors', () => {
+    let state = makeDockedUniverse();
+    expect(resolveStationPrimaryColor(state)).toBe('#38BDF8');
+
+    // Invalid hex values are ignored cleanly
+    expect(setStationPrimaryColor(state, 'not-a-color')).toBe(state);
+
+    state = setStationPrimaryColor(state, '#c084fc');
+    state = setStationDeckColor(state, 'REFINERY', '#fb7185');
+    state = setStationDeckColor(state, 'OBSERVATORY', '#2dd4bf');
+
+    expect(resolveStationPrimaryColor(state)).toBe('#C084FC');
+    expect(resolveStationDeckColor(state, 'REFINERY')).toBe('#FB7185');
+    expect(resolveStationDeckColor(state, 'OBSERVATORY')).toBe('#2DD4BF');
+
+    const save = serializeSaveData(state, {
+      joystickSide: 'right',
+      radar: {
+        enabled: true,
+        showBioSignatures: true,
+        showPhenomena: true,
+        showOutpostAndWaypoints: true,
+      },
+      muted: false,
+      showGridGuides: true,
+      showOrbitalPaths: true,
+      showEdgeIndicators: true,
+      showOrbitSyncIndicator: true,
+      uiTheme: 'void_cobalt',
+      stationDeckOrder: [
+        'BRIDGE',
+        'SHIPYARD',
+        'REPAIR_UPGRADE',
+        'REFINERY',
+        'OBSERVATORY',
+        'POWER_CORE',
+        'STORAGE',
+      ],
+    });
+
+    const hydrated = hydrateSaveData(save);
+    expect(resolveStationPrimaryColor(hydrated.state)).toBe('#C084FC');
+    expect(resolveStationDeckColor(hydrated.state, 'REFINERY')).toBe('#FB7185');
+    expect(resolveStationDeckColor(hydrated.state, 'OBSERVATORY')).toBe('#2DD4BF');
+
+    const reset = resetStationColors(hydrated.state);
+    expect(resolveStationPrimaryColor(reset)).toBe('#38BDF8');
+    expect(reset.stationColors.deckColors).toEqual({});
+  });
+
+  it('recruits frontier specialists, applies dream-deck bonuses to modifiers, and persists crew roster', () => {
+    let state = makeDockedUniverse();
+    expect(isStationDeckUnlocked(state, 'CREW_QUARTERS')).toBe(false);
+
+    // Unlock Crew Quarters Mk II + Refinery Mk I
+    state = {
+      ...state,
+      credits: 3000,
+      stationDecks: {
+        ...state.stationDecks,
+        CREW_QUARTERS: 2,
+        REFINERY: 1,
+      },
+    };
+
+    const modsBefore = getStationModifiers(state);
+    expect(modsBefore.crewQuartersUnlocked).toBe(true);
+    expect(modsBefore.crewBerthCapacity).toBe(5);
+    expect(modsBefore.crewDreamMatchMultiplier).toBe(1.25);
+
+    const applicant = state.crewRoster.applicants.find(
+      (a) => a.dreamDeck === 'REFINERY',
+    )!;
+    expect(applicant).toBeDefined();
+
+    const hired = hireCrewSpecialist(state, applicant.id);
+    expect(hired.hired).toBe(true);
+    expect(hired.specialist?.assignedDeck).toBe('REFINERY'); // Auto-assigned to unlocked dream deck
+    expect(hired.nextState.credits).toBe(3000 - applicant.hireCostCredits);
+
+    // Dream-deck match boosts Refinery speed and yield chance
+    const modsAfter = getStationModifiers(hired.nextState);
+    expect(modsAfter.refinerySpeedMultiplier).toBeGreaterThan(
+      modsBefore.refinerySpeedMultiplier,
+    );
+    expect(modsAfter.refineryBonusOutputChance).toBeGreaterThan(0);
+
+    // Reassign to Bridge and verify payout multiplier increases
+    const reassigned = assignCrewSpecialist(
+      hired.nextState,
+      applicant.id,
+      'BRIDGE',
+    );
+    expect(getStationModifiers(reassigned).contractPayoutMultiplier).toBeGreaterThan(
+      modsBefore.contractPayoutMultiplier,
+    );
+
+    // Refresh applicants costs Credits and cycles the board
+    const refreshed = refreshCrewApplicants(reassigned);
+    expect(refreshed.refreshed).toBe(true);
+    expect(refreshed.nextState.crewRoster.applicantBoardRevision).toBe(1);
+
+    // Dismissing frees the berth
+    const dismissed = dismissCrewSpecialist(refreshed.nextState, applicant.id);
+    expect(dismissed.crewRoster.recruits).toHaveLength(0);
   });
 });

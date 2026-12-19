@@ -10,28 +10,35 @@ import { spaceAudio } from '../simulation/audio';
 import {
   abandonSurveyContract,
   acceptSurveyContract,
+  assignCrewSpecialist,
   boardHangarShip,
   cancelRefineryJob,
   cancelShipyardJob,
   cancelStationBuildJob,
   claimSurveyContract,
+  dismissCrewSpecialist,
   dismissSalvageLead,
   formatCredits,
   formatRefineryDuration,
   getRefinedMaterialDef,
+  hireCrewSpecialist,
   installShipUpgrade,
   queueRefineryJob,
   queueShipConstruction,
   queueStationBuildJob,
   refreshContractBoard,
+  refreshCrewApplicants,
   renameHangarShip,
   renameHomeBaseStation,
   repairHangarShip,
+  resetStationColors,
   resetStationPowerAllocation,
   runObservatorySweep,
   setAdminTestCruiserEnabled,
   setHomeBaseSystem,
+  setStationDeckColor,
   setStationPowerAllocation,
+  setStationPrimaryColor,
   SHIP_UPGRADE_CATALOG,
   STATION_DECK_CATALOG,
   togglePinSurveyContract,
@@ -51,6 +58,7 @@ import {
 } from '../simulation/ships';
 import { sectorKey } from '../simulation/worldGen';
 import {
+  CrewAssignableDeckId,
   NavigationWaypoint,
   PowerGridTargetId,
   ShipHullType,
@@ -821,6 +829,42 @@ export function useStationActions({
     scheduleAutoSave(next);
   }, [universeRef, setOverlaySnapshot, scheduleAutoSave]);
 
+  const handleSetStationPrimaryColor = useCallback(
+    (hex: string | null) => {
+      const prev = universeRef.current;
+      const next = setStationPrimaryColor(prev, hex);
+      if (next === prev) return;
+      spaceAudio.playUiTick();
+      universeRef.current = next;
+      setOverlaySnapshot(next);
+      scheduleAutoSave(next);
+    },
+    [universeRef, setOverlaySnapshot, scheduleAutoSave],
+  );
+
+  const handleSetStationDeckColor = useCallback(
+    (deckId: StationDeckLevelId, hex: string | null) => {
+      const prev = universeRef.current;
+      const next = setStationDeckColor(prev, deckId, hex);
+      if (next === prev) return;
+      spaceAudio.playUiTick();
+      universeRef.current = next;
+      setOverlaySnapshot(next);
+      scheduleAutoSave(next);
+    },
+    [universeRef, setOverlaySnapshot, scheduleAutoSave],
+  );
+
+  const handleResetStationColors = useCallback(() => {
+    const prev = universeRef.current;
+    const next = resetStationColors(prev);
+    if (next === prev) return;
+    spaceAudio.playUiTick();
+    universeRef.current = next;
+    setOverlaySnapshot(next);
+    scheduleAutoSave(next);
+  }, [universeRef, setOverlaySnapshot, scheduleAutoSave]);
+
   const handleRunObservatorySweep = useCallback(() => {
     const prev = universeRef.current;
     const res = runObservatorySweep(prev);
@@ -854,6 +898,81 @@ export function useStationActions({
     );
   }, [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast]);
 
+  const handleHireCrewSpecialist = useCallback(
+    (applicantId: string) => {
+      const prev = universeRef.current;
+      const res = hireCrewSpecialist(prev, applicantId);
+      if (!res.hired || !res.specialist) {
+        spaceAudio.playCargoHoldFull();
+        showToast(
+          {
+            title: 'RECRUITMENT BLOCKED',
+            subtitle: res.reason ?? 'Unable to recruit specialist',
+            tone: 'warning',
+          },
+          2200,
+        );
+        return;
+      }
+      spaceAudio.playRepairComplete();
+      universeRef.current = res.nextState;
+      setOverlaySnapshot(res.nextState);
+      setCockpit(buildCockpitSnapshot(res.nextState));
+      scheduleAutoSave(res.nextState);
+      showToast(
+        {
+          title: `RECRUITED · ${res.specialist.name.toUpperCase()}`,
+          subtitle: res.specialist.assignedDeck
+            ? `${res.specialist.roleTitle} · Auto-assigned to ${STATION_DECK_CATALOG[res.specialist.assignedDeck].shortName}`
+            : `${res.specialist.roleTitle} · Ready for deck assignment`,
+          tone: 'info',
+        },
+        2600,
+      );
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast],
+  );
+
+  const handleAssignCrewSpecialist = useCallback(
+    (specialistId: string, deckId: CrewAssignableDeckId | null) => {
+      const prev = universeRef.current;
+      const next = assignCrewSpecialist(prev, specialistId, deckId);
+      if (next === prev) return;
+      spaceAudio.playUiTick();
+      universeRef.current = next;
+      setOverlaySnapshot(next);
+      scheduleAutoSave(next);
+    },
+    [universeRef, setOverlaySnapshot, scheduleAutoSave],
+  );
+
+  const handleDismissCrewSpecialist = useCallback(
+    (specialistId: string) => {
+      const prev = universeRef.current;
+      const next = dismissCrewSpecialist(prev, specialistId);
+      if (next === prev) return;
+      spaceAudio.playUiTick();
+      universeRef.current = next;
+      setOverlaySnapshot(next);
+      scheduleAutoSave(next);
+    },
+    [universeRef, setOverlaySnapshot, scheduleAutoSave],
+  );
+
+  const handleRefreshCrewApplicants = useCallback(() => {
+    const prev = universeRef.current;
+    const res = refreshCrewApplicants(prev);
+    if (!res.refreshed) {
+      spaceAudio.playCargoHoldFull();
+      return;
+    }
+    spaceAudio.playUiTick();
+    universeRef.current = res.nextState;
+    setOverlaySnapshot(res.nextState);
+    setCockpit(buildCockpitSnapshot(res.nextState));
+    scheduleAutoSave(res.nextState);
+  }, [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave]);
+
   return {
     bridgeFeedback,
     storageFeedback,
@@ -872,7 +991,14 @@ export function useStationActions({
     handleCancelStationBuildJob,
     handleSetPowerAllocation,
     handleResetPowerAllocation,
+    handleSetStationPrimaryColor,
+    handleSetStationDeckColor,
+    handleResetStationColors,
     handleRunObservatorySweep,
+    handleHireCrewSpecialist,
+    handleAssignCrewSpecialist,
+    handleDismissCrewSpecialist,
+    handleRefreshCrewApplicants,
     handleSetHomeBase,
     handleRenameHomeBase,
     handleUndock,

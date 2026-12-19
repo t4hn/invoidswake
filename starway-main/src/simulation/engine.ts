@@ -98,6 +98,7 @@ import {
 import { tickRefineryJobs } from './refinery';
 import { tickShipyardJobs } from './shipyard';
 import { reconcileRouteAfterWarp } from './routing';
+import { stepSalvageSimulation } from './salvage';
 
 export {
   ASTEROID_NODE_REGEN_DURATION,
@@ -179,6 +180,26 @@ export {
   plotGalacticRoute,
   reconcileRouteAfterWarp,
 } from './routing';
+export {
+  computeSalvageBlastDamage,
+  findActiveSalvageTarget,
+  stepSalvageSimulation,
+} from './salvage';
+export {
+  formatSalvageHazardLabel,
+  formatSalvagePoiKindName,
+  formatSalvagePoiShortLabel,
+  getSalvageItemDef,
+  getSalvagePoiStatus,
+  getSalvageTetherRange,
+  isHazardousSalvage,
+  isSalvagePoi,
+  isSalvagePoiKind,
+  isValidSalvageItemId,
+  rollSalvageLoot,
+  SALVAGE_CYCLE_DURATION,
+  SALVAGE_ITEM_REGISTRY,
+} from './salvageCatalog';
 
 export const DEFAULT_SEED = 'HELIOS-265X';
 
@@ -317,6 +338,12 @@ export function createUniverseState(
     bioSightings: {},
     phenomenonSightings: {},
     scannedBodies: {},
+    salvageStates: {},
+    activeSalvageFuses: [],
+    salvageBlastEffects: [],
+    lastSalvageEvent: null,
+    lastSalvageDetonationEvent: null,
+    salvageFuseAlarmCounter: 0,
     logbook: {},
     scanner: createInitialScannerState(),
     ecology: startEcology,
@@ -1614,11 +1641,100 @@ export function updateSimulation(
     }
   }
 
+  // Interactive Derelicts & Salvage POIs: Salvage Tether, Volatile/Booby-Trap Fuses & Detonations
+  let salvageStates = state.salvageStates ?? {};
+  let activeSalvageFuses =
+    exitDir !== null ? [] : (state.activeSalvageFuses ?? []);
+  let salvageBlastEffects =
+    exitDir !== null ? [] : (state.salvageBlastEffects ?? []);
+  let lastSalvageEvent = state.lastSalvageEvent ?? null;
+  let lastSalvageDetonationEvent = state.lastSalvageDetonationEvent ?? null;
+  let salvageFuseAlarmCounter = state.salvageFuseAlarmCounter ?? 0;
+  let salvageBlastDamage = 0;
+  let activeSalvageScoop: typeof state.ship.scoop | null = null;
+
+  if (exitDir === null && dt > 0) {
+    const salvageRes = stepSalvageSimulation({
+      globalSeed: state.globalSeed,
+      sector: currentBeamSector,
+      prevScoop: state.ship.scoop ?? createIdleScoopState(),
+      shipX: x,
+      shipY: y,
+      isDocked,
+      cruiseActive,
+      miningBeamActive: nextMiningBeam.active,
+      hangarShips,
+      activeShipId: state.activeShipId,
+      cargoSlots: activeSpec.cargoSlots,
+      extractionSpeedMultiplier: extractionSpeedMult,
+      salvageStates,
+      activeSalvageFuses,
+      salvageBlastEffects,
+      eventCounter,
+      miningCargoFullCounter,
+      salvageFuseAlarmCounter,
+      dt,
+    });
+
+    activeSalvageScoop = salvageRes.salvageScoop;
+    hangarShips = salvageRes.hangarShips;
+    salvageStates = salvageRes.salvageStates;
+    activeSalvageFuses = salvageRes.activeSalvageFuses;
+    salvageBlastEffects = salvageRes.salvageBlastEffects;
+    eventCounter = salvageRes.eventCounter;
+    miningCargoFullCounter = salvageRes.miningCargoFullCounter;
+    salvageFuseAlarmCounter = salvageRes.salvageFuseAlarmCounter;
+    if (salvageRes.completionEvent) {
+      lastSalvageEvent = salvageRes.completionEvent;
+    }
+    if (salvageRes.detonationEvent) {
+      lastSalvageDetonationEvent = salvageRes.detonationEvent;
+    }
+    for (const readout of salvageRes.pickupReadouts) {
+      pushMiningPickup(readout);
+    }
+    if (salvageRes.blastParticles.length > 0) {
+      particles = [...particles, ...salvageRes.blastParticles];
+      if (particles.length > MAX_PARTICLES) {
+        particles = particles.slice(particles.length - MAX_PARTICLES);
+      }
+    }
+    if (salvageRes.cameraShakeBoost > 0) {
+      cameraShake = Math.max(cameraShake, salvageRes.cameraShakeBoost);
+    }
+    if (salvageRes.knockbackVx !== 0 || salvageRes.knockbackVy !== 0) {
+      vx += salvageRes.knockbackVx;
+      vy += salvageRes.knockbackVy;
+      speed = Math.hypot(vx, vy);
+    }
+    salvageBlastDamage = salvageRes.shipBlastDamage;
+
+    // Nearby derelict detonations startle Asteroid Swarmer nests
+    if (
+      salvageRes.detonationPoints.length > 0 &&
+      ecology.swarmerClusters.length > 0
+    ) {
+      let provokedAny = false;
+      const nextSwarmers = ecology.swarmerClusters.map((cluster) => {
+        if (cluster.provoked) return cluster;
+        const nearBlast = salvageRes.detonationPoints.some(
+          (pt) => Math.hypot(cluster.nestX - pt.x, cluster.nestY - pt.y) <= 950,
+        );
+        if (!nearBlast) return cluster;
+        provokedAny = true;
+        return { ...cluster, provoked: true };
+      });
+      if (provokedAny) {
+        ecology = { ...ecology, swarmerClusters: nextSwarmers };
+      }
+    }
+  }
+
   // Proximity Scoop: Gas Atmospheres, Nebulae, Star Coronas, Exotics, Comets & Non-Lethal Bio-Sampling
   const scoopResult =
-    exitDir !== null
+    exitDir !== null || activeSalvageScoop !== null
       ? {
-          scoop: createIdleScoopState(),
+          scoop: activeSalvageScoop ?? createIdleScoopState(),
           hangarShips,
           miningCycleCounter,
           eventCounter,
@@ -1644,6 +1760,8 @@ export function updateSimulation(
           eventCounter,
           miningCargoFullCounter,
           extractionSpeedMultiplier: extractionSpeedMult,
+          orbitSyncPlanetId,
+          scannedBodyIds: scannedSet,
           worldTime,
           dt,
         });
@@ -1769,6 +1887,11 @@ export function updateSimulation(
         applyHazardStep(tidalDmg, 'BLACK_HOLE');
       }
 
+      // 7. Derelict / Signal Cache volatile core or armed scuttle detonation
+      if (salvageBlastDamage > 0) {
+        applyHazardStep(salvageBlastDamage, 'DERELICT_DETONATION', undefined, true);
+      }
+
       // Passive shield regeneration when out of danger
       if (shieldRegenCooldown <= 0 && shield < maxShield && hull > 0) {
         shield = Math.min(maxShield, shield + activeSpec.shieldRegenRate * dt);
@@ -1829,6 +1952,12 @@ export function updateSimulation(
     discovery,
     bioSightings,
     phenomenonSightings,
+    salvageStates,
+    activeSalvageFuses,
+    salvageBlastEffects,
+    lastSalvageEvent,
+    lastSalvageDetonationEvent,
+    salvageFuseAlarmCounter,
     scanner: nextScannerState,
     ecology,
     phenomenaState,

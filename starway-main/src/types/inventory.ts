@@ -38,6 +38,12 @@ export type RefinedMaterialId =
   | 'quantum_matrix'
   | 'bio_catalyst';
 
+export type SalvageItemId =
+  | 'hull_scrap'
+  | 'damaged_avionics'
+  | 'fused_power_core'
+  | 'encrypted_black_box';
+
 export type DepositRichness = 'TRACE' | 'MODERATE' | 'RICH';
 
 export interface ResourceDefinition {

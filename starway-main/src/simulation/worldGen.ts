@@ -13,6 +13,8 @@ import {
   PlanetCategory,
   PlanetData,
   PlanetRingBand,
+  SalvageHazardKind,
+  SalvagePoiKind,
   SectorBioSpawn,
   SectorData,
   SectorKind,
@@ -1620,6 +1622,22 @@ export function generateSector(
     poi.deposits = generatePoiDeposits(globalSeed, poi);
   }
 
+  const isStarter = gridX === START_GRID_X && gridY === START_GRID_Y;
+  const salvagePois = rollSalvagePois(
+    globalSeed,
+    key,
+    isStarter,
+    kind,
+    regionKind,
+    stars,
+    asteroidBelts,
+    bioSpawns,
+    phenomena,
+    pois,
+    nebula,
+  );
+  pois.push(...salvagePois);
+
   return {
     key,
     gridX,
@@ -1645,4 +1663,318 @@ export function generateSector(
 function stemCode(rng: SeededRng): string {
   const letter = String.fromCharCode(65 + rng.int(0, 25));
   return `${letter}-${rng.int(10, 99)}`;
+}
+
+const PROBE_PREFIXES = [
+  'Helios Probe',
+  'Relay Drone',
+  'Survey Beacon',
+  'Cartography Probe',
+  'Drift Sensor',
+];
+
+const WRECK_PREFIXES = [
+  'Derelict Freighter',
+  'Stranded Corvette',
+  'Hulk Remnant',
+  'Drifting Cutter',
+  'Shattered Hauler',
+];
+
+const CACHE_PREFIXES = [
+  'Signal Cache',
+  'Dead-Drop Vault',
+  'Encrypted Pod',
+  'Smuggler Cache',
+  'Distress Vault',
+];
+
+/**
+ * Deterministically spawns interactive Salvage POIs (Survey Probes, Derelict Wrecks, Signal Caches)
+ * using an isolated seed stream so existing star/planet/belt/natural-POI RNG stays bit-identical.
+ */
+function rollSalvagePois(
+  globalSeed: string,
+  key: string,
+  isStarterSector: boolean,
+  kind: SectorKind,
+  regionKind: GalacticRegionKind,
+  stars: StarData[],
+  asteroidBelts: AsteroidBeltData[],
+  bioSpawns: SectorBioSpawn[],
+  phenomena: SectorPhenomenonData[],
+  existingPois: DeepSpacePoiData[],
+  nebula: NebulaRegionInfo,
+): DeepSpacePoiData[] {
+  const rng = new SeededRng(
+    hashStringToSeed(`${globalSeed}::SALVAGE_POIS::${key}`),
+  );
+  const spawned: DeepSpacePoiData[] = [];
+
+  const maxSafeRadius = SECTOR_HEX_APOTHEM * 0.82;
+  const minStarClearance =
+    stars.reduce((maxR, s) => Math.max(maxR, s.orbitRadius + s.radius + 520), 0) ||
+    900;
+
+  const isPositionClear = (px: number, py: number): boolean => {
+    const distFromOrigin = Math.hypot(px, py);
+    if (distFromOrigin > maxSafeRadius) return false;
+    if (stars.length > 0 && distFromOrigin < Math.max(850, minStarClearance * 0.72)) {
+      return false;
+    }
+    for (const other of existingPois) {
+      if (Math.hypot(px - other.x, py - other.y) < other.radius + 320) {
+        return false;
+      }
+    }
+    for (const other of spawned) {
+      if (Math.hypot(px - other.x, py - other.y) < 900) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const rollHazardForKind = (
+    poiKind: SalvagePoiKind,
+    forceSafe: boolean,
+  ): SalvageHazardKind => {
+    if (forceSafe) return 'INTACT';
+    const dangerBoost =
+      regionKind === 'GALACTIC_VOID' || kind === 'EXOTIC_SYSTEM' ? 0.03 : 0;
+    const roll = rng.next();
+    if (poiKind === 'SURVEY_PROBE') {
+      if (roll < 0.06 + dangerBoost * 0.5) return 'UNSTABLE_CORE';
+      if (roll < 0.08 + dangerBoost) return 'ARMED_SCUTTLE';
+      return 'INTACT';
+    }
+    if (poiKind === 'DERELICT_WRECK') {
+      if (roll < 0.1 + dangerBoost * 0.7) return 'UNSTABLE_CORE';
+      if (roll < 0.13 + dangerBoost) return 'ARMED_SCUTTLE';
+      return 'INTACT';
+    }
+    // SIGNAL_CACHE leans toward booby-trapped scuttle charges
+    if (roll < 0.1 + dangerBoost * 0.7) return 'ARMED_SCUTTLE';
+    if (roll < 0.14 + dangerBoost) return 'UNSTABLE_CORE';
+    return 'INTACT';
+  };
+
+  const buildSalvagePoi = (
+    index: number,
+    poiKind: SalvagePoiKind,
+    x: number,
+    y: number,
+    forceSafe: boolean,
+    salvageContext?: string,
+  ): DeepSpacePoiData => {
+    const poiSeed = rng.int(1, 0x7fffffff);
+    const hazard = rollHazardForKind(poiKind, forceSafe);
+    const isVolatile = hazard !== 'INTACT';
+
+    let name: string;
+    let radius: number;
+    let color: string;
+    let secondaryColor: string;
+    let blastRadius: number | undefined;
+    let blastDamage: number | undefined;
+    let fuseDuration: number | undefined;
+
+    if (poiKind === 'SURVEY_PROBE') {
+      name = `${rng.pick(PROBE_PREFIXES)} ${stemCode(rng)}`;
+      radius = rng.range(24, 30);
+      color = '#38BDF8';
+      secondaryColor = '#BAE6FD';
+      if (isVolatile) {
+        blastRadius = 275;
+        blastDamage = 48;
+        fuseDuration = rng.range(3.3, 3.8);
+      }
+    } else if (poiKind === 'DERELICT_WRECK') {
+      name = `${rng.pick(WRECK_PREFIXES)} ${stemCode(rng)}`;
+      radius = rng.range(38, 50);
+      color = '#F59E0B';
+      secondaryColor = '#FDE68A';
+      if (isVolatile) {
+        blastRadius = 320;
+        blastDamage = 78;
+        fuseDuration = rng.range(3.2, 3.7);
+      }
+    } else {
+      name = `${rng.pick(CACHE_PREFIXES)} ${stemCode(rng)}`;
+      radius = rng.range(26, 33);
+      color = '#C084FC';
+      secondaryColor = '#F3E8FF';
+      if (isVolatile) {
+        blastRadius = 335;
+        blastDamage = 92;
+        fuseDuration = rng.range(2.95, 3.4);
+      }
+    }
+
+    return {
+      id: `${key}-salvage-${index}`,
+      name,
+      kind: poiKind,
+      x,
+      y,
+      radius,
+      seed: poiSeed,
+      pulseSpeed: rng.range(1.2, 2.2),
+      pulseOffset: rng.range(0, Math.PI * 2),
+      color,
+      secondaryColor,
+      deposits: [],
+      salvageHazard: hazard,
+      blastRadius,
+      blastDamage,
+      fuseDuration,
+      salvageContext,
+    };
+  };
+
+  // Starter system always gets 1 guaranteed safe Survey Probe to introduce salvage cleanly
+  if (isStarterSector) {
+    const angle = rng.range(-Math.PI, Math.PI);
+    const dist = rng.range(2200, 3200);
+    spawned.push(
+      buildSalvagePoi(
+        0,
+        'SURVEY_PROBE',
+        Math.cos(angle) * dist,
+        Math.sin(angle) * dist,
+        true,
+        'Home Sector Relay',
+      ),
+    );
+    return spawned;
+  }
+
+  let targetCount = 0;
+  if (kind === 'DEEP_SPACE') {
+    const r = rng.next();
+    targetCount = r < 0.22 ? 2 : r < 0.72 ? 1 : 0;
+  } else if (kind === 'EXOTIC_SYSTEM' || phenomena.length > 0) {
+    targetCount = rng.chance(0.62) ? 1 : 0;
+  } else {
+    targetCount = rng.chance(0.46) ? 1 : 0;
+  }
+
+  if (targetCount === 0) return spawned;
+
+  const swarmerSpawn = bioSpawns.find(
+    (b) => b.species === 'ASTEROID_SWARMER' && b.hostBeltId,
+  );
+  const swarmerBelt = swarmerSpawn
+    ? asteroidBelts.find((b) => b.id === swarmerSpawn.hostBeltId)
+    : undefined;
+  const freePhenomenon = phenomena.find((p) => !p.hostStarId);
+
+  for (let i = 0; i < targetCount; i++) {
+    let chosenKind: SalvagePoiKind;
+    let px = 0;
+    let py = 0;
+    let context: string | undefined;
+    let placed = false;
+
+    // 1. Contextual placement near Asteroid Swarmer Nest (Derelict Wreck)
+    if (i === 0 && swarmerBelt && rng.chance(0.65)) {
+      chosenKind = 'DERELICT_WRECK';
+      const angle = rng.range(0, Math.PI * 2);
+      const dist = Math.min(
+        maxSafeRadius,
+        swarmerBelt.outerRadius + rng.range(160, 380),
+      );
+      px = Math.cos(angle) * dist;
+      py = Math.sin(angle) * dist;
+      if (isPositionClear(px, py)) {
+        context = 'Swarmer Nest Fringe';
+        placed = true;
+      }
+    }
+
+    // 2. Contextual placement near a Cosmic Phenomenon (Signal Cache or Survey Probe)
+    if (!placed && i === 0 && freePhenomenon && rng.chance(0.58)) {
+      chosenKind = rng.chance(0.6) ? 'SIGNAL_CACHE' : 'SURVEY_PROBE';
+      const angle = rng.range(0, Math.PI * 2);
+      const dist = freePhenomenon.outerRadius + rng.range(180, 420);
+      px = freePhenomenon.x + Math.cos(angle) * dist;
+      py = freePhenomenon.y + Math.sin(angle) * dist;
+      if (isPositionClear(px, py)) {
+        context = 'Anomaly Fringe';
+        placed = true;
+      }
+    }
+
+    // 3. Contextual placement near a Dense Nebula Pocket in Deep Space (Signal Cache)
+    if (!placed && kind === 'DEEP_SPACE') {
+      const pocket = existingPois.find((p) => p.kind === 'DENSE_NEBULA_POCKET');
+      if (pocket && i === 0 && rng.chance(0.5)) {
+        chosenKind = 'SIGNAL_CACHE';
+        const angle = rng.range(0, Math.PI * 2);
+        const dist = pocket.radius + rng.range(240, 520);
+        px = pocket.x + Math.cos(angle) * dist;
+        py = pocket.y + Math.sin(angle) * dist;
+        if (isPositionClear(px, py)) {
+          context = 'Nebula Concealment';
+          placed = true;
+        }
+      }
+    }
+
+    // 4. Contextual placement near an Asteroid Belt (Derelict Wreck)
+    if (!placed && asteroidBelts.length > 0 && rng.chance(0.55)) {
+      const belt = asteroidBelts[rng.int(0, asteroidBelts.length - 1)];
+      chosenKind = 'DERELICT_WRECK';
+      const angle = rng.range(0, Math.PI * 2);
+      const dist = Math.min(
+        maxSafeRadius,
+        belt.outerRadius + rng.range(180, 460),
+      );
+      px = Math.cos(angle) * dist;
+      py = Math.sin(angle) * dist;
+      if (isPositionClear(px, py)) {
+        context = 'Belt Perimeter';
+        placed = true;
+      }
+    }
+
+    // 5. General Deep Space / Outer System placement
+    if (!placed) {
+      const r = rng.next();
+      if (kind === 'DEEP_SPACE') {
+        chosenKind =
+          r < 0.4 ? 'SURVEY_PROBE' : r < 0.75 ? 'SIGNAL_CACHE' : 'DERELICT_WRECK';
+      } else {
+        chosenKind =
+          r < 0.45 ? 'SURVEY_PROBE' : r < 0.78 ? 'DERELICT_WRECK' : 'SIGNAL_CACHE';
+      }
+      context =
+        kind === 'DEEP_SPACE'
+          ? nebula.isNebula
+            ? 'Nebula Drift'
+            : 'Deep Void'
+          : 'Outer Orbit';
+
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const angle = rng.range(0, Math.PI * 2) + i * 2.1;
+        const minD = kind === 'DEEP_SPACE' ? 1200 : Math.max(1800, minStarClearance);
+        const maxD = Math.max(minD + 600, maxSafeRadius);
+        const dist = rng.range(minD, maxD);
+        const candX = Math.cos(angle) * dist;
+        const candY = Math.sin(angle) * dist;
+        if (isPositionClear(candX, candY)) {
+          px = candX;
+          py = candY;
+          placed = true;
+          break;
+        }
+      }
+    }
+
+    if (placed) {
+      spawned.push(buildSalvagePoi(i, chosenKind!, px, py, false, context));
+    }
+  }
+
+  return spawned;
 }

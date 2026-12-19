@@ -1,0 +1,501 @@
+import { useCallback, useEffect, useRef } from 'react';
+import { spaceAudio } from '../simulation/audio';
+import { formatDamageCauseLabel } from '../simulation/engine';
+import { getActiveOwnedShip, getShipSpec } from '../simulation/ships';
+import { computeSoundscapeTargets } from '../simulation/soundscape';
+import {
+  formatBioSpeciesName,
+  formatPhenomenonKindName,
+} from '../simulation/worldGen';
+import {
+  NavigationWaypoint,
+  UniverseState,
+  WarpEvent,
+} from '../types/universe';
+import {
+  buildCockpitSnapshot,
+  CockpitSnapshot,
+  GameScreen,
+} from './cockpitSnapshot';
+import { ToastMessage } from './useToast';
+
+export interface FrameEventContext {
+  controlsActive: boolean;
+  now: number;
+  shipyardOpen: boolean;
+  screen: GameScreen;
+  overlayActive: boolean;
+}
+
+export interface UseAudioSyncParams {
+  initialState: UniverseState;
+  scheduleAutoSave: (stateOverride?: UniverseState) => void;
+  showToast: (message: ToastMessage, durationMs?: number) => void;
+  showWarpToast: (evt: WarpEvent) => void;
+  setCockpit: (snapshot: CockpitSnapshot) => void;
+  setOverlaySnapshot: (state: UniverseState) => void;
+  setActiveWaypoint: (wp: NavigationWaypoint | null) => void;
+  setShipyardOpen: (open: boolean) => void;
+  onShipyardCompletedWhileOpen: (completedName: string) => void;
+}
+
+interface EventCursors {
+  warpEventId: number;
+  dockingEventId: number;
+  bioSightingId: number;
+  phenomenonSightingId: number;
+  scanEventId: number;
+  asteroidBump: number;
+  bioPulse: number;
+  emPulse: number;
+  miningHarvestId: number;
+  miningDepleted: number;
+  miningCargoFull: number;
+  salvageEventId: number;
+  salvageDetonationId: number;
+  salvageFuseAlarm: number;
+  shieldHit: number;
+  hullHit: number;
+  shieldDepleted: number;
+  shipDeathId: number;
+  refineryCompleted: number;
+  shipyardCompleted: number;
+  routeArrivalId: number;
+  lastRefineryUiSyncMs: number;
+}
+
+function buildCursorsFromState(state: UniverseState): EventCursors {
+  return {
+    warpEventId: state.lastWarpEvent?.id ?? 0,
+    dockingEventId: state.lastDockingEvent?.id ?? 0,
+    bioSightingId: state.lastBioSightingEvent?.id ?? 0,
+    phenomenonSightingId: state.lastPhenomenonSightingEvent?.id ?? 0,
+    scanEventId: state.scanner.lastDiscoveryEvent?.id ?? 0,
+    asteroidBump: state.asteroidBumpCounter,
+    bioPulse: state.bioPulseCounter,
+    emPulse: state.emPulseCounter,
+    miningHarvestId: state.lastMiningHarvestEvent?.id ?? 0,
+    miningDepleted: state.miningNodeDepletedCounter,
+    miningCargoFull: state.miningCargoFullCounter,
+    salvageEventId: state.lastSalvageEvent?.id ?? 0,
+    salvageDetonationId: state.lastSalvageDetonationEvent?.id ?? 0,
+    salvageFuseAlarm: state.salvageFuseAlarmCounter ?? 0,
+    shieldHit: state.shieldHitCounter,
+    hullHit: state.hullHitCounter,
+    shieldDepleted: state.shieldDepletedCounter,
+    shipDeathId: state.lastShipDeathEvent?.id ?? 0,
+    refineryCompleted: state.refineryCompletedCounter,
+    shipyardCompleted: state.shipyardCompletedCounter,
+    routeArrivalId: state.lastRouteArrivalEvent?.id ?? 0,
+    lastRefineryUiSyncMs: 0,
+  };
+}
+
+/**
+ * Watches per-frame simulation counters and discrete event IDs to synchronize
+ * procedural WebAudio cues, HUD toasts, live overlay refreshes, and auto-saves.
+ */
+export function useAudioSync({
+  initialState,
+  scheduleAutoSave,
+  showToast,
+  showWarpToast,
+  setCockpit,
+  setOverlaySnapshot,
+  setActiveWaypoint,
+  setShipyardOpen,
+  onShipyardCompletedWhileOpen,
+}: UseAudioSyncParams) {
+  const cursorsRef = useRef<EventCursors | null>(null);
+  if (cursorsRef.current === null) {
+    cursorsRef.current = buildCursorsFromState(initialState);
+  }
+
+  const syncCursorsToState = useCallback((state: UniverseState) => {
+    cursorsRef.current = buildCursorsFromState(state);
+  }, []);
+
+  const markDockingEventHandled = useCallback((eventId: number) => {
+    if (cursorsRef.current) {
+      cursorsRef.current.dockingEventId = eventId;
+    }
+  }, []);
+
+  const processFrameEvents = useCallback(
+    (nextState: UniverseState, ctx: FrameEventContext) => {
+      const cursors = cursorsRef.current;
+      if (!cursors) return;
+
+      const { controlsActive, now, shipyardOpen, screen, overlayActive } = ctx;
+
+      // Sync continuous adaptive ambient soundscape & velocity/thrust-scaled engine hum
+      spaceAudio.updateSoundscape(
+        computeSoundscapeTargets(nextState, {
+          controlsActive,
+          screen,
+          overlayActive,
+        }),
+      );
+
+      // Sync continuous Mining Beam industrial plasma audio
+      spaceAudio.setMiningBeamAudio(
+        controlsActive && nextState.ship.miningBeam.active,
+        nextState.ship.miningBeam.hasImpact,
+      );
+
+      // Physical asteroid belt deflection feedback
+      if (nextState.asteroidBumpCounter !== cursors.asteroidBump) {
+        cursors.asteroidBump = nextState.asteroidBumpCounter;
+        spaceAudio.playAsteroidBump();
+      }
+
+      // Shield & Hull damage audio feedback
+      if (nextState.shieldDepletedCounter !== cursors.shieldDepleted) {
+        cursors.shieldDepleted = nextState.shieldDepletedCounter;
+        spaceAudio.playShieldDepleted();
+      }
+      if (nextState.hullHitCounter !== cursors.hullHit) {
+        cursors.hullHit = nextState.hullHitCounter;
+        spaceAudio.playHullHit();
+      } else if (nextState.shieldHitCounter !== cursors.shieldHit) {
+        cursors.shieldHit = nextState.shieldHitCounter;
+        spaceAudio.playShieldHit();
+      }
+
+      // Ship destruction & Home Outpost emergency recovery feedback
+      const deathEvt = nextState.lastShipDeathEvent;
+      if (deathEvt && deathEvt.id !== cursors.shipDeathId) {
+        cursors.shipDeathId = deathEvt.id;
+        spaceAudio.playShipDestroyed();
+        setCockpit(buildCockpitSnapshot(nextState));
+        const cargoLossText =
+          deathEvt.lostCargoUnits > 0
+            ? `Lost ${deathEvt.lostCargoUnits} onboard cargo units`
+            : 'No onboard cargo lost';
+        showToast(
+          {
+            title: `HULL DESTROYED · ${formatDamageCauseLabel(deathEvt.cause).toUpperCase()}`,
+            subtitle: `Recovering at ${deathEvt.respawnStationName} · ${cargoLossText}`,
+            tone: 'warning',
+          },
+          4200,
+        );
+      }
+
+      // Aether Jelly bio-electric shockwave audio feedback
+      if (nextState.bioPulseCounter !== cursors.bioPulse) {
+        cursors.bioPulse = nextState.bioPulseCounter;
+        spaceAudio.playBioShockwave();
+      }
+
+      // Magnetar / Ion Storm electromagnetic pulse wave audio feedback
+      if (nextState.emPulseCounter !== cursors.emPulse) {
+        cursors.emPulse = nextState.emPulseCounter;
+        spaceAudio.playEmPulse();
+      }
+
+      // Galactic Route arrival toast & chime
+      const routeArrivalEvt = nextState.lastRouteArrivalEvent;
+      if (
+        routeArrivalEvt &&
+        routeArrivalEvt.id !== cursors.routeArrivalId
+      ) {
+        cursors.routeArrivalId = routeArrivalEvt.id;
+        setCockpit(buildCockpitSnapshot(nextState));
+        setOverlaySnapshot(nextState);
+        scheduleAutoSave(nextState);
+        showToast(
+          {
+            title: `ROUTE COMPLETE · ${routeArrivalEvt.targetLabel.toUpperCase()}`,
+            subtitle: `Arrived at Sector (${routeArrivalEvt.targetQ}, ${routeArrivalEvt.targetR})`,
+            tone: 'info',
+          },
+          3000,
+        );
+      }
+
+      // Shipyard vessel construction completion audio, auto-save, feedback & toast
+      if (nextState.shipyardCompletedCounter !== cursors.shipyardCompleted) {
+        cursors.shipyardCompleted = nextState.shipyardCompletedCounter;
+        spaceAudio.playRepairComplete();
+        scheduleAutoSave(nextState);
+        const completedEvt = nextState.lastShipyardCompletedEvent;
+        const completedName = completedEvt?.shipName ?? 'New Vessel';
+        if (shipyardOpen) {
+          cursors.lastRefineryUiSyncMs = now;
+          onShipyardCompletedWhileOpen(completedName);
+          setOverlaySnapshot(nextState);
+        } else {
+          showToast(
+            {
+              title: `VESSEL COMPLETE · ${completedName.toUpperCase()}`,
+              subtitle:
+                'Berthed in Outpost Shipyard Hangar — ready to board',
+              tone: 'info',
+            },
+            3200,
+          );
+        }
+      }
+
+      // Refinery batch completion audio, auto-save & live timer sync while Station UI is open
+      if (nextState.refineryCompletedCounter !== cursors.refineryCompleted) {
+        cursors.refineryCompleted = nextState.refineryCompletedCounter;
+        spaceAudio.playCargoTransfer();
+        scheduleAutoSave(nextState);
+        if (shipyardOpen) {
+          cursors.lastRefineryUiSyncMs = now;
+          setOverlaySnapshot(nextState);
+        } else {
+          showToast(
+            {
+              title: 'REFINERY OUTPUT READY',
+              subtitle:
+                nextState.refineryJobs.length > 0
+                  ? `Deposited in Outpost Warehouse · ${nextState.refineryJobs.length} job${nextState.refineryJobs.length === 1 ? '' : 's'} still processing`
+                  : 'All refinery batches complete · Deposited in Outpost Warehouse',
+              tone: 'info',
+            },
+            2400,
+          );
+        }
+      } else if (
+        shipyardOpen &&
+        (nextState.refineryJobs.length > 0 ||
+          nextState.shipyardJobs.length > 0) &&
+        now - cursors.lastRefineryUiSyncMs >= 100
+      ) {
+        cursors.lastRefineryUiSyncMs = now;
+        setOverlaySnapshot(nextState);
+      }
+
+      // Salvage volatile / armed scuttle fuse ignition alarm
+      if ((nextState.salvageFuseAlarmCounter ?? 0) !== cursors.salvageFuseAlarm) {
+        cursors.salvageFuseAlarm = nextState.salvageFuseAlarmCounter ?? 0;
+        spaceAudio.playSalvageFuseAlarm();
+        const activeFuse =
+          nextState.activeSalvageFuses[nextState.activeSalvageFuses.length - 1];
+        if (activeFuse) {
+          showToast(
+            {
+              title:
+                activeFuse.hazardKind === 'ARMED_SCUTTLE'
+                  ? `⚠ ARMED SCUTTLE TRIGGERED · ${activeFuse.poiName.toUpperCase()}`
+                  : `⚠ CORE OVERLOAD · ${activeFuse.poiName.toUpperCase()}`,
+              subtitle: `Detonation in ${Math.max(0.1, activeFuse.duration - activeFuse.elapsed).toFixed(1)}s — clear blast radius or brace shields!`,
+              tone: 'warning',
+            },
+            2800,
+          );
+        }
+      }
+
+      // Salvage recovery completion audio, toast, live hold sync & auto-save
+      const salvageEvt = nextState.lastSalvageEvent;
+      if (salvageEvt && salvageEvt.id !== cursors.salvageEventId) {
+        cursors.salvageEventId = salvageEvt.id;
+        spaceAudio.playSalvageRecovered();
+        scheduleAutoSave(nextState);
+        setCockpit(buildCockpitSnapshot(nextState));
+        setOverlaySnapshot(nextState);
+        showToast(
+          {
+            title: `SALVAGE RECOVERED · ${salvageEvt.poiName.toUpperCase()}`,
+            subtitle: salvageEvt.lootSummary,
+            tone: 'info',
+          },
+          3200,
+        );
+      }
+
+      // Salvage detonation audio, toast & auto-save
+      const detEvt = nextState.lastSalvageDetonationEvent;
+      if (detEvt && detEvt.id !== cursors.salvageDetonationId) {
+        cursors.salvageDetonationId = detEvt.id;
+        spaceAudio.playDerelictDetonation();
+        scheduleAutoSave(nextState);
+        setCockpit(buildCockpitSnapshot(nextState));
+        setOverlaySnapshot(nextState);
+        showToast(
+          {
+            title:
+              detEvt.hazardKind === 'ARMED_SCUTTLE'
+                ? `SCUTTLE CHARGE DETONATED · ${detEvt.poiName.toUpperCase()}`
+                : `DERELICT CORE DETONATED · ${detEvt.poiName.toUpperCase()}`,
+            subtitle: detEvt.shipHit
+              ? `Blast wave struck ship (${detEvt.damageDealt} dmg)`
+              : 'Cleared blast radius safely',
+            tone: detEvt.shipHit ? 'warning' : 'neutral',
+          },
+          2900,
+        );
+      }
+
+      // Mining extraction cycle harvest feedback, live hold sync & auto-save
+      const harvestEvt = nextState.lastMiningHarvestEvent;
+      if (harvestEvt && harvestEvt.id !== cursors.miningHarvestId) {
+        cursors.miningHarvestId = harvestEvt.id;
+        spaceAudio.playMiningHarvest();
+        scheduleAutoSave(nextState);
+        setCockpit(buildCockpitSnapshot(nextState));
+        setOverlaySnapshot(nextState);
+      }
+
+      // Mineral asteroid node depletion audio feedback
+      if (nextState.miningNodeDepletedCounter !== cursors.miningDepleted) {
+        cursors.miningDepleted = nextState.miningNodeDepletedCounter;
+        spaceAudio.playAsteroidDepleted();
+      }
+
+      // Active ship Cargo Hold full warning feedback
+      if (nextState.miningCargoFullCounter !== cursors.miningCargoFull) {
+        cursors.miningCargoFull = nextState.miningCargoFullCounter;
+        spaceAudio.playCargoHoldFull();
+        const activeShip = getActiveOwnedShip(
+          nextState.hangarShips,
+          nextState.activeShipId,
+        );
+        const activeSpec = getShipSpec(activeShip.hullType);
+        setCockpit(buildCockpitSnapshot(nextState));
+        showToast(
+          {
+            title: 'CARGO HOLD FULL',
+            subtitle: `${activeShip.cargo.length} / ${activeSpec.cargoSlots} bays full · Return to Home Outpost to offload`,
+            tone: 'warning',
+          },
+          2700,
+        );
+      }
+
+      // First-time rare cosmic phenomenon sighting (proximity scan)
+      const phenEvt = nextState.lastPhenomenonSightingEvent;
+      if (phenEvt && phenEvt.id !== cursors.phenomenonSightingId) {
+        cursors.phenomenonSightingId = phenEvt.id;
+        spaceAudio.playPhenomenonSighting();
+        scheduleAutoSave(nextState);
+        showToast(
+          {
+            title: `PHENOMENON SIGHTED · ${formatPhenomenonKindName(phenEvt.kind).toUpperCase()}`,
+            subtitle: `Logged in ${phenEvt.sectorName} (${phenEvt.gridX}, ${phenEvt.gridY})`,
+            tone: 'info',
+          },
+          3100,
+        );
+      }
+
+      // First-time rare spaceborne life sighting (< 1,000 u)
+      const bioEvt = nextState.lastBioSightingEvent;
+      if (bioEvt && bioEvt.id !== cursors.bioSightingId) {
+        cursors.bioSightingId = bioEvt.id;
+        spaceAudio.playBioSighting();
+        scheduleAutoSave(nextState);
+        showToast(
+          {
+            title: `LIFEFORM SIGHTED · ${formatBioSpeciesName(bioEvt.species).toUpperCase()}`,
+            subtitle: `Logged in ${bioEvt.sectorName} (${bioEvt.gridX}, ${bioEvt.gridY})`,
+            tone: 'info',
+          },
+          2900,
+        );
+      }
+
+      // Sensor pulse target discovery & Logbook catalog entry feedback
+      const scanEvt = nextState.scanner.lastDiscoveryEvent;
+      if (scanEvt && scanEvt.id !== cursors.scanEventId) {
+        cursors.scanEventId = scanEvt.id;
+        spaceAudio.playScanLock(scanEvt.isNewLogbookEntry);
+        scheduleAutoSave(nextState);
+        setCockpit(buildCockpitSnapshot(nextState));
+        setOverlaySnapshot(nextState);
+        showToast(
+          {
+            title: scanEvt.isNewLogbookEntry
+              ? `NEW LOGBOOK ENTRY · ${scanEvt.targetName.toUpperCase()}`
+              : `SCANNED · ${scanEvt.targetName.toUpperCase()}`,
+            subtitle: scanEvt.summaryLine,
+            tone: 'info',
+          },
+          3000,
+        );
+      }
+
+      // Handle Frontier Outpost docking / undocking state transitions
+      const dockEvt = nextState.lastDockingEvent;
+      if (dockEvt && dockEvt.id !== cursors.dockingEventId) {
+        cursors.dockingEventId = dockEvt.id;
+        spaceAudio.playDocking(dockEvt.docked);
+        scheduleAutoSave(nextState);
+        setCockpit(buildCockpitSnapshot(nextState));
+        setOverlaySnapshot(nextState);
+        if (!dockEvt.docked) {
+          setShipyardOpen(false);
+        }
+        showToast(
+          dockEvt.docked
+            ? {
+                title: `DOCKED · ${dockEvt.stationName.toUpperCase()}`,
+                subtitle:
+                  'Station-keeping engaged · Tap Outpost for Shipyard & Storage',
+                tone: 'info',
+              }
+            : {
+                title: `UNDOCKED · ${dockEvt.stationName.toUpperCase()}`,
+                subtitle: 'Free-flight thrusters online',
+                tone: 'neutral',
+              },
+          2300,
+        );
+      }
+
+      // Handle sector warp / outer rim boundary events
+      const evt = nextState.lastWarpEvent;
+      if (evt && evt.id !== cursors.warpEventId) {
+        cursors.warpEventId = evt.id;
+        if (evt.blocked) {
+          spaceAudio.playBoundaryBounce();
+        } else {
+          spaceAudio.playSectorWarp(evt.newlyDiscovered);
+          setActiveWaypoint(null);
+          scheduleAutoSave(nextState);
+        }
+        showWarpToast(evt);
+        setCockpit(buildCockpitSnapshot(nextState));
+      }
+    },
+    [
+      scheduleAutoSave,
+      showToast,
+      showWarpToast,
+      setCockpit,
+      setOverlaySnapshot,
+      setActiveWaypoint,
+      setShipyardOpen,
+      onShipyardCompletedWhileOpen,
+    ],
+  );
+
+  // Pause continuous soundscape when browser tab is backgrounded & silence on unmount
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined') {
+        spaceAudio.setPageHidden(document.hidden);
+      }
+    };
+    if (typeof document !== 'undefined') {
+      spaceAudio.setPageHidden(document.hidden);
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+    return () => {
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
+      spaceAudio.stopContinuousAudio(true);
+    };
+  }, []);
+
+  return {
+    processFrameEvents,
+    syncCursorsToState,
+    markDockingEventHandled,
+  };
+}

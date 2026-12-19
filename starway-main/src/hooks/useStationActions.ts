@@ -1,0 +1,615 @@
+import { MutableRefObject, useCallback, useRef, useState } from 'react';
+import type {
+  RefineryFeedback,
+  RepairUpgradeFeedback,
+  ShipyardFeedback,
+  StorageTransferFeedback,
+} from '../components/ShipyardModal';
+import { spaceAudio } from '../simulation/audio';
+import {
+  boardHangarShip,
+  cancelRefineryJob,
+  cancelShipyardJob,
+  formatRefineryDuration,
+  getRefinedMaterialDef,
+  installShipUpgrade,
+  queueRefineryJob,
+  queueShipConstruction,
+  renameHangarShip,
+  renameHomeBaseStation,
+  repairHangarShip,
+  setAdminTestCruiserEnabled,
+  setHomeBaseSystem,
+  SHIP_UPGRADE_CATALOG,
+  undockShip,
+} from '../simulation/engine';
+import {
+  getInventoryItemDef,
+  jettisonShipCargoSlot,
+  offloadAllShipCargoToWarehouse,
+  transferShipSlotToWarehouse,
+  transferWarehouseToShip,
+} from '../simulation/inventory';
+import {
+  getActiveOwnedShip,
+  getEffectiveShipSpec,
+  getShipSpec,
+} from '../simulation/ships';
+import { sectorKey } from '../simulation/worldGen';
+import {
+  NavigationWaypoint,
+  ShipHullType,
+  ShipUpgradeSlotId,
+  UniverseState,
+} from '../types/universe';
+import { buildCockpitSnapshot, CockpitSnapshot } from './cockpitSnapshot';
+import { ToastMessage } from './useToast';
+
+export interface UseStationActionsParams {
+  universeRef: MutableRefObject<UniverseState>;
+  scheduleAutoSave: (stateOverride?: UniverseState) => void;
+  showToast: (message: ToastMessage, durationMs?: number) => void;
+  setActiveWaypoint: (wp: NavigationWaypoint | null) => void;
+  setOverlaySnapshot: (state: UniverseState) => void;
+  setCockpit: (snapshot: CockpitSnapshot) => void;
+  setDrawerOpen: (open: boolean) => void;
+  setShipyardOpen: (open: boolean) => void;
+  markDockingEventHandled: (eventId: number) => void;
+}
+
+/**
+ * Encapsulates Outpost station, hangar, refinery, repair/upgrade, storage transfer,
+ * cargo jettison, and Home Base callbacks along with their transient deck feedback banners.
+ */
+export function useStationActions({
+  universeRef,
+  scheduleAutoSave,
+  showToast,
+  setActiveWaypoint,
+  setOverlaySnapshot,
+  setCockpit,
+  setDrawerOpen,
+  setShipyardOpen,
+  markDockingEventHandled,
+}: UseStationActionsParams) {
+  const [storageFeedback, setStorageFeedback] =
+    useState<StorageTransferFeedback | null>(null);
+  const storageFeedbackIdRef = useRef<number>(0);
+
+  const [refineryFeedback, setRefineryFeedback] =
+    useState<RefineryFeedback | null>(null);
+  const refineryFeedbackIdRef = useRef<number>(0);
+
+  const [repairUpgradeFeedback, setRepairUpgradeFeedback] =
+    useState<RepairUpgradeFeedback | null>(null);
+  const repairUpgradeFeedbackIdRef = useRef<number>(0);
+
+  const [shipyardFeedback, setShipyardFeedback] =
+    useState<ShipyardFeedback | null>(null);
+  const shipyardFeedbackIdRef = useRef<number>(0);
+
+  const clearStationFeedback = useCallback(() => {
+    setStorageFeedback(null);
+    setRefineryFeedback(null);
+    setRepairUpgradeFeedback(null);
+    setShipyardFeedback(null);
+  }, []);
+
+  const pushShipyardCompletionFeedback = useCallback((completedName: string) => {
+    shipyardFeedbackIdRef.current += 1;
+    setShipyardFeedback({
+      id: shipyardFeedbackIdRef.current,
+      tone: 'success',
+      headline: `Construction Complete · ${completedName}`,
+      detail: 'Berthed in your Outpost Hangar Roster and ready to board',
+    });
+  }, []);
+
+  const handleSetHomeBase = useCallback(
+    (gridX: number, gridY: number, stationName?: string) => {
+      const prev = universeRef.current;
+      const updated = setHomeBaseSystem(prev, gridX, gridY, stationName);
+      if (updated === prev || !updated.homeBase) return;
+
+      spaceAudio.playUiTick();
+      universeRef.current = updated;
+      setActiveWaypoint(updated.activeWaypoint);
+      setOverlaySnapshot(updated);
+      setCockpit(buildCockpitSnapshot(updated));
+      scheduleAutoSave(updated);
+
+      const targetSector = updated.sectors[sectorKey(gridX, gridY)];
+      const hostPlanet = targetSector?.planets[updated.homeBase.planetIndex];
+      showToast(
+        {
+          title: `HOME BASE · ${updated.homeBase.stationName.toUpperCase()}`,
+          subtitle: hostPlanet
+            ? `Outpost deployed in orbit around ${hostPlanet.name}`
+            : `Outpost deployed in Sector (${gridX}, ${gridY})`,
+          tone: 'info',
+        },
+        3000,
+      );
+    },
+    [
+      universeRef,
+      setActiveWaypoint,
+      setOverlaySnapshot,
+      setCockpit,
+      scheduleAutoSave,
+      showToast,
+    ],
+  );
+
+  const handleRenameHomeBase = useCallback(
+    (stationName: string) => {
+      const prev = universeRef.current;
+      const updated = renameHomeBaseStation(prev, stationName);
+      if (updated === prev || !updated.homeBase) return;
+
+      spaceAudio.playUiTick();
+      universeRef.current = updated;
+      setActiveWaypoint(updated.activeWaypoint);
+      setOverlaySnapshot(updated);
+      setCockpit(buildCockpitSnapshot(updated));
+      scheduleAutoSave(updated);
+    },
+    [
+      universeRef,
+      setActiveWaypoint,
+      setOverlaySnapshot,
+      setCockpit,
+      scheduleAutoSave,
+    ],
+  );
+
+  const handleUndock = useCallback(() => {
+    const prev = universeRef.current;
+    if (!prev.ship.isDocked) return;
+    const stationName = prev.ship.dockedStationName ?? 'Frontier Outpost';
+    const updated = undockShip(prev);
+    universeRef.current = updated;
+    if (updated.lastDockingEvent) {
+      markDockingEventHandled(updated.lastDockingEvent.id);
+    }
+    spaceAudio.playDocking(false);
+    setOverlaySnapshot(updated);
+    setCockpit(buildCockpitSnapshot(updated));
+    setDrawerOpen(false);
+    setShipyardOpen(false);
+    scheduleAutoSave(updated);
+    showToast(
+      {
+        title: `UNDOCKED · ${stationName.toUpperCase()}`,
+        subtitle: 'Free-flight thrusters online',
+        tone: 'neutral',
+      },
+      2100,
+    );
+  }, [
+    universeRef,
+    markDockingEventHandled,
+    setOverlaySnapshot,
+    setCockpit,
+    setDrawerOpen,
+    setShipyardOpen,
+    scheduleAutoSave,
+    showToast,
+  ]);
+
+  const handleBoardShip = useCallback(
+    (shipId: string) => {
+      const prev = universeRef.current;
+      const updated = boardHangarShip(prev, shipId);
+      if (updated === prev) return;
+
+      spaceAudio.playDocking(true);
+      universeRef.current = updated;
+      setStorageFeedback(null);
+      setOverlaySnapshot(updated);
+      setCockpit(buildCockpitSnapshot(updated));
+      scheduleAutoSave(updated);
+
+      const boarded = getActiveOwnedShip(
+        updated.hangarShips,
+        updated.activeShipId,
+      );
+      const spec = getShipSpec(boarded.hullType);
+      showToast(
+        {
+          title: `BOARDED · ${boarded.customName.toUpperCase()}`,
+          subtitle: `${spec.modelName} · ${spec.roleLabel}`,
+          tone: 'info',
+        },
+        2400,
+      );
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast],
+  );
+
+  const handleRepairShip = useCallback(
+    (shipId: string) => {
+      const prev = universeRef.current;
+      const result = repairHangarShip(prev, shipId);
+      if (!result.repaired) {
+        spaceAudio.playCargoHoldFull();
+        showToast(
+          {
+            title: 'INSUFFICIENT REPAIR MATERIALS',
+            subtitle:
+              'Gather more ore or offload to the Outpost Warehouse to complete repairs',
+            tone: 'warning',
+          },
+          2600,
+        );
+        return;
+      }
+
+      spaceAudio.playRepairComplete();
+      universeRef.current = result.nextState;
+      setOverlaySnapshot(result.nextState);
+      setCockpit(buildCockpitSnapshot(result.nextState));
+      scheduleAutoSave(result.nextState);
+
+      const repairedShip = result.nextState.hangarShips.find(
+        (s) => s.id === shipId,
+      );
+      repairUpgradeFeedbackIdRef.current += 1;
+      setRepairUpgradeFeedback({
+        id: repairUpgradeFeedbackIdRef.current,
+        tone: 'success',
+        headline: `Hull Repaired · ${repairedShip?.customName ?? 'Vessel'}`,
+        detail: `Restored +${result.repairedHull} Hull Integrity to 100%`,
+      });
+      showToast(
+        {
+          title: `HULL REPAIRED · ${(repairedShip?.customName ?? 'VESSEL').toUpperCase()}`,
+          subtitle: `Restored +${result.repairedHull} Hull Integrity at Frontier Drydock`,
+          tone: 'info',
+        },
+        2500,
+      );
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast],
+  );
+
+  const handleInstallUpgrade = useCallback(
+    (shipId: string, slotId: ShipUpgradeSlotId) => {
+      const prev = universeRef.current;
+      const result = installShipUpgrade(prev, shipId, slotId);
+      if (!result.installed) {
+        spaceAudio.playCargoHoldFull();
+        showToast(
+          {
+            title: 'CANNOT INSTALL UPGRADE',
+            subtitle: 'Refine required components in the Refinery Deck first',
+            tone: 'warning',
+          },
+          2400,
+        );
+        return;
+      }
+
+      spaceAudio.playRepairComplete();
+      universeRef.current = result.nextState;
+      setOverlaySnapshot(result.nextState);
+      setCockpit(buildCockpitSnapshot(result.nextState));
+      scheduleAutoSave(result.nextState);
+
+      const track = SHIP_UPGRADE_CATALOG[slotId];
+      const tierLabel = `Mk ${result.newTier}`;
+      repairUpgradeFeedbackIdRef.current += 1;
+      setRepairUpgradeFeedback({
+        id: repairUpgradeFeedbackIdRef.current,
+        tone: 'success',
+        headline: `Installed ${track.name} ${tierLabel} on ${result.shipName}`,
+        detail:
+          track.tiers[result.newTier - 1]?.effectSummary ?? 'System upgraded',
+      });
+      showToast(
+        {
+          title: `UPGRADE INSTALLED · ${track.shortName.toUpperCase()} ${tierLabel}`,
+          subtitle: `${result.shipName} — ${track.tiers[result.newTier - 1]?.effectSummary ?? ''}`,
+          tone: 'info',
+        },
+        2600,
+      );
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast],
+  );
+
+  const handleRefineMaterial = useCallback(
+    (recipeId: string, batches: number) => {
+      const prev = universeRef.current;
+      const result = queueRefineryJob(prev, recipeId, batches);
+      if (!result.queued) {
+        spaceAudio.playCargoHoldFull();
+        return;
+      }
+
+      spaceAudio.playUiTick();
+      universeRef.current = result.nextState;
+      setOverlaySnapshot(result.nextState);
+      setCockpit(buildCockpitSnapshot(result.nextState));
+      scheduleAutoSave(result.nextState);
+
+      const outDef = getRefinedMaterialDef(result.outputItemId);
+      refineryFeedbackIdRef.current += 1;
+      setRefineryFeedback({
+        id: refineryFeedbackIdRef.current,
+        headline: `Queued ${result.outputQuantity.toLocaleString('en-US')}× ${outDef.name}`,
+        detail: `Processing time: ${formatRefineryDuration(result.totalDurationSeconds)} · Deposits automatically into Warehouse`,
+      });
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave],
+  );
+
+  const handleCancelRefineryJob = useCallback(
+    (jobId: string) => {
+      const prev = universeRef.current;
+      const result = cancelRefineryJob(prev, jobId);
+      if (!result.cancelled) return;
+
+      spaceAudio.playUiTick();
+      universeRef.current = result.nextState;
+      setOverlaySnapshot(result.nextState);
+      scheduleAutoSave(result.nextState);
+
+      const outName = result.outputItemId
+        ? getRefinedMaterialDef(result.outputItemId).name
+        : 'Processing Job';
+      refineryFeedbackIdRef.current += 1;
+      setRefineryFeedback({
+        id: refineryFeedbackIdRef.current,
+        headline: `Cancelled ${outName} Job`,
+        detail: `Refunded raw inputs for ${result.refundedBatches} remaining batch${result.refundedBatches === 1 ? '' : 'es'} to Outpost Warehouse`,
+      });
+    },
+    [universeRef, setOverlaySnapshot, scheduleAutoSave],
+  );
+
+  const handleRenameShip = useCallback(
+    (shipId: string, newName: string) => {
+      const prev = universeRef.current;
+      const updated = renameHangarShip(prev, shipId, newName);
+      if (updated === prev) return;
+
+      spaceAudio.playUiTick();
+      universeRef.current = updated;
+      setOverlaySnapshot(updated);
+      scheduleAutoSave(updated);
+    },
+    [universeRef, setOverlaySnapshot, scheduleAutoSave],
+  );
+
+  const handleConstructShip = useCallback(
+    (hullType: ShipHullType) => {
+      const prev = universeRef.current;
+      const result = queueShipConstruction(prev, hullType);
+      if (!result.queued) {
+        spaceAudio.playCargoHoldFull();
+        showToast(
+          {
+            title: 'CANNOT START CONSTRUCTION',
+            subtitle: 'Dock at Outpost with required refined components first',
+            tone: 'warning',
+          },
+          2400,
+        );
+        return;
+      }
+
+      spaceAudio.playUiTick();
+      universeRef.current = result.nextState;
+      setOverlaySnapshot(result.nextState);
+      setCockpit(buildCockpitSnapshot(result.nextState));
+      scheduleAutoSave(result.nextState);
+
+      const spec = getShipSpec(hullType);
+      shipyardFeedbackIdRef.current += 1;
+      setShipyardFeedback({
+        id: shipyardFeedbackIdRef.current,
+        tone: 'info',
+        headline: `Drydock Assembly Started · ${spec.modelName}`,
+        detail: `Estimated completion: ${formatRefineryDuration(result.totalDurationSeconds)} · Berths automatically in Hangar`,
+      });
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast],
+  );
+
+  const handleCancelShipyardJob = useCallback(
+    (jobId: string) => {
+      const prev = universeRef.current;
+      const result = cancelShipyardJob(prev, jobId);
+      if (!result.cancelled) return;
+
+      spaceAudio.playUiTick();
+      universeRef.current = result.nextState;
+      setOverlaySnapshot(result.nextState);
+      scheduleAutoSave(result.nextState);
+
+      const modelName = result.hullType
+        ? getShipSpec(result.hullType).modelName
+        : 'Vessel';
+      shipyardFeedbackIdRef.current += 1;
+      setShipyardFeedback({
+        id: shipyardFeedbackIdRef.current,
+        tone: 'info',
+        headline: `Cancelled ${modelName} Construction`,
+        detail: 'Refunded 100% of blueprint components to Outpost Warehouse',
+      });
+    },
+    [universeRef, setOverlaySnapshot, scheduleAutoSave],
+  );
+
+  const handleToggleAdminTestCruiser = useCallback(() => {
+    const prev = universeRef.current;
+    const currentlyHas = prev.hangarShips.some(
+      (s) => s.hullType === 'HEAVY_CRUISER',
+    );
+    const nextEnabled = !currentlyHas;
+    const updated = setAdminTestCruiserEnabled(prev, nextEnabled);
+    if (updated === prev) return;
+
+    spaceAudio.playUiTick();
+    universeRef.current = updated;
+    setOverlaySnapshot(updated);
+    setCockpit(buildCockpitSnapshot(updated));
+    scheduleAutoSave(updated);
+
+    showToast(
+      {
+        title: nextEnabled
+          ? 'TEST CRUISER BERTHED · VALKYRIE'
+          : 'TEST CRUISER REMOVED',
+        subtitle: nextEnabled
+          ? 'Valkyrie Heavy Cruiser is now ready to board in the Outpost Shipyard'
+          : 'Removed Valkyrie Heavy Cruiser (any onboard cargo moved to Warehouse)',
+        tone: 'info',
+      },
+      2600,
+    );
+  }, [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast]);
+
+  const handleJettisonCargoSlot = useCallback(
+    (slotIndex: number) => {
+      const { nextState, droppedItemId, droppedQuantity } =
+        jettisonShipCargoSlot(universeRef.current, slotIndex);
+      if (!droppedItemId || droppedQuantity <= 0) return;
+
+      spaceAudio.playCargoJettison();
+      universeRef.current = nextState;
+      setOverlaySnapshot(nextState);
+      scheduleAutoSave(nextState);
+
+      const itemDef = getInventoryItemDef(droppedItemId);
+      showToast(
+        {
+          title: `JETTISONED · ${droppedQuantity}× ${(itemDef?.name ?? droppedItemId).toUpperCase()}`,
+          subtitle: 'Cargo bay vented into space',
+          tone: 'neutral',
+        },
+        2200,
+      );
+    },
+    [universeRef, setOverlaySnapshot, scheduleAutoSave, showToast],
+  );
+
+  const handleTransferShipToWarehouse = useCallback(
+    (
+      slotIndex: number,
+      quantity: number | 'ALL',
+      expectedItemId?: string,
+    ) => {
+      const { nextState, moved, itemId, newWarehouseQuantity } =
+        transferShipSlotToWarehouse(
+          universeRef.current,
+          slotIndex,
+          quantity,
+          expectedItemId,
+        );
+      if (moved <= 0 || !itemId) return;
+
+      spaceAudio.playCargoTransfer();
+      universeRef.current = nextState;
+      setOverlaySnapshot(nextState);
+      scheduleAutoSave(nextState);
+
+      const itemDef = getInventoryItemDef(itemId);
+      const itemName = itemDef?.name ?? itemId;
+      storageFeedbackIdRef.current += 1;
+      setStorageFeedback({
+        id: storageFeedbackIdRef.current,
+        direction: 'TO_WAREHOUSE',
+        headline: `Stored ${moved.toLocaleString('en-US')}× ${itemName} → Outpost Warehouse`,
+        detail: `${newWarehouseQuantity.toLocaleString('en-US')} ${itemName} now in warehouse`,
+      });
+    },
+    [universeRef, setOverlaySnapshot, scheduleAutoSave],
+  );
+
+  const handleOffloadAllToWarehouse = useCallback(() => {
+    const { nextState, totalMovedUnits, slotsCleared, totalWarehouseUnits } =
+      offloadAllShipCargoToWarehouse(universeRef.current);
+    if (totalMovedUnits <= 0) return;
+
+    spaceAudio.playCargoTransfer();
+    universeRef.current = nextState;
+    setOverlaySnapshot(nextState);
+    scheduleAutoSave(nextState);
+
+    storageFeedbackIdRef.current += 1;
+    setStorageFeedback({
+      id: storageFeedbackIdRef.current,
+      direction: 'TO_WAREHOUSE',
+      headline: `Offloaded ${totalMovedUnits.toLocaleString('en-US')} units → Outpost Warehouse`,
+      detail: `${slotsCleared} ${slotsCleared === 1 ? 'bay' : 'bays'} cleared · ${totalWarehouseUnits.toLocaleString('en-US')} total units in warehouse`,
+    });
+  }, [universeRef, setOverlaySnapshot, scheduleAutoSave]);
+
+  const handleTransferWarehouseToShip = useCallback(
+    (itemId: string, quantity: number | 'ALL') => {
+      const { nextState, moved, holdFull, remainingWarehouseQuantity } =
+        transferWarehouseToShip(universeRef.current, itemId, quantity);
+      const itemDef = getInventoryItemDef(itemId);
+      const itemName = itemDef?.name ?? itemId;
+
+      if (holdFull) {
+        spaceAudio.playUiTick();
+        storageFeedbackIdRef.current += 1;
+        setStorageFeedback({
+          id: storageFeedbackIdRef.current,
+          direction: 'HOLD_FULL',
+          headline: `Hold Full — could not load ${itemName}`,
+          detail: 'Store cargo or swap to a larger hull in the Shipyard tab',
+        });
+        return;
+      }
+      if (moved <= 0) return;
+
+      spaceAudio.playCargoTransfer();
+      universeRef.current = nextState;
+      setOverlaySnapshot(nextState);
+      scheduleAutoSave(nextState);
+
+      const activeShip = getActiveOwnedShip(
+        nextState.hangarShips,
+        nextState.activeShipId,
+      );
+      const maxSlots = getEffectiveShipSpec(activeShip).cargoSlots;
+      storageFeedbackIdRef.current += 1;
+      setStorageFeedback({
+        id: storageFeedbackIdRef.current,
+        direction: 'TO_SHIP',
+        headline: `Loaded ${moved.toLocaleString('en-US')}× ${itemName} → ${activeShip.customName}`,
+        detail: `Hold ${activeShip.cargo.length}/${maxSlots} bays · ${remainingWarehouseQuantity.toLocaleString('en-US')} remaining in warehouse`,
+      });
+    },
+    [universeRef, setOverlaySnapshot, scheduleAutoSave],
+  );
+
+  return {
+    storageFeedback,
+    refineryFeedback,
+    repairUpgradeFeedback,
+    shipyardFeedback,
+    clearStationFeedback,
+    pushShipyardCompletionFeedback,
+    handleSetHomeBase,
+    handleRenameHomeBase,
+    handleUndock,
+    handleBoardShip,
+    handleRepairShip,
+    handleInstallUpgrade,
+    handleRefineMaterial,
+    handleCancelRefineryJob,
+    handleRenameShip,
+    handleConstructShip,
+    handleCancelShipyardJob,
+    handleToggleAdminTestCruiser,
+    handleJettisonCargoSlot,
+    handleTransferShipToWarehouse,
+    handleOffloadAllToWarehouse,
+    handleTransferWarehouseToShip,
+  };
+}

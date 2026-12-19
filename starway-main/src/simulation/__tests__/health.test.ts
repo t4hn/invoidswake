@@ -201,4 +201,30 @@ describe('ship health, hazards, respawn, and paid repairs', () => {
     expect(restoredOwned.currentHull).toBe(73);
     expect(imported.data.state.ship.hull).toBe(73);
   });
+
+  it('scales hull repair cost monotonically by hull tier including Atlas Freighter', () => {
+    const totalCostAtHalfHull = (hullType: keyof typeof SHIP_HULL_CATALOG) => {
+      const spec = getShipSpec(hullType);
+      const quote = calculateHullRepairCost({
+        id: `test-${hullType}`,
+        hullType,
+        customName: spec.defaultName,
+        cargo: [],
+        currentHull: spec.maxHull * 0.5,
+        totalDistanceFlown: 0,
+      });
+      return quote.costs.reduce((sum, item) => sum + item.quantity, 0);
+    };
+
+    const dart = totalCostAtHalfHull('VANGUARD_DART');
+    const surveyor = totalCostAtHalfHull('HELIOS_SURVEYOR');
+    const atlas = totalCostAtHalfHull('ATLAS_FREIGHTER');
+    const aegis = totalCostAtHalfHull('AEGIS_CARTOGRAPHER');
+    const valkyrie = totalCostAtHalfHull('HEAVY_CRUISER');
+
+    expect(dart).toBeLessThan(surveyor);
+    expect(surveyor).toBeLessThan(atlas);
+    expect(atlas).toBeLessThan(aegis);
+    expect(aegis).toBeLessThan(valkyrie);
+  });
 });

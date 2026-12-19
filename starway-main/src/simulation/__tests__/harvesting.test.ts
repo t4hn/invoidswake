@@ -9,6 +9,7 @@ import { resolveMiningTargetInfo } from '../mining';
 import { getActiveOwnedShip } from '../ships';
 import {
   DeepSpacePoiData,
+  PlanetData,
   SectorData,
   SectorEcologyState,
   SectorPhenomenaState,
@@ -409,5 +410,237 @@ describe('harvesting toolkit', () => {
     expect(fullRes.scoop.active).toBe(true);
     expect(fullRes.scoop.cargoFull).toBe(true);
     expect(fullRes.pickupReadout?.text).toBe('CARGO HOLD FULL');
+  });
+
+  it('deploys Orbital Extraction Probes on scanned rocky worlds while orbit-synced, and requires a scan first', () => {
+    const state = createUniverseState('HELIOS-265X');
+    const volcanicPlanet: PlanetData = {
+      id: 'planet-volcanic-1',
+      name: 'Vulcan Prime',
+      seed: 101,
+      category: 'VOLCANIC',
+      radius: 72,
+      gravitySphereRadius: 360,
+      orbitRadius: 1200,
+      orbitSpeed: 0,
+      initialAngle: 0,
+      color: '#EA580C',
+      secondaryColor: '#7C2D12',
+      atmosphereColor: '#F97316',
+      hasRings: false,
+      ringBands: [],
+      ringTilt: 0,
+      moons: [],
+      deposits: [
+        { resourceId: 'titanium_ore', richness: 'RICH' },
+        { resourceId: 'uranium_ore', richness: 'MODERATE' },
+      ],
+    };
+    const sector = makeBareSector({ planets: [volcanicPlanet] });
+    const eco = makeEmptyEcology(sector.key);
+    const phen = makeEmptyPhenomena(sector.key);
+
+    // 1. Orbit-synced but NOT scanned -> does not extract, flags scanRequired cue
+    const unscannedRes = stepProximityScoop({
+      globalSeed: state.globalSeed,
+      sector,
+      ecology: eco,
+      phenomenaState: phen,
+      prevScoop: createIdleScoopState(),
+      shipX: 1360,
+      shipY: 0,
+      isDocked: false,
+      cruiseActive: false,
+      miningBeamActive: false,
+      hangarShips: state.hangarShips,
+      activeShipId: state.activeShipId,
+      cargoSlots: 6,
+      miningCycleCounter: 0,
+      eventCounter: 0,
+      miningCargoFullCounter: 0,
+      orbitSyncPlanetId: volcanicPlanet.id,
+      scannedBodyIds: [],
+      worldTime: 10,
+      dt: 3.0,
+    });
+    expect(unscannedRes.scoop.active).toBe(false);
+    expect(unscannedRes.scoop.scanRequired).toBe(true);
+    expect(unscannedRes.scoop.sourceName).toBe('Vulcan Prime');
+    expect(unscannedRes.harvestEvent).toBeNull();
+
+    // 2. Scanned but NOT orbit-synced -> probes stay stowed
+    const unsyncedRes = stepProximityScoop({
+      globalSeed: state.globalSeed,
+      sector,
+      ecology: eco,
+      phenomenaState: phen,
+      prevScoop: createIdleScoopState(),
+      shipX: 1360,
+      shipY: 0,
+      isDocked: false,
+      cruiseActive: false,
+      miningBeamActive: false,
+      hangarShips: state.hangarShips,
+      activeShipId: state.activeShipId,
+      cargoSlots: 6,
+      miningCycleCounter: 0,
+      eventCounter: 0,
+      miningCargoFullCounter: 0,
+      orbitSyncPlanetId: null,
+      scannedBodyIds: [volcanicPlanet.id],
+      worldTime: 10,
+      dt: 3.0,
+    });
+    expect(unsyncedRes.scoop.active).toBe(false);
+    expect(unsyncedRes.harvestEvent).toBeNull();
+
+    // 3. Scanned AND orbit-synced -> deploys Orbital Extraction Probes and extracts deposits
+    const syncedRes = stepProximityScoop({
+      globalSeed: state.globalSeed,
+      sector,
+      ecology: eco,
+      phenomenaState: phen,
+      prevScoop: createIdleScoopState(),
+      shipX: 1360,
+      shipY: 0,
+      isDocked: false,
+      cruiseActive: false,
+      miningBeamActive: false,
+      hangarShips: state.hangarShips,
+      activeShipId: state.activeShipId,
+      cargoSlots: 6,
+      miningCycleCounter: 0,
+      eventCounter: 0,
+      miningCargoFullCounter: 0,
+      orbitSyncPlanetId: volcanicPlanet.id,
+      scannedBodyIds: new Set([volcanicPlanet.id]),
+      worldTime: 10,
+      dt: 3.0,
+    });
+    expect(syncedRes.scoop.active).toBe(true);
+    expect(syncedRes.scoop.mode).toBe('ORBITAL_PROBE');
+    expect(syncedRes.scoop.sourceName).toBe('Vulcan Prime');
+    expect(syncedRes.scoop.sourceRadius).toBe(72);
+    expect(syncedRes.scoop.scanRequired).toBe(false);
+    expect(syncedRes.harvestEvent).not.toBeNull();
+    expect(['titanium_ore', 'uranium_ore']).toContain(
+      syncedRes.harvestEvent?.itemId,
+    );
+    const activeShip = getActiveOwnedShip(
+      syncedRes.hangarShips,
+      state.activeShipId,
+    );
+    expect(activeShip.cargo.length).toBe(1);
+    expect(activeShip.cargo[0].quantity).toBeGreaterThan(0);
+  });
+
+  it('harvests scanned moons with Orbital Extraction Probes (even around Gas Giants) and scanned Rogue Planets', () => {
+    const state = createUniverseState('HELIOS-265X');
+    const gasGiantWithMoon: PlanetData = {
+      id: 'planet-gas-1',
+      name: 'Jovian IV',
+      seed: 202,
+      category: 'GAS_GIANT',
+      radius: 110,
+      gravitySphereRadius: 540,
+      orbitRadius: 2000,
+      orbitSpeed: 0,
+      initialAngle: 0,
+      color: '#D97706',
+      secondaryColor: '#92400E',
+      atmosphereColor: '#F59E0B',
+      hasRings: false,
+      ringBands: [],
+      ringTilt: 0,
+      deposits: [{ resourceId: 'hydrogen', richness: 'RICH' }],
+      moons: [
+        {
+          id: 'moon-ice-1',
+          name: 'Jovian IVa',
+          radius: 15,
+          orbitRadius: 210,
+          orbitSpeed: 0,
+          initialAngle: 0,
+          color: '#BAE6FD',
+          deposits: [{ resourceId: 'water_ice', richness: 'RICH' }],
+        },
+      ],
+    };
+    const roguePoi: DeepSpacePoiData = {
+      id: 'poi-rogue-1',
+      name: 'Rogue World K-9',
+      kind: 'ROGUE_PLANET',
+      x: -1500,
+      y: 0,
+      radius: 80,
+      seed: 303,
+      pulseSpeed: 1,
+      pulseOffset: 0,
+      color: '#64748B',
+      secondaryColor: '#94A3B8',
+      deposits: [{ resourceId: 'platinum_ore', richness: 'RICH' }],
+    };
+    const sector = makeBareSector({
+      planets: [gasGiantWithMoon],
+      pois: [roguePoi],
+    });
+    const eco = makeEmptyEcology(sector.key);
+    const phen = makeEmptyPhenomena(sector.key);
+
+    // Near the scanned icy moon while orbit-synced with the Gas Giant -> moon probes take priority
+    const moonRes = stepProximityScoop({
+      globalSeed: state.globalSeed,
+      sector,
+      ecology: eco,
+      phenomenaState: phen,
+      prevScoop: createIdleScoopState(),
+      shipX: 2000 + 210 + 45,
+      shipY: 0,
+      isDocked: false,
+      cruiseActive: false,
+      miningBeamActive: false,
+      hangarShips: state.hangarShips,
+      activeShipId: state.activeShipId,
+      cargoSlots: 6,
+      miningCycleCounter: 0,
+      eventCounter: 0,
+      miningCargoFullCounter: 0,
+      orbitSyncPlanetId: gasGiantWithMoon.id,
+      scannedBodyIds: new Set(['moon-ice-1']),
+      worldTime: 10,
+      dt: 2.6,
+    });
+    expect(moonRes.scoop.active).toBe(true);
+    expect(moonRes.scoop.mode).toBe('ORBITAL_PROBE');
+    expect(moonRes.scoop.sourceName).toBe('Jovian IVa');
+    expect(moonRes.harvestEvent?.itemId).toBe('water_ice');
+
+    // Near the scanned Rogue Planet POI -> orbital probes extract Platinum Ore
+    const rogueRes = stepProximityScoop({
+      globalSeed: state.globalSeed,
+      sector,
+      ecology: eco,
+      phenomenaState: phen,
+      prevScoop: createIdleScoopState(),
+      shipX: -1500 + 180,
+      shipY: 0,
+      isDocked: false,
+      cruiseActive: false,
+      miningBeamActive: false,
+      hangarShips: state.hangarShips,
+      activeShipId: state.activeShipId,
+      cargoSlots: 6,
+      miningCycleCounter: 0,
+      eventCounter: 0,
+      miningCargoFullCounter: 0,
+      orbitSyncPlanetId: null,
+      scannedBodyIds: new Set(['poi-rogue-1']),
+      worldTime: 10,
+      dt: 2.8,
+    });
+    expect(rogueRes.scoop.active).toBe(true);
+    expect(rogueRes.scoop.mode).toBe('ORBITAL_PROBE');
+    expect(rogueRes.scoop.sourceName).toBe('Rogue World K-9');
+    expect(rogueRes.harvestEvent?.itemId).toBe('platinum_ore');
   });
 });

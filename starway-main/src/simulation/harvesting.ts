@@ -16,6 +16,7 @@ import {
 } from './inventory';
 import { rollRichnessWeightedDeposit } from './mining';
 import {
+  getMoonPosition,
   getPhenomenonPosition,
   getPlanetPosition,
   getStarPosition,
@@ -23,13 +24,19 @@ import {
 import {
   generateBioSpecimenDeposits,
   generateCometDeposits,
+  generateMoonDeposits,
   generatePhenomenonDeposits,
+  generatePlanetDeposits,
   generatePoiDeposits,
   generateStarDeposits,
   RESOURCE_REGISTRY,
 } from './resources';
 
 export const SCOOP_CYCLE_DURATION = 2.1;
+export const ORBITAL_PROBE_PLANET_CYCLE_DURATION = 2.6;
+export const ORBITAL_PROBE_MOON_CYCLE_DURATION = 2.3;
+export const ORBITAL_PROBE_ROGUE_CYCLE_DURATION = 2.5;
+const MOON_PROBE_MIN_RANGE = 115;
 const LEVIATHAN_SPORE_COLLECT_RADIUS = 78;
 const LEVIATHAN_BODY_SAMPLE_RADIUS = 250;
 const MANTA_SAMPLE_RADIUS = 230;
@@ -45,8 +52,10 @@ export function createIdleScoopState(): ScoopState {
     accentColor: '#38BDF8',
     sourceX: 0,
     sourceY: 0,
+    sourceRadius: 0,
     progress: 0,
     cargoFull: false,
+    scanRequired: false,
   };
 }
 
@@ -57,6 +66,8 @@ export interface ScoopCandidate {
   accentColor: string;
   sourceX: number;
   sourceY: number;
+  /** Optional celestial body radius for surface-landing drone visuals. */
+  sourceRadius?: number;
   deposits: ResourceDeposit[];
   /** Cycle duration in seconds (lower = faster collection). */
   cycleDuration: number;
@@ -64,9 +75,33 @@ export interface ScoopCandidate {
   priority: number;
 }
 
+function toScannedSet(
+  scannedBodyIds?: ReadonlySet<string> | readonly string[],
+): ReadonlySet<string> {
+  if (!scannedBodyIds) return EMPTY_SCANNED_SET;
+  return scannedBodyIds instanceof Set
+    ? scannedBodyIds
+    : new Set(scannedBodyIds);
+}
+
+const EMPTY_SCANNED_SET: ReadonlySet<string> = new Set();
+
+function isGasOrIceGiant(category: SectorData['planets'][number]['category']): boolean {
+  return category === 'GAS_GIANT' || category === 'ICE_GIANT';
+}
+
+function getMoonProbeRadius(moonRadius: number): number {
+  return Math.max(moonRadius * 5.5, moonRadius + MOON_PROBE_MIN_RANGE);
+}
+
+function getRoguePlanetProbeRadius(poiRadius: number): number {
+  return Math.max(poiRadius * 3.5, poiRadius + 180);
+}
+
 /**
  * Evaluates all valid proximity harvesting sources (gas atmospheres, dense nebula pockets,
- * star coronas & exotic remnants, cosmic phenomena, comets, and non-lethal spaceborne life)
+ * star coronas & exotic remnants, cosmic phenomena, comets, non-lethal spaceborne life,
+ * and orbital extraction probes on scanned rocky worlds, moons, and rogue planets)
  * around `(shipX, shipY)`.
  */
 export function findActiveScoopCandidate(
@@ -77,9 +112,12 @@ export function findActiveScoopCandidate(
   shipX: number,
   shipY: number,
   worldTime: number,
+  orbitSyncPlanetId: string | null = null,
+  scannedBodyIds?: ReadonlySet<string> | readonly string[],
 ): ScoopCandidate | null {
   let best: ScoopCandidate | null = null;
   let bestDistSq = Infinity;
+  const scannedSet = toScannedSet(scannedBodyIds);
 
   const consider = (cand: ScoopCandidate, distSq: number) => {
     if (cand.deposits.length === 0) return;
@@ -275,14 +313,40 @@ export function findActiveScoopCandidate(
     }
   }
 
-  // 5. Deep Space POIs (Dense Nebula Pockets & Comet Clusters)
+  // 5. Deep Space POIs (Dense Nebula Pockets, Comet Clusters, & Scanned Rogue Planets)
   for (const poi of sector.pois) {
-    if (poi.kind !== 'DENSE_NEBULA_POCKET' && poi.kind !== 'COMET_CLUSTER') {
-      continue;
-    }
     const dx = shipX - poi.x;
     const dy = shipY - poi.y;
     const dSq = dx * dx + dy * dy;
+
+    if (poi.kind === 'ROGUE_PLANET') {
+      const probeRadius = getRoguePlanetProbeRadius(poi.radius);
+      if (dSq <= probeRadius * probeRadius && scannedSet.has(poi.id)) {
+        const deposits = poi.deposits ?? generatePoiDeposits(globalSeed, poi);
+        if (deposits.length > 0) {
+          consider(
+            {
+              mode: 'ORBITAL_PROBE',
+              targetId: `probe-poi-${poi.id}`,
+              sourceName: poi.name,
+              accentColor: poi.color || '#F59E0B',
+              sourceX: poi.x,
+              sourceY: poi.y,
+              sourceRadius: poi.radius,
+              deposits,
+              cycleDuration: ORBITAL_PROBE_ROGUE_CYCLE_DURATION,
+              priority: 2,
+            },
+            dSq,
+          );
+        }
+      }
+      continue;
+    }
+
+    if (poi.kind !== 'DENSE_NEBULA_POCKET' && poi.kind !== 'COMET_CLUSTER') {
+      continue;
+    }
     const radius = poi.radius * 1.35;
     if (dSq <= radius * radius) {
       const isComet = poi.kind === 'COMET_CLUSTER';
@@ -307,32 +371,98 @@ export function findActiveScoopCandidate(
     }
   }
 
-  // 6. Gas Giants & Ice Giants (Passive Upper-Atmosphere Gas Scooping)
+  // 6. Planets & Moons:
+  //    - Gas Giants & Ice Giants: passive upper-atmosphere gas scooping
+  //    - Scanned Moons (while orbit-synced with parent planet): Orbital Extraction Probes
+  //    - Scanned Rocky / Non-Giant Worlds (while orbit-synced): Orbital Extraction Probes
   for (const planet of sector.planets) {
-    if (planet.category !== 'GAS_GIANT' && planet.category !== 'ICE_GIANT') {
-      continue;
+    const pPos = getPlanetPosition(planet, worldTime);
+    const isSynced = orbitSyncPlanetId === planet.id;
+
+    // 6a. Scanned Moons orbiting the orbit-synced planet (higher priority than parent planet so
+    //     approaching a moon—even around a Gas Giant—targets the moon's surface deposits)
+    if (isSynced && planet.moons.length > 0) {
+      for (const moon of planet.moons) {
+        if (!scannedSet.has(moon.id)) continue;
+        const mPos = getMoonPosition(moon, pPos, worldTime);
+        const mdx = shipX - mPos.x;
+        const mdy = shipY - mPos.y;
+        const mDistSq = mdx * mdx + mdy * mdy;
+        const moonProbeR = getMoonProbeRadius(moon.radius);
+        if (mDistSq <= moonProbeR * moonProbeR) {
+          const moonDeposits =
+            moon.deposits ??
+            generateMoonDeposits(globalSeed, moon, planet.category);
+          if (moonDeposits.length > 0) {
+            consider(
+              {
+                mode: 'ORBITAL_PROBE',
+                targetId: `probe-moon-${moon.id}`,
+                sourceName: moon.name,
+                accentColor: moon.color || '#F59E0B',
+                sourceX: mPos.x,
+                sourceY: mPos.y,
+                sourceRadius: moon.radius,
+                deposits: moonDeposits,
+                cycleDuration: ORBITAL_PROBE_MOON_CYCLE_DURATION,
+                priority: 2,
+              },
+              mDistSq,
+            );
+          }
+        }
+      }
     }
-    const pos = getPlanetPosition(planet, worldTime);
-    const dx = shipX - pos.x;
-    const dy = shipY - pos.y;
+
+    const dx = shipX - pPos.x;
+    const dy = shipY - pPos.y;
     const dSq = dx * dx + dy * dy;
-    const atmoRadius = planet.radius * 1.95;
-    if (dSq <= atmoRadius * atmoRadius) {
-      const gasDeposits = (planet.deposits ?? []).filter((d) => {
-        const def = RESOURCE_REGISTRY[d.resourceId];
-        return def && (def.category === 'VOLATILE_GAS' || def.category === 'ICE');
-      });
-      if (gasDeposits.length > 0) {
+
+    if (isGasOrIceGiant(planet.category)) {
+      // Passive upper-atmosphere gas scooping for Gas Giants & Ice Giants
+      const atmoRadius = planet.radius * 1.95;
+      if (dSq <= atmoRadius * atmoRadius) {
+        const gasDeposits = (planet.deposits ?? []).filter((d) => {
+          const def = RESOURCE_REGISTRY[d.resourceId];
+          return (
+            def && (def.category === 'VOLATILE_GAS' || def.category === 'ICE')
+          );
+        });
+        if (gasDeposits.length > 0) {
+          consider(
+            {
+              mode: 'GAS_SCOOP',
+              targetId: `atmo-${planet.id}`,
+              sourceName: `${planet.name} Atmosphere`,
+              accentColor:
+                planet.category === 'ICE_GIANT' ? '#67E8F9' : '#60A5FA',
+              sourceX: pPos.x,
+              sourceY: pPos.y,
+              sourceRadius: planet.radius,
+              deposits: gasDeposits,
+              cycleDuration: SCOOP_CYCLE_DURATION,
+              priority: 3,
+            },
+            dSq,
+          );
+        }
+      }
+    } else if (isSynced && scannedSet.has(planet.id)) {
+      // Orbital Extraction Probes / Surface Mining Drones for scanned rocky/terrestrial/frozen worlds
+      const planetDeposits =
+        planet.deposits ?? generatePlanetDeposits(globalSeed, planet);
+      if (planetDeposits.length > 0) {
         consider(
           {
-            mode: 'GAS_SCOOP',
-            targetId: `atmo-${planet.id}`,
-            sourceName: `${planet.name} Atmosphere`,
-            accentColor: planet.category === 'ICE_GIANT' ? '#67E8F9' : '#60A5FA',
-            sourceX: pos.x,
-            sourceY: pos.y,
-            deposits: gasDeposits,
-            cycleDuration: SCOOP_CYCLE_DURATION,
+            mode: 'ORBITAL_PROBE',
+            targetId: `probe-planet-${planet.id}`,
+            sourceName: planet.name,
+            accentColor: planet.color || '#F59E0B',
+            sourceX: pPos.x,
+            sourceY: pPos.y,
+            sourceRadius: planet.radius,
+            deposits: planetDeposits,
+            cycleDuration: ORBITAL_PROBE_PLANET_CYCLE_DURATION,
             priority: 3,
           },
           dSq,
@@ -342,6 +472,105 @@ export function findActiveScoopCandidate(
   }
 
   return best;
+}
+
+/**
+ * Checks whether the ship is currently orbit-synced with an unscanned rocky planet/moon
+ * (or within orbital range of an unscanned Rogue Planet) that would be harvestable once scanned.
+ */
+function findUnscannedProbeTarget(
+  globalSeed: string,
+  sector: SectorData,
+  shipX: number,
+  shipY: number,
+  worldTime: number,
+  orbitSyncPlanetId: string | null,
+  scannedSet: ReadonlySet<string>,
+): { targetId: string; sourceName: string; accentColor: string; sourceX: number; sourceY: number; sourceRadius: number } | null {
+  if (orbitSyncPlanetId) {
+    const planet = sector.planets.find((p) => p.id === orbitSyncPlanetId);
+    if (planet) {
+      const pPos = getPlanetPosition(planet, worldTime);
+      // Check nearby unscanned moons first
+      let closestMoon: {
+        targetId: string;
+        sourceName: string;
+        accentColor: string;
+        sourceX: number;
+        sourceY: number;
+        sourceRadius: number;
+        distSq: number;
+      } | null = null;
+      for (const moon of planet.moons) {
+        if (scannedSet.has(moon.id)) continue;
+        const mPos = getMoonPosition(moon, pPos, worldTime);
+        const mdx = shipX - mPos.x;
+        const mdy = shipY - mPos.y;
+        const mDistSq = mdx * mdx + mdy * mdy;
+        const moonProbeR = getMoonProbeRadius(moon.radius);
+        if (mDistSq <= moonProbeR * moonProbeR) {
+          const moonDeposits =
+            moon.deposits ??
+            generateMoonDeposits(globalSeed, moon, planet.category);
+          if (
+            moonDeposits.length > 0 &&
+            (!closestMoon || mDistSq < closestMoon.distSq)
+          ) {
+            closestMoon = {
+              targetId: `probe-moon-${moon.id}`,
+              sourceName: moon.name,
+              accentColor: moon.color || '#38BDF8',
+              sourceX: mPos.x,
+              sourceY: mPos.y,
+              sourceRadius: moon.radius,
+              distSq: mDistSq,
+            };
+          }
+        }
+      }
+      if (closestMoon) {
+        return closestMoon;
+      }
+
+      // Check the orbit-synced rocky/non-giant planet itself
+      if (!isGasOrIceGiant(planet.category) && !scannedSet.has(planet.id)) {
+        const deposits =
+          planet.deposits ?? generatePlanetDeposits(globalSeed, planet);
+        if (deposits.length > 0) {
+          return {
+            targetId: `probe-planet-${planet.id}`,
+            sourceName: planet.name,
+            accentColor: planet.color || '#38BDF8',
+            sourceX: pPos.x,
+            sourceY: pPos.y,
+            sourceRadius: planet.radius,
+          };
+        }
+      }
+    }
+  }
+
+  for (const poi of sector.pois) {
+    if (poi.kind !== 'ROGUE_PLANET' || scannedSet.has(poi.id)) continue;
+    const dx = shipX - poi.x;
+    const dy = shipY - poi.y;
+    const probeR = getRoguePlanetProbeRadius(poi.radius);
+    if (dx * dx + dy * dy <= probeR * probeR) {
+      const deposits = poi.deposits ?? generatePoiDeposits(globalSeed, poi);
+      if (deposits.length > 0) {
+        return {
+          targetId: `probe-poi-${poi.id}`,
+          sourceName: poi.name,
+          accentColor: poi.color || '#38BDF8',
+          sourceX: poi.x,
+          sourceY: poi.y,
+          sourceRadius: poi.radius,
+        };
+      }
+    }
+  }
+
+  return null;
 }
 
 export interface ProximityScoopStepInput {
@@ -362,6 +591,8 @@ export interface ProximityScoopStepInput {
   eventCounter: number;
   miningCargoFullCounter: number;
   extractionSpeedMultiplier?: number;
+  orbitSyncPlanetId?: string | null;
+  scannedBodyIds?: ReadonlySet<string> | readonly string[];
   worldTime: number;
   dt: number;
 }
@@ -403,6 +634,9 @@ export function stepProximityScoop(
     };
   }
 
+  const scannedSet = toScannedSet(input.scannedBodyIds);
+  const orbitSyncPlanetId = input.orbitSyncPlanetId ?? null;
+
   const candidate = findActiveScoopCandidate(
     input.globalSeed,
     input.sector,
@@ -411,11 +645,34 @@ export function stepProximityScoop(
     input.shipX,
     input.shipY,
     input.worldTime,
+    orbitSyncPlanetId,
+    scannedSet,
   );
 
   if (!candidate) {
+    const unscannedTarget = findUnscannedProbeTarget(
+      input.globalSeed,
+      input.sector,
+      input.shipX,
+      input.shipY,
+      input.worldTime,
+      orbitSyncPlanetId,
+      scannedSet,
+    );
     return {
-      scoop: createIdleScoopState(),
+      scoop: unscannedTarget
+        ? {
+            ...createIdleScoopState(),
+            mode: 'ORBITAL_PROBE',
+            targetId: unscannedTarget.targetId,
+            sourceName: unscannedTarget.sourceName,
+            accentColor: unscannedTarget.accentColor,
+            sourceX: unscannedTarget.sourceX,
+            sourceY: unscannedTarget.sourceY,
+            sourceRadius: unscannedTarget.sourceRadius,
+            scanRequired: true,
+          }
+        : createIdleScoopState(),
       hangarShips,
       miningCycleCounter,
       eventCounter,
@@ -461,8 +718,10 @@ export function stepProximityScoop(
         accentColor: candidate.accentColor,
         sourceX: candidate.sourceX,
         sourceY: candidate.sourceY,
+        sourceRadius: candidate.sourceRadius ?? 0,
         progress: 0,
         cargoFull: true,
+        scanRequired: false,
       },
       hangarShips,
       miningCycleCounter,
@@ -575,8 +834,10 @@ export function stepProximityScoop(
       accentColor: candidate.accentColor,
       sourceX: candidate.sourceX,
       sourceY: candidate.sourceY,
+      sourceRadius: candidate.sourceRadius ?? 0,
       progress: Math.min(1, Math.max(0, nextProgress)),
       cargoFull: cargoFullAfter,
+      scanRequired: false,
     },
     hangarShips,
     miningCycleCounter,

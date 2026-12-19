@@ -4,6 +4,7 @@ import {
   RefineryJob,
   ResourceId,
   ResourceRarity,
+  SalvageItemId,
   UniverseState,
   WarehouseInventory,
 } from '../types/universe';
@@ -22,11 +23,15 @@ export interface RefinedMaterialDefinition {
 }
 
 export interface RefineryInputCost {
-  itemId: ResourceId | RefinedMaterialId;
+  itemId: ResourceId | RefinedMaterialId | SalvageItemId;
   quantity: number;
 }
 
-export type RefineryRecipeGroup = 'INDUSTRIAL' | 'ENERGY_EXOTIC' | 'XENOBIO';
+export type RefineryRecipeGroup =
+  | 'INDUSTRIAL'
+  | 'ENERGY_EXOTIC'
+  | 'XENOBIO'
+  | 'SALVAGE';
 
 export interface RefineryRecipe {
   id: string;
@@ -320,6 +325,74 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
       { itemId: 'water_ice', quantity: 2 },
     ],
     summary: 'Distill Aether Jelly filaments into Bio-Resonant Catalyst.',
+  },
+
+  // --- SALVAGE REPROCESSING (break down derelict salvage into refined ship materials) ---
+  {
+    id: 'reprocess-hull-scrap',
+    name: 'Structural Plating (Salvage)',
+    group: 'SALVAGE',
+    outputItemId: 'structural_plating',
+    outputQuantity: 1,
+    processDurationSeconds: 3,
+    inputs: [{ itemId: 'hull_scrap', quantity: 3 }],
+    summary: 'Re-smelt recovered derelict hull scrap into Structural Plating.',
+  },
+  {
+    id: 'reprocess-damaged-avionics',
+    name: 'Conduit Coil (Salvage)',
+    group: 'SALVAGE',
+    outputItemId: 'conduit_coil',
+    outputQuantity: 1,
+    processDurationSeconds: 3,
+    inputs: [{ itemId: 'damaged_avionics', quantity: 2 }],
+    summary: 'Strip intact power windings from salvaged avionics harnesses.',
+  },
+  {
+    id: 'reprocess-alloy-scrap',
+    name: 'Reinforced Alloy (Salvage)',
+    group: 'SALVAGE',
+    outputItemId: 'reinforced_alloy',
+    outputQuantity: 1,
+    processDurationSeconds: 5,
+    inputs: [
+      { itemId: 'hull_scrap', quantity: 4 },
+      { itemId: 'fused_power_core', quantity: 1 },
+    ],
+    summary: 'Arc-forge heavy scrap plating with core alloys into aerospace composite.',
+  },
+  {
+    id: 'reprocess-avionics-core',
+    name: 'Avionics Core (Salvage)',
+    group: 'SALVAGE',
+    outputItemId: 'avionics_core',
+    outputQuantity: 1,
+    processDurationSeconds: 6,
+    inputs: [
+      { itemId: 'damaged_avionics', quantity: 3 },
+      { itemId: 'fused_power_core', quantity: 1 },
+    ],
+    summary: 'Recondition salvaged optics and telemetry chips into an Avionics Core.',
+  },
+  {
+    id: 'reprocess-power-core',
+    name: 'Flux Reactor Cell (Salvage)',
+    group: 'SALVAGE',
+    outputItemId: 'flux_cell',
+    outputQuantity: 1,
+    processDurationSeconds: 7,
+    inputs: [{ itemId: 'fused_power_core', quantity: 2 }],
+    summary: 'Re-stabilize salvaged micro-fusion cells into a Flux Reactor Cell.',
+  },
+  {
+    id: 'reprocess-black-box',
+    name: 'Quantum Matrix (Salvage)',
+    group: 'SALVAGE',
+    outputItemId: 'quantum_matrix',
+    outputQuantity: 1,
+    processDurationSeconds: 9,
+    inputs: [{ itemId: 'encrypted_black_box', quantity: 2 }],
+    summary: 'Extract phase-locked crystal lattices from encrypted deep-space black boxes.',
   },
 ];
 

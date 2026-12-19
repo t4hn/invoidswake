@@ -4,6 +4,7 @@ import type {
   DiscoveryState,
   GalacticRoute,
   GalaxyConfig,
+  SalvagePoiResolution,
   SavedOptions,
 } from './common';
 import type { RefineryJob, WarehouseInventory } from './inventory';
@@ -21,6 +22,7 @@ export interface SavedSectorDelta {
   sightedSpecies?: BioSpeciesKind[];
   sightedPhenomena?: CosmicPhenomenonKind[];
   scannedBodyIds?: string[];
+  salvageStates?: Record<string, SalvagePoiResolution>;
 }
 
 export interface HeliosSaveData {

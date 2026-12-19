@@ -1,0 +1,361 @@
+import React, { useEffect, useState } from 'react';
+import { Check, Home, Pencil, X } from 'lucide-react';
+import {
+  formatBioSpeciesHabitat,
+  formatBioSpeciesName,
+  formatPhenomenonKindName,
+  formatPhenomenonSubtitle,
+  formatRegionLabel,
+  formatSectorKindLabel,
+  formatStarClassification,
+  formatTagLabel,
+  getBioSpeciesAccentColor,
+  getPhenomenonAccentColor,
+} from '../../simulation/worldGen';
+import {
+  DiscoveryState,
+  HomeBaseConfig,
+  SectorData,
+} from '../../types/universe';
+
+export interface SectorInspectorTabProps {
+  selectedCoords: { x: number; y: number };
+  selectedDiscovery: DiscoveryState;
+  selectedSector: SectorData | undefined;
+  isSelectedHome: boolean;
+  homeBase: HomeBaseConfig | null;
+  onSetHomeBase: (gridX: number, gridY: number, stationName?: string) => void;
+  onRenameHomeBase: (stationName: string) => void;
+}
+
+export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
+  selectedCoords,
+  selectedDiscovery,
+  selectedSector,
+  isSelectedHome,
+  homeBase,
+  onSetHomeBase,
+  onRenameHomeBase,
+}) => {
+  const [confirmingRelocate, setConfirmingRelocate] = useState<boolean>(false);
+  const [editingStationName, setEditingStationName] = useState<boolean>(false);
+  const [stationNameDraft, setStationNameDraft] = useState<string>('');
+
+  useEffect(() => {
+    setConfirmingRelocate(false);
+    setEditingStationName(false);
+  }, [selectedCoords.x, selectedCoords.y]);
+
+  if (selectedDiscovery === 'VISITED' && selectedSector) {
+    return (
+      <div className="space-y-4 pb-3">
+        {/* System Type & Galactic Region */}
+        <div className="text-xs text-slate-400">
+          {formatSectorKindLabel(selectedSector)} ·{' '}
+          {formatRegionLabel(selectedSector.regionKind)}
+        </div>
+
+        {/* Home Base / Frontier Outpost Assignment */}
+        {isSelectedHome && homeBase ? (
+          <div className="rounded-lg border border-amber-500/45 bg-amber-950/20 px-3.5 py-2.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-amber-300">
+                <Home className="w-3.5 h-3.5 text-amber-400" />
+                Home System
+              </span>
+              {!editingStationName && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStationNameDraft(homeBase.stationName);
+                    setEditingStationName(true);
+                  }}
+                  className="font-mono text-[11px] text-slate-400 hover:text-amber-200 flex items-center gap-1 cursor-pointer"
+                >
+                  <Pencil className="w-3 h-3" />
+                  Rename
+                </button>
+              )}
+            </div>
+
+            {editingStationName ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  onRenameHomeBase(stationNameDraft);
+                  setEditingStationName(false);
+                }}
+                className="flex items-center gap-1.5"
+              >
+                <input
+                  type="text"
+                  value={stationNameDraft}
+                  onChange={(e) => setStationNameDraft(e.target.value)}
+                  maxLength={28}
+                  aria-label="Outpost name"
+                  className="flex-1 min-w-0 h-9 px-2.5 rounded-md border border-slate-700 bg-ui-inset font-mono text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+                />
+                <button
+                  type="submit"
+                  aria-label="Save outpost name"
+                  className="h-9 px-2.5 rounded-md bg-amber-400 hover:bg-amber-300 text-[#050811] flex items-center justify-center cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingStationName(false)}
+                  aria-label="Cancel rename"
+                  className="h-9 px-2.5 rounded-md border border-slate-700 text-slate-400 hover:text-slate-200 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </form>
+            ) : (
+              <div>
+                <div className="font-display text-sm font-semibold text-amber-200 truncate">
+                  {homeBase.stationName}
+                </div>
+                {selectedSector.planets[homeBase.planetIndex] && (
+                  <div className="font-mono text-[11px] text-slate-400 mt-0.5">
+                    Orbiting {selectedSector.planets[homeBase.planetIndex].name}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        ) : selectedSector.planets.length > 0 ? (
+          confirmingRelocate && homeBase ? (
+            <div className="rounded-lg border border-amber-500/45 bg-amber-950/20 px-3.5 py-2.5 space-y-2.5">
+              <p className="text-xs text-amber-200 leading-snug">
+                Relocate{' '}
+                <span className="font-semibold">{homeBase.stationName}</span>{' '}
+                from ({homeBase.q}, {homeBase.r}) to {selectedSector.name}?
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSetHomeBase(selectedSector.gridX, selectedSector.gridY);
+                    setConfirmingRelocate(false);
+                  }}
+                  className="flex-1 h-9 px-3 rounded-md bg-amber-400 hover:bg-amber-300 text-[#050811] font-display text-xs font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  Confirm Relocate
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmingRelocate(false)}
+                  className="h-9 px-3 rounded-md border border-slate-700 bg-ui-control hover:bg-ui-hover text-xs text-slate-300 cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                if (homeBase) {
+                  setConfirmingRelocate(true);
+                } else {
+                  onSetHomeBase(selectedSector.gridX, selectedSector.gridY);
+                }
+              }}
+              className="w-full h-10 px-3 rounded-lg border border-amber-500/40 bg-amber-950/20 hover:bg-amber-950/40 text-amber-200 font-display text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Home className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              Set as Home System
+            </button>
+          )
+        ) : null}
+
+        {/* Key Astronomical Telemetry Metrics */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-slate-800/80">
+          {selectedSector.kind === 'DEEP_SPACE' ? (
+            <>
+              <div>
+                <div className="text-[11px] text-slate-500">Natural POIs</div>
+                <div className="font-mono text-sm text-slate-100 tabular-nums mt-0.5">
+                  {selectedSector.pois.length}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-slate-500">Nebula Gas</div>
+                <div className="font-mono text-sm text-slate-100 mt-0.5">
+                  {selectedSector.nebula.isNebula ? 'Active' : 'Clear'}
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="min-w-0">
+                <div className="text-[11px] text-slate-500">Star Class</div>
+                <div className="font-mono text-sm text-slate-100 mt-0.5 truncate">
+                  {selectedSector.stars
+                    .map((s) => formatStarClassification(s))
+                    .join(' / ')}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-slate-500">Planets</div>
+                <div className="font-mono text-sm text-slate-100 tabular-nums mt-0.5">
+                  {selectedSector.planets.length}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-slate-500">Moons</div>
+                <div className="font-mono text-sm text-slate-100 tabular-nums mt-0.5">
+                  {selectedSector.planets.reduce(
+                    (sum, p) => sum + p.moons.length,
+                    0,
+                  )}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-slate-500">Asteroid Belts</div>
+                <div className="font-mono text-sm text-slate-100 tabular-nums mt-0.5">
+                  {selectedSector.asteroidBelts.length}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Unboxed Astronomical Tags */}
+        {selectedSector.tags.length > 0 && (
+          <div className="pt-3 border-t border-slate-800/80">
+            <div className="text-[11px] text-slate-500 mb-1">
+              Astronomical Tags
+            </div>
+            <div className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+              {selectedSector.tags
+                .map((tag) => formatTagLabel(tag))
+                .join(' · ')}
+            </div>
+          </div>
+        )}
+
+        {/* Sighted Cosmic Phenomena */}
+        {selectedSector.sightedPhenomena.length > 0 && (
+          <div className="pt-3 border-t border-slate-800/80">
+            <div className="text-[11px] text-slate-500 mb-1.5">
+              Sighted Cosmic Phenomena
+            </div>
+            <ul className="space-y-1.5">
+              {selectedSector.sightedPhenomena.map((kind) => (
+                <li
+                  key={kind}
+                  className="flex items-center justify-between gap-2 text-xs"
+                >
+                  <span className="inline-flex items-center gap-1.5 font-display font-medium text-slate-100">
+                    <span
+                      className="w-2 h-2 rounded-xs rotate-45 shrink-0"
+                      style={{
+                        backgroundColor: getPhenomenonAccentColor(kind),
+                      }}
+                    />
+                    {formatPhenomenonKindName(kind)}
+                  </span>
+                  <span className="font-mono text-[10.5px] text-slate-400 truncate">
+                    {formatPhenomenonSubtitle(kind)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Sighted Spaceborne Life */}
+        {selectedSector.sightedSpecies.length > 0 && (
+          <div className="pt-3 border-t border-slate-800/80">
+            <div className="text-[11px] text-slate-500 mb-1.5">
+              Sighted Spaceborne Life
+            </div>
+            <ul className="space-y-1.5">
+              {selectedSector.sightedSpecies.map((species) => (
+                <li
+                  key={species}
+                  className="flex items-center justify-between gap-2 text-xs"
+                >
+                  <span className="inline-flex items-center gap-1.5 font-display font-medium text-slate-100">
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{
+                        backgroundColor: getBioSpeciesAccentColor(species),
+                      }}
+                    />
+                    {formatBioSpeciesName(species)}
+                  </span>
+                  <span className="font-mono text-[10.5px] text-slate-400 truncate">
+                    {formatBioSpeciesHabitat(species)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Deep-Space POIs */}
+        {selectedSector.pois.length > 0 && (
+          <div className="pt-3 border-t border-slate-800/80">
+            <div className="text-[11px] text-slate-500 mb-1.5">
+              Deep-Space Phenomena
+            </div>
+            <ul className="space-y-1 font-mono text-xs text-slate-300">
+              {selectedSector.pois.map((poi) => (
+                <li key={poi.id}>{poi.name}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (selectedDiscovery === 'SCANNED' && selectedSector) {
+    return (
+      <div className="space-y-3 pb-3">
+        <h4 className="font-display text-sm sm:text-base font-semibold text-slate-100">
+          {selectedSector.kind === 'EXOTIC_SYSTEM'
+            ? 'Exotic Gravitational Signature'
+            : selectedSector.stars.length > 0
+              ? 'Stellar Signature Detected'
+              : selectedSector.nebula.isNebula
+                ? 'Nebula Gas Cloud'
+                : 'Empty Deep Space'}
+        </h4>
+        <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+          {selectedSector.kind === 'EXOTIC_SYSTEM'
+            ? 'Long-range sensors register an intense compact-object anomaly. Enter sector to chart its remnant class.'
+            : selectedSector.stars.length > 0
+              ? 'Long-range sensors register stellar radiation in this sector. Enter to chart spectral class and planetary orbits.'
+              : 'No stellar mass detected on long-range scan. Enter to sweep for rogue worlds, comets, or nebula pockets.'}
+        </p>
+        {selectedSector.nebula.isNebula && (
+          <div className="text-xs text-slate-300 pt-1 flex items-center gap-2">
+            <span
+              className="w-2.5 h-2.5 rounded-full inline-block shrink-0"
+              style={{
+                backgroundColor: selectedSector.nebula.tintHex,
+              }}
+            />
+            <span>Nebula gas concentration detected</span>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2 pb-3">
+      <h4 className="font-display text-sm sm:text-base font-semibold text-slate-300">
+        Unexplored Space
+      </h4>
+      <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+        Beyond sensor range. Warp into an adjacent sector to scan this
+        coordinate.
+      </p>
+    </div>
+  );
+};

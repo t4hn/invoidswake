@@ -1,4 +1,8 @@
-import type { HexDirection } from './common';
+import type {
+  HexDirection,
+  SalvageHazardKind,
+  SalvagePoiKind,
+} from './common';
 import type { CargoSlotStack } from './inventory';
 
 export interface HomeBaseConfig {
@@ -29,7 +33,8 @@ export type ShipDamageCause =
   | 'SOLAR_FLARE'
   | 'EM_STORM'
   | 'PULSAR_BEAM'
-  | 'BLACK_HOLE';
+  | 'BLACK_HOLE'
+  | 'DERELICT_DETONATION';
 
 export interface ShipDeathEvent {
   id: number;
@@ -221,7 +226,54 @@ export type ScoopMode =
   | 'GAS_SCOOP'
   | 'EXOTIC_SKIM'
   | 'COMET_SCOOP'
-  | 'BIO_SAMPLE';
+  | 'BIO_SAMPLE'
+  | 'ORBITAL_PROBE'
+  | 'SALVAGE_TETHER';
+
+export interface ActiveSalvageFuse {
+  poiId: string;
+  poiName: string;
+  hazardKind: Exclude<SalvageHazardKind, 'INTACT'>;
+  x: number;
+  y: number;
+  blastRadius: number;
+  blastDamage: number;
+  elapsed: number;
+  duration: number;
+}
+
+export interface SalvageBlastEffect {
+  id: number;
+  x: number;
+  y: number;
+  maxRadius: number;
+  age: number;
+  duration: number;
+  color: string;
+}
+
+export interface SalvageCompletionEvent {
+  id: number;
+  poiId: string;
+  poiName: string;
+  poiKind: SalvagePoiKind;
+  hazardKind: SalvageHazardKind;
+  lootSummary: string;
+  itemsAwarded: Array<{
+    itemId: string;
+    itemName: string;
+    quantity: number;
+  }>;
+}
+
+export interface SalvageDetonationEvent {
+  id: number;
+  poiId: string;
+  poiName: string;
+  hazardKind: Exclude<SalvageHazardKind, 'INTACT'>;
+  shipHit: boolean;
+  damageDealt: number;
+}
 
 export interface ScoopState {
   active: boolean;
@@ -231,8 +283,12 @@ export interface ScoopState {
   accentColor: string;
   sourceX: number;
   sourceY: number;
+  /** Optional body radius so orbital extraction drones touch down on the surface rim. */
+  sourceRadius?: number;
   progress: number;
   cargoFull: boolean;
+  /** True when orbit-synced with an unscanned rocky planet/moon that requires a scan to deploy probes. */
+  scanRequired?: boolean;
 }
 
 export type MiningBeamHitKind = 'PLANET' | 'MOON' | 'ASTEROID' | 'BELT_RING';

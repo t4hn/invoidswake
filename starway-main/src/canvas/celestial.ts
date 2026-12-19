@@ -1,13 +1,21 @@
 import {
+  ActiveSalvageFuse,
   AsteroidBeltData,
   AsteroidNodeRuntimeState,
   DeepSpacePoiData,
   PlanetData,
+  SalvageBlastEffect,
+  SalvagePoiResolution,
   SectorData,
   StarData,
   Vec2,
 } from '../types/universe';
 import { isAsteroidNodeDepleted } from '../simulation/engine';
+import {
+  formatSalvageHazardLabel,
+  isHazardousSalvage,
+  isSalvagePoiKind,
+} from '../simulation/salvageCatalog';
 import { SeededRng } from '../simulation/prng';
 import {
   formatStarClassification,
@@ -1431,8 +1439,22 @@ export function drawDeepSpacePois(
   cssHeight: number,
   topEdgeSafeY: number,
   showEdgeAvoidance: boolean,
+  sectorSalvageStates?: Record<string, SalvagePoiResolution>,
+  scannedBodyIds?: readonly string[],
+  activeSalvageFuses?: readonly ActiveSalvageFuse[],
+  salvageBlastEffects?: readonly SalvageBlastEffect[],
 ): void {
+  const scannedSet =
+    scannedBodyIds && scannedBodyIds.length > 0
+      ? new Set(scannedBodyIds)
+      : null;
+  const invZoom = 1 / Math.max(zoom, 0.25);
+
   for (const poi of pois) {
+    const salvagePoi = isSalvagePoiKind(poi.kind);
+    const salvageStatus = salvagePoi ? (sectorSalvageStates?.[poi.id] ?? null) : null;
+    const activeFuse = activeSalvageFuses?.find((f) => f.poiId === poi.id) ?? null;
+
     if (poi.kind === 'ROGUE_PLANET') {
       // Starless drifting rogue world with faint twilight atmospheric rim
       const r = poi.radius;
@@ -1507,7 +1529,7 @@ export function drawDeepSpacePois(
         ctx.arc(cx, cy, comet.size * 0.7, 0, Math.PI * 2);
         ctx.fill();
       }
-    } else {
+    } else if (poi.kind === 'DENSE_NEBULA_POCKET') {
       // DENSE_NEBULA_POCKET: swirling localized gas knot
       const r = poi.radius;
       const pulse = 1 + Math.sin(worldTime * poi.pulseSpeed + poi.pulseOffset) * 0.05;
@@ -1539,12 +1561,215 @@ export function drawDeepSpacePois(
       ctx.beginPath();
       ctx.arc(poi.x, poi.y, 6, 0, Math.PI * 2);
       ctx.fill();
+    } else {
+      // Interactive Salvage POIs: SURVEY_PROBE, DERELICT_WRECK, SIGNAL_CACHE
+      const r = poi.radius;
+      const isLooted = salvageStatus === 'LOOTED';
+      const isDetonated = salvageStatus === 'DETONATED';
+      const isHazardous = isHazardousSalvage(poi.salvageHazard);
+      const spin =
+        ((poi.seed % 100) / 100) * Math.PI * 2 +
+        worldTime * (isLooted || isDetonated ? 0.04 : 0.14);
+      const beaconPulse =
+        0.5 + 0.5 * Math.sin(worldTime * poi.pulseSpeed * 2.2 + poi.pulseOffset);
+
+      ctx.save();
+      ctx.translate(poi.x, poi.y);
+
+      if (isDetonated) {
+        // Charred blasted debris field
+        for (let i = 0; i < 9; i++) {
+          const a = (i / 9) * Math.PI * 2 + (poi.seed % 7) * 0.31;
+          const dist = r * (0.45 + (((i * 37) % 100) / 100) * 1.15);
+          const fx = Math.cos(a + worldTime * 0.03) * dist;
+          const fy = Math.sin(a + worldTime * 0.03) * dist;
+          ctx.save();
+          ctx.translate(fx, fy);
+          ctx.rotate(a + i);
+          ctx.fillStyle = i % 3 === 0 ? '#475569' : '#334155';
+          ctx.fillRect(-4.5, -2.2, 9, 4.4);
+          ctx.restore();
+        }
+      } else {
+        // Faint expanding transponder ring for unresolved salvage POIs
+        if (!isLooted) {
+          const ringPhase = (((worldTime * 0.48 + poi.pulseOffset) % 1) + 1) % 1;
+          const pingR = r * 1.1 + ringPhase * (r * 2.4);
+          ctx.strokeStyle = activeFuse ? '#FB7185' : poi.color;
+          ctx.globalAlpha = (1 - ringPhase) * (activeFuse ? 0.65 : 0.35);
+          ctx.lineWidth = (activeFuse ? 2.1 : 1.3) * invZoom;
+          ctx.beginPath();
+          ctx.arc(0, 0, pingR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+
+        ctx.rotate(spin);
+        ctx.globalAlpha = isLooted ? 0.45 : 1;
+
+        if (poi.kind === 'SURVEY_PROBE') {
+          // Twin solar wings
+          ctx.fillStyle = isLooted ? '#334155' : '#0F2A44';
+          ctx.strokeStyle = isLooted ? '#64748B' : '#38BDF8';
+          ctx.lineWidth = 1.3 * invZoom;
+          ctx.fillRect(-r * 1.45, -r * 0.26, r * 0.95, r * 0.52);
+          ctx.strokeRect(-r * 1.45, -r * 0.26, r * 0.95, r * 0.52);
+          ctx.fillRect(r * 0.5, -r * 0.26, r * 0.95, r * 0.52);
+          ctx.strokeRect(r * 0.5, -r * 0.26, r * 0.95, r * 0.52);
+
+          // Central octagonal chassis
+          ctx.fillStyle = isLooted ? '#475569' : '#1E293B';
+          ctx.strokeStyle = isLooted ? '#64748B' : '#BAE6FD';
+          ctx.lineWidth = 1.6 * invZoom;
+          ctx.beginPath();
+          for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+            const vx = Math.cos(a) * r * 0.56;
+            const vy = Math.sin(a) * r * 0.56;
+            if (i === 0) ctx.moveTo(vx, vy);
+            else ctx.lineTo(vx, vy);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Dish antenna & core beacon
+          ctx.beginPath();
+          ctx.arc(0, -r * 0.72, r * 0.24, 0.2, Math.PI - 0.2);
+          ctx.stroke();
+
+          if (!isLooted) {
+            ctx.fillStyle = activeFuse ? '#FB7185' : '#38BDF8';
+            ctx.globalAlpha = 0.55 + beaconPulse * 0.45;
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (poi.kind === 'DERELICT_WRECK') {
+          // Fractured fore hull half
+          ctx.fillStyle = isLooted ? '#334155' : '#292524';
+          ctx.strokeStyle = isLooted ? '#64748B' : '#F59E0B';
+          ctx.lineWidth = 1.6 * invZoom;
+          ctx.beginPath();
+          ctx.moveTo(-r * 1.15, -r * 0.34);
+          ctx.lineTo(-r * 0.12, -r * 0.52);
+          ctx.lineTo(r * 0.1, -r * 0.08);
+          ctx.lineTo(-r * 0.25, r * 0.46);
+          ctx.lineTo(-r * 1.05, r * 0.32);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Fractured aft hull half (slightly offset & tilted)
+          ctx.save();
+          ctx.translate(r * 0.34, r * 0.08);
+          ctx.rotate(0.24);
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.18, -r * 0.42);
+          ctx.lineTo(r * 0.85, -r * 0.26);
+          ctx.lineTo(r * 0.92, r * 0.26);
+          ctx.lineTo(-r * 0.12, r * 0.44);
+          ctx.lineTo(r * 0.04, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+
+          // Exposed structural girders spanning the hull breach
+          ctx.strokeStyle = isLooted ? '#475569' : '#D97706';
+          ctx.lineWidth = 1.3 * invZoom;
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.1, -r * 0.2);
+          ctx.lineTo(r * 0.26, -r * 0.12);
+          ctx.moveTo(-r * 0.16, r * 0.18);
+          ctx.lineTo(r * 0.24, r * 0.22);
+          ctx.stroke();
+
+          // Dim amber reactor core glow inside breach
+          if (!isLooted) {
+            ctx.fillStyle = activeFuse ? '#FB7185' : '#FBBF24';
+            ctx.globalAlpha = 0.45 + beaconPulse * 0.5;
+            ctx.beginPath();
+            ctx.arc(r * 0.06, 0, r * 0.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Small tumbling hull fragments around wreck
+          ctx.globalAlpha = isLooted ? 0.35 : 0.7;
+          ctx.fillStyle = '#64748B';
+          ctx.fillRect(-r * 0.7, -r * 0.86, 6, 3);
+          ctx.fillRect(r * 0.62, r * 0.68, 7, 3.5);
+        } else {
+          // SIGNAL_CACHE: armored hexagonal encrypted dead-drop pod
+          ctx.fillStyle = isLooted ? '#334155' : '#1E1433';
+          ctx.strokeStyle = isLooted ? '#64748B' : '#C084FC';
+          ctx.lineWidth = 1.7 * invZoom;
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const a = (i / 6) * Math.PI * 2;
+            const vx = Math.cos(a) * r * 0.82;
+            const vy = Math.sin(a) * r * 0.82;
+            if (i === 0) ctx.moveTo(vx, vy);
+            else ctx.lineTo(vx, vy);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Inner lock ring & glowing cipher core
+          ctx.strokeStyle = isLooted ? '#475569' : '#E9D5FF';
+          ctx.lineWidth = 1.2 * invZoom;
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.44, 0, Math.PI * 2);
+          ctx.stroke();
+
+          if (!isLooted) {
+            ctx.fillStyle = activeFuse ? '#FB7185' : '#C084FC';
+            ctx.globalAlpha = 0.55 + beaconPulse * 0.45;
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 0.24, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Subtle visual tell for volatile / booby-trapped salvage POIs even before scanning
+        if (!isLooted && isHazardous) {
+          const sparkFlash = Math.sin(worldTime * 15 + poi.seed) > 0.72;
+          if (sparkFlash || activeFuse) {
+            ctx.globalAlpha = activeFuse ? 0.95 : 0.78;
+            ctx.strokeStyle =
+              poi.salvageHazard === 'ARMED_SCUTTLE' ? '#FB7185' : '#F97316';
+            ctx.lineWidth = 1.5 * invZoom;
+            const a0 = (worldTime * 5.2 + poi.seed) % (Math.PI * 2);
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a0) * r * 0.35, Math.sin(a0) * r * 0.35);
+            ctx.lineTo(
+              Math.cos(a0 + 0.35) * r * 0.95,
+              Math.sin(a0 + 0.35) * r * 0.95,
+            );
+            ctx.stroke();
+
+            ctx.fillStyle = '#FB7185';
+            ctx.beginPath();
+            ctx.arc(r * 0.36, -r * 0.36, 3.2 * invZoom, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      ctx.restore();
     }
 
-    // Label beneath natural POI (avoid top edge band)
+    // Label beneath POI (avoid top edge band)
     if (showEdgeAvoidance) {
       const labelWorldY =
-        poi.y + (poi.kind === 'DENSE_NEBULA_POCKET' ? poi.radius * 0.75 : poi.radius) + 20 / zoom;
+        poi.y +
+        (poi.kind === 'DENSE_NEBULA_POCKET'
+          ? poi.radius * 0.75
+          : salvagePoi
+            ? poi.radius * 1.35
+            : poi.radius) +
+        20 / zoom;
       const labelScreenX = cssWidth * 0.5 + (poi.x - camX) * zoom;
       const labelScreenY = cssHeight * 0.5 + (labelWorldY - camY) * zoom;
       const blockedByTopEdge =
@@ -1552,12 +1777,130 @@ export function drawDeepSpacePois(
         Math.abs(labelScreenX - cssWidth * 0.5) < 150;
 
       if (!blockedByTopEdge) {
-        ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
+        const isResolved = salvageStatus === 'LOOTED' || salvageStatus === 'DETONATED';
+        ctx.fillStyle = isResolved
+          ? 'rgba(148, 163, 184, 0.48)'
+          : 'rgba(203, 213, 225, 0.78)';
         ctx.font = `500 ${11 / zoom}px "IBM Plex Mono", monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         ctx.fillText(poi.name, poi.x, labelWorldY);
+
+        if (salvagePoi) {
+          const isScanned = scannedSet?.has(poi.id) ?? false;
+          let subText = '';
+          let subColor = 'rgba(148, 163, 184, 0.65)';
+          if (salvageStatus === 'LOOTED') {
+            subText = 'SALVAGED';
+            subColor = 'rgba(148, 163, 184, 0.52)';
+          } else if (salvageStatus === 'DETONATED') {
+            subText = 'DETONATED';
+            subColor = 'rgba(251, 113, 133, 0.55)';
+          } else if (isScanned) {
+            if (isHazardousSalvage(poi.salvageHazard)) {
+              subText = `⚠ ${formatSalvageHazardLabel(poi.salvageHazard).toUpperCase()}`;
+              subColor = 'rgba(251, 113, 133, 0.92)';
+            } else {
+              subText = 'INTACT SALVAGE';
+              subColor = 'rgba(56, 189, 248, 0.85)';
+            }
+          }
+
+          if (subText) {
+            ctx.fillStyle = subColor;
+            ctx.font = `600 ${9.5 / zoom}px "IBM Plex Mono", monospace`;
+            ctx.fillText(subText, poi.x, labelWorldY + 13 / zoom);
+          }
+        }
       }
+    }
+  }
+
+  // Draw active destabilizing fuse danger zones & countdown timers
+  if (activeSalvageFuses && activeSalvageFuses.length > 0) {
+    for (const fuse of activeSalvageFuses) {
+      const progress = Math.max(0, Math.min(1, fuse.elapsed / Math.max(0.1, fuse.duration)));
+      const remaining = Math.max(0, fuse.duration - fuse.elapsed);
+      const pulse = 0.5 + 0.5 * Math.sin(worldTime * (12 + progress * 20));
+      const baseColor =
+        fuse.hazardKind === 'ARMED_SCUTTLE' ? '251, 113, 133' : '249, 115, 22';
+
+      ctx.save();
+      const zoneGrad = ctx.createRadialGradient(
+        fuse.x,
+        fuse.y,
+        12,
+        fuse.x,
+        fuse.y,
+        fuse.blastRadius,
+      );
+      zoneGrad.addColorStop(0, `rgba(${baseColor}, ${(0.18 + progress * 0.22).toFixed(3)})`);
+      zoneGrad.addColorStop(0.75, `rgba(${baseColor}, ${(0.06 + pulse * 0.08).toFixed(3)})`);
+      zoneGrad.addColorStop(1, `rgba(${baseColor}, 0.16)`);
+      ctx.fillStyle = zoneGrad;
+      ctx.beginPath();
+      ctx.arc(fuse.x, fuse.y, fuse.blastRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(${baseColor}, ${(0.65 + pulse * 0.35).toFixed(3)})`;
+      ctx.lineWidth = 2.2 * invZoom;
+      ctx.setLineDash([12 * invZoom, 8 * invZoom]);
+      ctx.beginPath();
+      ctx.arc(fuse.x, fuse.y, fuse.blastRadius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const innerR = Math.max(12, fuse.blastRadius * (1 - progress));
+      ctx.strokeStyle = `rgba(255, 241, 242, ${(0.45 + progress * 0.45).toFixed(3)})`;
+      ctx.lineWidth = 1.6 * invZoom;
+      ctx.beginPath();
+      ctx.arc(fuse.x, fuse.y, innerR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFE4E6';
+      ctx.font = `700 ${13 / zoom}px "IBM Plex Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(`⚠ ${remaining.toFixed(1)}s`, fuse.x, fuse.y - 46 * invZoom);
+      ctx.restore();
+    }
+  }
+
+  // Draw expanding detonation shockwave rings
+  if (salvageBlastEffects && salvageBlastEffects.length > 0) {
+    for (const fx of salvageBlastEffects) {
+      const t = Math.max(0, Math.min(1, fx.age / Math.max(0.1, fx.duration)));
+      const easeOut = 1 - Math.pow(1 - t, 3);
+      const curR = Math.max(8, fx.maxRadius * easeOut);
+      const fade = Math.max(0, 1 - t);
+
+      ctx.save();
+      if (t < 0.35) {
+        const flashAlpha = (1 - t / 0.35) * 0.72;
+        const flashGrad = ctx.createRadialGradient(fx.x, fx.y, 4, fx.x, fx.y, curR * 0.85);
+        flashGrad.addColorStop(0, `rgba(255, 251, 235, ${flashAlpha.toFixed(3)})`);
+        flashGrad.addColorStop(0.45, `rgba(251, 146, 60, ${(flashAlpha * 0.65).toFixed(3)})`);
+        flashGrad.addColorStop(1, 'rgba(244, 63, 94, 0)');
+        ctx.fillStyle = flashGrad;
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, curR * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.strokeStyle = fx.color;
+      ctx.globalAlpha = fade * 0.9;
+      ctx.lineWidth = 7.5 * (1 - t * 0.65) * invZoom;
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, curR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#FFF7ED';
+      ctx.globalAlpha = fade * 0.65;
+      ctx.lineWidth = 2.2 * invZoom;
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, curR * 0.94, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
   }
 }

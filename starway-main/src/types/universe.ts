@@ -7,6 +7,7 @@ import type {
   HexDirection,
   NavigationWaypoint,
   RouteArrivalEvent,
+  SalvagePoiResolution,
   SectorBookmark,
 } from './common';
 import type { BioSightingEvent, SectorEcologyState } from './ecology';
@@ -15,6 +16,7 @@ import type { PhenomenonSightingEvent, SectorPhenomenaState } from './phenomena'
 import type { LogbookEntry, ScannerRuntimeState } from './scanner';
 import type { SectorData } from './sector';
 import type {
+  ActiveSalvageFuse,
   AsteroidNodeRuntimeState,
   DockingEvent,
   ExhaustParticle,
@@ -22,6 +24,9 @@ import type {
   MiningHarvestEvent,
   MiningPickupReadout,
   OwnedShip,
+  SalvageBlastEffect,
+  SalvageCompletionEvent,
+  SalvageDetonationEvent,
   ShipDeathEvent,
   ShipState,
   ShipyardCompletedEvent,
@@ -95,6 +100,18 @@ export interface UniverseState {
   phenomenonSightings: Record<string, CosmicPhenomenonKind[]>;
   /** Persisted scanned body / target IDs per sector keyed by "x,y". */
   scannedBodies: Record<string, string[]>;
+  /** Persisted salvage POI resolution states per sector keyed by "x,y" -> poiId -> LOOTED|DETONATED. */
+  salvageStates: Record<string, Record<string, SalvagePoiResolution>>;
+  /** Active destabilizing salvage fuses in the current sector (cleared on warp/respawn). */
+  activeSalvageFuses: ActiveSalvageFuse[];
+  /** Expanding blast shockwave visual effects from detonated derelicts (cleared on warp/respawn). */
+  salvageBlastEffects: SalvageBlastEffect[];
+  /** Most recent completed salvage recovery event for toast/audio/autosave hooks. */
+  lastSalvageEvent: SalvageCompletionEvent | null;
+  /** Most recent salvage detonation event for toast/audio/autosave hooks. */
+  lastSalvageDetonationEvent: SalvageDetonationEvent | null;
+  /** Incremented whenever a volatile/armed salvage fuse ignites for warning audio feedback. */
+  salvageFuseAlarmCounter: number;
   /** Persistent Galactic Field Guide & Prospected Sites Logbook keyed by LogbookArchetypeId. */
   logbook: Record<string, LogbookEntry>;
   /** Live runtime sonar pulse waves and diegetic telemetry highlight brackets. */

@@ -3,6 +3,8 @@ import {
   CosmicPhenomenonKind,
   LogbookArchetypeId,
   ResourceDeposit,
+  SalvageHazardKind,
+  SalvagePoiResolution,
   ScanDiscoveryEvent,
   ScanHighlightBracket,
   ScannerPulseWave,
@@ -12,6 +14,14 @@ import {
   UniverseState,
   WaypointTargetKind,
 } from '../types/universe';
+import { getInventoryItemDef } from './inventory';
+import {
+  formatSalvageHazardLabel,
+  getSalvagePoiStatus,
+  isHazardousSalvage,
+  isSalvagePoiKind,
+  rollSalvageLoot,
+} from './salvageCatalog';
 import {
   getBioArchetypeId,
   getLogbookSpec,
@@ -76,6 +86,12 @@ export interface ScannerContact {
   /** Optional metadata for syncing bio / phenomenon sightings on scan. */
   bioSpecies?: BioSpeciesKind;
   phenomenonKind?: CosmicPhenomenonKind;
+  /** Optional metadata for interactive salvage POIs. */
+  isSalvagePoi?: boolean;
+  salvageHazard?: SalvageHazardKind;
+  salvageStatus?: SalvagePoiResolution | null;
+  salvageLootPreview?: string;
+  salvageContext?: string;
 }
 
 export interface InRangeScanSummary {
@@ -283,13 +299,29 @@ export function collectSectorScanContacts(
     });
   }
 
-  // 4. Deep Space POIs
+  // 4. Deep Space & Salvage POIs
   for (const poi of sector.pois) {
     const centerDist = Math.hypot(poi.x - shipX, poi.y - shipY);
     const edgeDist = Math.max(0, centerDist - poi.radius);
     const archetypeId = getPoiArchetypeId(poi.kind);
     const spec = getLogbookSpec(archetypeId);
-    const deposits = poi.deposits ?? generatePoiDeposits(state.globalSeed, poi);
+    const salvagePoi = isSalvagePoiKind(poi.kind);
+    const deposits = salvagePoi
+      ? []
+      : (poi.deposits ?? generatePoiDeposits(state.globalSeed, poi));
+
+    let salvageStatus: SalvagePoiResolution | null | undefined;
+    let salvageLootPreview: string | undefined;
+    let salvageHazard: SalvageHazardKind | undefined;
+    if (salvagePoi) {
+      salvageStatus = getSalvagePoiStatus(state.salvageStates, sector.key, poi.id);
+      salvageHazard = poi.salvageHazard ?? 'INTACT';
+      const loot = rollSalvageLoot(poi, state.globalSeed);
+      salvageLootPreview = loot
+        .map((entry) => getInventoryItemDef(entry.itemId)?.name ?? entry.itemId)
+        .slice(0, 3)
+        .join(' · ');
+    }
 
     contacts.push({
       targetId: poi.id,
@@ -307,6 +339,15 @@ export function collectSectorScanContacts(
       deposits,
       scientificNote: spec.description,
       waypointKind: 'POI',
+      ...(salvagePoi
+        ? {
+            isSalvagePoi: true,
+            salvageHazard,
+            salvageStatus,
+            salvageLootPreview,
+            salvageContext: poi.salvageContext,
+          }
+        : {}),
     });
   }
 
@@ -682,8 +723,17 @@ export function tickScannerRuntime(
         const existingIdx = nextHighlights.findIndex(
           (h) => h.targetId === contact.targetId,
         );
-        const bracketSubtitle =
-          contact.targetKind === 'BIO' || contact.targetKind === 'PHENOMENON'
+        const hazardousSalvage =
+          contact.isSalvagePoi && isHazardousSalvage(contact.salvageHazard);
+        const bracketSubtitle = contact.isSalvagePoi
+          ? contact.salvageStatus === 'LOOTED'
+            ? 'SALVAGED · Stripped'
+            : contact.salvageStatus === 'DETONATED'
+              ? 'DETONATED · Debris Field'
+              : hazardousSalvage
+                ? `⚠ ${formatSalvageHazardLabel(contact.salvageHazard!).toUpperCase()} · High-Grade Salvage`
+                : `INTACT SALVAGE · ${contact.salvageLootPreview ?? 'Salvage Parts'}`
+          : contact.targetKind === 'BIO' || contact.targetKind === 'PHENOMENON'
             ? `${contact.classification} · ${formatDepositsCompact(contact.deposits)}`
             : formatDepositsCompact(contact.deposits);
 
@@ -693,7 +743,12 @@ export function tickScannerRuntime(
           targetKind: contact.targetKind,
           label: contact.name,
           subtitle: bracketSubtitle,
-          accentColor: isNewArchetype ? '#34D399' : '#22D3EE',
+          accentColor:
+            hazardousSalvage && !contact.salvageStatus
+              ? '#FB7185'
+              : isNewArchetype
+                ? '#34D399'
+                : '#22D3EE',
           fallbackX: contact.x,
           fallbackY: contact.y,
           fallbackRadius: Math.max(36, contact.visualRadius),
@@ -711,8 +766,15 @@ export function tickScannerRuntime(
         // Emit subtle discovery toast event for newly scanned targets
         if (!wasAlreadyScanned) {
           eventCounter += 1;
-          const summaryLine =
-            contact.targetKind === 'BIO'
+          const summaryLine = contact.isSalvagePoi
+            ? contact.salvageStatus === 'LOOTED'
+              ? `${contact.classification} · Already salvaged`
+              : contact.salvageStatus === 'DETONATED'
+                ? `${contact.classification} · Core detonated`
+                : hazardousSalvage
+                  ? `⚠ ${formatSalvageHazardLabel(contact.salvageHazard!)} · ${contact.salvageLootPreview ?? 'High-Grade Salvage'}`
+                  : `Intact · ${contact.salvageLootPreview ?? 'Salvage Parts'}`
+            : contact.targetKind === 'BIO'
               ? `${contact.classification} · ${formatDepositsVerbose(contact.deposits)}`
               : contact.targetKind === 'PHENOMENON'
                 ? `${contact.classification} · ${formatDepositsVerbose(contact.deposits)}`

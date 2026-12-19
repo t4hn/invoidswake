@@ -1,5 +1,10 @@
 import { PlanetData, SectorData, UniverseState, Vec2 } from '../types/universe';
 import { getCurrentSector } from '../simulation/engine';
+import {
+  formatSalvagePoiShortLabel,
+  getSalvagePoiStatus,
+  isSalvagePoiKind,
+} from '../simulation/salvageCatalog';
 import { getActiveShipSpec } from '../simulation/ships';
 import {
   getOutpostPosition,
@@ -413,6 +418,10 @@ export function renderUniverse(
     cssHeight,
     topEdgeSafeY,
     showFlightLabels,
+    state.salvageStates?.[sector.key],
+    state.scannedBodies[sector.key],
+    state.activeSalvageFuses,
+    state.salvageBlastEffects,
   );
 
   // Dynamic Eccentric Comets with anti-solar ion & dust tails
@@ -674,8 +683,16 @@ export function renderUniverse(
         state.activeWaypoint.targetId === poi.id;
       if (isWaypointTarget) continue;
 
-      const shortLabel =
-        poi.kind === 'ROGUE_PLANET'
+      if (
+        isSalvagePoiKind(poi.kind) &&
+        getSalvagePoiStatus(state.salvageStates, sector.key, poi.id) !== null
+      ) {
+        continue;
+      }
+
+      const shortLabel = isSalvagePoiKind(poi.kind)
+        ? formatSalvagePoiShortLabel(poi.kind)
+        : poi.kind === 'ROGUE_PLANET'
           ? 'ROGUE'
           : poi.kind === 'COMET_CLUSTER'
             ? 'COMETS'

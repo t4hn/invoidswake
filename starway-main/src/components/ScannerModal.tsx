@@ -16,6 +16,10 @@ import {
 } from '../types/universe';
 import { getCurrentSector } from '../simulation/engine';
 import {
+  formatSalvageHazardLabel,
+  isHazardousSalvage,
+} from '../simulation/salvageCatalog';
+import {
   formatResourceCategory,
   formatResourceRarity,
   getResourceDef,
@@ -355,27 +359,89 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
 
                     {contact.scanned ? (
                       <>
-                        {/* Revealed Resource Deposits */}
-                        <div className="rounded-lg border border-slate-800/80 bg-ui-base/90 px-3 py-2">
-                          <div className="flex items-center justify-between font-mono text-[10px] text-slate-500 uppercase tracking-wider pb-1">
-                            <span>Prospected Composition</span>
-                            <span>Richness</span>
+                        {contact.isSalvagePoi ? (
+                          <div className="rounded-lg border border-slate-800/80 bg-ui-base/90 px-3 py-2 space-y-1.5">
+                            <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider">
+                              <span className="text-slate-500">Salvage Telemetry</span>
+                              <span
+                                className={
+                                  contact.salvageStatus === 'LOOTED'
+                                    ? 'text-slate-400'
+                                    : contact.salvageStatus === 'DETONATED'
+                                      ? 'text-rose-400'
+                                      : isHazardousSalvage(contact.salvageHazard)
+                                        ? 'text-rose-300 font-semibold'
+                                        : 'text-emerald-300'
+                                }
+                              >
+                                {contact.salvageStatus === 'LOOTED'
+                                  ? 'Salvaged'
+                                  : contact.salvageStatus === 'DETONATED'
+                                    ? 'Detonated'
+                                    : isHazardousSalvage(contact.salvageHazard)
+                                      ? `⚠ ${formatSalvageHazardLabel(contact.salvageHazard)}`
+                                      : 'Intact'}
+                              </span>
+                            </div>
+                            {contact.salvageStatus ? (
+                              <div className="text-xs text-slate-400">
+                                {contact.salvageStatus === 'LOOTED'
+                                  ? 'Salvage bay already stripped.'
+                                  : 'Core detonated; only scorched debris remains.'}
+                              </div>
+                            ) : (
+                              <>
+                                <div className="text-xs text-slate-200 font-mono">
+                                  {contact.salvageLootPreview ?? 'Salvage components'}
+                                </div>
+                                <div
+                                  className={`font-mono text-[10px] ${
+                                    isHazardousSalvage(contact.salvageHazard)
+                                      ? 'text-rose-300/90'
+                                      : 'text-amber-300/90'
+                                  }`}
+                                >
+                                  {isHazardousSalvage(contact.salvageHazard)
+                                    ? 'Hazard detected: engaging salvage tether will trigger a timed blast. Boost clear after extraction or brace shields.'
+                                    : 'Approach at maneuver speed to engage automatic Salvage Tether.'}
+                                </div>
+                              </>
+                            )}
                           </div>
-                          {contact.deposits.length > 0 ? (
-                            <div>
-                              {contact.deposits.map((dep) => (
-                                <DepositRow
-                                  key={`${contact.targetId}-${dep.resourceId}`}
-                                  deposit={dep}
-                                />
-                              ))}
+                        ) : (
+                          /* Revealed Resource Deposits */
+                          <div className="rounded-lg border border-slate-800/80 bg-ui-base/90 px-3 py-2">
+                            <div className="flex items-center justify-between font-mono text-[10px] text-slate-500 uppercase tracking-wider pb-1">
+                              <span>Prospected Composition</span>
+                              <span>Richness</span>
                             </div>
-                          ) : (
-                            <div className="py-1.5 text-xs text-slate-400">
-                              No harvestable seams detected.
-                            </div>
-                          )}
-                        </div>
+                            {contact.deposits.length > 0 ? (
+                              <div>
+                                {contact.deposits.map((dep) => (
+                                  <DepositRow
+                                    key={`${contact.targetId}-${dep.resourceId}`}
+                                    deposit={dep}
+                                  />
+                                ))}
+                                {(contact.targetKind === 'MOON' ||
+                                  (contact.targetKind === 'PLANET' &&
+                                    contact.archetypeId !== 'PLANET_GAS_GIANT' &&
+                                    contact.archetypeId !== 'PLANET_ICE_GIANT') ||
+                                  contact.archetypeId === 'POI_ROGUE_PLANET') && (
+                                  <div className="pt-1.5 mt-1 border-t border-slate-800/70 font-mono text-[10px] text-amber-300/90">
+                                    {contact.archetypeId === 'POI_ROGUE_PLANET'
+                                      ? 'Approach at maneuver speed to deploy Orbital Extraction Probes.'
+                                      : 'Orbit-sync at maneuver speed to deploy Orbital Extraction Probes.'}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="py-1.5 text-xs text-slate-400">
+                                No harvestable seams detected.
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                         {/* Scientific Notes */}
                         <p className="text-xs text-slate-300/90 leading-relaxed">

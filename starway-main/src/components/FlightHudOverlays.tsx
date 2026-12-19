@@ -1,5 +1,6 @@
 import React, { RefObject } from 'react';
-import { Flame, Navigation, Package, Sparkles, X, Zap } from 'lucide-react';
+import { Cpu, Flame, Navigation, Package, Radar, Sparkles, X, Zap } from 'lucide-react';
+import type { ActiveSalvageFuseHud } from '../hooks/cockpitSnapshot';
 import { ToastMessage } from '../hooks/useToast';
 import { formatDamageCauseLabel } from '../simulation/engine';
 import type { RouteGuidance } from '../simulation/routing';
@@ -28,12 +29,14 @@ export interface FlightHudCockpitSlice {
   scoopSourceName: string;
   scoopProgress: number;
   scoopCargoFull: boolean;
+  scoopScanRequired: boolean;
   miningExtractionStatus: MiningExtractionStatus;
   cargoUsedSlots: number;
   cargoMaxSlots: number;
   thermalHeat: number;
   flareShimmerIntensity: number;
   routeGuidance: RouteGuidance | null;
+  activeSalvageFuse: ActiveSalvageFuseHud | null;
 }
 
 export interface FlightHudOverlaysProps {
@@ -134,6 +137,16 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
                 ⚠ {formatDamageCauseLabel(cockpit.activeHazardCause)}
               </div>
             )}
+
+            {cockpit.activeSalvageFuse && (
+              <div className="px-3 py-1 rounded-md border border-rose-400/80 bg-[#2A0912]/92 font-mono text-[11px] font-semibold text-rose-100 tracking-wider uppercase animate-pulse shadow-lg tabular-nums">
+                ⚠{' '}
+                {cockpit.activeSalvageFuse.hazardKind === 'ARMED_SCUTTLE'
+                  ? 'ARMED SCUTTLE'
+                  : 'CORE OVERLOAD'}{' '}
+                · {cockpit.activeSalvageFuse.remaining.toFixed(1)}s — CLEAR BLAST ZONE
+              </div>
+            )}
           </div>
         )}
 
@@ -197,19 +210,47 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
             )}
 
             {cockpit.scoopActive && !cockpit.scoopCargoFull && (
-              <div className="px-2.5 py-1 rounded-md border border-cyan-400/55 bg-[#061824]/88 font-mono text-[10px] sm:text-[11px] text-cyan-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap tabular-nums">
-                <Sparkles className="w-3.5 h-3.5 text-cyan-300 shrink-0 animate-pulse" />
-                {cockpit.scoopMode === 'EXOTIC_SKIM'
-                  ? 'EXOTIC SKIM'
-                  : cockpit.scoopMode === 'BIO_SAMPLE'
-                    ? 'BIO SAMPLE'
-                    : cockpit.scoopMode === 'COMET_SCOOP'
-                      ? 'COMET SCOOP'
-                      : 'GAS SCOOP'}{' '}
+              <div
+                className={`px-2.5 py-1 rounded-md font-mono text-[10px] sm:text-[11px] tracking-wide flex items-center gap-1.5 whitespace-nowrap tabular-nums ${
+                  cockpit.scoopMode === 'ORBITAL_PROBE'
+                    ? 'border border-amber-400/55 bg-[#1F1507]/88 text-amber-200'
+                    : cockpit.scoopMode === 'SALVAGE_TETHER'
+                      ? 'border border-amber-400/65 bg-[#1E1308]/90 text-amber-100'
+                      : 'border border-cyan-400/55 bg-[#061824]/88 text-cyan-200'
+                }`}
+              >
+                {cockpit.scoopMode === 'ORBITAL_PROBE' ? (
+                  <Cpu className="w-3.5 h-3.5 text-amber-300 shrink-0 animate-pulse" />
+                ) : cockpit.scoopMode === 'SALVAGE_TETHER' ? (
+                  <Package className="w-3.5 h-3.5 text-amber-300 shrink-0 animate-pulse" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5 text-cyan-300 shrink-0 animate-pulse" />
+                )}
+                {cockpit.scoopMode === 'ORBITAL_PROBE'
+                  ? 'ORBITAL PROBES'
+                  : cockpit.scoopMode === 'SALVAGE_TETHER'
+                    ? 'SALVAGE TETHER'
+                    : cockpit.scoopMode === 'EXOTIC_SKIM'
+                      ? 'EXOTIC SKIM'
+                      : cockpit.scoopMode === 'BIO_SAMPLE'
+                        ? 'BIO SAMPLE'
+                        : cockpit.scoopMode === 'COMET_SCOOP'
+                          ? 'COMET SCOOP'
+                          : 'GAS SCOOP'}{' '}
                 {Math.round(cockpit.scoopProgress * 100)}% ·{' '}
                 {cockpit.scoopSourceName}
               </div>
             )}
+
+            {!cockpit.isDocked &&
+              !cockpit.scoopActive &&
+              cockpit.scoopScanRequired &&
+              cockpit.scoopSourceName && (
+                <div className="px-2.5 py-1 rounded-md border border-sky-400/45 bg-[#071828]/85 font-mono text-[10px] sm:text-[11px] text-sky-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap">
+                  <Radar className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                  SCAN TO DEPLOY PROBES · {cockpit.scoopSourceName}
+                </div>
+              )}
 
             {(cockpit.miningExtractionStatus === 'CARGO_FULL' ||
               cockpit.scoopCargoFull) && (

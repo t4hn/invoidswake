@@ -34,6 +34,7 @@ export interface RefineryFeedback {
 
 export interface RefineryDeckViewProps {
   state: UniverseState;
+  deckCode?: string;
   lastFeedback?: RefineryFeedback | null;
   onRefineMaterial: (recipeId: string, batches: number) => void;
   onCancelRefineryJob: (jobId: string) => void;
@@ -48,10 +49,12 @@ const GROUP_FILTERS: readonly {
   { id: 'INDUSTRIAL', label: 'Alloys & Parts' },
   { id: 'ENERGY_EXOTIC', label: 'Energy & Exotic' },
   { id: 'XENOBIO', label: 'Xenobiology' },
+  { id: 'SALVAGE', label: 'Salvage' },
 ];
 
 export const RefineryDeckView: React.FC<RefineryDeckViewProps> = ({
   state,
+  deckCode = 'DECK 04',
   lastFeedback = null,
   onRefineMaterial,
   onCancelRefineryJob,
@@ -78,13 +81,13 @@ export const RefineryDeckView: React.FC<RefineryDeckViewProps> = ({
           </div>
           <div>
             <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-orange-300">
-              Deck 04 · Industrial Refinery
+              {deckCode} · Industrial Refinery
             </div>
             <p className="text-xs text-slate-300 mt-0.5 max-w-xl">
-              Feed raw ores, ices, gases, exotics, and xenobiology into station
-              smelters. Each material has its own processing time—completed
-              units deposit automatically into the Warehouse, even while you
-              fly.
+              Feed raw ores, ices, gases, exotics, xenobiology, and derelict
+              salvage into station smelters. Each material has its own
+              processing time—completed units deposit automatically into the
+              Warehouse, even while you fly.
             </p>
           </div>
         </div>

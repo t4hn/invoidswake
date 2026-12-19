@@ -608,15 +608,19 @@ export function generatePoiDeposits(
     );
   }
 
-  // DENSE_NEBULA_POCKET
-  return sampleWeightedDeposits(
-    rng,
-    [
-      { resourceId: 'hydrogen', weight: 3.4, richBias: 0.2 },
-      { resourceId: 'helium', weight: 3.0, richBias: 0.18 },
-    ],
-    2,
-  );
+  if (poi.kind === 'DENSE_NEBULA_POCKET') {
+    return sampleWeightedDeposits(
+      rng,
+      [
+        { resourceId: 'hydrogen', weight: 3.4, richBias: 0.2 },
+        { resourceId: 'helium', weight: 3.0, richBias: 0.18 },
+      ],
+      2,
+    );
+  }
+
+  // Interactive salvage POIs (SURVEY_PROBE, DERELICT_WRECK, SIGNAL_CACHE) drop salvage/parts rather than mineral seams
+  return [];
 }
 
 /**

@@ -43,7 +43,22 @@ export type PlanetCategory =
 export type DeepSpacePoiKind =
   | 'ROGUE_PLANET'
   | 'COMET_CLUSTER'
-  | 'DENSE_NEBULA_POCKET';
+  | 'DENSE_NEBULA_POCKET'
+  | 'SURVEY_PROBE'
+  | 'DERELICT_WRECK'
+  | 'SIGNAL_CACHE';
+
+export type SalvagePoiKind =
+  | 'SURVEY_PROBE'
+  | 'DERELICT_WRECK'
+  | 'SIGNAL_CACHE';
+
+export type SalvageHazardKind =
+  | 'INTACT'
+  | 'UNSTABLE_CORE'
+  | 'ARMED_SCUTTLE';
+
+export type SalvagePoiResolution = 'LOOTED' | 'DETONATED';
 
 export type WaypointTargetKind =
   | 'STAR'
@@ -84,6 +99,13 @@ export type UiThemeId =
   | 'abyssal_crimson'
   | 'astral_violet';
 
+export type StationDeckLevelId =
+  | 'BRIDGE'
+  | 'SHIPYARD'
+  | 'REPAIR_UPGRADE'
+  | 'REFINERY'
+  | 'STORAGE';
+
 export interface SavedOptions {
   joystickSide: JoystickSide;
   radar: RadarSettings;
@@ -93,6 +115,7 @@ export interface SavedOptions {
   showEdgeIndicators: boolean;
   showOrbitSyncIndicator: boolean;
   uiTheme: UiThemeId;
+  stationDeckOrder: StationDeckLevelId[];
 }
 
 export interface Vec2 {

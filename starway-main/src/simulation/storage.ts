@@ -10,6 +10,7 @@ import {
   ProspectedSiteRecord,
   RadarSettings,
   ResourceDeposit,
+  SalvagePoiResolution,
   SavedOptions,
   SavedSectorDelta,
   SectorBookmark,
@@ -31,6 +32,10 @@ import {
 import { sanitizeRefineryJobs } from './refinery';
 import { sanitizeGalacticRoute } from './routing';
 import { sanitizeShipyardJobs } from './shipyard';
+import {
+  DEFAULT_STATION_DECK_ORDER,
+  sanitizeStationDeckOrder,
+} from './stationLayout';
 import {
   DEFAULT_UI_THEME,
   isValidUiThemeId,
@@ -75,7 +80,7 @@ import {
   START_GRID_Y,
 } from './worldGen';
 
-export const CURRENT_SAVE_VERSION = 8;
+export const CURRENT_SAVE_VERSION = 9;
 export const SAVE_STORAGE_KEY = 'helios_drift_save_v3';
 
 const LEGACY_SAVE_STORAGE_KEY = 'helios_drift_save_v2';
@@ -114,6 +119,7 @@ export const DEFAULT_SAVED_OPTIONS: SavedOptions = {
   showEdgeIndicators: true,
   showOrbitSyncIndicator: false,
   uiTheme: DEFAULT_UI_THEME,
+  stationDeckOrder: [...DEFAULT_STATION_DECK_ORDER],
 };
 
 export interface HydratedSaveResult {
@@ -147,6 +153,7 @@ function sanitizeOptions(raw: unknown, fallback?: SavedOptions): SavedOptions {
       showEdgeIndicators: base.showEdgeIndicators,
       showOrbitSyncIndicator: base.showOrbitSyncIndicator,
       uiTheme: base.uiTheme,
+      stationDeckOrder: sanitizeStationDeckOrder(base.stationDeckOrder),
     };
   }
 
@@ -194,6 +201,9 @@ function sanitizeOptions(raw: unknown, fallback?: SavedOptions): SavedOptions {
         ? raw.showOrbitSyncIndicator
         : base.showOrbitSyncIndicator,
     uiTheme: isValidUiThemeId(raw.uiTheme) ? raw.uiTheme : base.uiTheme,
+    stationDeckOrder: Array.isArray(raw.stationDeckOrder)
+      ? sanitizeStationDeckOrder(raw.stationDeckOrder)
+      : sanitizeStationDeckOrder(base.stationDeckOrder),
   };
 }
 
@@ -207,6 +217,7 @@ function readLegacyOptionsFromStorage(): SavedOptions {
     showEdgeIndicators: DEFAULT_SAVED_OPTIONS.showEdgeIndicators,
     showOrbitSyncIndicator: DEFAULT_SAVED_OPTIONS.showOrbitSyncIndicator,
     uiTheme: readStoredUiTheme(),
+    stationDeckOrder: [...DEFAULT_STATION_DECK_ORDER],
   };
   if (typeof window === 'undefined') return opts;
   try {
@@ -277,6 +288,24 @@ function sanitizeScannedBodyIds(raw: unknown): string[] {
     if (out.length >= 128) break;
   }
   return out;
+}
+
+function sanitizeSalvageStatesMap(
+  raw: unknown,
+): Record<string, SalvagePoiResolution> | undefined {
+  if (!isRecord(raw)) return undefined;
+  const out: Record<string, SalvagePoiResolution> = {};
+  let count = 0;
+  for (const [poiId, status] of Object.entries(raw)) {
+    const trimmed = poiId.trim().slice(0, 96);
+    if (!trimmed) continue;
+    if (status === 'LOOTED' || status === 'DETONATED') {
+      out[trimmed] = status;
+      count += 1;
+      if (count >= 32) break;
+    }
+  }
+  return count > 0 ? out : undefined;
 }
 
 function sanitizeResourceDeposits(raw: unknown): ResourceDeposit[] {
@@ -822,6 +851,11 @@ export function migrateSaveData(
         delta.scannedBodyIds = scannedBodyIds;
       }
 
+      const salvageStates = sanitizeSalvageStatesMap(entry.salvageStates);
+      if (salvageStates) {
+        delta.salvageStates = salvageStates;
+      }
+
       visitedAndScannedSectors[normKey] = delta;
     }
   }
@@ -922,6 +956,11 @@ export function serializeSaveData(
       delta.scannedBodyIds = [...scannedIds];
     }
 
+    const sectorSalvage = state.salvageStates?.[key];
+    if (sectorSalvage && Object.keys(sectorSalvage).length > 0) {
+      delta.salvageStates = { ...sectorSalvage };
+    }
+
     visitedAndScannedSectors[key] = delta;
   }
 
@@ -1007,6 +1046,10 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
   const restoredBioSightings: Record<string, BioSpeciesKind[]> = {};
   const restoredPhenomenonSightings: Record<string, CosmicPhenomenonKind[]> = {};
   const restoredScannedBodies: Record<string, string[]> = {};
+  const restoredSalvageStates: Record<
+    string,
+    Record<string, SalvagePoiResolution>
+  > = {};
 
   for (const delta of Object.values(save.visitedAndScannedSectors)) {
     const key = sectorKey(delta.q, delta.r);
@@ -1033,6 +1076,10 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
 
     if (delta.scannedBodyIds && delta.scannedBodyIds.length > 0) {
       restoredScannedBodies[key] = [...delta.scannedBodyIds];
+    }
+
+    if (delta.salvageStates && Object.keys(delta.salvageStates).length > 0) {
+      restoredSalvageStates[key] = { ...delta.salvageStates };
     }
   }
 
@@ -1210,6 +1257,12 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     bioSightings: restoredBioSightings,
     phenomenonSightings: restoredPhenomenonSightings,
     scannedBodies: restoredScannedBodies,
+    salvageStates: restoredSalvageStates,
+    activeSalvageFuses: [],
+    salvageBlastEffects: [],
+    lastSalvageEvent: null,
+    lastSalvageDetonationEvent: null,
+    salvageFuseAlarmCounter: 0,
     logbook: restoredLogbook,
     scanner: createInitialScannerState(),
     ecology: restoredEcology,

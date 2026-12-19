@@ -70,7 +70,7 @@ export const SURVEY_MILESTONES: readonly SurveyMilestone[] = [
   {
     id: 'master',
     title: 'Master of the Wake',
-    requiredCount: 32,
+    requiredCount: 35,
     summary: 'Complete the entire galactic field guide.',
   },
 ];
@@ -332,6 +332,39 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     fieldHint: 'Explore starless Deep Space sectors inside Nebula Regions.',
     typicalResources: ['hydrogen', 'helium'],
   },
+  {
+    id: 'POI_SURVEY_PROBE',
+    category: 'WORLDS_BELTS',
+    title: 'Abandoned Survey Probe',
+    subtitle: 'Drifting Telemetry Relay',
+    accentColor: '#38BDF8',
+    description:
+      'An automated frontier cartography drone left adrift on low-power standby. Recovering its frame yields Damaged Avionics, Hull Scrap, and occasional intact relays—scan first to check battery stability.',
+    fieldHint: 'Found in outer orbits, deep space corridors, and anomaly fringes.',
+    typicalResources: [],
+  },
+  {
+    id: 'POI_DERELICT_WRECK',
+    category: 'WORLDS_BELTS',
+    title: 'Derelict Wreck',
+    subtitle: 'Stripped Deep-Space Hulk',
+    accentColor: '#F59E0B',
+    description:
+      'The fractured hull of a lost freighter or corvette, often wedged near asteroid belts or Swarmer territory. Rich in Hull Scrap, Fused Power Cores, and refined alloys—watch for unstable reactors.',
+    fieldHint: 'Search asteroid belt perimeters, Swarmer fringes, and deep space.',
+    typicalResources: [],
+  },
+  {
+    id: 'POI_SIGNAL_CACHE',
+    category: 'WORLDS_BELTS',
+    title: 'Signal Cache',
+    subtitle: 'Encrypted Dead-Drop Vault',
+    accentColor: '#C084FC',
+    description:
+      'A shielded smuggling pod or emergency black-box vault broadcasting a faint encrypted pulse. Carries high-value salvage and rare refined parts, but a small fraction are armed with tamper-triggered scuttle charges.',
+    fieldHint: 'Seek faint transponders in Deep Space voids, nebulae, and storm fringes.',
+    typicalResources: [],
+  },
 
   // ===================== COSMIC PHENOMENA (5) =====================
   {
@@ -511,6 +544,12 @@ export function getPoiArchetypeId(kind: DeepSpacePoiKind): LogbookArchetypeId {
       return 'POI_COMET_CLUSTER';
     case 'DENSE_NEBULA_POCKET':
       return 'POI_DENSE_NEBULA_POCKET';
+    case 'SURVEY_PROBE':
+      return 'POI_SURVEY_PROBE';
+    case 'DERELICT_WRECK':
+      return 'POI_DERELICT_WRECK';
+    case 'SIGNAL_CACHE':
+      return 'POI_SIGNAL_CACHE';
   }
 }
 

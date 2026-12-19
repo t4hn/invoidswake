@@ -12,8 +12,14 @@ import {
 import {
   ShipHullType,
   ShipUpgradeSlotId,
+  StationDeckLevelId,
   UniverseState,
 } from '../../types/universe';
+import {
+  DEFAULT_STATION_DECK_ORDER,
+  formatStationDeckCode,
+  sanitizeStationDeckOrder,
+} from '../../simulation/stationLayout';
 import { BridgeDeckView } from './BridgeDeckView';
 import {
   RefineryDeckView,
@@ -42,11 +48,13 @@ export interface StationModalProps {
   isOpen: boolean;
   initialTab?: OutpostTab;
   state: UniverseState;
+  deckOrder?: readonly StationDeckLevelId[];
   lastTransferFeedback?: StorageTransferFeedback | null;
   lastRefineryFeedback?: RefineryFeedback | null;
   lastRepairUpgradeFeedback?: RepairUpgradeFeedback | null;
   lastShipyardFeedback?: ShipyardFeedback | null;
   onClose: () => void;
+  onChangeDeckOrder?: (nextOrder: StationDeckLevelId[]) => void;
   onBoardShip: (shipId: string) => void;
   onRenameShip: (shipId: string, newName: string) => void;
   onConstructShip: (hullType: ShipHullType) => void;
@@ -69,63 +77,51 @@ export interface StationModalProps {
 }
 
 const DECK_META: Record<
-  Exclude<StationDeckId, 'HUB'>,
+  StationDeckLevelId,
   {
-    code: string;
     label: string;
     shortLabel: string;
     icon: React.ComponentType<{ className?: string }>;
   }
 > = {
   BRIDGE: {
-    code: 'DECK 01',
     label: 'Command Bridge',
     shortLabel: 'Bridge',
     icon: Compass,
   },
   SHIPYARD: {
-    code: 'DECK 02',
     label: 'Shipyard Hangar',
     shortLabel: 'Shipyard',
     icon: Rocket,
   },
   REPAIR_UPGRADE: {
-    code: 'DECK 03',
     label: 'Repair & Upgrade Bay',
     shortLabel: 'Repair / Mod',
     icon: Wrench,
   },
   REFINERY: {
-    code: 'DECK 04',
     label: 'Refinery & Processing',
     shortLabel: 'Refinery',
     icon: Flame,
   },
   STORAGE: {
-    code: 'DECK 05',
     label: 'Storage Bays',
     shortLabel: 'Storage',
     icon: Package,
   },
 };
 
-const QUICK_DECK_ORDER: readonly Exclude<StationDeckId, 'HUB'>[] = [
-  'BRIDGE',
-  'SHIPYARD',
-  'REPAIR_UPGRADE',
-  'REFINERY',
-  'STORAGE',
-];
-
 export const StationModal: React.FC<StationModalProps> = ({
   isOpen,
   initialTab = 'HUB',
   state,
+  deckOrder = DEFAULT_STATION_DECK_ORDER,
   lastTransferFeedback = null,
   lastRefineryFeedback = null,
   lastRepairUpgradeFeedback = null,
   lastShipyardFeedback = null,
   onClose,
+  onChangeDeckOrder,
   onBoardShip,
   onRenameShip,
   onConstructShip,
@@ -171,6 +167,11 @@ export const StationModal: React.FC<StationModalProps> = ({
     state.homeBase?.stationName ??
     'Frontier Outpost';
 
+  const resolvedDeckOrder = sanitizeStationDeckOrder(deckOrder);
+  const currentDeckIndex =
+    activeDeck !== 'HUB' ? resolvedDeckOrder.indexOf(activeDeck) : -1;
+  const currentDeckCode =
+    currentDeckIndex >= 0 ? formatStationDeckCode(currentDeckIndex) : null;
   const currentDeckMeta = activeDeck !== 'HUB' ? DECK_META[activeDeck] : null;
 
   return (
@@ -205,8 +206,8 @@ export const StationModal: React.FC<StationModalProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber-300/90">
-                  {currentDeckMeta
-                    ? `${stationLabel} · ${currentDeckMeta.code}`
+                  {currentDeckMeta && currentDeckCode
+                    ? `${stationLabel} · ${currentDeckCode}`
                     : 'Frontier Outpost Station'}
                 </span>
                 {isDocked && (
@@ -251,7 +252,7 @@ export const StationModal: React.FC<StationModalProps> = ({
             aria-label="Station deck switcher"
             className="px-4 sm:px-5 py-2 border-b border-slate-800/80 bg-ui-band/70 flex items-center gap-1.5 overflow-x-auto shrink-0"
           >
-            {QUICK_DECK_ORDER.map((deckId) => {
+            {resolvedDeckOrder.map((deckId) => {
               const meta = DECK_META[deckId];
               const Icon = meta.icon;
               const isCurrent = activeDeck === deckId;
@@ -280,7 +281,9 @@ export const StationModal: React.FC<StationModalProps> = ({
             <StationHubView
               state={state}
               stationLabel={stationLabel}
+              deckOrder={resolvedDeckOrder}
               onSelectDeck={(deck) => setActiveDeck(deck)}
+              onChangeDeckOrder={(nextOrder) => onChangeDeckOrder?.(nextOrder)}
             />
           )}
 
@@ -314,6 +317,9 @@ export const StationModal: React.FC<StationModalProps> = ({
           {activeDeck === 'REFINERY' && (
             <RefineryDeckView
               state={state}
+              deckCode={formatStationDeckCode(
+                resolvedDeckOrder.indexOf('REFINERY'),
+              )}
               lastFeedback={lastRefineryFeedback}
               onRefineMaterial={onRefineMaterial}
               onCancelRefineryJob={onCancelRefineryJob}

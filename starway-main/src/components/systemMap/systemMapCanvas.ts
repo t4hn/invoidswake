@@ -6,6 +6,10 @@ import {
 import { drawShipHullMiniSilhouette } from "../../canvas/renderer";
 import { getCurrentSector } from "../../simulation/engine";
 import {
+  getSalvagePoiStatus,
+  isSalvagePoiKind,
+} from "../../simulation/salvageCatalog";
+import {
   getHexVertices,
   HEX_EDGE_DEFS,
 } from "../../simulation/hexMath";
@@ -436,10 +440,14 @@ export function renderSystemMapFrame({
             ctx.fillText(curOutpost.stationName, ox, oy + 9);
           }
 
-          // Deep-Space Natural POIs
+          // Deep-Space Natural & Salvage POIs
           for (const poi of curSector.pois) {
             const px = toScreenX(poi.x);
             const py = toScreenY(poi.y);
+            const salvagePoi = isSalvagePoiKind(poi.kind);
+            const salvageStatus = salvagePoi
+              ? getSalvagePoiStatus(state.salvageStates, curSector.key, poi.id)
+              : null;
             const pr = Math.max(5.5, Math.min(12, poi.radius * z));
             const isWp =
               state.activeWaypoint?.targetKind === 'POI' &&
@@ -447,10 +455,21 @@ export function renderSystemMapFrame({
 
             ctx.save();
             ctx.translate(px, py);
+            ctx.globalAlpha = salvageStatus ? 0.42 : 1;
             ctx.rotate(Math.PI / 4);
-            ctx.fillStyle = poi.color;
+            ctx.fillStyle = salvageStatus ? '#64748B' : poi.color;
             ctx.fillRect(-pr * 0.65, -pr * 0.65, pr * 1.3, pr * 1.3);
             ctx.restore();
+
+            if (salvagePoi && !salvageStatus) {
+              ctx.strokeStyle = poi.color;
+              ctx.globalAlpha = 0.5;
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.arc(px, py, pr + 3.5, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.globalAlpha = 1;
+            }
 
             if (isWp) {
               ctx.strokeStyle = '#34D399';
@@ -460,7 +479,11 @@ export function renderSystemMapFrame({
               ctx.stroke();
             }
 
-            ctx.fillStyle = isWp ? '#6EE7B7' : 'rgba(203, 213, 225, 0.8)';
+            ctx.fillStyle = isWp
+              ? '#6EE7B7'
+              : salvageStatus
+                ? 'rgba(148, 163, 184, 0.5)'
+                : 'rgba(203, 213, 225, 0.8)';
             ctx.fillText(poi.name, px, py + pr + 6);
           }
 

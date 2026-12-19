@@ -3,6 +3,10 @@ import { Zap } from 'lucide-react';
 import { UniverseState } from '../types/universe';
 import { drawShipHullMiniSilhouette } from '../canvas/renderer';
 import { getCurrentSector } from '../simulation/engine';
+import {
+  getSalvagePoiStatus,
+  isSalvagePoiKind,
+} from '../simulation/salvageCatalog';
 import { getHexVertices } from '../simulation/hexMath';
 import {
   getActiveShipSpec,
@@ -247,15 +251,34 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = ({
           }
         }
 
-        // Nearby Natural POIs
+        // Nearby Natural & Salvage POIs
         for (const poi of sector.pois) {
+          const salvagePoi = isSalvagePoiKind(poi.kind);
+          const salvageStatus = salvagePoi
+            ? getSalvagePoiStatus(state.salvageStates, sector.key, poi.id)
+            : null;
+          if (salvageStatus !== null) continue;
+
           const dx = (poi.x - sx0) * scale;
           const dy = (poi.y - sy0) * scale;
           if (dx * dx + dy * dy <= maxR * maxR) {
+            const hasFuse = state.activeSalvageFuses?.some(
+              (f) => f.poiId === poi.id,
+            );
             ctx.save();
             ctx.translate(half + dx, half + dy);
+            if (salvagePoi) {
+              const p = 0.5 + 0.5 * Math.sin(state.worldTime * (hasFuse ? 12 : 4) + poi.pulseOffset);
+              ctx.strokeStyle = hasFuse ? '#FB7185' : poi.color;
+              ctx.globalAlpha = 0.35 + p * 0.5;
+              ctx.lineWidth = 1.1;
+              ctx.beginPath();
+              ctx.arc(0, 0, 4.4 + p * 1.8, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.globalAlpha = 1;
+            }
             ctx.rotate(Math.PI / 4);
-            ctx.fillStyle = poi.color;
+            ctx.fillStyle = hasFuse ? '#FB7185' : poi.color;
             ctx.fillRect(-2.4, -2.4, 4.8, 4.8);
             ctx.restore();
           }

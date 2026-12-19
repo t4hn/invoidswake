@@ -20,6 +20,11 @@ import {
 import { renderSystemMapFrame } from './systemMap/systemMapCanvas';
 import { getCurrentSector } from '../simulation/engine';
 import {
+  formatSalvagePoiKindName,
+  getSalvagePoiStatus,
+  isSalvagePoiKind,
+} from '../simulation/salvageCatalog';
+import {
   getHexVertices,
   HEX_EDGE_DEFS,
   SECTOR_HEX_RADIUS,
@@ -217,8 +222,20 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
       }
     }
     for (const poi of sector.pois) {
-      const kindLabel =
-        poi.kind === 'ROGUE_PLANET'
+      const salvageStatus = isSalvagePoiKind(poi.kind)
+        ? getSalvagePoiStatus(initialState?.salvageStates, sector.key, poi.id)
+        : null;
+      const kindLabel = isSalvagePoiKind(poi.kind)
+        ? `${formatSalvagePoiKindName(poi.kind)}${
+            salvageStatus === 'LOOTED'
+              ? ' · Salvaged'
+              : salvageStatus === 'DETONATED'
+                ? ' · Detonated'
+                : poi.salvageContext
+                  ? ` · ${poi.salvageContext}`
+                  : ''
+          }`
+        : poi.kind === 'ROGUE_PLANET'
           ? 'Rogue Planet'
           : poi.kind === 'COMET_CLUSTER'
             ? 'Comet Cluster'
@@ -228,11 +245,11 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
         id: poi.id,
         label: poi.name,
         sublabel: kindLabel,
-        color: poi.color,
+        color: salvageStatus ? '#64748B' : poi.color,
       });
     }
     return list;
-  }, [sector, sectorOutpost, activePhenomenaList, activeCometsList]);
+  }, [sector, sectorOutpost, activePhenomenaList, activeCometsList, initialState?.salvageStates]);
 
   const computeFitZoom = useCallback((w: number, h: number) => {
     const minDim = Math.max(180, Math.min(w, h));

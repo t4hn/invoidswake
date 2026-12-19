@@ -1,0 +1,288 @@
+import { MutableRefObject, RefObject, useEffect } from 'react';
+import {
+  getDockedOutpostScreenBounds,
+  renderUniverse,
+} from '../canvas/renderer';
+import {
+  advanceWorldTimeOnly,
+  tickRefineryJobs,
+  tickShipyardJobs,
+  updateSimulation,
+} from '../simulation/engine';
+import { SavedOptions, UniverseState } from '../types/universe';
+import {
+  buildCockpitSnapshot,
+  CockpitSnapshot,
+  GameScreen,
+} from './cockpitSnapshot';
+import { FrameEventContext } from './useAudioSync';
+import { ViewportSize } from './useCanvasResize';
+import { FlightInputState } from './useFlightInput';
+
+export interface TitleTransitionState {
+  active: boolean;
+  startMs: number;
+  durationMs: number;
+}
+
+export interface OverlayOpenRefs {
+  drawerOpenRef: RefObject<boolean>;
+  shipyardOpenRef: RefObject<boolean>;
+  scannerOpenRef: RefObject<boolean>;
+  logbookOpenRef: RefObject<boolean>;
+  cargoOpenRef: RefObject<boolean>;
+  mapOpenRef: RefObject<boolean>;
+  systemMapOpenRef: RefObject<boolean>;
+  galaxyModalOpenRef: RefObject<boolean>;
+}
+
+export interface UseGameLoopParams {
+  universeRef: MutableRefObject<UniverseState>;
+  canvasRef: RefObject<HTMLCanvasElement | null>;
+  viewportSizeRef: RefObject<ViewportSize>;
+  outpostHitBtnRef: RefObject<HTMLButtonElement | null>;
+  optionsRef: RefObject<SavedOptions>;
+  inputRef: MutableRefObject<FlightInputState>;
+  screenRef: MutableRefObject<GameScreen>;
+  titleTransitionRef: MutableRefObject<TitleTransitionState>;
+  overlayRefs: OverlayOpenRefs;
+  setScreen: (screen: GameScreen) => void;
+  setCockpit: (snapshot: CockpitSnapshot) => void;
+  scheduleAutoSave: (stateOverride?: UniverseState) => void;
+  processFrameEvents: (state: UniverseState, ctx: FrameEventContext) => void;
+}
+
+/**
+ * Isolated 60fps simulation and HTML5 canvas render loop.
+ * Advances simulation/world-time, ticks background station queues, dispatches
+ * frame audio/event sync, draws the universe canvas, and throttles HUD + autosave updates.
+ */
+export function useGameLoop({
+  universeRef,
+  canvasRef,
+  viewportSizeRef,
+  outpostHitBtnRef,
+  optionsRef,
+  inputRef,
+  screenRef,
+  titleTransitionRef,
+  overlayRefs,
+  setScreen,
+  setCockpit,
+  scheduleAutoSave,
+  processFrameEvents,
+}: UseGameLoopParams): void {
+  const {
+    drawerOpenRef,
+    shipyardOpenRef,
+    scannerOpenRef,
+    logbookOpenRef,
+    cargoOpenRef,
+    mapOpenRef,
+    systemMapOpenRef,
+    galaxyModalOpenRef,
+  } = overlayRefs;
+
+  useEffect(() => {
+    let rafId = 0;
+    let lastTimestamp = performance.now();
+    let cockpitTimer = 0;
+    let saveTimer = 0;
+
+    const tick = (now: number) => {
+      const rawDt = (now - lastTimestamp) / 1000;
+      lastTimestamp = now;
+      const dt = Math.min(Math.max(rawDt, 0), 0.05);
+
+      const currentScreen = screenRef.current;
+      let titleShowcaseBlend = 0;
+      if (currentScreen === 'TITLE_MENU') {
+        titleShowcaseBlend = 1;
+      } else if (currentScreen === 'TRANSITIONING') {
+        const tr = titleTransitionRef.current;
+        const rawProgress =
+          tr.durationMs > 0
+            ? Math.min(1, Math.max(0, (now - tr.startMs) / tr.durationMs))
+            : 1;
+        const eased = 1 - Math.pow(1 - rawProgress, 3);
+        titleShowcaseBlend = 1 - eased;
+        if (rawProgress >= 1) {
+          tr.active = false;
+          screenRef.current = 'PLAYING';
+          titleShowcaseBlend = 0;
+          setScreen('PLAYING');
+        }
+      }
+
+      const isPlaying = screenRef.current === 'PLAYING';
+      const systemMapActive = systemMapOpenRef.current;
+      const scannerActive = scannerOpenRef.current;
+      const overlayActive =
+        mapOpenRef.current ||
+        drawerOpenRef.current ||
+        shipyardOpenRef.current ||
+        scannerActive ||
+        logbookOpenRef.current ||
+        cargoOpenRef.current ||
+        systemMapActive ||
+        galaxyModalOpenRef.current;
+      const controlsActive = isPlaying && !overlayActive;
+
+      const inp = inputRef.current;
+      let moveX = 0;
+      let moveY = 0;
+      if (controlsActive) {
+        moveX = inp.joyX !== 0 || inp.joyY !== 0 ? inp.joyX : inp.keyX;
+        moveY = inp.joyX !== 0 || inp.joyY !== 0 ? inp.joyY : inp.keyY;
+      }
+
+      const cruiseToggleJustPressed = controlsActive && inp.cruiseToggleQueued;
+      if (inp.cruiseToggleQueued) {
+        inp.cruiseToggleQueued = false;
+      }
+
+      let nextState: UniverseState;
+      if (!isPlaying || systemMapActive || scannerActive) {
+        // Keep planetary orbits and active sensor pulse waves alive during Title Showcase,
+        // Glide Transition, System Map, and Scanner App while keeping the ship parked safely
+        nextState = advanceWorldTimeOnly(universeRef.current, dt);
+      } else if (overlayActive) {
+        // Pause flight simulation cleanly while Station, Cargo, Logbook, or Star Chart overlays are active
+        nextState = universeRef.current;
+      } else {
+        nextState = updateSimulation(universeRef.current, dt, {
+          moveX,
+          moveY,
+          shiftBoostHeld: controlsActive && inp.shiftBoostHeld,
+          cruiseToggleJustPressed,
+          miningBeamHeld: controlsActive && inp.miningBeamHeld,
+        });
+      }
+
+      // Keep active Refinery & Shipyard construction timers running smoothly even while menus/overlays are open
+      if (isPlaying && (overlayActive || systemMapActive || scannerActive)) {
+        if (nextState.refineryJobs.length > 0) {
+          const refineryTick = tickRefineryJobs(
+            nextState.refineryJobs,
+            nextState.outpostWarehouse,
+            dt,
+          );
+          nextState = {
+            ...nextState,
+            outpostWarehouse: refineryTick.nextWarehouse,
+            refineryJobs: refineryTick.nextJobs,
+            refineryCompletedCounter:
+              nextState.refineryCompletedCounter +
+              refineryTick.completedBatchesCount,
+          };
+        }
+        if (nextState.shipyardJobs.length > 0) {
+          const shipyardTick = tickShipyardJobs(
+            nextState.shipyardJobs,
+            nextState.hangarShips,
+            nextState.eventCounter,
+            dt,
+          );
+          nextState = {
+            ...nextState,
+            hangarShips: shipyardTick.nextHangarShips,
+            eventCounter: shipyardTick.nextEventCounter,
+            shipyardJobs: shipyardTick.nextJobs,
+            shipyardCompletedCounter:
+              nextState.shipyardCompletedCounter + shipyardTick.completedCount,
+            lastShipyardCompletedEvent:
+              shipyardTick.lastCompletedEvent ??
+              nextState.lastShipyardCompletedEvent,
+          };
+        }
+      }
+      universeRef.current = nextState;
+
+      // Sync audio cues, event toasts, and reactive UI snapshots
+      processFrameEvents(nextState, {
+        controlsActive,
+        now,
+        shipyardOpen: shipyardOpenRef.current,
+        screen: screenRef.current,
+        overlayActive,
+      });
+
+      // Draw frame directly to canvas (unobstructed full screen: topHudHeight = 10)
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          const { width, height } = viewportSizeRef.current;
+          renderUniverse(ctx, nextState, width, height, {
+            titleScreenMode: titleShowcaseBlend >= 0.995,
+            titleShowcaseBlend,
+            topHudHeight: 10,
+            showGridGuides: optionsRef.current.showGridGuides,
+            showOrbitalPaths: optionsRef.current.showOrbitalPaths,
+            showEdgeIndicators: optionsRef.current.showEdgeIndicators,
+          });
+
+          // Keep the interactive Frontier Outpost hit-target synced to its live screen position while docked
+          const outpostBtn = outpostHitBtnRef.current;
+          if (outpostBtn) {
+            const bounds =
+              controlsActive && nextState.ship.isDocked
+                ? getDockedOutpostScreenBounds(nextState, width, height)
+                : null;
+            if (bounds) {
+              const size = Math.round(bounds.radius * 2);
+              outpostBtn.style.width = `${size}px`;
+              outpostBtn.style.height = `${size}px`;
+              outpostBtn.style.transform = `translate3d(${Math.round(bounds.x - bounds.radius)}px, ${Math.round(bounds.y - bounds.radius)}px, 0)`;
+              outpostBtn.style.pointerEvents = 'auto';
+            } else {
+              outpostBtn.style.transform = 'translate3d(-9999px, -9999px, 0)';
+              outpostBtn.style.pointerEvents = 'none';
+            }
+          }
+        }
+      }
+
+      // Throttled HUD snapshot (~15Hz) + debounced periodic flight auto-save (~10s)
+      cockpitTimer += dt;
+      if (isPlaying && !overlayActive && cockpitTimer >= 0.066) {
+        cockpitTimer = 0;
+        setCockpit(buildCockpitSnapshot(nextState));
+      }
+
+      saveTimer += dt;
+      if (isPlaying && saveTimer >= 10) {
+        saveTimer = 0;
+        scheduleAutoSave(nextState);
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [
+    universeRef,
+    canvasRef,
+    viewportSizeRef,
+    outpostHitBtnRef,
+    optionsRef,
+    inputRef,
+    screenRef,
+    titleTransitionRef,
+    drawerOpenRef,
+    shipyardOpenRef,
+    scannerOpenRef,
+    logbookOpenRef,
+    cargoOpenRef,
+    mapOpenRef,
+    systemMapOpenRef,
+    galaxyModalOpenRef,
+    setScreen,
+    setCockpit,
+    scheduleAutoSave,
+    processFrameEvents,
+  ]);
+}

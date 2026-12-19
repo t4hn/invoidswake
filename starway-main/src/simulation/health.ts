@@ -4,6 +4,7 @@ import {
   ResourceId,
   ShipDamageCause,
   ShipDeathEvent,
+  ShipHullType,
   UniverseState,
   WarehouseInventory,
 } from '../types/universe';
@@ -76,6 +77,8 @@ export function formatDamageCauseLabel(cause: ShipDamageCause): string {
       return 'Relativistic Pulsar Beam';
     case 'BLACK_HOLE':
       return 'Event Horizon Tidal Stress';
+    case 'DERELICT_DETONATION':
+      return 'Derelict Core Detonation';
   }
 }
 
@@ -155,6 +158,14 @@ export function computeAsteroidImpactDamage(impactSpeed: number): number {
   return Math.min(110, 8 + safeSpeed * 0.065);
 }
 
+const HULL_REPAIR_CLASS_SCALE: Readonly<Record<ShipHullType, number>> = {
+  VANGUARD_DART: 1.0,
+  HELIOS_SURVEYOR: 1.35,
+  ATLAS_FREIGHTER: 1.6,
+  AEGIS_CARTOGRAPHER: 1.85,
+  HEAVY_CRUISER: 2.2,
+};
+
 /**
  * Calculates balanced, resource-backed hull repair costs at the Home Outpost.
  * Uses common structural ores (Iron, Aluminium, and Copper for heavier structural damage).
@@ -176,15 +187,7 @@ export function calculateHullRepairCost(ship: OwnedShip): HullRepairQuote {
     };
   }
 
-  // Normalized hull class weight: Dart 1.0, Surveyor 1.35, Cartographer 1.85, Valkyrie OP 2.2
-  const classScale =
-    ship.hullType === 'VANGUARD_DART'
-      ? 1.0
-      : ship.hullType === 'HELIOS_SURVEYOR'
-        ? 1.35
-        : ship.hullType === 'AEGIS_CARTOGRAPHER'
-          ? 1.85
-          : 2.2;
+  const classScale = HULL_REPAIR_CLASS_SCALE[ship.hullType];
 
   const ironQty = Math.max(1, Math.ceil(missingRatio * 14 * classScale));
   const costs: HullRepairCostItem[] = [{ itemId: 'iron_ore', quantity: ironQty }];
@@ -497,6 +500,8 @@ export function respawnShipAtHomeBase(state: UniverseState): UniverseState {
     hangarShips: nextHangarShips,
     activeWaypoint: sectorChanged ? null : state.activeWaypoint,
     asteroidNodes: sectorChanged ? {} : state.asteroidNodes,
+    activeSalvageFuses: sectorChanged ? [] : state.activeSalvageFuses,
+    salvageBlastEffects: sectorChanged ? [] : state.salvageBlastEffects,
     miningPickups: [],
     particles: [],
     particleAccumulator: 0,

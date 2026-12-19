@@ -472,35 +472,187 @@ export function drawProximityScoopEffect(
     ctx.stroke();
   }
 
-  // 2. Flowing motes drawn inward from the source direction toward the ship
+  // 2. Orbital Extraction Probes / Surface Mining Drones OR Flowing Scoop Motes
   if (!scoop.cargoFull) {
     const dx = scoop.sourceX - ship.x;
     const dy = scoop.sourceY - ship.y;
     const dist = Math.hypot(dx, dy);
-    const streamLen = Math.min(Math.max(dist, 55), 190);
     const dirX = dist > 1 ? dx / dist : Math.cos(ship.angle);
     const dirY = dist > 1 ? dy / dist : Math.sin(ship.angle);
     const perpX = -dirY;
     const perpY = dirX;
 
-    const moteCount = 7;
-    ctx.fillStyle = accent;
-    for (let i = 0; i < moteCount; i++) {
-      const phase = ((worldTime * 0.95 + i / moteCount) % 1 + 1) % 1;
-      // Travel inward from streamLen -> 14 u
-      const r = streamLen * (1 - phase) + 14 * phase;
-      const sway =
-        Math.sin(phase * Math.PI * 2 + i * 1.7 + worldTime * 2.4) *
-        (1 - phase) *
-        18;
-      const mx = ship.x + dirX * r + perpX * sway;
-      const my = ship.y + dirY * r + perpY * sway;
-      const alpha = Math.sin(phase * Math.PI) * 0.78;
-      const size = (1.6 + (1 - phase) * 1.4) * invZoom;
-      ctx.globalAlpha = alpha;
+    if (scoop.mode === 'ORBITAL_PROBE') {
+      // Surface landing point on the planet/moon rim facing the ship
+      const bodyRadius = Math.max(0, scoop.sourceRadius ?? 0);
+      const surfaceDist = Math.max(32, dist - bodyRadius);
+      const surfaceX = ship.x + dirX * surfaceDist;
+      const surfaceY = ship.y + dirY * surfaceDist;
+
+      // Subtle dashed orbital telemetry tether between ship and surface extraction zone
+      ctx.save();
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.24)';
+      ctx.lineWidth = 1.2 * invZoom;
+      ctx.setLineDash([5 * invZoom, 6 * invZoom]);
       ctx.beginPath();
-      ctx.arc(mx, my, size, 0, Math.PI * 2);
+      ctx.moveTo(ship.x + dirX * 26, ship.y + dirY * 26);
+      ctx.lineTo(surfaceX, surfaceY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Pulsing surface drill site reticle on the planet/moon crust
+      const drillPulse = 0.7 + 0.3 * Math.sin(worldTime * 11);
+      const siteR = Math.max(6, 6.5 * invZoom);
+      ctx.strokeStyle = `rgba(251, 191, 36, ${(0.55 * drillPulse).toFixed(3)})`;
+      ctx.lineWidth = 1.3 * invZoom;
+      ctx.beginPath();
+      ctx.arc(surfaceX, surfaceY, siteR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Tiny drilling spark glow at the surface contact
+      const sparkGrad = ctx.createRadialGradient(
+        surfaceX,
+        surfaceY,
+        0.5,
+        surfaceX,
+        surfaceY,
+        siteR * 1.4,
+      );
+      sparkGrad.addColorStop(0, `rgba(254, 240, 138, ${(0.85 * drillPulse).toFixed(3)})`);
+      sparkGrad.addColorStop(0.5, `rgba(245, 158, 11, ${(0.42 * drillPulse).toFixed(3)})`);
+      sparkGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = sparkGrad;
+      ctx.beginPath();
+      ctx.arc(surfaceX, surfaceY, siteR * 1.4, 0, Math.PI * 2);
       ctx.fill();
+
+      // 3 autonomous Surface Mining Drones cycling: outbound -> drilling -> inbound with cargo
+      const droneCount = 3;
+      for (let i = 0; i < droneCount; i++) {
+        const cycle = ((worldTime * 0.42 + i / droneCount) % 1 + 1) % 1;
+        const laneSign = i % 2 === 0 ? 1 : -1;
+        let tAlong: number; // 0 = ship, 1 = surface
+        let lateralOffset: number;
+        let carryingCargo = false;
+        let drilling = false;
+
+        if (cycle < 0.38) {
+          // Outbound descent from ship to surface
+          const u = cycle / 0.38;
+          tAlong = u;
+          lateralOffset = Math.sin(u * Math.PI) * 16 * laneSign;
+        } else if (cycle < 0.62) {
+          // Hovering & drilling on the surface rim
+          const u = (cycle - 0.38) / 0.24;
+          tAlong = 0.98;
+          lateralOffset = (Math.sin(u * Math.PI * 4) * 4 + 6 * laneSign);
+          drilling = true;
+        } else {
+          // Inbound return carrying glowing mineral/ice pod
+          const u = (cycle - 0.62) / 0.38;
+          tAlong = 1 - u;
+          lateralOffset = -Math.sin(u * Math.PI) * 16 * laneSign;
+          carryingCargo = true;
+        }
+
+        const alongDist = 20 + tAlong * Math.max(12, surfaceDist - 20);
+        const mx = ship.x + dirX * alongDist + perpX * lateralOffset;
+        const my = ship.y + dirY * alongDist + perpY * lateralOffset;
+        const droneSize = Math.max(2.6, 2.8 * invZoom);
+
+        // Micro-laser flash while drilling
+        if (drilling) {
+          ctx.strokeStyle = 'rgba(253, 224, 71, 0.78)';
+          ctx.lineWidth = 1.1 * invZoom;
+          ctx.beginPath();
+          ctx.moveTo(mx, my);
+          ctx.lineTo(surfaceX + perpX * (laneSign * 4), surfaceY + perpY * (laneSign * 4));
+          ctx.stroke();
+        }
+
+        // Drone chassis diamond
+        ctx.fillStyle = carryingCargo ? '#FDE68A' : '#E2E8F0';
+        ctx.beginPath();
+        ctx.moveTo(mx + dirX * droneSize * 1.2, my + dirY * droneSize * 1.2);
+        ctx.lineTo(mx + perpX * droneSize * 0.8, my + perpY * droneSize * 0.8);
+        ctx.lineTo(mx - dirX * droneSize * 1.0, my - dirY * droneSize * 1.0);
+        ctx.lineTo(mx - perpX * droneSize * 0.8, my - perpY * droneSize * 0.8);
+        ctx.closePath();
+        ctx.fill();
+
+        // Glowing cargo pod / thruster beacon
+        ctx.fillStyle = carryingCargo ? accent : '#38BDF8';
+        ctx.beginPath();
+        ctx.arc(mx, my, droneSize * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (scoop.mode === 'SALVAGE_TETHER') {
+      // Dual electromagnetic grapple tether + salvage motes streaming from wreck to ship
+      ctx.save();
+      const targetR = Math.max(12, scoop.sourceRadius ?? 24);
+      const anchorDist = Math.max(24, dist - targetR * 0.65);
+      const ax = ship.x + dirX * anchorDist;
+      const ay = ship.y + dirY * anchorDist;
+
+      // Twin tether cables
+      for (const side of [-1, 1]) {
+        const offset = 7 * side;
+        ctx.strokeStyle = accent;
+        ctx.globalAlpha = 0.52;
+        ctx.lineWidth = 1.6 * invZoom;
+        ctx.setLineDash([6 * invZoom, 5 * invZoom]);
+        ctx.lineDashOffset = worldTime * 28;
+        ctx.beginPath();
+        ctx.moveTo(ship.x + dirX * 18 + perpX * offset, ship.y + dirY * 18 + perpY * offset);
+        ctx.lineTo(ax + perpX * (offset * 1.4), ay + perpY * (offset * 1.4));
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // Target grapple lock reticle
+      const lockPulse = 0.7 + 0.3 * Math.sin(worldTime * 14);
+      ctx.strokeStyle = accent;
+      ctx.globalAlpha = 0.75 * lockPulse;
+      ctx.lineWidth = 1.6 * invZoom;
+      ctx.beginPath();
+      ctx.arc(scoop.sourceX, scoop.sourceY, targetR + 9, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Salvaged component pods streaming back to ship
+      ctx.fillStyle = '#FEF3C7';
+      for (let i = 0; i < 4; i++) {
+        const phase = ((worldTime * 1.2 + i * 0.25) % 1 + 1) % 1;
+        const along = anchorDist * (1 - phase) + 18 * phase;
+        const px = ship.x + dirX * along;
+        const py = ship.y + dirY * along;
+        ctx.globalAlpha = Math.sin(phase * Math.PI) * 0.9;
+        ctx.beginPath();
+        ctx.arc(px, py, 2.8 * invZoom, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else {
+      const streamLen = Math.min(Math.max(dist, 55), 190);
+      const moteCount = 7;
+      ctx.fillStyle = accent;
+      for (let i = 0; i < moteCount; i++) {
+        const phase = ((worldTime * 0.95 + i / moteCount) % 1 + 1) % 1;
+        // Travel inward from streamLen -> 14 u
+        const r = streamLen * (1 - phase) + 14 * phase;
+        const sway =
+          Math.sin(phase * Math.PI * 2 + i * 1.7 + worldTime * 2.4) *
+          (1 - phase) *
+          18;
+        const mx = ship.x + dirX * r + perpX * sway;
+        const my = ship.y + dirY * r + perpY * sway;
+        const alpha = Math.sin(phase * Math.PI) * 0.78;
+        const size = (1.6 + (1 - phase) * 1.4) * invZoom;
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.arc(mx, my, size, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 

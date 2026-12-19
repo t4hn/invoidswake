@@ -4,6 +4,7 @@ import type {
   DeepSpacePoiKind,
   GalacticRegionKind,
   PlanetCategory,
+  SalvageHazardKind,
   SectorKind,
   SpectralClass,
   StellarObjectKind,
@@ -125,6 +126,16 @@ export interface DeepSpacePoiData {
   color: string;
   secondaryColor: string;
   deposits?: ResourceDeposit[];
+  /** Salvage POI integrity / hazard classification (only set on interactive salvage POIs). */
+  salvageHazard?: SalvageHazardKind;
+  /** Blast radius in world units if a volatile/armed salvage POI detonates. */
+  blastRadius?: number;
+  /** Epicenter blast damage if a volatile/armed salvage POI detonates. */
+  blastDamage?: number;
+  /** Destabilization fuse countdown duration in seconds once tether engages. */
+  fuseDuration?: number;
+  /** Optional contextual flavor tag (e.g., "Swarmer Fringe", "Storm Fringe"). */
+  salvageContext?: string;
 }
 
 export interface NebulaRegionInfo {

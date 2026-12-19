@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RadarFilterKey } from '../components/AppDrawer';
 import { spaceAudio } from '../simulation/audio';
+import { sanitizeStationDeckOrder } from '../simulation/stationLayout';
 import { applyUiThemeToDocument } from '../simulation/themes';
 import {
   JoystickSide,
   RadarSettings,
   SavedOptions,
+  StationDeckLevelId,
   UiThemeId,
   UniverseState,
 } from '../types/universe';
@@ -37,6 +39,9 @@ export function useGameOptions(
     initialOptions.showOrbitSyncIndicator,
   );
   const [uiTheme, setUiTheme] = useState<UiThemeId>(initialOptions.uiTheme);
+  const [stationDeckOrder, setStationDeckOrder] = useState<
+    StationDeckLevelId[]
+  >(() => sanitizeStationDeckOrder(initialOptions.stationDeckOrder));
   const [muted, setMuted] = useState<boolean>(initialOptions.muted);
 
   const optionsRef = useRef<SavedOptions>(initialOptions);
@@ -49,6 +54,7 @@ export function useGameOptions(
     showEdgeIndicators,
     showOrbitSyncIndicator,
     uiTheme,
+    stationDeckOrder,
   };
 
   useEffect(() => {
@@ -69,6 +75,7 @@ export function useGameOptions(
     setShowEdgeIndicators(nextOpts.showEdgeIndicators);
     setShowOrbitSyncIndicator(nextOpts.showOrbitSyncIndicator);
     setUiTheme(nextOpts.uiTheme);
+    setStationDeckOrder(sanitizeStationDeckOrder(nextOpts.stationDeckOrder));
     spaceAudio.setMuted(nextOpts.muted);
     applyUiThemeToDocument(nextOpts.uiTheme);
   }, []);
@@ -201,6 +208,21 @@ export function useGameOptions(
     [getUniverse, scheduleAutoSave],
   );
 
+  const handleChangeStationDeckOrder = useCallback(
+    (nextOrder: StationDeckLevelId[]) => {
+      const sanitized = sanitizeStationDeckOrder(nextOrder);
+      spaceAudio.playUiTick();
+      setStationDeckOrder(sanitized);
+      const nextOpts: SavedOptions = {
+        ...optionsRef.current,
+        stationDeckOrder: sanitized,
+      };
+      optionsRef.current = nextOpts;
+      scheduleAutoSave(getUniverse(), nextOpts);
+    },
+    [getUniverse, scheduleAutoSave],
+  );
+
   return {
     joystickSide,
     radarSettings,
@@ -209,6 +231,7 @@ export function useGameOptions(
     showEdgeIndicators,
     showOrbitSyncIndicator,
     uiTheme,
+    stationDeckOrder,
     muted,
     optionsRef,
     applyImportedOptions,
@@ -221,5 +244,6 @@ export function useGameOptions(
     handleToggleOrbitSyncIndicator,
     handleChangeJoystickSide,
     handleChangeUiTheme,
+    handleChangeStationDeckOrder,
   };
 }

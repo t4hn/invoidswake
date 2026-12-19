@@ -421,7 +421,7 @@ export const DrawerOptionsView: React.FC<DrawerOptionsViewProps> = ({
             Ship Audio
           </div>
           <div className="text-xs text-slate-400 mt-0.5">
-            Synthesized warp, cruise, collision, and UI chimes
+            Adaptive space ambience, engine hum, and synthesized flight SFX
           </div>
         </div>
         <button

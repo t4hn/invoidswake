@@ -1,13 +1,18 @@
-import React from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   Compass,
   Flame,
+  GripVertical,
+  Lock,
   Package,
   Rocket,
+  RotateCcw,
   Wrench,
 } from 'lucide-react';
-import { UniverseState } from '../../types/universe';
+import { StationDeckLevelId, UniverseState } from '../../types/universe';
 import { calculateHullRepairCost } from '../../simulation/health';
 import {
   getShipCargoCapacity,
@@ -29,28 +34,32 @@ import {
   getShipyardJobRemainingSeconds,
 } from '../../simulation/shipyard';
 import {
+  DEFAULT_STATION_DECK_ORDER,
+  formatStationDeckCode,
+  isDefaultStationDeckOrder,
+  LOCKED_TOP_STATION_DECK,
+  moveStationDeckByDelta,
+  reorderStationDeck,
+  sanitizeStationDeckOrder,
+} from '../../simulation/stationLayout';
+import {
   countAffordableUpgrades,
   getMaxPossibleUpgradeTiers,
   getTotalInstalledUpgradeTiers,
 } from '../../simulation/upgrades';
 
-export type StationDeckId =
-  | 'HUB'
-  | 'BRIDGE'
-  | 'SHIPYARD'
-  | 'REPAIR_UPGRADE'
-  | 'REFINERY'
-  | 'STORAGE';
+export type StationDeckId = 'HUB' | StationDeckLevelId;
 
 export interface StationHubViewProps {
   state: UniverseState;
   stationLabel: string;
-  onSelectDeck: (deck: Exclude<StationDeckId, 'HUB'>) => void;
+  deckOrder: readonly StationDeckLevelId[];
+  onSelectDeck: (deck: StationDeckLevelId) => void;
+  onChangeDeckOrder: (nextOrder: StationDeckLevelId[]) => void;
 }
 
 interface DeckCardDescriptor {
-  id: Exclude<StationDeckId, 'HUB'>;
-  deckCode: string;
+  id: StationDeckLevelId;
   title: string;
   subtitle: string;
   description: string;
@@ -63,6 +72,11 @@ interface DeckCardDescriptor {
     label: string;
     tone: 'neutral' | 'sky' | 'amber' | 'emerald' | 'rose' | 'purple';
   }>;
+}
+
+interface DropIndicatorState {
+  targetDeckId: StationDeckLevelId;
+  placement: 'before' | 'after';
 }
 
 function getBadgeClass(
@@ -87,8 +101,30 @@ function getBadgeClass(
 export const StationHubView: React.FC<StationHubViewProps> = ({
   state,
   stationLabel,
+  deckOrder,
   onSelectDeck,
+  onChangeDeckOrder,
 }) => {
+  const orderedIds = useMemo(
+    () => sanitizeStationDeckOrder(deckOrder),
+    [deckOrder],
+  );
+  const isCustomOrder = !isDefaultStationDeckOrder(orderedIds);
+
+  const [draggingDeckId, setDraggingDeckId] =
+    useState<StationDeckLevelId | null>(null);
+  const [dropIndicator, setDropIndicator] = useState<DropIndicatorState | null>(
+    null,
+  );
+  const rowRefs = useRef<Partial<Record<StationDeckLevelId, HTMLDivElement | null>>>(
+    {},
+  );
+  const touchDragRef = useRef<{
+    pointerId: number;
+    deckId: StationDeckLevelId;
+  } | null>(null);
+  const suppressNextClickRef = useRef<boolean>(false);
+
   const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
   const activeSpec = getEffectiveShipSpec(activeShip);
   const repairQuote = calculateHullRepairCost(activeShip);
@@ -128,10 +164,9 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
     (qty) => qty > 0,
   ).length;
 
-  const decks: DeckCardDescriptor[] = [
-    {
+  const deckDescriptors: Record<StationDeckLevelId, DeckCardDescriptor> = {
+    BRIDGE: {
       id: 'BRIDGE',
-      deckCode: 'DECK 01',
       title: 'Command Bridge',
       subtitle: 'Station Operations & Comms Relay',
       description:
@@ -149,9 +184,8 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
         { label: 'Standby · Coming Soon', tone: 'neutral' },
       ],
     },
-    {
+    SHIPYARD: {
       id: 'SHIPYARD',
-      deckCode: 'DECK 02',
       title: 'Shipyard Hangar',
       subtitle: 'Fleet Roster, Boarding & Hull Construction',
       description:
@@ -185,9 +219,8 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
           : []),
       ],
     },
-    {
+    REPAIR_UPGRADE: {
       id: 'REPAIR_UPGRADE',
-      deckCode: 'DECK 03',
       title: 'Repair & Upgrade Bay',
       subtitle: 'Hull Restoration & Subsystem Outfitting',
       description:
@@ -230,9 +263,8 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
           : []),
       ],
     },
-    {
+    REFINERY: {
       id: 'REFINERY',
-      deckCode: 'DECK 04',
       title: 'Refinery & Processing',
       subtitle: 'Ore Smelting & Exotic Synthesis',
       description:
@@ -263,9 +295,8 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
         },
       ],
     },
-    {
+    STORAGE: {
       id: 'STORAGE',
-      deckCode: 'DECK 05',
       title: 'Storage Bays',
       subtitle: 'Ship Cargo Hold ↔ Station Warehouse',
       description:
@@ -286,7 +317,186 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
         },
       ],
     },
-  ];
+  };
+
+  const commitDrop = (
+    sourceDeckId: StationDeckLevelId,
+    overDeckId: StationDeckLevelId,
+    placement: 'before' | 'after',
+  ) => {
+    if (sourceDeckId === LOCKED_TOP_STATION_DECK) return;
+    const fromIdx = orderedIds.indexOf(sourceDeckId);
+    const overIdx = orderedIds.indexOf(overDeckId);
+    if (fromIdx < 1 || overIdx < 0) return;
+
+    const rawSlot =
+      overDeckId === LOCKED_TOP_STATION_DECK
+        ? 1
+        : placement === 'before'
+          ? overIdx
+          : overIdx + 1;
+    const targetIndex = fromIdx < rawSlot ? rawSlot - 1 : rawSlot;
+    const nextOrder = reorderStationDeck(orderedIds, sourceDeckId, targetIndex);
+    const changed = nextOrder.some((id, idx) => id !== orderedIds[idx]);
+    if (changed) {
+      onChangeDeckOrder(nextOrder);
+    }
+  };
+
+  const handleDragStart = (
+    e: React.DragEvent<HTMLDivElement>,
+    deckId: StationDeckLevelId,
+  ) => {
+    if (deckId === LOCKED_TOP_STATION_DECK) {
+      e.preventDefault();
+      return;
+    }
+    setDraggingDeckId(deckId);
+    setDropIndicator(null);
+    suppressNextClickRef.current = true;
+    e.dataTransfer.effectAllowed = 'move';
+    try {
+      e.dataTransfer.setData('text/plain', deckId);
+    } catch {
+      // Ignore restricted dataTransfer environments
+    }
+  };
+
+  const handleDragOver = (
+    e: React.DragEvent<HTMLDivElement>,
+    overDeckId: StationDeckLevelId,
+  ) => {
+    if (!draggingDeckId) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+
+    if (overDeckId === draggingDeckId) {
+      setDropIndicator(null);
+      return;
+    }
+
+    if (overDeckId === LOCKED_TOP_STATION_DECK) {
+      setDropIndicator({ targetDeckId: overDeckId, placement: 'after' });
+      return;
+    }
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const midpoint = rect.top + rect.height / 2;
+    const placement: 'before' | 'after' =
+      e.clientY < midpoint ? 'before' : 'after';
+    setDropIndicator((prev) =>
+      prev?.targetDeckId === overDeckId && prev.placement === placement
+        ? prev
+        : { targetDeckId: overDeckId, placement },
+    );
+  };
+
+  const handleDrop = (
+    e: React.DragEvent<HTMLDivElement>,
+    overDeckId: StationDeckLevelId,
+  ) => {
+    e.preventDefault();
+    const sourceId =
+      draggingDeckId ??
+      (e.dataTransfer.getData('text/plain') as StationDeckLevelId | '');
+    if (sourceId && sourceId !== LOCKED_TOP_STATION_DECK) {
+      const placement: 'before' | 'after' =
+        overDeckId === LOCKED_TOP_STATION_DECK
+          ? 'after'
+          : dropIndicator?.targetDeckId === overDeckId
+            ? dropIndicator.placement
+            : 'after';
+      commitDrop(sourceId, overDeckId, placement);
+    }
+    setDraggingDeckId(null);
+    setDropIndicator(null);
+    window.setTimeout(() => {
+      suppressNextClickRef.current = false;
+    }, 60);
+  };
+
+  const handleDragEnd = () => {
+    setDraggingDeckId(null);
+    setDropIndicator(null);
+    window.setTimeout(() => {
+      suppressNextClickRef.current = false;
+    }, 60);
+  };
+
+  // Touch / pen drag support via grip handle so mobile players can drag smoothly
+  const handleGripPointerDown = (
+    e: React.PointerEvent<HTMLDivElement>,
+    deckId: StationDeckLevelId,
+  ) => {
+    if (deckId === LOCKED_TOP_STATION_DECK) return;
+    if (e.pointerType === 'mouse') return; // Desktop mouse uses native HTML5 DnD on card + handle
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    touchDragRef.current = { pointerId: e.pointerId, deckId };
+    suppressNextClickRef.current = true;
+    setDraggingDeckId(deckId);
+  };
+
+  const handleGripPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const activeTouch = touchDragRef.current;
+    if (!activeTouch || activeTouch.pointerId !== e.pointerId) return;
+    e.preventDefault();
+
+    const currentIdx = orderedIds.indexOf(activeTouch.deckId);
+    if (currentIdx < 1) return;
+
+    let desiredIdx = currentIdx;
+    for (let i = 1; i < orderedIds.length; i++) {
+      const id = orderedIds[i];
+      const el = rowRefs.current[id];
+      if (!el) continue;
+      const rect = el.getBoundingClientRect();
+      const midY = rect.top + rect.height / 2;
+      if (i < currentIdx && e.clientY < midY) {
+        desiredIdx = i;
+        break;
+      }
+      if (i > currentIdx && e.clientY > midY) {
+        desiredIdx = i;
+      }
+    }
+
+    if (desiredIdx !== currentIdx) {
+      const nextOrder = reorderStationDeck(
+        orderedIds,
+        activeTouch.deckId,
+        desiredIdx,
+      );
+      onChangeDeckOrder(nextOrder);
+    }
+  };
+
+  const handleGripPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    const activeTouch = touchDragRef.current;
+    if (!activeTouch || activeTouch.pointerId !== e.pointerId) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    touchDragRef.current = null;
+    setDraggingDeckId(null);
+    setDropIndicator(null);
+    window.setTimeout(() => {
+      suppressNextClickRef.current = false;
+    }, 80);
+  };
+
+  const handleMoveDelta = (
+    e: React.MouseEvent,
+    deckId: StationDeckLevelId,
+    delta: -1 | 1,
+  ) => {
+    e.stopPropagation();
+    const nextOrder = moveStationDeckByDelta(orderedIds, deckId, delta);
+    const changed = nextOrder.some((id, idx) => id !== orderedIds[idx]);
+    if (changed) {
+      onChangeDeckOrder(nextOrder);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -297,15 +507,28 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
             Orbital Deck Directory · {stationLabel}
           </div>
           <p className="text-xs text-slate-300 mt-0.5">
-            Select a station level below to access command, fleet hangars,
-            repairs &amp; upgrades, ore refining, or cargo storage.
+            Select a deck to enter, or drag &amp; drop decks 02–05 to customize
+            your station layout. Command Bridge stays locked to Deck 01.
           </p>
         </div>
-        {!state.ship.isDocked && (
-          <span className="px-2.5 py-1 rounded-lg border border-amber-500/40 bg-amber-950/45 font-mono text-[10px] uppercase tracking-wider text-amber-200">
-            Read-Only · Dock to Modify
-          </span>
-        )}
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {isCustomOrder && (
+            <button
+              type="button"
+              onClick={() => onChangeDeckOrder([...DEFAULT_STATION_DECK_ORDER])}
+              className="px-2.5 py-1 rounded-lg border border-slate-700/85 bg-ui-card hover:bg-ui-hover text-slate-300 hover:text-slate-100 font-mono text-[10px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <RotateCcw className="w-3 h-3" />
+              Reset Order
+            </button>
+          )}
+          {!state.ship.isDocked && (
+            <span className="px-2.5 py-1 rounded-lg border border-amber-500/40 bg-amber-950/45 font-mono text-[10px] uppercase tracking-wider text-amber-200">
+              Read-Only · Dock to Modify
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Vertical Elevator / Deck Stack */}
@@ -316,63 +539,199 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
           className="absolute left-2 sm:left-3 top-4 bottom-4 w-px bg-gradient-to-b from-sky-500/45 via-amber-500/40 to-teal-500/45"
         />
 
-        {decks.map((deck) => {
+        {orderedIds.map((deckId, idx) => {
+          const deck = deckDescriptors[deckId];
           const Icon = deck.icon;
+          const deckCode = formatStationDeckCode(idx);
+          const isLocked = deckId === LOCKED_TOP_STATION_DECK;
+          const isDragging = draggingDeckId === deckId;
+          const showDropBefore =
+            !isLocked &&
+            dropIndicator?.targetDeckId === deckId &&
+            dropIndicator.placement === 'before';
+          const showDropAfter =
+            dropIndicator?.targetDeckId === deckId &&
+            dropIndicator.placement === 'after';
+          const canMoveUp = !isLocked && idx > 1;
+          const canMoveDown = !isLocked && idx < orderedIds.length - 1;
+
           return (
-            <button
+            <div
               key={deck.id}
-              type="button"
-              onClick={() => onSelectDeck(deck.id)}
-              className={`group relative w-full text-left rounded-2xl border p-4 sm:p-4.5 transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 active:scale-[0.995] ${deck.accentBorder} ${deck.accentBg}`}
+              ref={(el) => {
+                rowRefs.current[deck.id] = el;
+              }}
+              draggable={!isLocked}
+              onDragStart={(e) => handleDragStart(e, deck.id)}
+              onDragOver={(e) => handleDragOver(e, deck.id)}
+              onDrop={(e) => handleDrop(e, deck.id)}
+              onDragEnd={handleDragEnd}
+              className="relative"
             >
+              {/* Top Drop Target Indicator */}
+              {showDropBefore && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-2 left-1 right-1 h-1 rounded-full bg-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.85)] z-20"
+                />
+              )}
+
               {/* Conduit node indicator on the vertical spine */}
               <span
                 aria-hidden="true"
-                className="absolute -left-[18px] sm:-left-[22px] top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full border border-slate-600 bg-ui-base group-hover:border-sky-300 group-hover:bg-sky-400/40 transition-colors"
+                className={`absolute -left-[18px] sm:-left-[22px] top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full border transition-colors ${
+                  isDragging
+                    ? 'border-sky-300 bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.8)]'
+                    : isLocked
+                      ? 'border-sky-400/70 bg-sky-500/35'
+                      : 'border-slate-600 bg-ui-base'
+                }`}
               />
 
-              <div className="flex items-start gap-3.5 sm:gap-4">
-                <div
-                  className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl border shrink-0 flex items-center justify-center transition-transform duration-150 group-hover:scale-105 ${deck.iconBg}`}
-                >
-                  <Icon className="w-5 h-5 sm:w-6 sm:h-6" />
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
-                      <span
-                        className={`font-mono text-[10px] font-semibold uppercase tracking-[0.16em] ${deck.accentText}`}
-                      >
-                        {deck.deckCode}
-                      </span>
-                      <h3 className="font-display text-base sm:text-lg font-semibold text-slate-50 truncate">
-                        {deck.title}
-                      </h3>
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  if (suppressNextClickRef.current) return;
+                  onSelectDeck(deck.id);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectDeck(deck.id);
+                  }
+                }}
+                className={`group relative w-full text-left rounded-2xl border p-3.5 sm:p-4.5 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                  isDragging
+                    ? 'opacity-55 scale-[0.99] border-sky-400/75 border-dashed bg-ui-band/90 cursor-grabbing'
+                    : `${deck.accentBorder} ${deck.accentBg} cursor-pointer active:scale-[0.995]`
+                }`}
+              >
+                <div className="flex items-start gap-2.5 sm:gap-3.5">
+                  {/* Left Drag Handle (customizable decks) or Locked Anchor (Bridge) */}
+                  {isLocked ? (
+                    <div
+                      title="Command Bridge is locked to Deck 01"
+                      className="w-6 h-11 sm:h-12 flex items-center justify-center text-sky-400/75 shrink-0 select-none"
+                    >
+                      <Lock className="w-3.5 h-3.5" />
                     </div>
-                    <ChevronRight className="w-5 h-5 text-slate-500 group-hover:text-slate-200 group-hover:translate-x-0.5 transition-all shrink-0" />
+                  ) : (
+                    <div
+                      role="presentation"
+                      title="Drag to reorder deck"
+                      onClick={(e) => e.stopPropagation()}
+                      onPointerDown={(e) => handleGripPointerDown(e, deck.id)}
+                      onPointerMove={handleGripPointerMove}
+                      onPointerUp={handleGripPointerEnd}
+                      onPointerCancel={handleGripPointerEnd}
+                      className="w-6 h-11 sm:h-12 -ml-1 flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-200 hover:bg-slate-800/60 cursor-grab active:cursor-grabbing touch-none shrink-0 transition-colors"
+                    >
+                      <GripVertical className="w-4 h-4" />
+                    </div>
+                  )}
+
+                  <div
+                    className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl border shrink-0 flex items-center justify-center transition-transform duration-150 group-hover:scale-105 ${deck.iconBg}`}
+                  >
+                    <Icon className="w-5 h-5 sm:w-6 sm:h-6" />
                   </div>
 
-                  <div className="font-mono text-[10.5px] uppercase tracking-wider text-slate-400 mt-0.5">
-                    {deck.subtitle}
-                  </div>
-                  <p className="text-xs text-slate-300/85 mt-1.5 leading-relaxed">
-                    {deck.description}
-                  </p>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
+                        <span
+                          className={`font-mono text-[10px] font-semibold uppercase tracking-[0.16em] ${deck.accentText}`}
+                        >
+                          {deckCode}
+                        </span>
+                        <h3 className="font-display text-base sm:text-lg font-semibold text-slate-50 truncate">
+                          {deck.title}
+                        </h3>
+                        {isLocked && (
+                          <span className="px-1.5 py-0.5 rounded border border-sky-500/35 bg-sky-950/50 font-mono text-[9px] uppercase tracking-wider text-sky-300/90">
+                            Locked Top
+                          </span>
+                        )}
+                      </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5 mt-3">
-                    {deck.badges.map((badge, idx) => (
-                      <span
-                        key={idx}
-                        className={`px-2 py-0.5 rounded-md border font-mono text-[10px] tabular-nums ${getBadgeClass(badge.tone)}`}
-                      >
-                        {badge.label}
-                      </span>
-                    ))}
+                      <div className="flex items-center gap-1 shrink-0">
+                        {!isLocked && (
+                          <div
+                            className="flex items-center gap-0.5 mr-0.5"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              type="button"
+                              disabled={!canMoveUp}
+                              onClick={(e) => handleMoveDelta(e, deck.id, -1)}
+                              aria-label={`Move ${deck.title} up`}
+                              title={
+                                canMoveUp
+                                  ? `Move ${deck.title} up`
+                                  : 'Command Bridge is locked at the top'
+                              }
+                              className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-colors ${
+                                canMoveUp
+                                  ? 'border-slate-700/80 bg-ui-inset hover:bg-ui-hover hover:border-sky-400/50 text-slate-300 hover:text-slate-100 cursor-pointer'
+                                  : 'border-slate-800/70 bg-ui-inset/40 text-slate-600 cursor-not-allowed'
+                              }`}
+                            >
+                              <ChevronUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!canMoveDown}
+                              onClick={(e) => handleMoveDelta(e, deck.id, 1)}
+                              aria-label={`Move ${deck.title} down`}
+                              title={
+                                canMoveDown
+                                  ? `Move ${deck.title} down`
+                                  : 'Already at bottom deck'
+                              }
+                              className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-colors ${
+                                canMoveDown
+                                  ? 'border-slate-700/80 bg-ui-inset hover:bg-ui-hover hover:border-sky-400/50 text-slate-300 hover:text-slate-100 cursor-pointer'
+                                  : 'border-slate-800/70 bg-ui-inset/40 text-slate-600 cursor-not-allowed'
+                              }`}
+                            >
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                        <ChevronRight className="w-5 h-5 text-slate-500 group-hover:text-slate-200 group-hover:translate-x-0.5 transition-all shrink-0" />
+                      </div>
+                    </div>
+
+                    <div className="font-mono text-[10.5px] uppercase tracking-wider text-slate-400 mt-0.5">
+                      {deck.subtitle}
+                    </div>
+                    <p className="text-xs text-slate-300/85 mt-1.5 leading-relaxed">
+                      {deck.description}
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                      {deck.badges.map((badge, badgeIdx) => (
+                        <span
+                          key={badgeIdx}
+                          className={`px-2 py-0.5 rounded-md border font-mono text-[10px] tabular-nums ${getBadgeClass(badge.tone)}`}
+                        >
+                          {badge.label}
+                        </span>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>
-            </button>
+
+              {/* Bottom Drop Target Indicator */}
+              {showDropAfter && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -bottom-2 left-1 right-1 h-1 rounded-full bg-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.85)] z-20"
+                />
+              )}
+            </div>
           );
         })}
       </div>

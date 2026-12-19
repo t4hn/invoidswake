@@ -17,6 +17,10 @@ import {
   isValidRefinedMaterialId,
   REFINED_MATERIAL_REGISTRY,
 } from './refinery';
+import {
+  isValidSalvageItemId,
+  SALVAGE_ITEM_REGISTRY,
+} from './salvageCatalog';
 import { getActiveOwnedShip, getEffectiveShipSpec } from './ships';
 
 export interface InventoryItemDefinition {
@@ -37,6 +41,7 @@ export const INVENTORY_FILTER_CATEGORIES: readonly {
 }[] = [
   { id: 'ALL', label: 'All' },
   { id: 'REFINED_MATERIAL', label: 'Refined' },
+  { id: 'SALVAGE', label: 'Salvage' },
   { id: 'RAW_ORE', label: 'Ores' },
   { id: 'ICE', label: 'Ices' },
   { id: 'VOLATILE_GAS', label: 'Gases' },
@@ -57,6 +62,9 @@ export function getInventoryItemDef(
   }
   if (isValidRefinedMaterialId(itemId)) {
     return REFINED_MATERIAL_REGISTRY[itemId];
+  }
+  if (isValidSalvageItemId(itemId)) {
+    return SALVAGE_ITEM_REGISTRY[itemId];
   }
   return null;
 }

@@ -1,0 +1,172 @@
+import {
+  BioSpeciesKind,
+  CosmicPhenomenonKind,
+  GalacticRegionKind,
+  PlanetCategory,
+  SectorData,
+  StarData,
+  SystemMetadataTag,
+} from '../types/universe';
+
+export function formatTagLabel(tag: SystemMetadataTag): string {
+  switch (tag) {
+    case 'STAR_CLUSTER':
+      return 'Star Cluster';
+    case 'GALACTIC_VOID':
+      return 'Galactic Void';
+    case 'NEBULA_CLOUD':
+      return 'Nebula Region';
+    case 'MINERAL_BELT':
+      return 'Asteroid Belt';
+    case 'EXOTIC_REMNANT':
+      return 'Exotic Remnant';
+    case 'ROGUE_BODY':
+      return 'Rogue Body';
+    case 'HIGH_LUMINOSITY':
+      return 'High Luminosity';
+    case 'BINARY_DYNAMICS':
+      return 'Multi-Star Orbit';
+  }
+}
+
+export function formatRegionLabel(region: GalacticRegionKind): string {
+  switch (region) {
+    case 'STAR_CLUSTER':
+      return 'Star Cluster';
+    case 'GALACTIC_ARM':
+      return 'Spiral Arm';
+    case 'GALACTIC_VOID':
+      return 'Galactic Void';
+  }
+}
+
+export function formatStarClassification(star: StarData): string {
+  switch (star.objectKind) {
+    case 'WHITE_DWARF':
+      return 'White Dwarf';
+    case 'NEUTRON_STAR':
+      return 'Neutron Star';
+    case 'BLACK_HOLE':
+      return 'Black Hole';
+    case 'MAIN_SEQUENCE':
+      return `Class ${star.spectralClass ?? 'G'}`;
+  }
+}
+
+export function formatSectorKindLabel(sector: SectorData): string {
+  if (sector.kind === 'EXOTIC_SYSTEM' && sector.stars[0]) {
+    return formatStarClassification(sector.stars[0]);
+  }
+  switch (sector.kind) {
+    case 'SINGLE_STAR':
+      return 'Single-Star System';
+    case 'BINARY_STAR':
+      return 'Binary Star System';
+    case 'TRINARY_STAR':
+      return 'Trinary Star System';
+    case 'EXOTIC_SYSTEM':
+      return 'Exotic Remnant';
+    case 'DEEP_SPACE':
+      return 'Deep Space';
+  }
+}
+
+export function formatPlanetCategory(category: PlanetCategory): string {
+  switch (category) {
+    case 'VOLCANIC':
+      return 'Volcanic';
+    case 'SCORCHED':
+      return 'Scorched';
+    case 'ARID':
+      return 'Arid';
+    case 'TERRAN':
+      return 'Terran';
+    case 'OCEANIC':
+      return 'Oceanic';
+    case 'GAS_GIANT':
+      return 'Gas Giant';
+    case 'ICE_GIANT':
+      return 'Ice Giant';
+    case 'FROZEN':
+      return 'Frozen';
+  }
+}
+
+export function formatBioSpeciesName(species: BioSpeciesKind): string {
+  switch (species) {
+    case 'VOID_LEVIATHAN':
+      return 'Void Leviathan';
+    case 'CORONA_MANTA':
+      return 'Corona Manta';
+    case 'ASTEROID_SWARMER':
+      return 'Asteroid Swarmer';
+    case 'AETHER_JELLY':
+      return 'Aether Jelly';
+  }
+}
+
+export function formatBioSpeciesHabitat(species: BioSpeciesKind): string {
+  switch (species) {
+    case 'VOID_LEVIATHAN':
+      return 'Nebula Migratory Organism';
+    case 'CORONA_MANTA':
+      return 'Inner-Corona Solar Glider';
+    case 'ASTEROID_SWARMER':
+      return 'Belt Nest Boid Colony';
+    case 'AETHER_JELLY':
+      return 'Void Bio-Electric Drifter';
+  }
+}
+
+export function getBioSpeciesAccentColor(species: BioSpeciesKind): string {
+  switch (species) {
+    case 'VOID_LEVIATHAN':
+      return '#2DD4BF';
+    case 'CORONA_MANTA':
+      return '#FBBF24';
+    case 'ASTEROID_SWARMER':
+      return '#A3E635';
+    case 'AETHER_JELLY':
+      return '#C084FC';
+  }
+}
+
+export function formatPhenomenonKindName(kind: CosmicPhenomenonKind): string {
+  switch (kind) {
+    case 'SUPERNOVA_REMNANT':
+      return 'Supernova Remnant';
+    case 'MAGNETAR':
+      return 'Magnetar';
+    case 'ION_STORM':
+      return 'Ion Storm';
+    case 'PROTO_PLANETARY_DISK':
+      return 'Proto-Planetary Disk';
+  }
+}
+
+export function formatPhenomenonSubtitle(kind: CosmicPhenomenonKind): string {
+  switch (kind) {
+    case 'SUPERNOVA_REMNANT':
+      return 'Expanding Shockwave Shell & Pulsar';
+    case 'MAGNETAR':
+      return 'Hyper-Magnetized EM Pulse Star';
+    case 'ION_STORM':
+      return 'Charged Electromagnetic Gas Pocket';
+    case 'PROTO_PLANETARY_DISK':
+      return 'Luminous Dust Spiral & Planetesimals';
+  }
+}
+
+export function getPhenomenonAccentColor(kind: CosmicPhenomenonKind): string {
+  switch (kind) {
+    case 'SUPERNOVA_REMNANT':
+      return '#E879F9';
+    case 'MAGNETAR':
+      return '#C084FC';
+    case 'ION_STORM':
+      return '#A855F7';
+    case 'PROTO_PLANETARY_DISK':
+      return '#F59E0B';
+  }
+}
+

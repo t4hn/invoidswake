@@ -5,7 +5,7 @@ import {
   UniverseState,
   Vec2,
 } from '../types/universe';
-import { getDiscoveryState } from '../simulation/engine';
+import { getDiscoveryState, getRouteGuidance } from '../simulation/engine';
 import {
   distanceToHexEdge,
   getHexApothem,
@@ -361,19 +361,28 @@ export function drawHexBorderIndicators(
     },
   };
 
+  const routeGuidance = getRouteGuidance(
+    state.galacticRoute,
+    currentGridX,
+    currentGridY,
+  );
+
   ctx.font = '500 10px "IBM Plex Mono", monospace';
 
   for (const edge of HEX_EDGE_DEFS) {
     const dist = distanceToHexEdge(ship.x, ship.y, edge.dir, sectorHexRadius);
     const neighbor = getHexNeighborInDirection(currentGridX, currentGridY, edge.dir);
     const anchor = anchors[edge.dir];
+    const isRouteEdge = routeGuidance?.nextDir === edge.dir;
     const isNear = dist < 2600;
 
     let suffix = '';
     const nKey = sectorKey(neighbor.q, neighbor.r);
     const nState = getDiscoveryState(discovery, neighbor.q, neighbor.r);
     const nSector = sectors[nKey];
-    if (nState === 'VISITED') {
+    if (isRouteEdge && routeGuidance) {
+      suffix = `ROUTE · ${routeGuidance.hopsRemaining} ${routeGuidance.hopsRemaining === 1 ? 'HOP' : 'HOPS'}`;
+    } else if (nState === 'VISITED') {
       suffix = `(${neighbor.q},${neighbor.r})`;
     } else if (nState === 'SCANNED' && nSector) {
       if (nSector.kind === 'EXOTIC_SYSTEM') {
@@ -385,19 +394,26 @@ export function drawHexBorderIndicators(
       }
     }
 
-    const color = isNear
-      ? 'rgba(56, 189, 248, 0.96)'
-      : 'rgba(148, 163, 184, 0.56)';
+    const color = isRouteEdge
+      ? 'rgba(52, 211, 153, 0.98)'
+      : isNear
+        ? 'rgba(56, 189, 248, 0.96)'
+        : 'rgba(148, 163, 184, 0.56)';
 
     ctx.save();
     ctx.translate(anchor.x + anchor.caretDx, anchor.y + anchor.caretDy);
     ctx.rotate(edge.normalAngle);
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = isRouteEdge ? 1.9 : 1.4;
     ctx.beginPath();
     ctx.moveTo(-3, -4);
     ctx.lineTo(2, 0);
     ctx.lineTo(-3, 4);
+    if (isRouteEdge) {
+      ctx.moveTo(-7, -4);
+      ctx.lineTo(-2, 0);
+      ctx.lineTo(-7, 4);
+    }
     ctx.stroke();
     ctx.restore();
 

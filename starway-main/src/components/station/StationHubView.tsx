@@ -22,7 +22,12 @@ import {
 import {
   getActiveOwnedShip,
   getEffectiveShipSpec,
+  getShipSpec,
 } from '../../simulation/ships';
+import {
+  countBuildableShipBlueprints,
+  getShipyardJobRemainingSeconds,
+} from '../../simulation/shipyard';
 import {
   countAffordableUpgrades,
   getMaxPossibleUpgradeTiers,
@@ -102,6 +107,9 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
   const craftableRecipesCount = REFINERY_RECIPES.filter(
     (r) => getMaxRefinableBatches(state, r) > 0,
   ).length;
+  const buildableBlueprintsCount = countBuildableShipBlueprints(state);
+  const activeShipyardJobsCount = state.shipyardJobs.length;
+  const firstShipyardJob = state.shipyardJobs[0] ?? null;
   const activeRefineryJobsCount = state.refineryJobs.length;
   const maxRefineryRemainingSec = state.refineryJobs.reduce(
     (maxSec, job) =>
@@ -145,9 +153,9 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
       id: 'SHIPYARD',
       deckCode: 'DECK 02',
       title: 'Shipyard Hangar',
-      subtitle: 'Fleet Roster & Vessel Boarding',
+      subtitle: 'Fleet Roster, Boarding & Hull Construction',
       description:
-        'Inspect berthed exploration hulls, compare upgraded performance specs, rename callsigns, and swap vessels.',
+        'Board berthed vessels, rename callsigns, and assemble new exploration and industrial hulls from refined components.',
       accentBorder: 'border-amber-500/35 hover:border-amber-400/70',
       accentBg: 'bg-ui-card/85 hover:bg-ui-band/90',
       accentText: 'text-amber-300',
@@ -156,9 +164,25 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
       badges: [
         { label: `Active: ${activeShip.customName}`, tone: 'amber' },
         {
-          label: `${state.hangarShips.length} Vessels Berthed`,
+          label: `${state.hangarShips.length} Vessel${state.hangarShips.length === 1 ? '' : 's'} Berthed`,
           tone: 'neutral',
         },
+        ...(firstShipyardJob
+          ? [
+              {
+                label: `Building ${getShipSpec(firstShipyardJob.hullType).modelName}${activeShipyardJobsCount > 1 ? ` +${activeShipyardJobsCount - 1}` : ''} · ${formatRefineryDuration(getShipyardJobRemainingSeconds(firstShipyardJob))} left`,
+                tone: 'amber' as const,
+              },
+            ]
+          : []),
+        ...(buildableBlueprintsCount > 0
+          ? [
+              {
+                label: `${buildableBlueprintsCount} Blueprint${buildableBlueprintsCount === 1 ? '' : 's'} Ready`,
+                tone: 'emerald' as const,
+              },
+            ]
+          : []),
       ],
     },
     {

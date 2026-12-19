@@ -2,12 +2,13 @@ import type {
   BioSpeciesKind,
   CosmicPhenomenonKind,
   DiscoveryState,
+  GalacticRoute,
   GalaxyConfig,
   SavedOptions,
 } from './common';
 import type { RefineryJob, WarehouseInventory } from './inventory';
 import type { LogbookEntry } from './scanner';
-import type { HomeBaseConfig, OwnedShip } from './ship';
+import type { HomeBaseConfig, OwnedShip, ShipyardJob } from './ship';
 
 export interface SavedSectorDelta {
   q: number;
@@ -42,7 +43,9 @@ export interface HeliosSaveData {
   hangarShips: OwnedShip[];
   outpostWarehouse?: WarehouseInventory;
   refineryJobs?: RefineryJob[];
+  shipyardJobs?: ShipyardJob[];
   homeBase: HomeBaseConfig | null;
+  galacticRoute?: GalacticRoute | null;
   visitedAndScannedSectors: Record<string, SavedSectorDelta>;
   logbook?: Record<string, LogbookEntry>;
   options: SavedOptions;

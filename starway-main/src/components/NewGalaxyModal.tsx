@@ -17,7 +17,10 @@ export interface NewGalaxyModalProps {
   isOpen: boolean;
   currentConfig: GalaxyConfig;
   onCancel: () => void;
-  onLaunchGalaxy: (config: GalaxyConfig) => void;
+  onLaunchGalaxy: (
+    config: GalaxyConfig,
+    options?: { includeAdminTestCruiser?: boolean },
+  ) => void;
 }
 
 interface SliderSpec {
@@ -79,6 +82,8 @@ export const NewGalaxyModal: React.FC<NewGalaxyModalProps> = ({
   const [draft, setDraft] = useState<GalaxyConfig>(() => ({
     ...currentConfig,
   }));
+  const [includeAdminTestCruiser, setIncludeAdminTestCruiser] =
+    useState<boolean>(false);
 
   // Reset draft with a freshly rolled seed and current modifier baseline each time modal opens
   useEffect(() => {
@@ -89,6 +94,7 @@ export const NewGalaxyModal: React.FC<NewGalaxyModalProps> = ({
       ...currentConfig,
       seed: freshSeed,
     });
+    setIncludeAdminTestCruiser(false);
   }, [isOpen, currentConfig]);
 
   // Escape key cancels and returns untouched
@@ -135,7 +141,7 @@ export const NewGalaxyModal: React.FC<NewGalaxyModalProps> = ({
       draft,
       generateReadableSeed(entropyRef.current + 131),
     );
-    onLaunchGalaxy(cleaned);
+    onLaunchGalaxy(cleaned, { includeAdminTestCruiser });
   };
 
   return (
@@ -313,6 +319,45 @@ export const NewGalaxyModal: React.FC<NewGalaxyModalProps> = ({
                 </div>
               );
             })}
+          </div>
+          {/* Optional Test / Admin Ship Toggle */}
+          <div className="pt-4 border-t border-slate-800/80">
+            <div className="rounded-xl border border-slate-800/90 bg-ui-card/75 px-3.5 py-3 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-display text-sm font-medium text-slate-100">
+                    Include Valkyrie Heavy Cruiser
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 font-mono text-[9px] uppercase tracking-wider text-emerald-300">
+                    Test / Admin OP
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
+                  Off by default — start with Helios Surveyor and craft new hulls
+                  at the Shipyard. Enable to berth the OP test cruiser at launch.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={includeAdminTestCruiser}
+                aria-label="Include Valkyrie Heavy Cruiser Test Ship"
+                onClick={() => setIncludeAdminTestCruiser((prev) => !prev)}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border p-[3px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                  includeAdminTestCruiser
+                    ? 'border-emerald-400/70 bg-emerald-500/30'
+                    : 'border-slate-700/90 bg-ui-base'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 rounded-full transition-transform duration-150 ${
+                    includeAdminTestCruiser
+                      ? 'translate-x-5 bg-emerald-300 shadow-[0_0_8px_rgba(52,211,153,0.55)]'
+                      : 'translate-x-0 bg-slate-500'
+                  }`}
+                />
+              </button>
+            </div>
           </div>
         </div>
 

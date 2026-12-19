@@ -1,5 +1,9 @@
-import { HomeBaseConfig, UniverseState } from '../types/universe';
-import { getEffectiveShipSpec, sanitizeShipName } from './ships';
+import { HomeBaseConfig, UniverseState, WarehouseInventory } from '../types/universe';
+import {
+  createOwnedShipFromHull,
+  getEffectiveShipSpec,
+  sanitizeShipName,
+} from './ships';
 import {
   DEFAULT_STATION_NAME,
   getOutpostRelativeVelocity,
@@ -232,5 +236,99 @@ export function renameHangarShip(
   return {
     ...state,
     hangarShips: nextHangar,
+  };
+}
+
+/**
+ * Adds or removes the optional Admin / Test Valkyrie Heavy Cruiser in the player's hangar.
+ * If disabled while currently boarded, safely transfers any cargo to the Outpost Warehouse
+ * and switches the player back to their primary standard hull.
+ */
+export function setAdminTestCruiserEnabled(
+  state: UniverseState,
+  enabled: boolean,
+): UniverseState {
+  const existingCruiser = state.hangarShips.find(
+    (s) => s.hullType === 'HEAVY_CRUISER',
+  );
+
+  if (enabled) {
+    if (existingCruiser) return state;
+    const idTaken = state.hangarShips.some((s) => s.id === 'ship-heavy-cruiser');
+    const cruiser = createOwnedShipFromHull(
+      'HEAVY_CRUISER',
+      idTaken ? `ship-heavy-cruiser-${state.hangarShips.length + 1}` : undefined,
+    );
+    return {
+      ...state,
+      hangarShips: [...state.hangarShips, cruiser],
+    };
+  }
+
+  if (!existingCruiser) return state;
+
+  // Rescue any cargo stored aboard the removed test cruiser into the Outpost Warehouse
+  let nextWarehouse: WarehouseInventory = state.outpostWarehouse;
+  const removedCruisers = state.hangarShips.filter(
+    (s) => s.hullType === 'HEAVY_CRUISER',
+  );
+  const hasAnyCargo = removedCruisers.some((s) => s.cargo.length > 0);
+  if (hasAnyCargo) {
+    nextWarehouse = { ...state.outpostWarehouse };
+    for (const cruiser of removedCruisers) {
+      for (const slot of cruiser.cargo) {
+        if (slot.quantity > 0) {
+          nextWarehouse[slot.itemId] = Math.min(
+            9999999,
+            (nextWarehouse[slot.itemId] ?? 0) + slot.quantity,
+          );
+        }
+      }
+    }
+  }
+
+  let nextHangar = state.hangarShips.filter(
+    (s) => s.hullType !== 'HEAVY_CRUISER',
+  );
+  if (nextHangar.length === 0) {
+    nextHangar = [createOwnedShipFromHull('HELIOS_SURVEYOR')];
+  }
+
+  const stillHasActive = nextHangar.some((s) => s.id === state.activeShipId);
+  if (stillHasActive) {
+    return {
+      ...state,
+      hangarShips: nextHangar,
+      outpostWarehouse: nextWarehouse,
+    };
+  }
+
+  const fallbackShip =
+    nextHangar.find((s) => s.hullType === 'HELIOS_SURVEYOR') ?? nextHangar[0];
+  const fallbackSpec = getEffectiveShipSpec(fallbackShip);
+  const clampedHull = Math.max(
+    1,
+    Math.min(fallbackSpec.maxHull, fallbackShip.currentHull ?? fallbackSpec.maxHull),
+  );
+
+  return {
+    ...state,
+    activeShipId: fallbackShip.id,
+    hangarShips: nextHangar,
+    outpostWarehouse: nextWarehouse,
+    particles: [],
+    particleAccumulator: 0,
+    ship: {
+      ...state.ship,
+      thrustLevel: 0,
+      hull: clampedHull,
+      maxHull: fallbackSpec.maxHull,
+      shield: fallbackSpec.maxShield,
+      maxShield: fallbackSpec.maxShield,
+      shieldRegenCooldown: 0,
+      shieldHitFlash: 0,
+      hullHitFlash: 0,
+      activeHazardCause: null,
+    },
   };
 }

@@ -7,8 +7,9 @@ export const BASE_SCANNER_RANGE_UNITS = 1900;
 export const DEFAULT_ACTIVE_SHIP_ID = 'ship-helios-surveyor';
 
 export const SHIP_HULL_ORDER: readonly ShipHullType[] = [
-  'VANGUARD_DART',
   'HELIOS_SURVEYOR',
+  'VANGUARD_DART',
+  'ATLAS_FREIGHTER',
   'AEGIS_CARTOGRAPHER',
   'HEAVY_CRUISER',
 ];
@@ -96,6 +97,50 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
       sensorRange: 74,
       cargoCapacity: 44,
       durability: 52,
+    },
+  },
+  ATLAS_FREIGHTER: {
+    hullType: 'ATLAS_FREIGHTER',
+    modelName: 'Atlas Freighter',
+    roleLabel: 'Heavy Freighter · Tanky Hauler',
+    tagline:
+      'Armored twin-boom bulk hauler built to absorb deep-space hazards, strip asteroid belts 15% faster, and ferry massive 16-slot loads.',
+    defaultName: 'Atlas Freighter',
+    accentColor: '#F97316',
+    secondaryAccent: '#FACC15',
+    plumeStyle: 'INDUSTRIAL_QUAD',
+    maneuverMaxSpeed: 320,
+    cruiseMaxSpeed: 1240,
+    maneuverAccel: 420,
+    cruiseAccel: 1380,
+    maneuverTurnSpeed: 4.5,
+    cruiseTurnSpeed: 3.3,
+    maneuverDamping: 0.85,
+    cruiseDamping: 0.48,
+    maneuverCoastDrag: 1.05,
+    cruiseCoastDrag: 0.52,
+    collisionRadius: 23,
+    radarRangeMultiplier: 1.05,
+    sightingRangeMultiplier: 1.05,
+    cargoSlots: 16,
+    maxHull: 420,
+    maxShield: 360,
+    shieldRegenRate: 24,
+    shieldRegenDelay: 5.0,
+    miningRangeMultiplier: 1.0,
+    extractionSpeedMultiplier: 1.15,
+    thrusterPorts: [
+      { x: -20, y: -13.5, widthScale: 0.72, lengthScale: 0.92 },
+      { x: -20.5, y: -5.2, widthScale: 0.92, lengthScale: 1.08 },
+      { x: -20.5, y: 5.2, widthScale: 0.92, lengthScale: 1.08 },
+      { x: -20, y: 13.5, widthScale: 0.72, lengthScale: 0.92 },
+    ],
+    statRatings: {
+      maneuverability: 28,
+      cruiseSpeed: 46,
+      sensorRange: 64,
+      cargoCapacity: 92,
+      durability: 94,
     },
   },
   AEGIS_CARTOGRAPHER: {
@@ -187,6 +232,7 @@ export function isValidShipHullType(value: unknown): value is ShipHullType {
   return (
     value === 'VANGUARD_DART' ||
     value === 'HELIOS_SURVEYOR' ||
+    value === 'ATLAS_FREIGHTER' ||
     value === 'AEGIS_CARTOGRAPHER' ||
     value === 'HEAVY_CRUISER'
   );
@@ -203,44 +249,49 @@ export function sanitizeShipName(raw: unknown, fallbackHull: ShipHullType): stri
   return cleaned.length > 0 ? cleaned : defaultName;
 }
 
+export function getDefaultShipIdForHull(hullType: ShipHullType): string {
+  switch (hullType) {
+    case 'VANGUARD_DART':
+      return 'ship-vanguard-dart';
+    case 'HELIOS_SURVEYOR':
+      return DEFAULT_ACTIVE_SHIP_ID;
+    case 'ATLAS_FREIGHTER':
+      return 'ship-atlas-freighter';
+    case 'AEGIS_CARTOGRAPHER':
+      return 'ship-aegis-cartographer';
+    case 'HEAVY_CRUISER':
+      return 'ship-heavy-cruiser';
+  }
+}
+
+export function createOwnedShipFromHull(
+  hullType: ShipHullType,
+  customId?: string,
+): OwnedShip {
+  const spec = getShipSpec(hullType);
+  return {
+    id: customId ?? getDefaultShipIdForHull(hullType),
+    hullType,
+    customName: spec.defaultName,
+    totalDistanceFlown: 0,
+    currentHull: spec.maxHull,
+    cargo: [],
+  };
+}
+
 /**
- * Creates the starter 4-ship exploration fleet housed in the Frontier Outpost hangar.
+ * Creates the starter hangar fleet for a new galaxy:
+ * starts with Helios Surveyor only, with optional Admin/Test Valkyrie Heavy Cruiser.
+ * Other exploration & industrial hulls are constructed at the Outpost Shipyard.
  */
-export function createStarterHangarShips(): OwnedShip[] {
-  return [
-    {
-      id: 'ship-vanguard-dart',
-      hullType: 'VANGUARD_DART',
-      customName: SHIP_HULL_CATALOG.VANGUARD_DART.defaultName,
-      totalDistanceFlown: 0,
-      currentHull: SHIP_HULL_CATALOG.VANGUARD_DART.maxHull,
-      cargo: [],
-    },
-    {
-      id: DEFAULT_ACTIVE_SHIP_ID,
-      hullType: 'HELIOS_SURVEYOR',
-      customName: SHIP_HULL_CATALOG.HELIOS_SURVEYOR.defaultName,
-      totalDistanceFlown: 0,
-      currentHull: SHIP_HULL_CATALOG.HELIOS_SURVEYOR.maxHull,
-      cargo: [],
-    },
-    {
-      id: 'ship-aegis-cartographer',
-      hullType: 'AEGIS_CARTOGRAPHER',
-      customName: SHIP_HULL_CATALOG.AEGIS_CARTOGRAPHER.defaultName,
-      totalDistanceFlown: 0,
-      currentHull: SHIP_HULL_CATALOG.AEGIS_CARTOGRAPHER.maxHull,
-      cargo: [],
-    },
-    {
-      id: 'ship-heavy-cruiser',
-      hullType: 'HEAVY_CRUISER',
-      customName: SHIP_HULL_CATALOG.HEAVY_CRUISER.defaultName,
-      totalDistanceFlown: 0,
-      currentHull: SHIP_HULL_CATALOG.HEAVY_CRUISER.maxHull,
-      cargo: [],
-    },
-  ];
+export function createStarterHangarShips(
+  includeAdminTestCruiser = false,
+): OwnedShip[] {
+  const fleet: OwnedShip[] = [createOwnedShipFromHull('HELIOS_SURVEYOR')];
+  if (includeAdminTestCruiser) {
+    fleet.push(createOwnedShipFromHull('HEAVY_CRUISER'));
+  }
+  return fleet;
 }
 
 export function getActiveOwnedShip(

@@ -333,6 +333,8 @@ function getShipNoseOffset(hullType: ShipHullType): number {
   switch (hullType) {
     case 'VANGUARD_DART':
       return 25;
+    case 'ATLAS_FREIGHTER':
+      return 24.5;
     case 'AEGIS_CARTOGRAPHER':
       return 23;
     case 'HEAVY_CRUISER':

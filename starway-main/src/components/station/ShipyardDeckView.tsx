@@ -1,36 +1,69 @@
 import React, { useState } from 'react';
 import {
+  ArrowRight,
   Check,
+  Clock,
+  Flame,
+  Hammer,
   Lock,
   Package,
   Pencil,
   Shield,
+  Sparkles,
   Wrench,
   X,
 } from 'lucide-react';
-import { OwnedShip, ShipSpec, UniverseState } from '../../types/universe';
+import {
+  OwnedShip,
+  ShipHullType,
+  ShipSpec,
+  UniverseState,
+} from '../../types/universe';
 import { calculateHullRepairCost } from '../../simulation/health';
 import {
+  getInventoryItemDef,
   getShipCargoCapacity,
   getShipTotalUnits,
 } from '../../simulation/inventory';
+import {
+  formatRefineryDuration,
+  getAvailableStationItemCount,
+} from '../../simulation/refinery';
 import {
   formatFlightDistance,
   getActiveOwnedShip,
   getEffectiveShipSpec,
   getShipRadarRange,
+  getShipSpec,
 } from '../../simulation/ships';
+import {
+  canQueueShipConstruction,
+  getShipyardJobRemainingSeconds,
+  isHullOwned,
+  SHIPYARD_BLUEPRINTS,
+} from '../../simulation/shipyard';
 import {
   getMaxPossibleUpgradeTiers,
   getTotalInstalledUpgradeTiers,
 } from '../../simulation/upgrades';
 import { ShipHullPreviewSvg } from './ShipHullPreviewSvg';
 
+export interface ShipyardFeedback {
+  id: number;
+  tone: 'success' | 'info';
+  headline: string;
+  detail: string;
+}
+
 export interface ShipyardDeckViewProps {
   state: UniverseState;
+  lastFeedback?: ShipyardFeedback | null;
   onBoardShip: (shipId: string) => void;
   onRenameShip: (shipId: string, newName: string) => void;
+  onConstructShip: (hullType: ShipHullType) => void;
+  onCancelShipyardJob: (jobId: string) => void;
   onOpenRepairUpgrade?: () => void;
+  onOpenRefinery?: () => void;
 }
 
 const StatBarRow: React.FC<{
@@ -107,9 +140,13 @@ function renderSpecStats(spec: ShipSpec, compact = false) {
 
 export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
   state,
+  lastFeedback = null,
   onBoardShip,
   onRenameShip,
+  onConstructShip,
+  onCancelShipyardJob,
   onOpenRepairUpgrade,
+  onOpenRefinery,
 }) => {
   const [editingActiveName, setEditingActiveName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
@@ -131,6 +168,7 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
       Math.max(1, activeSpec.maxHull)) *
       100,
   );
+  const activeJobs = state.shipyardJobs;
 
   const commitActiveRename = () => {
     const trimmed = nameDraft.trim();
@@ -141,7 +179,132 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
+      {/* Live Feedback Banner */}
+      {lastFeedback && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-2 ${
+            lastFeedback.tone === 'success'
+              ? 'border-emerald-500/45 bg-emerald-950/40'
+              : 'border-amber-500/45 bg-amber-950/40'
+          }`}
+        >
+          <div>
+            <div
+              className={`font-mono text-xs font-semibold ${
+                lastFeedback.tone === 'success'
+                  ? 'text-emerald-200'
+                  : 'text-amber-200'
+              }`}
+            >
+              {lastFeedback.headline}
+            </div>
+            <div className="text-[11px] text-slate-200/85">
+              {lastFeedback.detail}
+            </div>
+          </div>
+          <Check
+            className={`w-4 h-4 shrink-0 ${
+              lastFeedback.tone === 'success'
+                ? 'text-emerald-300'
+                : 'text-amber-300'
+            }`}
+          />
+        </div>
+      )}
+
+      {/* Active Drydock Construction Bays */}
+      {activeJobs.length > 0 && (
+        <section className="rounded-2xl border border-amber-500/50 bg-ui-band/85 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+              <span className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-amber-200 font-semibold">
+                Active Drydock Assembly ({activeJobs.length})
+              </span>
+            </div>
+            <span className="font-mono text-[10px] text-slate-400">
+              Completed hulls berth automatically, even while flying
+            </span>
+          </div>
+
+          <div className="space-y-2.5">
+            {activeJobs.map((job) => {
+              const spec = getShipSpec(job.hullType);
+              const pct = Math.max(
+                0,
+                Math.min(
+                  100,
+                  (job.elapsedSeconds / Math.max(1, job.totalDurationSeconds)) *
+                    100,
+                ),
+              );
+              const remSec = getShipyardJobRemainingSeconds(job);
+
+              return (
+                <div
+                  key={job.id}
+                  className="rounded-xl border border-slate-700/80 bg-ui-inset px-3.5 py-3 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <ShipHullPreviewSvg
+                        hullType={job.hullType}
+                        accentColor={spec.accentColor}
+                        secondaryAccent={spec.secondaryAccent}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-display text-sm font-semibold text-slate-100 truncate">
+                            {spec.modelName}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/35 font-mono text-[9.5px] text-amber-200 tabular-nums">
+                            {Math.round(pct)}%
+                          </span>
+                        </div>
+                        <div className="font-mono text-[10px] text-slate-400 uppercase tracking-wider mt-0.5">
+                          {spec.roleLabel}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <div className="text-right font-mono text-[11px] tabular-nums text-amber-200 font-semibold">
+                        {remSec < 60
+                          ? `${remSec.toFixed(1)}s left`
+                          : `${formatRefineryDuration(remSec)} left`}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onCancelShipyardJob(job.id)}
+                        title="Cancel construction and refund 100% of materials to Outpost Warehouse"
+                        className="px-2.5 py-1 rounded-lg border border-slate-700/80 bg-ui-card hover:border-rose-500/50 hover:text-rose-200 text-slate-400 font-mono text-[10px] uppercase tracking-wider inline-flex items-center gap-1 cursor-pointer transition-colors"
+                      >
+                        <X className="w-3 h-3" />
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="h-2 w-full rounded-full bg-slate-800/95 overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-[width] duration-100 ease-linear"
+                      style={{
+                        width: `${pct}%`,
+                        backgroundColor: spec.accentColor,
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Active Flagship Hero Panel */}
       <section className="rounded-2xl border border-amber-500/35 bg-ui-card/90 p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-start gap-4">
@@ -265,6 +428,11 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
                 Hull {Math.round(activeShip.currentHull)}/{activeSpec.maxHull} (
                 {activeHullPct}%)
               </span>
+              {(activeSpec.extractionSpeedMultiplier ?? 1) > 1 && (
+                <span className="px-2 py-0.5 rounded-md border border-orange-500/40 bg-orange-950/45 font-mono text-[10px] text-orange-200 tabular-nums">
+                  Mining +{Math.round(((activeSpec.extractionSpeedMultiplier ?? 1) - 1) * 100)}%
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -330,7 +498,8 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
                           )}
                           {installedTiers > 0 && (
                             <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 font-mono text-[9.5px] text-sky-200">
-                              +{installedTiers} Mod{installedTiers === 1 ? '' : 's'}
+                              +{installedTiers} Mod
+                              {installedTiers === 1 ? '' : 's'}
                             </span>
                           )}
                         </div>
@@ -377,6 +546,214 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
                 </div>
 
                 {renderSpecStats(spec, true)}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Drydock Vessel Construction Blueprints */}
+      <section className="space-y-3 pt-2 border-t border-slate-800/80">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+          <div>
+            <div className="flex items-center gap-2">
+              <Hammer className="w-3.5 h-3.5 text-amber-300" />
+              <span className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-amber-200 font-semibold">
+                Drydock Ship Construction ({SHIPYARD_BLUEPRINTS.length}{' '}
+                Blueprints)
+              </span>
+            </div>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Fabricate specialized exploration and industrial hulls from
+              refined station components (1 vessel per hull class).
+            </p>
+          </div>
+
+          {onOpenRefinery && (
+            <button
+              type="button"
+              onClick={onOpenRefinery}
+              className="px-3 py-1.5 rounded-lg border border-orange-500/40 bg-orange-950/45 hover:bg-orange-900/60 text-orange-200 font-mono text-[10.5px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
+            >
+              <Flame className="w-3.5 h-3.5" />
+              Open Refinery
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-3.5">
+          {SHIPYARD_BLUEPRINTS.map((bp) => {
+            const spec = getShipSpec(bp.hullType);
+            const owned = isHullOwned(state.hangarShips, bp.hullType);
+            const runningJob = activeJobs.find(
+              (j) => j.hullType === bp.hullType,
+            );
+            const canBuild = canQueueShipConstruction(state, bp.hullType);
+            const runningPct = runningJob
+              ? Math.max(
+                  0,
+                  Math.min(
+                    100,
+                    (runningJob.elapsedSeconds /
+                      Math.max(1, runningJob.totalDurationSeconds)) *
+                      100,
+                  ),
+                )
+              : 0;
+
+            return (
+              <div
+                key={bp.hullType}
+                className={`rounded-2xl border p-4 space-y-3.5 transition-colors ${
+                  runningJob
+                    ? 'border-amber-400/55 bg-ui-card/95'
+                    : owned
+                      ? 'border-emerald-500/35 bg-ui-card/65'
+                      : canBuild
+                        ? 'border-amber-500/50 bg-ui-card/95'
+                        : 'border-slate-800/90 bg-ui-card/75'
+                }`}
+              >
+                <div className="flex items-start gap-3.5">
+                  <ShipHullPreviewSvg
+                    hullType={bp.hullType}
+                    accentColor={spec.accentColor}
+                    secondaryAccent={spec.secondaryAccent}
+                    size="sm"
+                  />
+
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex items-start justify-between gap-2 flex-wrap">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className="font-display text-base font-semibold text-slate-100 truncate">
+                            {spec.modelName}
+                          </h4>
+                          <span className="px-1.5 py-0.5 rounded bg-slate-800/90 border border-slate-700/80 font-mono text-[9.5px] uppercase tracking-wider text-slate-300">
+                            {bp.tierLabel}
+                          </span>
+                          {bp.traitBadge && (
+                            <span className="px-1.5 py-0.5 rounded bg-orange-500/15 border border-orange-400/35 font-mono text-[9.5px] text-orange-200 inline-flex items-center gap-1">
+                              <Sparkles className="w-2.5 h-2.5" />
+                              {bp.traitBadge}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                          {bp.summary}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-700/80 bg-ui-inset font-mono text-[10px] text-amber-200 tabular-nums">
+                          <Clock className="w-3 h-3 text-amber-300" />
+                          {formatRefineryDuration(bp.buildDurationSeconds)}
+                        </span>
+
+                        {owned ? (
+                          <span className="px-3 py-1.5 rounded-lg border border-emerald-500/45 bg-emerald-950/50 font-mono text-[10.5px] uppercase tracking-wider text-emerald-200 inline-flex items-center gap-1">
+                            <Check className="w-3.5 h-3.5" />
+                            Owned
+                          </span>
+                        ) : runningJob ? (
+                          <span className="px-3 py-1.5 rounded-lg border border-amber-400/45 bg-amber-950/55 font-mono text-[10.5px] uppercase tracking-wider text-amber-200 tabular-nums">
+                            Building ·{' '}
+                            {getShipyardJobRemainingSeconds(runningJob).toFixed(
+                              1,
+                            )}
+                            s
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!canBuild}
+                            onClick={() => onConstructShip(bp.hullType)}
+                            className={`px-3.5 py-1.5 rounded-lg border font-mono text-[10.5px] uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors ${
+                              canBuild
+                                ? 'border-amber-400/60 bg-amber-500/20 text-amber-100 hover:bg-amber-500/30 cursor-pointer'
+                                : 'border-slate-800 bg-ui-inset text-slate-500 cursor-not-allowed'
+                            }`}
+                          >
+                            <Hammer className="w-3.5 h-3.5" />
+                            Construct
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Inline Progress Bar when Building */}
+                {runningJob && (
+                  <div className="rounded-xl border border-amber-500/35 bg-amber-950/30 px-3 py-2 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 font-mono text-[10px] tabular-nums">
+                      <span className="text-amber-200">
+                        Assembling hull in Frontier Drydock ({Math.round(runningPct)}
+                        %)
+                      </span>
+                      <span className="text-amber-100">
+                        {getShipyardJobRemainingSeconds(runningJob).toFixed(1)}s
+                        remaining
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-slate-800/90 overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-[width] duration-100 ease-linear"
+                        style={{
+                          width: `${runningPct}%`,
+                          backgroundColor: spec.accentColor,
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {renderSpecStats(spec, true)}
+
+                {/* Required Components */}
+                {!owned && (
+                  <div className="rounded-xl border border-slate-800/80 bg-ui-inset p-2.5 space-y-1.5">
+                    <div className="font-mono text-[9.5px] uppercase tracking-wider text-slate-500">
+                      Required Components (Warehouse + Docked Ship Hold)
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {bp.costs.map((cost) => {
+                        const def = getInventoryItemDef(cost.itemId);
+                        const avail = getAvailableStationItemCount(
+                          state,
+                          cost.itemId,
+                        );
+                        const enough = avail >= cost.quantity;
+                        return (
+                          <span
+                            key={cost.itemId}
+                            className={`px-2 py-0.5 rounded-md border font-mono text-[10px] tabular-nums inline-flex items-center gap-1.5 ${
+                              enough
+                                ? 'border-emerald-500/35 bg-emerald-950/35 text-emerald-100'
+                                : 'border-slate-800 bg-ui-base/70 text-slate-400'
+                            }`}
+                          >
+                            <span
+                              className="w-1.5 h-1.5 rounded-full"
+                              style={{
+                                backgroundColor: def?.accentColor ?? '#94A3B8',
+                              }}
+                            />
+                            <span>{def?.name ?? cost.itemId}</span>
+                            <span
+                              className={
+                                enough ? 'text-emerald-300' : 'text-rose-300'
+                              }
+                            >
+                              {avail}/{cost.quantity}
+                            </span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}

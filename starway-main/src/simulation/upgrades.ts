@@ -404,8 +404,17 @@ export function applyUpgradesToShipSpec(
     (baseSpec.sightingRangeMultiplier * sensorMult).toFixed(3),
   );
 
-  const miningRangeMultiplier = MINING_RANGE_MULTS[miningTier];
-  const extractionSpeedMultiplier = EXTRACTION_SPEED_MULTS[miningTier];
+  const miningRangeMultiplier = Number(
+    ((baseSpec.miningRangeMultiplier ?? 1) * MINING_RANGE_MULTS[miningTier]).toFixed(
+      3,
+    ),
+  );
+  const extractionSpeedMultiplier = Number(
+    (
+      (baseSpec.extractionSpeedMultiplier ?? 1) *
+      EXTRACTION_SPEED_MULTS[miningTier]
+    ).toFixed(3),
+  );
 
   const durabilityBonus = hullTier * 8 + shieldTier * 6;
   const maneuverBonus = thrusterTier * 7;

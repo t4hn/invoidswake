@@ -96,6 +96,8 @@ import {
   triggerShipDestruction,
 } from './health';
 import { tickRefineryJobs } from './refinery';
+import { tickShipyardJobs } from './shipyard';
+import { reconcileRouteAfterWarp } from './routing';
 
 export {
   ASTEROID_NODE_REGEN_DURATION,
@@ -115,6 +117,7 @@ export {
   boardHangarShip,
   renameHangarShip,
   renameHomeBaseStation,
+  setAdminTestCruiserEnabled,
   setHomeBaseSystem,
   undockShip,
 } from './hangar';
@@ -156,6 +159,26 @@ export {
   SHIP_UPGRADE_CATALOG,
   SHIP_UPGRADE_ORDER,
 } from './upgrades';
+export {
+  canAffordShipBlueprint,
+  cancelShipyardJob,
+  canQueueShipConstruction,
+  countBuildableShipBlueprints,
+  getShipBlueprint,
+  getShipyardJobRemainingSeconds,
+  isHullOwned,
+  isHullUnderConstruction,
+  queueShipConstruction,
+  SHIPYARD_BLUEPRINTS,
+  tickShipyardJobs,
+} from './shipyard';
+export {
+  buildGalacticRoute,
+  clearGalacticRoute,
+  getRouteGuidance,
+  plotGalacticRoute,
+  reconcileRouteAfterWarp,
+} from './routing';
 
 export const DEFAULT_SEED = 'HELIOS-265X';
 
@@ -168,12 +191,18 @@ const DOCKED_BERTH_MAX_DIST = 118;
 const DOCKED_BERTH_TARGET_DIST = 96;
 const MAX_PARTICLES = 72;
 
+export interface CreateUniverseOptions {
+  /** Include the Admin/OP Valkyrie Heavy Cruiser in the starter hangar (default false). */
+  includeAdminTestCruiser?: boolean;
+}
+
 /**
  * Creates a fresh deterministic unbounded UniverseState with lazy sparse sector caching.
  * Starts the player at (16, 16) marked 'VISITED' with orthogonal neighbors 'SCANNED'.
  */
 export function createUniverseState(
   seedOrConfig: string | GalaxyConfig = DEFAULT_SEED,
+  options?: CreateUniverseOptions,
 ): UniverseState {
   const galaxyConfig =
     typeof seedOrConfig === 'string'
@@ -193,7 +222,9 @@ export function createUniverseState(
   const startSector = nextSectors[sectorKey(START_GRID_X, START_GRID_Y)];
   const startEcology = createSectorEcology(startSector, 0);
   const startPhenomena = createSectorPhenomenaState(startSector, 0);
-  const starterHangarShips = createStarterHangarShips();
+  const starterHangarShips = createStarterHangarShips(
+    Boolean(options?.includeAdminTestCruiser),
+  );
   const starterSpec = getActiveShipSpec(starterHangarShips, DEFAULT_ACTIVE_SHIP_ID);
 
   // Establish the player's starter Frontier Outpost in the spawn system automatically
@@ -268,7 +299,12 @@ export function createUniverseState(
     outpostWarehouse: {},
     refineryJobs: [],
     refineryCompletedCounter: 0,
+    shipyardJobs: [],
+    shipyardCompletedCounter: 0,
+    lastShipyardCompletedEvent: null,
     activeWaypoint: null,
+    galacticRoute: null,
+    lastRouteArrivalEvent: null,
     homeBase: initialHomeBase,
     lastDockingEvent: null,
     lastShipDeathEvent: null,
@@ -1183,6 +1219,8 @@ export function updateSimulation(
   let discovery = state.discovery;
   let lastWarpEvent: WarpEvent | null = state.lastWarpEvent;
   let activeWaypoint = state.activeWaypoint;
+  let galacticRoute = state.galacticRoute;
+  let lastRouteArrivalEvent = state.lastRouteArrivalEvent;
 
   const exitDir: HexDirection | null = checkHexBoundaryCross(
     x,
@@ -1274,6 +1312,24 @@ export function updateSimulation(
       blocked: false,
       timestamp: worldTime,
     };
+
+    if (galacticRoute) {
+      const reconciled = reconcileRouteAfterWarp(
+        galacticRoute,
+        currentGridX,
+        currentGridY,
+      );
+      galacticRoute = reconciled.nextRoute;
+      if (reconciled.arrived) {
+        eventCounter += 1;
+        lastRouteArrivalEvent = {
+          id: eventCounter,
+          targetQ: currentGridX,
+          targetR: currentGridY,
+          targetLabel: enteredSector.name,
+        };
+      }
+    }
     warpFlashAlpha = 1;
     warpFlashDirection = exitDir;
     warpFlashBlocked = false;
@@ -1736,6 +1792,20 @@ export function updateSimulation(
   const refineryCompletedCounter =
     state.refineryCompletedCounter + refineryTick.completedBatchesCount;
 
+  // Advance active timed Shipyard drydock construction jobs
+  const shipyardTick = tickShipyardJobs(
+    state.shipyardJobs,
+    hangarShips,
+    eventCounter,
+    dt,
+  );
+  hangarShips = shipyardTick.nextHangarShips;
+  eventCounter = shipyardTick.nextEventCounter;
+  const shipyardCompletedCounter =
+    state.shipyardCompletedCounter + shipyardTick.completedCount;
+  const lastShipyardCompletedEvent =
+    shipyardTick.lastCompletedEvent ?? state.lastShipyardCompletedEvent;
+
   const stepped: UniverseState = {
     ...state,
     worldTime,
@@ -1745,7 +1815,12 @@ export function updateSimulation(
     outpostWarehouse: refineryTick.nextWarehouse,
     refineryJobs: refineryTick.nextJobs,
     refineryCompletedCounter,
+    shipyardJobs: shipyardTick.nextJobs,
+    shipyardCompletedCounter,
+    lastShipyardCompletedEvent,
     activeWaypoint,
+    galacticRoute,
+    lastRouteArrivalEvent,
     lastDockingEvent,
     shieldHitCounter,
     hullHitCounter,

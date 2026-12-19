@@ -2,9 +2,11 @@ import type {
   BioSpeciesKind,
   CosmicPhenomenonKind,
   DiscoveryState,
+  GalacticRoute,
   GalaxyConfig,
   HexDirection,
   NavigationWaypoint,
+  RouteArrivalEvent,
   SectorBookmark,
 } from './common';
 import type { BioSightingEvent, SectorEcologyState } from './ecology';
@@ -22,6 +24,8 @@ import type {
   OwnedShip,
   ShipDeathEvent,
   ShipState,
+  ShipyardCompletedEvent,
+  ShipyardJob,
   WarpEvent,
 } from './ship';
 
@@ -55,8 +59,18 @@ export interface UniverseState {
   refineryJobs: RefineryJob[];
   /** Incremented whenever a refinery batch completes for audio/toast/autosave hooks. */
   refineryCompletedCounter: number;
+  /** Active timed Shipyard drydock vessel construction jobs running at the Home Outpost. */
+  shipyardJobs: ShipyardJob[];
+  /** Incremented whenever a shipyard hull build completes for audio/toast/autosave hooks. */
+  shipyardCompletedCounter: number;
+  /** Most recent completed drydock construction event for toast/UI feedback. */
+  lastShipyardCompletedEvent: ShipyardCompletedEvent | null;
   /** Active user-selected Navigation Waypoint in the current sector (cleared on sector warp). */
   activeWaypoint: NavigationWaypoint | null;
+  /** Active multi-sector plotted Galactic Route across hexes (persists across warps until arrival). */
+  galacticRoute: GalacticRoute | null;
+  /** Most recent galactic route arrival event for toast/audio feedback. */
+  lastRouteArrivalEvent: RouteArrivalEvent | null;
   /** Designated player Home Base system & Orbital Outpost configuration (null if unassigned). */
   homeBase: HomeBaseConfig | null;
   /** Most recent docking / undocking transition event for audio, toast, and auto-save hooks. */

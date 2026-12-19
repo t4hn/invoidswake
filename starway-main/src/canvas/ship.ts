@@ -34,6 +34,20 @@ export function drawShipHullMiniSilhouette(
     ctx.lineTo(-1.2, 4.6);
     ctx.lineTo(3.4, 4.4);
     ctx.lineTo(1.2, 2.2);
+  } else if (hullType === 'ATLAS_FREIGHTER') {
+    // Broad twin-prow armored bulk freighter silhouette
+    ctx.moveTo(5.6, -2.4);
+    ctx.lineTo(5.6, -4.4);
+    ctx.lineTo(2.4, -5.4);
+    ctx.lineTo(-4.8, -5.4);
+    ctx.lineTo(-5.4, -3.4);
+    ctx.lineTo(-5.4, 3.4);
+    ctx.lineTo(-4.8, 5.4);
+    ctx.lineTo(2.4, 5.4);
+    ctx.lineTo(5.6, 4.4);
+    ctx.lineTo(5.6, 2.4);
+    ctx.lineTo(4.0, 1.8);
+    ctx.lineTo(4.0, -1.8);
   } else if (hullType === 'AEGIS_CARTOGRAPHER') {
     // Broad multi-wing deep-space survey hull
     ctx.moveTo(5.6, 0);
@@ -230,6 +244,140 @@ function drawHullVectorGeometry(
     ctx.lineTo(-2.5, 0);
     ctx.lineTo(4, 2.7);
     ctx.closePath();
+    ctx.fill();
+    return;
+  }
+
+  if (spec.hullType === 'ATLAS_FREIGHTER') {
+    // ATLAS FREIGHTER: Armored twin-boom bulk hauler with 6 dorsal cargo pods & quad stern thrusters
+    // Main titanium-ceramic industrial hull chassis
+    ctx.fillStyle = '#E2E8F0';
+    ctx.beginPath();
+    ctx.moveTo(24.5, -5.2);
+    ctx.lineTo(24.5, -12.6);
+    ctx.lineTo(18.5, -16.8);
+    ctx.lineTo(11, -16.8);
+    ctx.lineTo(8.5, -19.2);
+    ctx.lineTo(-14.5, -19.2);
+    ctx.lineTo(-19.5, -16.2);
+    ctx.lineTo(-20.2, -10.2);
+    ctx.lineTo(-20.6, -8.5);
+    ctx.lineTo(-20.6, 8.5);
+    ctx.lineTo(-20.2, 10.2);
+    ctx.lineTo(-19.5, 16.2);
+    ctx.lineTo(-14.5, 19.2);
+    ctx.lineTo(8.5, 19.2);
+    ctx.lineTo(11, 16.8);
+    ctx.lineTo(18.5, 16.8);
+    ctx.lineTo(24.5, 12.6);
+    ctx.lineTo(24.5, 5.2);
+    ctx.lineTo(19.2, 4.4);
+    ctx.lineTo(19.2, -4.4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Starboard shadow half for solid 3D hull volume
+    ctx.fillStyle = '#94A3B8';
+    ctx.beginPath();
+    ctx.moveTo(19.2, 0);
+    ctx.lineTo(19.2, 4.4);
+    ctx.lineTo(24.5, 5.2);
+    ctx.lineTo(24.5, 12.6);
+    ctx.lineTo(18.5, 16.8);
+    ctx.lineTo(11, 16.8);
+    ctx.lineTo(8.5, 19.2);
+    ctx.lineTo(-14.5, 19.2);
+    ctx.lineTo(-19.5, 16.2);
+    ctx.lineTo(-20.2, 10.2);
+    ctx.lineTo(-20.6, 8.5);
+    ctx.lineTo(-20.6, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Heavy central cargo bay spine well
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-14.5, -13.4, 24.5, 26.8);
+
+    // 6 Modular pressurized cargo container pods (2 rows x 3 bays)
+    const podXs = [-12.6, -4.8, 3.0];
+    for (let i = 0; i < podXs.length; i++) {
+      const px = podXs[i];
+      // Port pod
+      ctx.fillStyle = '#CBD5E1';
+      ctx.fillRect(px, -11.8, 6.2, 9.8);
+      ctx.fillStyle = spec.accentColor;
+      ctx.fillRect(px + 0.6, -10.8, 5.0, 2.2);
+      // Starboard pod
+      ctx.fillStyle = '#94A3B8';
+      ctx.fillRect(px, 2.0, 6.2, 9.8);
+      ctx.fillStyle = spec.accentColor;
+      ctx.fillRect(px + 0.6, 8.6, 5.0, 2.2);
+    }
+
+    // Crisp outer silhouette outline
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(24.5, -5.2);
+    ctx.lineTo(24.5, -12.6);
+    ctx.lineTo(18.5, -16.8);
+    ctx.lineTo(11, -16.8);
+    ctx.lineTo(8.5, -19.2);
+    ctx.lineTo(-14.5, -19.2);
+    ctx.lineTo(-19.5, -16.2);
+    ctx.lineTo(-20.2, -10.2);
+    ctx.lineTo(-20.6, -8.5);
+    ctx.lineTo(-20.6, 8.5);
+    ctx.lineTo(-20.2, 10.2);
+    ctx.lineTo(-19.5, 16.2);
+    ctx.lineTo(-14.5, 19.2);
+    ctx.lineTo(8.5, 19.2);
+    ctx.lineTo(11, 16.8);
+    ctx.lineTo(18.5, 16.8);
+    ctx.lineTo(24.5, 12.6);
+    ctx.lineTo(24.5, 5.2);
+    ctx.lineTo(19.2, 4.4);
+    ctx.lineTo(19.2, -4.4);
+    ctx.closePath();
+    ctx.stroke();
+
+    // Quad rear industrial thruster housings
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-20.6, -15.6, 4.2, 4.2);
+    ctx.fillRect(-21.0, -7.8, 4.6, 5.2);
+    ctx.fillRect(-21.0, 2.6, 4.6, 5.2);
+    ctx.fillRect(-20.6, 11.4, 4.2, 4.2);
+
+    // Reinforced side sponson armor hazard stripes
+    ctx.strokeStyle = cruiseActive ? '#FDE047' : spec.secondaryAccent;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(6.5, -17.1);
+    ctx.lineTo(-12.5, -17.1);
+    ctx.moveTo(6.5, 17.1);
+    ctx.lineTo(-12.5, 17.1);
+    ctx.stroke();
+
+    // Forward armored command bridge deck & visor
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(10.8, -5.2, 8.2, 10.4);
+    ctx.fillStyle = cruiseActive ? '#38BDF8' : '#0EA5E9';
+    ctx.beginPath();
+    ctx.moveTo(18.2, -3.6);
+    ctx.lineTo(15.2, -4.4);
+    ctx.lineTo(14.0, -3.2);
+    ctx.lineTo(14.0, 3.2);
+    ctx.lineTo(15.2, 4.4);
+    ctx.lineTo(18.2, 3.6);
+    ctx.closePath();
+    ctx.fill();
+
+    // Forward twin-prow mining intake emitter & clearance beacons
+    const beaconPulse = 0.5 + 0.5 * Math.sin(worldTime * 3.8);
+    ctx.fillStyle = `rgba(250, 204, 21, ${(0.45 + 0.55 * beaconPulse).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(22.6, -11.2, 1.7, 0, Math.PI * 2);
+    ctx.arc(22.6, 11.2, 1.7, 0, Math.PI * 2);
     ctx.fill();
     return;
   }
@@ -728,9 +876,11 @@ export function drawExhaustAndShip(
     const isHeavyCruiser = activeSpec.hullType === 'HEAVY_CRUISER';
     const bowRadius = isHeavyCruiser
       ? 46
-      : activeSpec.hullType === 'AEGIS_CARTOGRAPHER'
-        ? 32
-        : 28;
+      : activeSpec.hullType === 'ATLAS_FREIGHTER'
+        ? 34
+        : activeSpec.hullType === 'AEGIS_CARTOGRAPHER'
+          ? 32
+          : 28;
     ctx.strokeStyle = isHeavyCruiser
       ? `rgba(74, 222, 128, ${alpha.toFixed(3)})`
       : `rgba(125, 211, 252, ${alpha.toFixed(3)})`;

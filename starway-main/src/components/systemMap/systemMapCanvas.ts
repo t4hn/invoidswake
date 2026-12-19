@@ -1,0 +1,766 @@
+import {
+  HomeBaseConfig,
+  NavigationWaypoint,
+  UniverseState,
+} from "../../types/universe";
+import { drawShipHullMiniSilhouette } from "../../canvas/renderer";
+import { getCurrentSector } from "../../simulation/engine";
+import {
+  getHexVertices,
+  HEX_EDGE_DEFS,
+} from "../../simulation/hexMath";
+import { getActiveShipSpec } from "../../simulation/ships";
+import {
+  formatBioSpeciesName,
+  formatPhenomenonKindName,
+  getAsteroidTransform,
+  getMoonPosition,
+  getOutpostPosition,
+  getPhenomenonAccentColor,
+  getPhenomenonPosition,
+  getPlanetPosition,
+  getSectorOutpost,
+  getStarPosition,
+  resolveWaypointTarget,
+} from "../../simulation/worldGen";
+
+export interface SystemMapCamera {
+  cx: number;
+  cy: number;
+  zoom: number;
+  width: number;
+  height: number;
+}
+
+export interface SystemMapRenderParams {
+  ctx: CanvasRenderingContext2D;
+  canvasWidth: number;
+  state: UniverseState;
+  cam: SystemMapCamera;
+  now: number;
+  homeBase: HomeBaseConfig | null;
+  activeWaypoint: NavigationWaypoint | null;
+  showBioSignatures: boolean;
+  showPhenomena: boolean;
+}
+
+export function renderSystemMapFrame({
+  ctx,
+  canvasWidth,
+  state,
+  cam,
+  now,
+  homeBase,
+  activeWaypoint,
+  showBioSignatures,
+  showPhenomena,
+}: SystemMapRenderParams) {
+  const canvas = { width: canvasWidth };
+          
+          const curSector = getCurrentSector(state);
+          
+          const dpr = canvas.width / Math.max(1, cam.width);
+          const w = cam.width;
+          const h = cam.height;
+          const z = cam.zoom;
+
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          // Base dark observatory background
+          ctx.fillStyle = '#040812';
+          ctx.fillRect(0, 0, w, h);
+
+          // Subtle nebula tint if sector sits inside a nebula cloud
+          if (curSector.nebula.isNebula) {
+            const nebGrad = ctx.createRadialGradient(
+              w * 0.5,
+              h * 0.5,
+              10,
+              w * 0.5,
+              h * 0.5,
+              Math.max(w, h) * 0.65,
+            );
+            nebGrad.addColorStop(
+              0,
+              `rgba(${curSector.nebula.rgb}, ${(0.1 + curSector.nebula.intensity * 0.08).toFixed(3)})`,
+            );
+            nebGrad.addColorStop(1, 'rgba(4, 8, 18, 0)');
+            ctx.fillStyle = nebGrad;
+            ctx.fillRect(0, 0, w, h);
+          }
+
+          const toScreenX = (wx: number) => w * 0.5 + (wx - cam.cx) * z;
+          const toScreenY = (wy: number) => h * 0.5 + (wy - cam.cy) * z;
+
+          // Flat-top hexagonal sector perimeter & clipped 2,500 u schematic grid
+          const hexRadius = state.sectorHexRadius;
+          const hexVerts = getHexVertices(hexRadius);
+          const buildHexPath = () => {
+            ctx.beginPath();
+            for (let i = 0; i < hexVerts.length; i++) {
+              const vx = toScreenX(hexVerts[i].x);
+              const vy = toScreenY(hexVerts[i].y);
+              if (i === 0) ctx.moveTo(vx, vy);
+              else ctx.lineTo(vx, vy);
+            }
+            ctx.closePath();
+          };
+
+          // Subtle interior playspace tint & clipped coordinate grid
+          ctx.save();
+          buildHexPath();
+          ctx.fillStyle = 'rgba(11, 22, 44, 0.32)';
+          ctx.fill();
+          ctx.clip();
+
+          const bx1 = toScreenX(-hexRadius);
+          const bx2 = toScreenX(hexRadius);
+          const by1 = toScreenY(-hexRadius);
+          const by2 = toScreenY(hexRadius);
+
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (let g = -12500; g <= 12500; g += 2500) {
+            const gx = toScreenX(g);
+            const gy = toScreenY(g);
+            ctx.moveTo(gx, by1);
+            ctx.lineTo(gx, by2);
+            ctx.moveTo(bx1, gy);
+            ctx.lineTo(bx2, gy);
+          }
+          ctx.stroke();
+
+          // Center axes
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+          ctx.beginPath();
+          ctx.moveTo(toScreenX(0), by1);
+          ctx.lineTo(toScreenX(0), by2);
+          ctx.moveTo(bx1, toScreenY(0));
+          ctx.lineTo(bx2, toScreenY(0));
+          ctx.stroke();
+          ctx.restore();
+
+          // Hexagonal sector perimeter frame
+          ctx.save();
+          buildHexPath();
+          ctx.setLineDash([6, 6]);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+          ctx.lineWidth = 1.3;
+          ctx.stroke();
+          ctx.restore();
+
+          // Subtle 6-edge directional callouts outside hex walls
+          ctx.save();
+          ctx.font = '600 9px "IBM Plex Mono", monospace';
+          ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          for (const edge of HEX_EDGE_DEFS) {
+            const mx = toScreenX(edge.nx * state.sectorApothem) + edge.nx * 12;
+            const my = toScreenY(edge.ny * state.sectorApothem) + edge.ny * 12;
+            ctx.fillText(edge.dir, mx, my);
+          }
+          ctx.restore();
+
+          const originX = toScreenX(0);
+          const originY = toScreenY(0);
+
+          // Asteroid belts & live drifting asteroid blips
+          for (const belt of curSector.asteroidBelts) {
+            const midR = ((belt.innerRadius + belt.outerRadius) * 0.5) * z;
+            const bandW = Math.max(2, (belt.outerRadius - belt.innerRadius) * z);
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+            ctx.lineWidth = bandW;
+            ctx.beginPath();
+            ctx.arc(originX, originY, midR, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = 'rgba(203, 213, 225, 0.58)';
+            for (const ast of belt.asteroids) {
+              const tr = getAsteroidTransform(ast, state.worldTime);
+              const ax = toScreenX(tr.x);
+              const ay = toScreenY(tr.y);
+              const ar = Math.max(1.3, ast.radius * z);
+              ctx.fillRect(ax - ar * 0.5, ay - ar * 0.5, ar, ar);
+            }
+          }
+
+          // Planetary orbital rings
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+          ctx.lineWidth = 1;
+          for (const planet of curSector.planets) {
+            ctx.beginPath();
+            ctx.arc(originX, originY, planet.orbitRadius * z, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          // Multi-star barycenter orbits
+          if (curSector.stars.length > 1) {
+            ctx.save();
+            ctx.setLineDash([3, 4]);
+            ctx.strokeStyle = 'rgba(253, 224, 71, 0.28)';
+            for (const star of curSector.stars) {
+              if (star.orbitRadius > 0) {
+                ctx.beginPath();
+                ctx.arc(originX, originY, star.orbitRadius * z, 0, Math.PI * 2);
+                ctx.stroke();
+              }
+            }
+            ctx.restore();
+          }
+
+          // Active waypoint vector line from ship
+          const resolvedWp = resolveWaypointTarget(
+            curSector,
+            state.activeWaypoint,
+            state.worldTime,
+            state.phenomenaState,
+            state.homeBase,
+          );
+          const shipSx = toScreenX(state.ship.x);
+          const shipSy = toScreenY(state.ship.y);
+
+          if (resolvedWp) {
+            const wpx = toScreenX(resolvedWp.pos.x);
+            const wpy = toScreenY(resolvedWp.pos.y);
+            ctx.save();
+            ctx.setLineDash([5, 5]);
+            ctx.strokeStyle = 'rgba(52, 211, 153, 0.65)';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(shipSx, shipSy);
+            ctx.lineTo(wpx, wpy);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Stars
+          for (const star of curSector.stars) {
+            const sPos = getStarPosition(star, state.worldTime);
+            const sx = toScreenX(sPos.x);
+            const sy = toScreenY(sPos.y);
+            const sr = Math.max(5.5, star.radius * z);
+
+            if (star.objectKind === 'BLACK_HOLE') {
+              ctx.strokeStyle = 'rgba(245, 158, 11, 0.8)';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(sx, sy, sr + 3, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.fillStyle = '#02040A';
+              ctx.beginPath();
+              ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              const g = ctx.createRadialGradient(sx, sy, sr * 0.2, sx, sy, sr * 2.8);
+              g.addColorStop(0, star.coreColor);
+              g.addColorStop(0.45, star.color);
+              g.addColorStop(1, 'rgba(4, 8, 18, 0)');
+              ctx.fillStyle = g;
+              ctx.beginPath();
+              ctx.arc(sx, sy, sr * 2.8, 0, Math.PI * 2);
+              ctx.fill();
+
+              ctx.fillStyle = star.coreColor;
+              ctx.beginPath();
+              ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            if (
+              state.activeWaypoint?.targetKind === 'STAR' &&
+              state.activeWaypoint.targetId === star.id
+            ) {
+              ctx.strokeStyle = '#34D399';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(sx, sy, sr + 7, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+          }
+
+          // Planets & Moons
+          ctx.font = '500 10px "IBM Plex Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+
+          for (const planet of curSector.planets) {
+            const pPos = getPlanetPosition(planet, state.worldTime);
+            const px = toScreenX(pPos.x);
+            const py = toScreenY(pPos.y);
+            const pr = Math.max(4.2, planet.radius * z);
+
+            // Moon orbits & moons
+            for (const moon of planet.moons) {
+              const mOrbR = moon.orbitRadius * z;
+              if (mOrbR > 4) {
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+                ctx.lineWidth = 0.85;
+                ctx.beginPath();
+                ctx.arc(px, py, mOrbR, 0, Math.PI * 2);
+                ctx.stroke();
+              }
+              const mPos = getMoonPosition(moon, pPos, state.worldTime);
+              const mx = toScreenX(mPos.x);
+              const my = toScreenY(mPos.y);
+              const mr = Math.max(2.1, moon.radius * z);
+
+              ctx.fillStyle = moon.color;
+              ctx.beginPath();
+              ctx.arc(mx, my, mr, 0, Math.PI * 2);
+              ctx.fill();
+
+              if (
+                state.activeWaypoint?.targetKind === 'MOON' &&
+                state.activeWaypoint.targetId === moon.id
+              ) {
+                ctx.strokeStyle = '#34D399';
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.arc(mx, my, mr + 5.5, 0, Math.PI * 2);
+                ctx.stroke();
+              }
+            }
+
+            // Ring bar schematic
+            if (planet.hasRings) {
+              ctx.save();
+              ctx.translate(px, py);
+              ctx.rotate(planet.ringTilt);
+              ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+              ctx.lineWidth = 1.4;
+              ctx.beginPath();
+              ctx.ellipse(0, 0, pr * 1.9, pr * 0.55, 0, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            ctx.fillStyle = planet.color;
+            ctx.beginPath();
+            ctx.arc(px, py, pr, 0, Math.PI * 2);
+            ctx.fill();
+
+            const isWp =
+              state.activeWaypoint?.targetKind === 'PLANET' &&
+              state.activeWaypoint.targetId === planet.id;
+            if (isWp) {
+              ctx.strokeStyle = '#34D399';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(px, py, pr + 6, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            // Crisp roman numeral / planet label
+            ctx.fillStyle = isWp ? '#6EE7B7' : 'rgba(203, 213, 225, 0.78)';
+            const shortName = planet.name.split(' ').pop() ?? planet.name;
+            ctx.fillText(z > 0.045 ? planet.name : shortName, px, py + pr + 5);
+          }
+
+          // Home Base Frontier Outpost schematic marker
+          const curOutpost = getSectorOutpost(curSector, state.homeBase);
+          if (
+            curOutpost &&
+            curOutpost.planetIndex >= 0 &&
+            curOutpost.planetIndex < curSector.planets.length
+          ) {
+            const hostPlanet = curSector.planets[curOutpost.planetIndex];
+            const hpPos = getPlanetPosition(hostPlanet, state.worldTime);
+            const oPos = getOutpostPosition(curOutpost, hostPlanet, state.worldTime);
+            const ox = toScreenX(oPos.x);
+            const oy = toScreenY(oPos.y);
+            const hpSx = toScreenX(hpPos.x);
+            const hpSy = toScreenY(hpPos.y);
+
+            // Station orbital track around host planet
+            const oOrbR = curOutpost.orbitRadius * z;
+            if (oOrbR > 5) {
+              ctx.save();
+              ctx.setLineDash([3, 3]);
+              ctx.strokeStyle = 'rgba(251, 191, 36, 0.35)';
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.arc(hpSx, hpSy, oOrbR, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            // Faint 220u docking ring when zoomed in
+            const dockR = curOutpost.dockingRingRadius * z;
+            if (dockR >= 4) {
+              ctx.strokeStyle = state.ship.isDocked
+                ? 'rgba(52, 211, 153, 0.65)'
+                : 'rgba(251, 191, 36, 0.38)';
+              ctx.lineWidth = 1.1;
+              ctx.beginPath();
+              ctx.arc(ox, oy, dockR, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            // Crisp geometric station icon
+            ctx.save();
+            ctx.translate(ox, oy);
+            ctx.strokeStyle = '#38BDF8';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(-8, 0);
+            ctx.lineTo(8, 0);
+            ctx.stroke();
+
+            ctx.fillStyle = state.ship.isDocked ? '#34D399' : '#FBBF24';
+            ctx.strokeStyle = '#040812';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, -5.5);
+            ctx.lineTo(5.5, 0);
+            ctx.lineTo(0, 5.5);
+            ctx.lineTo(-5.5, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+
+            const isOutpostWp =
+              state.activeWaypoint?.targetKind === 'OUTPOST' &&
+              state.activeWaypoint.targetId === curOutpost.id;
+            if (isOutpostWp) {
+              ctx.strokeStyle = '#34D399';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(ox, oy, 10, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            ctx.fillStyle = isOutpostWp || state.ship.isDocked ? '#6EE7B7' : '#FDE68A';
+            ctx.fillText(curOutpost.stationName, ox, oy + 9);
+          }
+
+          // Deep-Space Natural POIs
+          for (const poi of curSector.pois) {
+            const px = toScreenX(poi.x);
+            const py = toScreenY(poi.y);
+            const pr = Math.max(5.5, Math.min(12, poi.radius * z));
+            const isWp =
+              state.activeWaypoint?.targetKind === 'POI' &&
+              state.activeWaypoint.targetId === poi.id;
+
+            ctx.save();
+            ctx.translate(px, py);
+            ctx.rotate(Math.PI / 4);
+            ctx.fillStyle = poi.color;
+            ctx.fillRect(-pr * 0.65, -pr * 0.65, pr * 1.3, pr * 1.3);
+            ctx.restore();
+
+            if (isWp) {
+              ctx.strokeStyle = '#34D399';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(px, py, pr + 7, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            ctx.fillStyle = isWp ? '#6EE7B7' : 'rgba(203, 213, 225, 0.8)';
+            ctx.fillText(poi.name, px, py + pr + 6);
+          }
+
+          // Rare Cosmic Phenomena & Eccentric Comets Schematic Overlays
+          if (
+            showPhenomena &&
+            state.phenomenaState.sectorKey === curSector.key
+          ) {
+            // Expanding EM Pulse waves in schematic space
+            for (const pulse of state.phenomenaState.emPulses) {
+              const ox = toScreenX(pulse.originX);
+              const oy = toScreenY(pulse.originY);
+              const pr = pulse.radius * z;
+              if (pr > 4) {
+                ctx.save();
+                ctx.setLineDash([4, 5]);
+                ctx.strokeStyle = `rgba(192, 132, 252, ${(0.16 + pulse.intensity * 0.44).toFixed(3)})`;
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                ctx.arc(ox, oy, pr, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+              }
+            }
+
+            // Active Cosmic Phenomena
+            for (const phen of state.phenomenaState.activePhenomena) {
+              const pos = getPhenomenonPosition(phen, curSector, state.worldTime);
+              const px = toScreenX(pos.x);
+              const py = toScreenY(pos.y);
+              const accent = getPhenomenonAccentColor(phen.kind);
+              const outerR = Math.max(10, phen.outerRadius * z);
+              const innerR = Math.max(4, phen.innerRadius * z);
+              const isWp =
+                state.activeWaypoint?.targetKind === 'PHENOMENON' &&
+                state.activeWaypoint.targetId === phen.id;
+
+              ctx.save();
+              if (phen.kind === 'SUPERNOVA_REMNANT') {
+                ctx.strokeStyle = 'rgba(232, 121, 249, 0.55)';
+                ctx.lineWidth = 1.5;
+                ctx.setLineDash([5, 4]);
+                ctx.beginPath();
+                ctx.arc(px, py, outerR, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+                ctx.lineWidth = 1.1;
+                ctx.beginPath();
+                ctx.arc(px, py, outerR * 0.68, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.fillStyle = '#F0F9FF';
+                ctx.beginPath();
+                ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+                ctx.fill();
+              } else if (phen.kind === 'PROTO_PLANETARY_DISK') {
+                const midR = (innerR + outerR) * 0.5;
+                ctx.strokeStyle = 'rgba(245, 158, 11, 0.28)';
+                ctx.lineWidth = Math.max(3, outerR - innerR);
+                ctx.beginPath();
+                ctx.arc(px, py, midR, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.setLineDash([4, 4]);
+                ctx.strokeStyle = 'rgba(253, 230, 138, 0.6)';
+                ctx.lineWidth = 1.1;
+                ctx.beginPath();
+                ctx.arc(px, py, outerR, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+              } else {
+                // Magnetar / Ion Storm
+                const pulse = 0.5 + 0.5 * Math.sin(state.worldTime * 3.4);
+                ctx.strokeStyle = 'rgba(192, 132, 252, 0.52)';
+                ctx.lineWidth = 1.3;
+                ctx.setLineDash([3, 3]);
+                ctx.beginPath();
+                ctx.arc(px, py, Math.max(9, outerR * 0.85), 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.fillStyle = accent;
+                ctx.translate(px, py);
+                ctx.rotate(Math.PI / 4);
+                const s = 4.2 + pulse * 1.2;
+                ctx.fillRect(-s * 0.5, -s * 0.5, s, s);
+              }
+              ctx.restore();
+
+              if (isWp) {
+                ctx.strokeStyle = '#34D399';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(px, py, Math.max(12, Math.min(26, outerR * 0.55)), 0, Math.PI * 2);
+                ctx.stroke();
+              }
+
+              ctx.fillStyle = isWp ? '#6EE7B7' : accent;
+              ctx.fillText(
+                formatPhenomenonKindName(phen.kind),
+                px,
+                py + Math.min(22, Math.max(10, outerR * 0.38)) + 5,
+              );
+            }
+
+            // Eccentric Comets & Elongated Elliptical Trajectories
+            const focusPos =
+              curSector.stars.length === 1
+                ? getStarPosition(curSector.stars[0], state.worldTime)
+                : { x: 0, y: 0 };
+
+            for (const comet of state.phenomenaState.liveComets) {
+              const d = comet.data;
+              const a = d.semiMajorAxis;
+              const b = a * Math.sqrt(Math.max(0.05, 1 - d.eccentricity * d.eccentricity));
+              const centerWx = focusPos.x - a * d.eccentricity * Math.cos(d.periapsisAngle);
+              const centerWy = focusPos.y - a * d.eccentricity * Math.sin(d.periapsisAngle);
+
+              // Elliptical orbital track
+              ctx.save();
+              ctx.translate(toScreenX(centerWx), toScreenY(centerWy));
+              ctx.rotate(d.periapsisAngle);
+              ctx.setLineDash([4, 4]);
+              ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+              ctx.lineWidth = 1.1;
+              ctx.beginPath();
+              ctx.ellipse(0, 0, a * z, b * z, 0, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
+
+              const cx = toScreenX(comet.x);
+              const cy = toScreenY(comet.y);
+              const isWp =
+                state.activeWaypoint?.targetKind === 'COMET' &&
+                state.activeWaypoint.targetId === d.id;
+
+              // Anti-solar schematic ion tail
+              const tailPx = 12 + comet.perihelionFactor * 16;
+              const tailGrad = ctx.createLinearGradient(
+                cx,
+                cy,
+                cx + comet.tailDirX * tailPx,
+                cy + comet.tailDirY * tailPx,
+              );
+              tailGrad.addColorStop(0, 'rgba(186, 230, 253, 0.92)');
+              tailGrad.addColorStop(0.55, 'rgba(56, 189, 248, 0.55)');
+              tailGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+              ctx.strokeStyle = tailGrad;
+              ctx.lineWidth = 2.4;
+              ctx.beginPath();
+              ctx.moveTo(cx, cy);
+              ctx.lineTo(
+                cx + comet.tailDirX * tailPx,
+                cy + comet.tailDirY * tailPx,
+              );
+              ctx.stroke();
+
+              // Bright icy comet head
+              ctx.fillStyle = '#E0F2FE';
+              ctx.beginPath();
+              ctx.arc(cx, cy, 3.6, 0, Math.PI * 2);
+              ctx.fill();
+
+              if (isWp) {
+                ctx.strokeStyle = '#34D399';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(cx, cy, 9, 0, Math.PI * 2);
+                ctx.stroke();
+              }
+
+              ctx.fillStyle = isWp ? '#6EE7B7' : '#7DD3FC';
+              ctx.fillText(d.name, cx, cy + 8);
+            }
+          }
+
+          // Live Spaceborne Life Bio-Signatures (subtle pulsing organic pips across the sector)
+          if (showBioSignatures && state.ecology.sectorKey === curSector.key) {
+            const sightedSet = new Set(curSector.sightedSpecies);
+            const drawSystemBioPip = (
+              wx: number,
+              wy: number,
+              rgb: string,
+              hex: string,
+              phaseOffset: number,
+              baseR: number,
+              speciesLabel: string | null,
+            ) => {
+              const bx = toScreenX(wx);
+              const by = toScreenY(wy);
+              if (bx < -24 || bx > w + 24 || by < -24 || by > h + 24) {
+                return;
+              }
+              const pulse =
+                0.5 + 0.5 * Math.sin(state.worldTime * 3.1 + phaseOffset);
+              const haloR = baseR + 3.2 + pulse * 4.2;
+
+              ctx.strokeStyle = `rgba(${rgb}, ${(0.24 + pulse * 0.44).toFixed(3)})`;
+              ctx.lineWidth = 1.25;
+              ctx.beginPath();
+              ctx.arc(bx, by, haloR, 0, Math.PI * 2);
+              ctx.stroke();
+
+              ctx.fillStyle = hex;
+              ctx.beginPath();
+              ctx.arc(bx, by, baseR, 0, Math.PI * 2);
+              ctx.fill();
+
+              if (speciesLabel) {
+                ctx.fillStyle = `rgba(${rgb}, 0.85)`;
+                ctx.fillText(speciesLabel, bx, by + baseR + 6);
+              }
+            };
+
+            state.ecology.leviathans.forEach((lev, i) => {
+              drawSystemBioPip(
+                lev.x,
+                lev.y,
+                '45, 212, 191',
+                '#2DD4BF',
+                i * 1.4,
+                3.4,
+                i === 0 && sightedSet.has('VOID_LEVIATHAN')
+                  ? formatBioSpeciesName('VOID_LEVIATHAN')
+                  : null,
+              );
+            });
+
+            state.ecology.mantas.forEach((manta, i) => {
+              drawSystemBioPip(
+                manta.x,
+                manta.y,
+                '251, 191, 36',
+                '#FBBF24',
+                i * 1.1,
+                2.6,
+                i === 0 && sightedSet.has('CORONA_MANTA')
+                  ? formatBioSpeciesName('CORONA_MANTA')
+                  : null,
+              );
+            });
+
+            state.ecology.swarmerClusters.forEach((cluster, i) => {
+              drawSystemBioPip(
+                cluster.nestX,
+                cluster.nestY,
+                '163, 230, 53',
+                '#A3E635',
+                i * 2.1,
+                3.0,
+                i === 0 && sightedSet.has('ASTEROID_SWARMER')
+                  ? formatBioSpeciesName('ASTEROID_SWARMER')
+                  : null,
+              );
+            });
+
+            state.ecology.jellies.forEach((jelly, i) => {
+              drawSystemBioPip(
+                jelly.x,
+                jelly.y,
+                '192, 132, 252',
+                '#C084FC',
+                i * 0.95,
+                2.8,
+                i === 0 && sightedSet.has('AETHER_JELLY')
+                  ? formatBioSpeciesName('AETHER_JELLY')
+                  : null,
+              );
+            });
+          }
+
+          // Player Ship position & hull-matched silhouette
+          const activeSpec = getActiveShipSpec(
+            state.hangarShips,
+            state.activeShipId,
+          );
+          ctx.save();
+          ctx.translate(shipSx, shipSy);
+          ctx.rotate(state.ship.angle);
+
+          // Soft beacon pulse
+          const shipPulse = (state.worldTime * 0.9) % 1;
+          const isHeavyCruiser = activeSpec.hullType === 'HEAVY_CRUISER';
+          ctx.strokeStyle = isHeavyCruiser
+            ? `rgba(74, 222, 128, ${((1 - shipPulse) * 0.6).toFixed(3)})`
+            : `rgba(56, 189, 248, ${((1 - shipPulse) * 0.55).toFixed(3)})`;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(0, 0, 7 + shipPulse * 14, 0, Math.PI * 2);
+          ctx.stroke();
+
+          drawShipHullMiniSilhouette(
+            ctx,
+            activeSpec.hullType,
+            1.45,
+            isHeavyCruiser ? '#16A34A' : '#38BDF8',
+            isHeavyCruiser ? '#BBF7D0' : '#E0F2FE',
+          );
+          ctx.restore();
+  return resolvedWp;
+}

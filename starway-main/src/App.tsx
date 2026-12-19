@@ -4,20 +4,22 @@
  */
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Flame, Package, Sparkles, Zap } from 'lucide-react';
 import {
   getDockedOutpostScreenBounds,
   renderUniverse,
 } from './canvas/renderer';
+import { FlightHudOverlays } from './components/FlightHudOverlays';
 import { MinimapRadar } from './components/MinimapRadar';
 import type {
   OutpostTab,
   RefineryFeedback,
   RepairUpgradeFeedback,
+  ShipyardFeedback,
   StorageTransferFeedback,
 } from './components/ShipyardModal';
 import { TitleScreen } from './components/TitleScreen';
 import { TouchControls } from './components/TouchControls';
+import { useCanvasResize } from './hooks/useCanvasResize';
 import { useGameOptions } from './hooks/useGameOptions';
 import { useToast } from './hooks/useToast';
 
@@ -58,6 +60,8 @@ import {
   advanceWorldTimeOnly,
   boardHangarShip,
   cancelRefineryJob,
+  cancelShipyardJob,
+  clearGalacticRoute,
   createUniverseState,
   DEFAULT_SEED,
   formatDamageCauseLabel,
@@ -65,14 +69,19 @@ import {
   getCurrentSector,
   getDiscoveryState,
   getRefinedMaterialDef,
+  getRouteGuidance,
   installShipUpgrade,
+  plotGalacticRoute,
   queueRefineryJob,
+  queueShipConstruction,
   renameHangarShip,
   renameHomeBaseStation,
   repairHangarShip,
+  setAdminTestCruiserEnabled,
   setHomeBaseSystem,
   SHIP_UPGRADE_CATALOG,
   tickRefineryJobs,
+  tickShipyardJobs,
   undockShip,
   updateSimulation,
 } from './simulation/engine';
@@ -89,6 +98,7 @@ import {
   InRangeScanSummary,
   triggerSensorPulse,
 } from './simulation/scanner';
+import type { RouteGuidance } from './simulation/routing';
 import {
   getActiveOwnedShip,
   getEffectiveShipSpec,
@@ -117,6 +127,7 @@ import {
   SavedOptions,
   ScoopMode,
   ShipDamageCause,
+  ShipHullType,
   ShipUpgradeSlotId,
   UniverseState,
 } from './types/universe';
@@ -153,6 +164,7 @@ interface CockpitSnapshot {
   isDestroyed: boolean;
   respawnTimer: number;
   scanSummary: InRangeScanSummary;
+  routeGuidance: RouteGuidance | null;
 }
 
 function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
@@ -188,6 +200,11 @@ function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
     isDestroyed: state.ship.isDestroyed,
     respawnTimer: state.ship.respawnTimer,
     scanSummary: getInRangeScanSummary(state),
+    routeGuidance: getRouteGuidance(
+      state.galacticRoute,
+      state.currentGridX,
+      state.currentGridY,
+    ),
   };
 }
 
@@ -257,6 +274,9 @@ export default function App() {
   const [repairUpgradeFeedback, setRepairUpgradeFeedback] =
     useState<RepairUpgradeFeedback | null>(null);
   const repairUpgradeFeedbackIdRef = useRef<number>(0);
+  const [shipyardFeedback, setShipyardFeedback] =
+    useState<ShipyardFeedback | null>(null);
+  const shipyardFeedbackIdRef = useRef<number>(0);
   const [scannerOpen, setScannerOpen] = useState<boolean>(false);
   const [logbookOpen, setLogbookOpen] = useState<boolean>(false);
   const [cargoOpen, setCargoOpen] = useState<boolean>(false);
@@ -336,7 +356,13 @@ export default function App() {
   const lastRefineryCompletedRef = useRef<number>(
     universeRef.current.refineryCompletedCounter,
   );
+  const lastShipyardCompletedRef = useRef<number>(
+    universeRef.current.shipyardCompletedCounter,
+  );
   const lastRefineryUiSyncMsRef = useRef<number>(0);
+  const lastHandledRouteArrivalIdRef = useRef<number>(
+    universeRef.current.lastRouteArrivalEvent?.id ?? 0,
+  );
   const scannerOpenRef = useRef<boolean>(scannerOpen);
   scannerOpenRef.current = scannerOpen;
   const logbookOpenRef = useRef<boolean>(logbookOpen);
@@ -424,6 +450,45 @@ export default function App() {
     setOverlaySnapshot(updated);
   }, []);
 
+  const handlePlotRoute = useCallback(
+    (gridX: number, gridY: number, label?: string) => {
+      const next = plotGalacticRoute(universeRef.current, gridX, gridY, label);
+      universeRef.current = next;
+      setOverlaySnapshot(next);
+      setCockpit(buildCockpitSnapshot(next));
+      scheduleAutoSave(next);
+
+      const guidance = getRouteGuidance(
+        next.galacticRoute,
+        next.currentGridX,
+        next.currentGridY,
+      );
+      if (guidance) {
+        spaceAudio.playUiTick();
+        showToast(
+          {
+            title: `ROUTE PLOTTED · ${guidance.targetLabel.toUpperCase()}`,
+            subtitle: `${guidance.hopsRemaining} ${guidance.hopsRemaining === 1 ? 'hop' : 'hops'} · Head ${guidance.nextDir} toward (${guidance.targetQ}, ${guidance.targetR})`,
+            tone: 'info',
+          },
+          2600,
+        );
+      }
+    },
+    [scheduleAutoSave, showToast],
+  );
+
+  const handleClearRoute = useCallback(() => {
+    const prev = universeRef.current;
+    const next = clearGalacticRoute(prev);
+    if (next === prev) return;
+    spaceAudio.playUiTick();
+    universeRef.current = next;
+    setOverlaySnapshot(next);
+    setCockpit(buildCockpitSnapshot(next));
+    scheduleAutoSave(next);
+  }, [scheduleAutoSave]);
+
   const handleSetHomeBase = useCallback(
     (gridX: number, gridY: number, stationName?: string) => {
       const prev = universeRef.current;
@@ -507,6 +572,7 @@ export default function App() {
     setStorageFeedback(null);
     setRefineryFeedback(null);
     setRepairUpgradeFeedback(null);
+    setShipyardFeedback(null);
     setOverlaySnapshot(universeRef.current);
     setShipyardOpen(true);
   }, []);
@@ -693,6 +759,95 @@ export default function App() {
     },
     [scheduleAutoSave],
   );
+
+  const handleConstructShip = useCallback(
+    (hullType: ShipHullType) => {
+      const prev = universeRef.current;
+      const result = queueShipConstruction(prev, hullType);
+      if (!result.queued) {
+        spaceAudio.playCargoHoldFull();
+        showToast(
+          {
+            title: 'CANNOT START CONSTRUCTION',
+            subtitle: 'Dock at Outpost with required refined components first',
+            tone: 'warning',
+          },
+          2400,
+        );
+        return;
+      }
+
+      spaceAudio.playUiTick();
+      universeRef.current = result.nextState;
+      setOverlaySnapshot(result.nextState);
+      setCockpit(buildCockpitSnapshot(result.nextState));
+      scheduleAutoSave(result.nextState);
+
+      const spec = getShipSpec(hullType);
+      shipyardFeedbackIdRef.current += 1;
+      setShipyardFeedback({
+        id: shipyardFeedbackIdRef.current,
+        tone: 'info',
+        headline: `Drydock Assembly Started · ${spec.modelName}`,
+        detail: `Estimated completion: ${formatRefineryDuration(result.totalDurationSeconds)} · Berths automatically in Hangar`,
+      });
+    },
+    [scheduleAutoSave, showToast],
+  );
+
+  const handleCancelShipyardJob = useCallback(
+    (jobId: string) => {
+      const prev = universeRef.current;
+      const result = cancelShipyardJob(prev, jobId);
+      if (!result.cancelled) return;
+
+      spaceAudio.playUiTick();
+      universeRef.current = result.nextState;
+      setOverlaySnapshot(result.nextState);
+      scheduleAutoSave(result.nextState);
+
+      const modelName = result.hullType
+        ? getShipSpec(result.hullType).modelName
+        : 'Vessel';
+      shipyardFeedbackIdRef.current += 1;
+      setShipyardFeedback({
+        id: shipyardFeedbackIdRef.current,
+        tone: 'info',
+        headline: `Cancelled ${modelName} Construction`,
+        detail: 'Refunded 100% of blueprint components to Outpost Warehouse',
+      });
+    },
+    [scheduleAutoSave],
+  );
+
+  const handleToggleAdminTestCruiser = useCallback(() => {
+    const prev = universeRef.current;
+    const currentlyHas = prev.hangarShips.some(
+      (s) => s.hullType === 'HEAVY_CRUISER',
+    );
+    const nextEnabled = !currentlyHas;
+    const updated = setAdminTestCruiserEnabled(prev, nextEnabled);
+    if (updated === prev) return;
+
+    spaceAudio.playUiTick();
+    universeRef.current = updated;
+    setOverlaySnapshot(updated);
+    setCockpit(buildCockpitSnapshot(updated));
+    scheduleAutoSave(updated);
+
+    showToast(
+      {
+        title: nextEnabled
+          ? 'TEST CRUISER BERTHED · VALKYRIE'
+          : 'TEST CRUISER REMOVED',
+        subtitle: nextEnabled
+          ? 'Valkyrie Heavy Cruiser is now ready to board in the Outpost Shipyard'
+          : 'Removed Valkyrie Heavy Cruiser (any onboard cargo moved to Warehouse)',
+        tone: 'info',
+      },
+      2600,
+    );
+  }, [scheduleAutoSave, showToast]);
 
   const handleJettisonCargoSlot = useCallback(
     (slotIndex: number) => {
@@ -881,6 +1036,10 @@ export default function App() {
       lastShieldDepletedRef.current = nextState.shieldDepletedCounter;
       lastHandledShipDeathIdRef.current =
         nextState.lastShipDeathEvent?.id ?? 0;
+      lastRefineryCompletedRef.current = nextState.refineryCompletedCounter;
+      lastShipyardCompletedRef.current = nextState.shipyardCompletedCounter;
+      lastHandledRouteArrivalIdRef.current =
+        nextState.lastRouteArrivalEvent?.id ?? 0;
       inputRef.current.cruiseToggleQueued = false;
       inputRef.current.miningBeamHeld = false;
 
@@ -1119,13 +1278,17 @@ export default function App() {
   );
 
   const applyGalaxyConfig = useCallback(
-    (config: GalaxyConfig, launchIntoFlight: boolean) => {
+    (
+      config: GalaxyConfig,
+      launchIntoFlight: boolean,
+      includeAdminTestCruiser = false,
+    ) => {
       if (launchIntoFlight) {
         spaceAudio.playLaunch();
       } else {
         spaceAudio.playUiTick();
       }
-      const fresh = createUniverseState(config);
+      const fresh = createUniverseState(config, { includeAdminTestCruiser });
       universeRef.current = fresh;
       lastHandledEventIdRef.current = 0;
       lastHandledDockingEventIdRef.current = 0;
@@ -1138,6 +1301,9 @@ export default function App() {
       lastHandledMiningHarvestIdRef.current = 0;
       lastMiningDepletedRef.current = 0;
       lastMiningCargoFullRef.current = 0;
+      lastRefineryCompletedRef.current = 0;
+      lastShipyardCompletedRef.current = 0;
+      lastHandledRouteArrivalIdRef.current = 0;
       inputRef.current.cruiseToggleQueued = false;
       inputRef.current.miningBeamHeld = false;
       const savedAt = saveGameToStorage(fresh, optionsRef.current);
@@ -1190,8 +1356,11 @@ export default function App() {
   }, []);
 
   const handleLaunchNewGalaxy = useCallback(
-    (config: GalaxyConfig) => {
-      applyGalaxyConfig(config, true);
+    (
+      config: GalaxyConfig,
+      options?: { includeAdminTestCruiser?: boolean },
+    ) => {
+      applyGalaxyConfig(config, true, Boolean(options?.includeAdminTestCruiser));
     },
     [applyGalaxyConfig],
   );
@@ -1304,56 +1473,7 @@ export default function App() {
   }, [screen, galaxyModalOpen, handleLaunchGame]);
 
   // Canvas resize observer with crisp devicePixelRatio scaling
-  useEffect(() => {
-    const container = containerRef.current;
-    const canvas = canvasRef.current;
-    if (!container || !canvas) return;
-
-    let rafId: number | null = null;
-
-    const syncCanvasSize = () => {
-      const rect = container.getBoundingClientRect();
-      const width = Math.max(1, Math.floor(rect.width));
-      const height = Math.max(1, Math.floor(rect.height));
-      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-      const pixelW = Math.round(width * dpr);
-      const pixelH = Math.round(height * dpr);
-
-      viewportSizeRef.current = { width, height };
-      if (canvas.width !== pixelW || canvas.height !== pixelH) {
-        canvas.width = pixelW;
-        canvas.height = pixelH;
-      }
-
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      }
-    };
-
-    const scheduleSync = () => {
-      if (rafId !== null) {
-        window.cancelAnimationFrame(rafId);
-      }
-      rafId = window.requestAnimationFrame(() => {
-        rafId = null;
-        syncCanvasSize();
-      });
-    };
-
-    syncCanvasSize();
-    const observer = new ResizeObserver(scheduleSync);
-    observer.observe(container);
-    window.addEventListener('orientationchange', scheduleSync);
-
-    return () => {
-      if (rafId !== null) {
-        window.cancelAnimationFrame(rafId);
-      }
-      observer.disconnect();
-      window.removeEventListener('orientationchange', scheduleSync);
-    };
-  }, []);
+  useCanvasResize(containerRef, canvasRef, viewportSizeRef);
 
   // Flush debounced auto-save cleanly on tab hide / pagehide / unmount
   useEffect(() => {
@@ -1451,25 +1571,42 @@ export default function App() {
         });
       }
 
-      // Keep active Refinery & Processing timers running smoothly even while menus/overlays are open
-      if (
-        isPlaying &&
-        (overlayActive || systemMapActive || scannerActive) &&
-        nextState.refineryJobs.length > 0
-      ) {
-        const refineryTick = tickRefineryJobs(
-          nextState.refineryJobs,
-          nextState.outpostWarehouse,
-          dt,
-        );
-        nextState = {
-          ...nextState,
-          outpostWarehouse: refineryTick.nextWarehouse,
-          refineryJobs: refineryTick.nextJobs,
-          refineryCompletedCounter:
-            nextState.refineryCompletedCounter +
-            refineryTick.completedBatchesCount,
-        };
+      // Keep active Refinery & Shipyard construction timers running smoothly even while menus/overlays are open
+      if (isPlaying && (overlayActive || systemMapActive || scannerActive)) {
+        if (nextState.refineryJobs.length > 0) {
+          const refineryTick = tickRefineryJobs(
+            nextState.refineryJobs,
+            nextState.outpostWarehouse,
+            dt,
+          );
+          nextState = {
+            ...nextState,
+            outpostWarehouse: refineryTick.nextWarehouse,
+            refineryJobs: refineryTick.nextJobs,
+            refineryCompletedCounter:
+              nextState.refineryCompletedCounter +
+              refineryTick.completedBatchesCount,
+          };
+        }
+        if (nextState.shipyardJobs.length > 0) {
+          const shipyardTick = tickShipyardJobs(
+            nextState.shipyardJobs,
+            nextState.hangarShips,
+            nextState.eventCounter,
+            dt,
+          );
+          nextState = {
+            ...nextState,
+            hangarShips: shipyardTick.nextHangarShips,
+            eventCounter: shipyardTick.nextEventCounter,
+            shipyardJobs: shipyardTick.nextJobs,
+            shipyardCompletedCounter:
+              nextState.shipyardCompletedCounter + shipyardTick.completedCount,
+            lastShipyardCompletedEvent:
+              shipyardTick.lastCompletedEvent ??
+              nextState.lastShipyardCompletedEvent,
+          };
+        }
       }
       universeRef.current = nextState;
 
@@ -1530,6 +1667,57 @@ export default function App() {
         spaceAudio.playEmPulse();
       }
 
+      // Galactic Route arrival toast & chime
+      const routeArrivalEvt = nextState.lastRouteArrivalEvent;
+      if (
+        routeArrivalEvt &&
+        routeArrivalEvt.id !== lastHandledRouteArrivalIdRef.current
+      ) {
+        lastHandledRouteArrivalIdRef.current = routeArrivalEvt.id;
+        setCockpit(buildCockpitSnapshot(nextState));
+        setOverlaySnapshot(nextState);
+        scheduleAutoSave(nextState);
+        showToast(
+          {
+            title: `ROUTE COMPLETE · ${routeArrivalEvt.targetLabel.toUpperCase()}`,
+            subtitle: `Arrived at Sector (${routeArrivalEvt.targetQ}, ${routeArrivalEvt.targetR})`,
+            tone: 'info',
+          },
+          3000,
+        );
+      }
+
+      // Shipyard vessel construction completion audio, auto-save, feedback & toast
+      if (
+        nextState.shipyardCompletedCounter !== lastShipyardCompletedRef.current
+      ) {
+        lastShipyardCompletedRef.current = nextState.shipyardCompletedCounter;
+        spaceAudio.playRepairComplete();
+        scheduleAutoSave(nextState);
+        const completedEvt = nextState.lastShipyardCompletedEvent;
+        const completedName = completedEvt?.shipName ?? 'New Vessel';
+        if (shipyardOpenRef.current) {
+          lastRefineryUiSyncMsRef.current = now;
+          shipyardFeedbackIdRef.current += 1;
+          setShipyardFeedback({
+            id: shipyardFeedbackIdRef.current,
+            tone: 'success',
+            headline: `Construction Complete · ${completedName}`,
+            detail: 'Berthed in your Outpost Hangar Roster and ready to board',
+          });
+          setOverlaySnapshot(nextState);
+        } else {
+          showToast(
+            {
+              title: `VESSEL COMPLETE · ${completedName.toUpperCase()}`,
+              subtitle: 'Berthed in Outpost Shipyard Hangar — ready to board',
+              tone: 'info',
+            },
+            3200,
+          );
+        }
+      }
+
       // Refinery batch completion audio, auto-save & live timer sync while Station UI is open
       if (
         nextState.refineryCompletedCounter !== lastRefineryCompletedRef.current
@@ -1555,7 +1743,8 @@ export default function App() {
         }
       } else if (
         shipyardOpenRef.current &&
-        nextState.refineryJobs.length > 0 &&
+        (nextState.refineryJobs.length > 0 ||
+          nextState.shipyardJobs.length > 0) &&
         now - lastRefineryUiSyncMsRef.current >= 100
       ) {
         lastRefineryUiSyncMsRef.current = now;
@@ -1816,215 +2005,26 @@ export default function App() {
               />
             )}
 
-          {/* Direct In-World Tappable Frontier Outpost Target When Docked */}
-          {cockpit.isDocked &&
-            cockpit.dockedStationName &&
-            !mapOpen &&
-            !systemMapOpen &&
-            !drawerOpen &&
-            !shipyardOpen &&
-            !scannerOpen &&
-            !logbookOpen &&
-            !cargoOpen &&
-            !galaxyModalOpen && (
-              <button
-                ref={outpostHitBtnRef}
-                type="button"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={handleOpenShipyard}
-                aria-label={`Open Home Outpost at ${cockpit.dockedStationName}`}
-                className="fixed top-0 left-0 z-22 rounded-full bg-transparent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/90"
-                style={{
-                  transform: 'translate3d(-9999px, -9999px, 0)',
-                  pointerEvents: 'none',
-                }}
-              />
-            )}
-
-          {/* Minimal Fallback Health Bar (only shown if Minimap Radar is disabled AND taking damage) + Live Hazard Pill */}
-          {!mapOpen &&
-            !systemMapOpen &&
-            !drawerOpen &&
-            !shipyardOpen &&
-            !scannerOpen &&
-            !logbookOpen &&
-            !cargoOpen &&
-            !galaxyModalOpen &&
-            !cockpit.isDestroyed && (
-              <div className="fixed top-[max(0.85rem,env(safe-area-inset-top,14px))] left-1/2 -translate-x-1/2 z-25 pointer-events-none flex flex-col items-center gap-1.5">
-                {!radarSettings.enabled &&
-                  (cockpit.activeHazardCause !== null ||
-                    cockpit.shieldHitFlash > 0.05 ||
-                    cockpit.hullHitFlash > 0.05) && (
-                    <div className="w-[144px] sm:w-[172px] px-2 py-1.5 rounded-full border border-slate-700/70 bg-[#060E17]/80 backdrop-blur-md shadow-lg space-y-1">
-                      <div className="h-1.5 rounded-full bg-slate-900/90 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-[width] duration-100"
-                          style={{
-                            width: `${Math.max(
-                              0,
-                              Math.min(
-                                100,
-                                cockpit.maxShield > 0
-                                  ? (cockpit.shield / cockpit.maxShield) * 100
-                                  : 0,
-                              ),
-                            )}%`,
-                          }}
-                        />
-                      </div>
-                      <div className="h-1.5 rounded-full bg-slate-900/90 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-[width] duration-100 ${
-                            cockpit.maxHull > 0 && cockpit.hull / cockpit.maxHull <= 0.3
-                              ? 'bg-gradient-to-r from-rose-600 to-rose-400'
-                              : cockpit.maxHull > 0 && cockpit.hull / cockpit.maxHull <= 0.6
-                                ? 'bg-gradient-to-r from-amber-500 to-amber-300'
-                                : 'bg-gradient-to-r from-emerald-500 to-emerald-300'
-                          }`}
-                          style={{
-                            width: `${Math.max(
-                              0,
-                              Math.min(
-                                100,
-                                cockpit.maxHull > 0
-                                  ? (cockpit.hull / cockpit.maxHull) * 100
-                                  : 0,
-                              ),
-                            )}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                {/* Live Hazard Alert Pill */}
-                {cockpit.activeHazardCause && (
-                  <div className="px-2.5 py-0.5 rounded-md border border-rose-500/60 bg-rose-950/80 font-mono text-[10px] font-semibold text-rose-200 tracking-wider uppercase animate-pulse shadow-md">
-                    ⚠ {formatDamageCauseLabel(cockpit.activeHazardCause)}
-                  </div>
-                )}
-              </div>
-            )}
-
-          {/* Ship Destruction Emergency Recovery Overlay */}
-          {cockpit.isDestroyed && (
-            <div className="fixed inset-0 z-40 pointer-events-none flex items-center justify-center bg-rose-950/35 backdrop-blur-[2px]">
-              <div className="px-6 py-4 rounded-xl border border-rose-500/60 bg-[#0A0810]/90 text-center shadow-2xl">
-                <div className="font-mono text-xs tracking-[0.25em] text-rose-400 uppercase mb-1">
-                  Critical Hull Failure
-                </div>
-                <div className="text-lg sm:text-xl font-bold tracking-wide text-slate-100">
-                  EMERGENCY POD RECOVERY
-                </div>
-                <div className="font-mono text-xs text-slate-400 mt-1.5">
-                  Returning to Home Outpost in {Math.max(0, cockpit.respawnTimer).toFixed(1)}s · Onboard cargo lost
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Top-Right Flight Status Indicators (stacked cleanly below the top-right Cruise pill) */}
-          {!mapOpen &&
-            !systemMapOpen &&
-            !drawerOpen &&
-            !shipyardOpen &&
-            !scannerOpen &&
-            !logbookOpen &&
-            !cargoOpen &&
-            !galaxyModalOpen && (
-            <div className="fixed top-[max(4.15rem,calc(env(safe-area-inset-top,14px)+54px))] right-3.5 sm:right-5 z-25 pointer-events-none flex flex-col items-end gap-1.5">
-              {showOrbitSyncIndicator &&
-                !cockpit.isDocked &&
-                cockpit.orbitSyncPlanetName && (
-                <div className="px-2.5 py-1 rounded-md border border-emerald-500/40 bg-[#06151C]/80 font-mono text-[10px] sm:text-[11px] text-emerald-300 tracking-wide flex items-center gap-1.5 whitespace-nowrap">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                  ORBIT SYNC: {cockpit.orbitSyncPlanetName}
-                </div>
-              )}
-
-              {cockpit.emInterferenceActive && !radarSettings.enabled && (
-                <div className="px-2.5 py-1 rounded-md border border-violet-400/65 bg-[#120924]/88 font-mono text-[10px] sm:text-[11px] text-violet-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap animate-pulse">
-                  <Zap className="w-3.5 h-3.5 text-violet-300 shrink-0" />
-                  EM INTERFERENCE
-                </div>
-              )}
-
-              {cockpit.scoopActive && !cockpit.scoopCargoFull && (
-                <div className="px-2.5 py-1 rounded-md border border-cyan-400/55 bg-[#061824]/88 font-mono text-[10px] sm:text-[11px] text-cyan-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap tabular-nums">
-                  <Sparkles className="w-3.5 h-3.5 text-cyan-300 shrink-0 animate-pulse" />
-                  {cockpit.scoopMode === 'EXOTIC_SKIM'
-                    ? 'EXOTIC SKIM'
-                    : cockpit.scoopMode === 'BIO_SAMPLE'
-                      ? 'BIO SAMPLE'
-                      : cockpit.scoopMode === 'COMET_SCOOP'
-                        ? 'COMET SCOOP'
-                        : 'GAS SCOOP'}{' '}
-                  {Math.round(cockpit.scoopProgress * 100)}% ·{' '}
-                  {cockpit.scoopSourceName}
-                </div>
-              )}
-
-              {(cockpit.miningExtractionStatus === 'CARGO_FULL' ||
-                cockpit.scoopCargoFull) && (
-                <div className="px-2.5 py-1 rounded-md border border-rose-400/65 bg-[#230B14]/88 font-mono text-[10px] sm:text-[11px] text-rose-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap tabular-nums">
-                  <Package className="w-3.5 h-3.5 text-rose-300 shrink-0" />
-                  CARGO HOLD FULL · {cockpit.cargoUsedSlots}/{cockpit.cargoMaxSlots}
-                </div>
-              )}
-
-              {cockpit.thermalHeat > 0.32 ? (
-                <div className="px-2.5 py-1 rounded-md border border-orange-500/60 bg-[#210D06]/85 font-mono text-[10px] sm:text-[11px] text-orange-300 tracking-wide flex items-center gap-1.5 whitespace-nowrap animate-pulse">
-                  <Flame className="w-3.5 h-3.5 text-orange-400 shrink-0" />
-                  CORONA HEAT {Math.round(cockpit.thermalHeat * 100)}%
-                </div>
-              ) : cockpit.flareShimmerIntensity > 0.25 ? (
-                <div className="px-2.5 py-1 rounded-md border border-amber-500/60 bg-[#211206]/85 font-mono text-[10px] sm:text-[11px] text-amber-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap animate-pulse">
-                  <Flame className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  SOLAR FLARE SHIMMER
-                </div>
-              ) : null}
-            </div>
-          )}
-
-          {/* Transient Toast (Sector Warp / Offline Subsystem) */}
-          <div
-            aria-live="polite"
-            className={`fixed top-[74px] left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all duration-200 ${
-              toastVisible && toast
-                ? 'opacity-100 translate-y-0'
-                : 'opacity-0 -translate-y-2'
-            }`}
-          >
-            {toast && (
-              <div
-                className={`px-4 py-2 rounded-lg border text-center shadow-lg ${
-                  toast.tone === 'warning'
-                    ? 'border-amber-500/60 bg-[#1A1207]/95 text-amber-200'
-                    : toast.tone === 'info'
-                      ? 'border-sky-400/50 bg-[#071529]/95 text-sky-100'
-                      : 'border-slate-700/90 bg-ui-card/95 text-slate-200'
-                }`}
-              >
-                <div className="font-mono text-xs font-medium tracking-wide whitespace-nowrap tabular-nums">
-                  {toast.title}
-                </div>
-                {toast.subtitle && (
-                  <div
-                    className={`font-mono text-[10px] mt-0.5 whitespace-nowrap ${
-                      toast.tone === 'warning'
-                        ? 'text-amber-300/80'
-                        : toast.tone === 'info'
-                          ? 'text-sky-300/80'
-                          : 'text-slate-400'
-                    }`}
-                  >
-                    {toast.subtitle}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+          <FlightHudOverlays
+            cockpit={cockpit}
+            anyOverlayOpen={
+              mapOpen ||
+              systemMapOpen ||
+              drawerOpen ||
+              shipyardOpen ||
+              scannerOpen ||
+              logbookOpen ||
+              cargoOpen ||
+              galaxyModalOpen
+            }
+            radarEnabled={radarSettings.enabled}
+            showOrbitSyncIndicator={showOrbitSyncIndicator}
+            outpostHitBtnRef={outpostHitBtnRef}
+            toast={toast}
+            toastVisible={toastVisible}
+            onOpenShipyard={handleOpenShipyard}
+            onClearRoute={handleClearRoute}
+          />
 
           {/* Mobile-First Cockpit Touch Controls & Keyboard Bridge */}
           <TouchControls
@@ -2097,6 +2097,7 @@ export default function App() {
                 onDebugSpawnBioNearShip={handleDebugSpawnBioNearShip}
                 onDebugSpawnPhenomenaNearShip={handleDebugSpawnPhenomenaNearShip}
                 onDebugLoadSampleCargo={handleDebugLoadSampleCargo}
+                onToggleAdminTestCruiser={handleToggleAdminTestCruiser}
                 onOfflineSubsystemTap={handleOfflineSubsystemTap}
               />
             )}
@@ -2125,6 +2126,7 @@ export default function App() {
                   spaceAudio.playUiTick();
                   setLogbookOpen(false);
                 }}
+                onPlotRoute={handlePlotRoute}
               />
             )}
 
@@ -2151,15 +2153,19 @@ export default function App() {
                 lastTransferFeedback={storageFeedback}
                 lastRefineryFeedback={refineryFeedback}
                 lastRepairUpgradeFeedback={repairUpgradeFeedback}
+                lastShipyardFeedback={shipyardFeedback}
                 onClose={() => {
                   spaceAudio.playUiTick();
                   setStorageFeedback(null);
                   setRefineryFeedback(null);
                   setRepairUpgradeFeedback(null);
+                  setShipyardFeedback(null);
                   setShipyardOpen(false);
                 }}
                 onBoardShip={handleBoardShip}
                 onRenameShip={handleRenameShip}
+                onConstructShip={handleConstructShip}
+                onCancelShipyardJob={handleCancelShipyardJob}
                 onRepairShip={handleRepairShip}
                 onInstallUpgrade={handleInstallUpgrade}
                 onRefineMaterial={handleRefineMaterial}
@@ -2203,6 +2209,8 @@ export default function App() {
                 onToggleBookmark={handleToggleBookmark}
                 onSetHomeBase={handleSetHomeBase}
                 onRenameHomeBase={handleRenameHomeBase}
+                onPlotRoute={handlePlotRoute}
+                onClearRoute={handleClearRoute}
               />
             )}
           </Suspense>

@@ -29,6 +29,8 @@ import {
   sanitizeWarehouseInventory,
 } from './inventory';
 import { sanitizeRefineryJobs } from './refinery';
+import { sanitizeGalacticRoute } from './routing';
+import { sanitizeShipyardJobs } from './shipyard';
 import {
   DEFAULT_UI_THEME,
   isValidUiThemeId,
@@ -51,6 +53,7 @@ import {
 } from './resources';
 import { createInitialScannerState, getBioScanTargetId } from './scanner';
 import {
+  createOwnedShipFromHull,
   createStarterHangarShips,
   DEFAULT_ACTIVE_SHIP_ID,
   getEffectiveShipSpec,
@@ -72,7 +75,7 @@ import {
   START_GRID_Y,
 } from './worldGen';
 
-export const CURRENT_SAVE_VERSION = 7;
+export const CURRENT_SAVE_VERSION = 8;
 export const SAVE_STORAGE_KEY = 'helios_drift_save_v3';
 
 const LEGACY_SAVE_STORAGE_KEY = 'helios_drift_save_v2';
@@ -428,7 +431,6 @@ function sanitizeFleet(
   rawActiveShipId: unknown,
   rawHangarShips: unknown,
 ): { activeShipId: string; hangarShips: OwnedShip[] } {
-  const starterFleet = createStarterHangarShips();
   const sanitized: OwnedShip[] = [];
   const seenIds = new Set<string>();
 
@@ -466,16 +468,9 @@ function sanitizeFleet(
     }
   }
 
-  // Ensure all 4 hull classes (including the specialized Heavy Cruiser) exist in the player's hangar
-  for (const starter of starterFleet) {
-    const alreadyHasHull = sanitized.some((s) => s.hullType === starter.hullType);
-    if (!alreadyHasHull) {
-      const id = seenIds.has(starter.id)
-        ? `${starter.id}-${sanitized.length + 1}`
-        : starter.id;
-      seenIds.add(id);
-      sanitized.push({ ...starter, id, cargo: [] });
-    }
+  // Always guarantee at least the starter Helios Surveyor if the saved hangar is empty
+  if (sanitized.length === 0) {
+    sanitized.push(createOwnedShipFromHull('HELIOS_SURVEYOR'));
   }
 
   const requestedActiveId =
@@ -832,14 +827,30 @@ export function migrateSaveData(
   }
 
   const fleet = sanitizeFleet(working.activeShipId, working.hangarShips);
+  const restoredGridX = Math.trunc(
+    finiteNumber(working.currentGridX, START_GRID_X),
+  );
+  const restoredGridY = Math.trunc(
+    finiteNumber(working.currentGridY, START_GRID_Y),
+  );
+  const sanitizedRefineryJobs = sanitizeRefineryJobs(working.refineryJobs);
+  const sanitizedShipyardJobs = sanitizeShipyardJobs(
+    working.shipyardJobs,
+    fleet.hangarShips,
+  );
+  const sanitizedRoute = sanitizeGalacticRoute(
+    working.galacticRoute,
+    restoredGridX,
+    restoredGridY,
+  );
 
   return {
     saveVersion: CURRENT_SAVE_VERSION,
     savedAt: Math.max(0, finiteNumber(working.savedAt, Date.now())),
     galaxyConfig,
     worldTime: Math.max(0, finiteNumber(working.worldTime, 0)),
-    currentGridX: Math.trunc(finiteNumber(working.currentGridX, START_GRID_X)),
-    currentGridY: Math.trunc(finiteNumber(working.currentGridY, START_GRID_Y)),
+    currentGridX: restoredGridX,
+    currentGridY: restoredGridY,
     playerShip: {
       x: clampedPos.x,
       y: clampedPos.y,
@@ -852,7 +863,14 @@ export function migrateSaveData(
     activeShipId: fleet.activeShipId,
     hangarShips: fleet.hangarShips,
     homeBase: sanitizeHomeBase(working.homeBase),
+    ...(sanitizedRoute ? { galacticRoute: sanitizedRoute } : {}),
     outpostWarehouse: sanitizeWarehouseInventory(working.outpostWarehouse),
+    ...(sanitizedRefineryJobs.length > 0
+      ? { refineryJobs: sanitizedRefineryJobs }
+      : {}),
+    ...(sanitizedShipyardJobs.length > 0
+      ? { shipyardJobs: sanitizedShipyardJobs }
+      : {}),
     visitedAndScannedSectors,
     logbook: sanitizeLogbook(working.logbook),
     options: sanitizeOptions(working.options, fallbackOptions),
@@ -950,9 +968,22 @@ export function serializeSaveData(
         : {}),
     })),
     homeBase: state.homeBase ? { ...state.homeBase } : null,
+    ...(state.galacticRoute
+      ? {
+          galacticRoute: {
+            targetQ: state.galacticRoute.targetQ,
+            targetR: state.galacticRoute.targetR,
+            targetLabel: state.galacticRoute.targetLabel,
+            steps: state.galacticRoute.steps.map((s) => ({ q: s.q, r: s.r })),
+          },
+        }
+      : {}),
     outpostWarehouse: { ...state.outpostWarehouse },
     ...(state.refineryJobs.length > 0
       ? { refineryJobs: state.refineryJobs.map((j) => ({ ...j })) }
+      : {}),
+    ...(state.shipyardJobs.length > 0
+      ? { shipyardJobs: state.shipyardJobs.map((j) => ({ ...j })) }
       : {}),
     visitedAndScannedSectors,
     logbook: serializedLogbook,
@@ -1165,9 +1196,14 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     activeShipId: fleet.activeShipId,
     hangarShips: fleet.hangarShips,
     homeBase: restoredHomeBase,
+    galacticRoute: sanitizeGalacticRoute(save.galacticRoute, gx, gy),
+    lastRouteArrivalEvent: null,
     outpostWarehouse: sanitizeWarehouseInventory(save.outpostWarehouse),
     refineryJobs: sanitizeRefineryJobs(save.refineryJobs),
     refineryCompletedCounter: 0,
+    shipyardJobs: sanitizeShipyardJobs(save.shipyardJobs, fleet.hangarShips),
+    shipyardCompletedCounter: 0,
+    lastShipyardCompletedEvent: null,
     sectors: nextSectors,
     discovery: nextDiscovery,
     bookmarks: restoredBookmarks,

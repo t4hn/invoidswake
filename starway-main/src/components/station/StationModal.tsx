@@ -9,7 +9,11 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { ShipUpgradeSlotId, UniverseState } from '../../types/universe';
+import {
+  ShipHullType,
+  ShipUpgradeSlotId,
+  UniverseState,
+} from '../../types/universe';
 import { BridgeDeckView } from './BridgeDeckView';
 import {
   RefineryDeckView,
@@ -19,7 +23,7 @@ import {
   RepairUpgradeDeckView,
   RepairUpgradeFeedback,
 } from './RepairUpgradeDeckView';
-import { ShipyardDeckView } from './ShipyardDeckView';
+import { ShipyardDeckView, ShipyardFeedback } from './ShipyardDeckView';
 import { StationDeckId, StationHubView } from './StationHubView';
 import {
   StorageDeckView,
@@ -30,6 +34,7 @@ export type OutpostTab = StationDeckId;
 export type {
   RefineryFeedback,
   RepairUpgradeFeedback,
+  ShipyardFeedback,
   StorageTransferFeedback,
 };
 
@@ -40,9 +45,12 @@ export interface StationModalProps {
   lastTransferFeedback?: StorageTransferFeedback | null;
   lastRefineryFeedback?: RefineryFeedback | null;
   lastRepairUpgradeFeedback?: RepairUpgradeFeedback | null;
+  lastShipyardFeedback?: ShipyardFeedback | null;
   onClose: () => void;
   onBoardShip: (shipId: string) => void;
   onRenameShip: (shipId: string, newName: string) => void;
+  onConstructShip: (hullType: ShipHullType) => void;
+  onCancelShipyardJob: (jobId: string) => void;
   onRepairShip: (shipId: string) => void;
   onInstallUpgrade: (shipId: string, slotId: ShipUpgradeSlotId) => void;
   onRefineMaterial: (recipeId: string, batches: number) => void;
@@ -116,9 +124,12 @@ export const StationModal: React.FC<StationModalProps> = ({
   lastTransferFeedback = null,
   lastRefineryFeedback = null,
   lastRepairUpgradeFeedback = null,
+  lastShipyardFeedback = null,
   onClose,
   onBoardShip,
   onRenameShip,
+  onConstructShip,
+  onCancelShipyardJob,
   onRepairShip,
   onInstallUpgrade,
   onRefineMaterial,
@@ -280,9 +291,13 @@ export const StationModal: React.FC<StationModalProps> = ({
           {activeDeck === 'SHIPYARD' && (
             <ShipyardDeckView
               state={state}
+              lastFeedback={lastShipyardFeedback}
               onBoardShip={onBoardShip}
               onRenameShip={onRenameShip}
+              onConstructShip={onConstructShip}
+              onCancelShipyardJob={onCancelShipyardJob}
               onOpenRepairUpgrade={() => setActiveDeck('REPAIR_UPGRADE')}
+              onOpenRefinery={() => setActiveDeck('REFINERY')}
             />
           )}
 

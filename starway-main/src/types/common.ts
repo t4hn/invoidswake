@@ -108,6 +108,26 @@ export interface NavigationWaypoint {
   color: string;
 }
 
+export interface GalacticRouteStep {
+  q: number;
+  r: number;
+}
+
+export interface GalacticRoute {
+  targetQ: number;
+  targetR: number;
+  targetLabel: string;
+  /** Ordered axial hex coordinates from current sector (index 0) to target (last). */
+  steps: GalacticRouteStep[];
+}
+
+export interface RouteArrivalEvent {
+  id: number;
+  targetQ: number;
+  targetR: number;
+  targetLabel: string;
+}
+
 export interface SectorBookmark {
   sectorKey: string;
   gridX: number;

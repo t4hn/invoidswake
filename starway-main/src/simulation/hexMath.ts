@@ -283,3 +283,82 @@ export function hexDistance(q1: number, r1: number, q2: number, r2: number): num
   const ds = -dq - dr;
   return Math.max(Math.abs(dq), Math.abs(dr), Math.abs(ds));
 }
+
+/**
+ * Computes the exact shortest straight-line axial hex path from (fromQ, fromR)
+ * to (toQ, toR) using cube-coordinate linear interpolation + rounding.
+ * Always starts with (fromQ, fromR) and ends with (toQ, toR), stepping 1 adjacent hex at a time.
+ */
+export function computeHexRouteSteps(
+  fromQ: number,
+  fromR: number,
+  toQ: number,
+  toR: number,
+): Array<{ q: number; r: number }> {
+  const dist = hexDistance(fromQ, fromR, toQ, toR);
+  if (dist === 0) {
+    return [{ q: fromQ, r: fromR }];
+  }
+
+  const fromS = -fromQ - fromR;
+  const toS = -toQ - toR;
+  // Tiny deterministic nudge avoids ambiguous tie-breaking right on hex edges
+  const epsQ = 1e-6;
+  const epsR = 2e-6;
+  const epsS = -3e-6;
+
+  const steps: Array<{ q: number; r: number }> = [];
+  for (let i = 0; i <= dist; i++) {
+    const t = i / dist;
+    const fq = fromQ + (toQ - fromQ) * t + epsQ;
+    const fr = fromR + (toR - fromR) * t + epsR;
+    const fs = fromS + (toS - fromS) * t + epsS;
+
+    let rq = Math.round(fq);
+    let rr = Math.round(fr);
+    const rs = Math.round(fs);
+
+    const dq = Math.abs(rq - fq);
+    const dr = Math.abs(rr - fr);
+    const ds = Math.abs(rs - fs);
+
+    if (dq > dr && dq > ds) {
+      rq = -rr - rs;
+    } else if (dr > ds) {
+      rr = -rq - rs;
+    }
+
+    const q = rq === 0 ? 0 : rq;
+    const r = rr === 0 ? 0 : rr;
+    const prev = steps[steps.length - 1];
+    if (!prev || prev.q !== q || prev.r !== r) {
+      steps.push({ q, r });
+    }
+  }
+
+  // Ensure exact endpoints
+  steps[0] = { q: fromQ, r: fromR };
+  steps[steps.length - 1] = { q: toQ, r: toR };
+  return steps;
+}
+
+/**
+ * Returns the HexDirection from (fromQ, fromR) to an adjacent hex (toQ, toR),
+ * or null if the two coordinates are not direct neighbors.
+ */
+export function getHexDirectionToNeighbor(
+  fromQ: number,
+  fromR: number,
+  toQ: number,
+  toR: number,
+): HexDirection | null {
+  const dq = toQ - fromQ;
+  const dr = toR - fromR;
+  for (let i = 0; i < HEX_EDGE_DEFS.length; i++) {
+    const edge = HEX_EDGE_DEFS[i];
+    if (edge.dq === dq && edge.dr === dr) {
+      return edge.dir;
+    }
+  }
+  return null;
+}

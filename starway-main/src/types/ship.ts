@@ -49,8 +49,25 @@ export interface DockingEvent {
 export type ShipHullType =
   | 'VANGUARD_DART'
   | 'HELIOS_SURVEYOR'
+  | 'ATLAS_FREIGHTER'
   | 'AEGIS_CARTOGRAPHER'
   | 'HEAVY_CRUISER';
+
+export interface ShipyardJob {
+  id: string;
+  hullType: ShipHullType;
+  /** Total drydock assembly duration in seconds. */
+  totalDurationSeconds: number;
+  /** Elapsed construction time in seconds. */
+  elapsedSeconds: number;
+}
+
+export interface ShipyardCompletedEvent {
+  id: number;
+  shipId: string;
+  hullType: ShipHullType;
+  shipName: string;
+}
 
 export type ShipUpgradeSlotId =
   | 'HULL_PLATING'
@@ -82,6 +99,7 @@ export interface ShipSpec {
   plumeStyle:
     | 'CYAN_TWIN'
     | 'BALANCED_DUAL'
+    | 'INDUSTRIAL_QUAD'
     | 'HEAVY_TRIPLE'
     | 'EMERALD_TRIPLE';
   maneuverMaxSpeed: number;

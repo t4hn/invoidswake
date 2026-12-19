@@ -235,6 +235,76 @@ export const ShipHullPreviewSvg: React.FC<{
             </>
           )}
 
+          {hullType === 'ATLAS_FREIGHTER' && (
+            <>
+              <polygon
+                points="-19,-14.8 -24,-12.8 -19,-10.8"
+                fill="rgba(249,115,22,0.42)"
+              />
+              <polygon
+                points="-19.5,-7.2 -25.5,-4.8 -19.5,-2.4"
+                fill="rgba(250,204,21,0.48)"
+              />
+              <polygon
+                points="-19.5,2.4 -25.5,4.8 -19.5,7.2"
+                fill="rgba(250,204,21,0.48)"
+              />
+              <polygon
+                points="-19,10.8 -24,12.8 -19,14.8"
+                fill="rgba(249,115,22,0.42)"
+              />
+              <polygon
+                points="22.5,-4.8 22.5,-11.8 17,-15.5 10,-15.5 7.8,-17.8 -13.5,-17.8 -18,-15 -19,-9.5 -19.2,-7.8 -19.2,7.8 -19,9.5 -18,15 -13.5,17.8 7.8,17.8 10,15.5 17,15.5 22.5,11.8 22.5,4.8 17.6,4 17.6,-4"
+                fill="#E2E8F0"
+                stroke="#0F172A"
+                strokeWidth="1.15"
+              />
+              <polygon
+                points="17.6,0 17.6,4 22.5,4.8 22.5,11.8 17,15.5 10,15.5 7.8,17.8 -13.5,17.8 -18,15 -19,9.5 -19.2,7.8 -19.2,0"
+                fill="#94A3B8"
+              />
+              <rect x="-13.5" y="-12.2" width="22.5" height="24.4" fill="#334155" />
+              {/* 6 Modular Cargo Pods */}
+              <rect x="-11.8" y="-10.8" width="5.8" height="9" fill="#CBD5E1" />
+              <rect x="-4.5" y="-10.8" width="5.8" height="9" fill="#CBD5E1" />
+              <rect x="2.8" y="-10.8" width="5.8" height="9" fill="#CBD5E1" />
+              <rect x="-11.8" y="1.8" width="5.8" height="9" fill="#94A3B8" />
+              <rect x="-4.5" y="1.8" width="5.8" height="9" fill="#94A3B8" />
+              <rect x="2.8" y="1.8" width="5.8" height="9" fill="#94A3B8" />
+              <rect x="-11.2" y="-9.9" width="4.6" height="2" fill={accentColor} />
+              <rect x="-3.9" y="-9.9" width="4.6" height="2" fill={accentColor} />
+              <rect x="3.4" y="-9.9" width="4.6" height="2" fill={accentColor} />
+              <rect x="-11.2" y="7.9" width="4.6" height="2" fill={accentColor} />
+              <rect x="-3.9" y="7.9" width="4.6" height="2" fill={accentColor} />
+              <rect x="3.4" y="7.9" width="4.6" height="2" fill={accentColor} />
+              <line
+                x1="6"
+                y1="-15.8"
+                x2="-11.5"
+                y2="-15.8"
+                stroke={secondaryAccent}
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
+              <line
+                x1="6"
+                y1="15.8"
+                x2="-11.5"
+                y2="15.8"
+                stroke={secondaryAccent}
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
+              <rect x="9.8" y="-4.8" width="7.6" height="9.6" fill="#1E293B" />
+              <polygon
+                points="16.8,-3.3 14,-4 12.8,-2.8 12.8,2.8 14,4 16.8,3.3"
+                fill="#0EA5E9"
+              />
+              <circle cx="20.6" cy="-10.2" r="1.4" fill={secondaryAccent} />
+              <circle cx="20.6" cy="10.2" r="1.4" fill={secondaryAccent} />
+            </>
+          )}
+
           {hullType === 'AEGIS_CARTOGRAPHER' && (
             <>
               <polygon

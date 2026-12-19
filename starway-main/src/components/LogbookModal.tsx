@@ -8,6 +8,7 @@ import {
   Filter,
   Lock,
   MapPin,
+  Navigation,
   Pickaxe,
   X,
 } from 'lucide-react';
@@ -39,6 +40,7 @@ export interface LogbookModalProps {
   isOpen: boolean;
   state: UniverseState;
   onClose: () => void;
+  onPlotRoute?: (gridX: number, gridY: number, label?: string) => void;
 }
 
 type LogbookTab = LogbookCategory | 'PROSPECTS';
@@ -54,6 +56,7 @@ export const LogbookModal: React.FC<LogbookModalProps> = ({
   isOpen,
   state,
   onClose,
+  onPlotRoute,
 }) => {
   const [activeTab, setActiveTab] = useState<LogbookTab>('STARS_REMNANTS');
   const [showMilestones, setShowMilestones] = useState<boolean>(false);
@@ -442,10 +445,31 @@ export const LogbookModal: React.FC<LogbookModalProps> = ({
                               <span className="font-medium text-slate-100 truncate">
                                 {site.bodyName}
                               </span>
-                              <span className="font-mono text-[10.5px] text-sky-300/90 tabular-nums shrink-0 flex items-center gap-1">
-                                <MapPin className="w-3 h-3 text-sky-400/70" />
-                                {site.sectorName} ({site.gridX}, {site.gridY})
-                              </span>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="font-mono text-[10.5px] text-sky-300/90 tabular-nums flex items-center gap-1">
+                                  <MapPin className="w-3 h-3 text-sky-400/70" />
+                                  {site.sectorName} ({site.gridX}, {site.gridY})
+                                </span>
+                                {onPlotRoute &&
+                                  (site.gridX !== state.currentGridX ||
+                                    site.gridY !== state.currentGridY) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        onPlotRoute(
+                                          site.gridX,
+                                          site.gridY,
+                                          site.sectorName,
+                                        );
+                                        onClose();
+                                      }}
+                                      className="px-2 py-0.5 rounded border border-emerald-500/45 bg-emerald-950/45 hover:bg-emerald-900/65 text-emerald-200 font-mono text-[10px] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                    >
+                                      <Navigation className="w-2.5 h-2.5" />
+                                      Route
+                                    </button>
+                                  )}
+                              </div>
                             </div>
                             {site.deposits.length > 0 && (
                               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -585,12 +609,33 @@ export const LogbookModal: React.FC<LogbookModalProps> = ({
                           </div>
                         </div>
 
-                        <div className="font-mono text-[11px] text-sky-300 tabular-nums flex items-center gap-1 sm:text-right shrink-0">
-                          <MapPin className="w-3.5 h-3.5 text-sky-400/75 shrink-0" />
-                          <span>
-                            {hit.site.sectorName} ({hit.site.gridX},{' '}
-                            {hit.site.gridY})
-                          </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div className="font-mono text-[11px] text-sky-300 tabular-nums flex items-center gap-1 sm:text-right">
+                            <MapPin className="w-3.5 h-3.5 text-sky-400/75 shrink-0" />
+                            <span>
+                              {hit.site.sectorName} ({hit.site.gridX},{' '}
+                              {hit.site.gridY})
+                            </span>
+                          </div>
+                          {onPlotRoute &&
+                            (hit.site.gridX !== state.currentGridX ||
+                              hit.site.gridY !== state.currentGridY) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onPlotRoute(
+                                    hit.site.gridX,
+                                    hit.site.gridY,
+                                    hit.site.sectorName,
+                                  );
+                                  onClose();
+                                }}
+                                className="px-2.5 py-1 rounded-lg border border-emerald-500/45 bg-emerald-950/45 hover:bg-emerald-900/65 text-emerald-200 font-mono text-[10.5px] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                              >
+                                <Navigation className="w-3 h-3" />
+                                Route
+                              </button>
+                            )}
                         </div>
                       </div>
                     );

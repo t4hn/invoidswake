@@ -26,7 +26,6 @@ import {
   SURVEY_MILESTONES,
 } from '../simulation/logbook';
 import {
-  formatDepositRichness,
   formatResourceCategory,
   formatResourceRarity,
   getResourceDef,
@@ -34,6 +33,7 @@ import {
   getRichnessRank,
   RESOURCE_LIST,
 } from '../simulation/resources';
+import { RichnessMeter } from './shared/RichnessMeter';
 
 export interface LogbookModalProps {
   isOpen: boolean;
@@ -49,48 +49,6 @@ interface ResourceProspectHit {
   site: ProspectedSiteRecord;
   archetypeTitle: string;
 }
-
-const RichnessBadgeInline: React.FC<{ richness: DepositRichness }> = ({
-  richness,
-}) => {
-  const rank = getRichnessRank(richness);
-  const label = formatDepositRichness(richness);
-  const textClass =
-    rank === 3
-      ? 'text-emerald-300'
-      : rank === 2
-        ? 'text-sky-300'
-        : 'text-slate-400';
-  const barClass =
-    rank === 3
-      ? 'bg-emerald-400'
-      : rank === 2
-        ? 'bg-sky-400'
-        : 'bg-slate-400';
-
-  return (
-    <span className="inline-flex items-center gap-1 font-mono text-[10px] whitespace-nowrap">
-      <span className="inline-flex items-end gap-[2px] h-2" aria-hidden="true">
-        <span
-          className={`w-[2.5px] h-1 rounded-[1px] ${
-            rank >= 1 ? barClass : 'bg-slate-700/70'
-          }`}
-        />
-        <span
-          className={`w-[2.5px] h-1.5 rounded-[1px] ${
-            rank >= 2 ? barClass : 'bg-slate-700/70'
-          }`}
-        />
-        <span
-          className={`w-[2.5px] h-2 rounded-[1px] ${
-            rank >= 3 ? barClass : 'bg-slate-700/70'
-          }`}
-        />
-      </span>
-      <span className={textClass}>{label}</span>
-    </span>
-  );
-};
 
 export const LogbookModal: React.FC<LogbookModalProps> = ({
   isOpen,
@@ -506,7 +464,7 @@ export const LogbookModal: React.FC<LogbookModalProps> = ({
                                         aria-hidden="true"
                                       />
                                       <span>{rDef.name}</span>
-                                      <RichnessBadgeInline
+                                      <RichnessMeter compact
                                         richness={dep.richness}
                                       />
                                     </span>
@@ -611,7 +569,7 @@ export const LogbookModal: React.FC<LogbookModalProps> = ({
                               <span className="font-display text-sm font-semibold text-slate-100">
                                 {def.name}
                               </span>
-                              <RichnessBadgeInline richness={hit.richness} />
+                              <RichnessMeter compact richness={hit.richness} />
                             </div>
                             <div className="font-mono text-[11px] text-slate-400 tabular-nums mt-0.5 truncate">
                               {hit.site.bodyName} · {hit.archetypeTitle} ·{' '}

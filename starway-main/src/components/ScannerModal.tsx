@@ -16,13 +16,12 @@ import {
 } from '../types/universe';
 import { getCurrentSector } from '../simulation/engine';
 import {
-  formatDepositRichness,
   formatResourceCategory,
   formatResourceRarity,
   getResourceDef,
   getResourceRarityTextClass,
-  getRichnessRank,
 } from '../simulation/resources';
+import { RichnessMeter } from './shared/RichnessMeter';
 import {
   collectSectorScanContacts,
   ScannerContact,
@@ -41,48 +40,6 @@ export interface ScannerModalProps {
   onSetWaypoint: (waypoint: NavigationWaypoint | null) => void;
   onOpenLogbook: () => void;
 }
-
-const RichnessMeter: React.FC<{ richness: DepositRichness }> = ({
-  richness,
-}) => {
-  const rank = getRichnessRank(richness);
-  const label = formatDepositRichness(richness);
-  const textClass =
-    rank === 3
-      ? 'text-emerald-300'
-      : rank === 2
-        ? 'text-sky-300'
-        : 'text-slate-400';
-  const activeBarClass =
-    rank === 3
-      ? 'bg-emerald-400'
-      : rank === 2
-        ? 'bg-sky-400'
-        : 'bg-slate-400';
-
-  return (
-    <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] whitespace-nowrap">
-      <span className="inline-flex items-end gap-[2px] h-2.5" aria-hidden="true">
-        <span
-          className={`w-[3px] h-1.5 rounded-[1px] ${
-            rank >= 1 ? activeBarClass : 'bg-slate-700/70'
-          }`}
-        />
-        <span
-          className={`w-[3px] h-2 rounded-[1px] ${
-            rank >= 2 ? activeBarClass : 'bg-slate-700/70'
-          }`}
-        />
-        <span
-          className={`w-[3px] h-2.5 rounded-[1px] ${
-            rank >= 3 ? activeBarClass : 'bg-slate-700/70'
-          }`}
-        />
-      </span>
-      <span className={textClass}>{label}</span>
-    </span>
-  );
-};
 
 const DepositRow: React.FC<{ deposit: ResourceDeposit }> = ({ deposit }) => {
   const def = getResourceDef(deposit.resourceId);

@@ -38,7 +38,7 @@ import {
   getHeavyCruiserSprite,
   preloadHeavyCruiserSprite,
 } from '../assets/heavyCruiserSprite';
-import { InventoryCategoryIcon } from './CargoModal';
+import { InventoryCategoryIcon } from './shared/InventoryCategoryIcon';
 import {
   formatResourceRarity,
   getResourceRarityTextClass,

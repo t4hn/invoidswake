@@ -1,18 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Atom,
-  Box,
-  Cpu,
-  Dna,
-  Gem,
-  Package,
-  Snowflake,
-  Trash2,
-  Warehouse,
-  Wind,
-  X,
-} from 'lucide-react';
-import { InventoryItemCategory, UniverseState } from '../types/universe';
+import { Package, Trash2, Warehouse, X } from 'lucide-react';
+import { UniverseState } from '../types/universe';
 import {
   formatInventoryCategory,
   getInventoryItemDef,
@@ -33,32 +21,9 @@ export interface CargoModalProps {
   onOpenStationStorage?: () => void;
 }
 
-export const InventoryCategoryIcon: React.FC<{
-  category: InventoryItemCategory;
-  color: string;
-  className?: string;
-}> = ({ category, color, className = 'w-4 h-4' }) => {
-  const style = { color };
-  switch (category) {
-    case 'RAW_ORE':
-      return <Gem className={className} style={style} aria-hidden="true" />;
-    case 'ICE':
-      return (
-        <Snowflake className={className} style={style} aria-hidden="true" />
-      );
-    case 'VOLATILE_GAS':
-      return <Wind className={className} style={style} aria-hidden="true" />;
-    case 'EXOTIC_MATTER':
-      return <Atom className={className} style={style} aria-hidden="true" />;
-    case 'XENOBIOLOGY':
-      return <Dna className={className} style={style} aria-hidden="true" />;
-    case 'SHIP_MODULE':
-      return <Cpu className={className} style={style} aria-hidden="true" />;
-    case 'SALVAGE':
-    default:
-      return <Box className={className} style={style} aria-hidden="true" />;
-  }
-};
+import { InventoryCategoryIcon } from './shared/InventoryCategoryIcon';
+
+export { InventoryCategoryIcon };
 
 export const CargoModal: React.FC<CargoModalProps> = ({
   isOpen,

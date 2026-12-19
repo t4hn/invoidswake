@@ -72,6 +72,7 @@ import {
   repairHangarShip,
   setHomeBaseSystem,
   SHIP_UPGRADE_CATALOG,
+  tickRefineryJobs,
   undockShip,
   updateSimulation,
 } from './simulation/engine';
@@ -1438,8 +1439,7 @@ export default function App() {
         // Glide Transition, System Map, and Scanner App while keeping the ship parked safely
         nextState = advanceWorldTimeOnly(universeRef.current, dt);
       } else if (overlayActive) {
-        // Pause simulation cleanly without churning UniverseState object references
-        // while Station Storage, Shipyard, Cargo, Logbook, or Star Chart overlays are active
+        // Pause flight simulation cleanly while Station, Cargo, Logbook, or Star Chart overlays are active
         nextState = universeRef.current;
       } else {
         nextState = updateSimulation(universeRef.current, dt, {
@@ -1449,6 +1449,27 @@ export default function App() {
           cruiseToggleJustPressed,
           miningBeamHeld: controlsActive && inp.miningBeamHeld,
         });
+      }
+
+      // Keep active Refinery & Processing timers running smoothly even while menus/overlays are open
+      if (
+        isPlaying &&
+        (overlayActive || systemMapActive || scannerActive) &&
+        nextState.refineryJobs.length > 0
+      ) {
+        const refineryTick = tickRefineryJobs(
+          nextState.refineryJobs,
+          nextState.outpostWarehouse,
+          dt,
+        );
+        nextState = {
+          ...nextState,
+          outpostWarehouse: refineryTick.nextWarehouse,
+          refineryJobs: refineryTick.nextJobs,
+          refineryCompletedCounter:
+            nextState.refineryCompletedCounter +
+            refineryTick.completedBatchesCount,
+        };
       }
       universeRef.current = nextState;
 
@@ -1519,6 +1540,18 @@ export default function App() {
         if (shipyardOpenRef.current) {
           lastRefineryUiSyncMsRef.current = now;
           setOverlaySnapshot(nextState);
+        } else {
+          showToast(
+            {
+              title: 'REFINERY OUTPUT READY',
+              subtitle:
+                nextState.refineryJobs.length > 0
+                  ? `Deposited in Outpost Warehouse · ${nextState.refineryJobs.length} job${nextState.refineryJobs.length === 1 ? '' : 's'} still processing`
+                  : 'All refinery batches complete · Deposited in Outpost Warehouse',
+              tone: 'info',
+            },
+            2400,
+          );
         }
       } else if (
         shipyardOpenRef.current &&

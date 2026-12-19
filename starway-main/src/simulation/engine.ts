@@ -5,12 +5,14 @@ import {
   ExhaustParticle,
   GalaxyConfig,
   HexDirection,
+  HomeBaseConfig,
   MiningBeamState,
   MiningExtractionStatus,
   MiningHarvestEvent,
   MiningPickupReadout,
   NavigationWaypoint,
   PhenomenonSightingEvent,
+  ShipDamageCause,
   SimulationInput,
   UniverseState,
   WarpEvent,
@@ -82,6 +84,14 @@ import {
   stepProximityScoop,
 } from './harvesting';
 import { DOCKING_RECAPTURE_COOLDOWN } from './hangar';
+import {
+  applyShipDamage,
+  ASTEROID_IMPACT_COOLDOWN_SECONDS,
+  computeAsteroidImpactDamage,
+  DOCKED_SHIELD_RECHARGE_MULTIPLIER,
+  respawnShipAtHomeBase,
+  triggerShipDestruction,
+} from './health';
 
 export {
   ASTEROID_NODE_REGEN_DURATION,
@@ -104,6 +114,15 @@ export {
   setHomeBaseSystem,
   undockShip,
 } from './hangar';
+export {
+  calculateHullRepairCost,
+  canAffordHullRepair,
+  formatDamageCauseLabel,
+  getAvailableRepairItemCount,
+  repairHangarShip,
+  respawnShipAtHomeBase,
+  triggerShipDestruction,
+} from './health';
 
 export const DEFAULT_SEED = 'HELIOS-265X';
 
@@ -141,6 +160,33 @@ export function createUniverseState(
   const startSector = nextSectors[sectorKey(START_GRID_X, START_GRID_Y)];
   const startEcology = createSectorEcology(startSector, 0);
   const startPhenomena = createSectorPhenomenaState(startSector, 0);
+  const starterHangarShips = createStarterHangarShips();
+  const starterSpec = getActiveShipSpec(starterHangarShips, DEFAULT_ACTIVE_SHIP_ID);
+
+  // Establish the player's starter Frontier Outpost in the spawn system automatically
+  const homePlanetIndex = selectHomeOutpostPlanetIndex(startSector);
+  const initialHomeBase: HomeBaseConfig | null =
+    homePlanetIndex >= 0
+      ? {
+          q: START_GRID_X,
+          r: START_GRID_Y,
+          planetIndex: homePlanetIndex,
+          stationName: DEFAULT_STATION_NAME,
+        }
+      : null;
+
+  let spawnX = 0;
+  let spawnY = 2940;
+  if (initialHomeBase) {
+    const startOutpost = getSectorOutpost(startSector, initialHomeBase);
+    const hostPlanet = startSector.planets[initialHomeBase.planetIndex];
+    if (startOutpost && hostPlanet) {
+      const outpostPos = getOutpostPosition(startOutpost, hostPlanet, 0);
+      // Spawn just outside the docking ring so the Home Outpost is immediately in view
+      spawnX = outpostPos.x + startOutpost.dockingRingRadius + 70;
+      spawnY = outpostPos.y;
+    }
+  }
 
   return {
     globalSeed,
@@ -153,8 +199,8 @@ export function createUniverseState(
     currentGridX: START_GRID_X,
     currentGridY: START_GRID_Y,
     ship: {
-      x: 0,
-      y: 2940,
+      x: spawnX,
+      y: spawnY,
       vx: 0,
       vy: 0,
       angle: -Math.PI / 2,
@@ -170,15 +216,30 @@ export function createUniverseState(
       isDocked: false,
       dockedStationName: null,
       dockingCooldown: 0,
+      hull: starterSpec.maxHull,
+      maxHull: starterSpec.maxHull,
+      shield: starterSpec.maxShield,
+      maxShield: starterSpec.maxShield,
+      shieldRegenCooldown: 0,
+      impactDamageCooldown: 0,
+      shieldHitFlash: 0,
+      hullHitFlash: 0,
+      activeHazardCause: null,
+      isDestroyed: false,
+      respawnTimer: 0,
       miningBeam: createIdleMiningBeamState(),
       scoop: createIdleScoopState(),
     },
     activeShipId: DEFAULT_ACTIVE_SHIP_ID,
-    hangarShips: createStarterHangarShips(),
+    hangarShips: starterHangarShips,
     outpostWarehouse: {},
     activeWaypoint: null,
-    homeBase: null,
+    homeBase: initialHomeBase,
     lastDockingEvent: null,
+    lastShipDeathEvent: null,
+    shieldHitCounter: 0,
+    hullHitCounter: 0,
+    shieldDepletedCounter: 0,
     sectors: nextSectors,
     discovery: nextDiscovery,
     bookmarks: {},
@@ -309,6 +370,40 @@ export function updateSimulation(
   const prevWorldTime = state.worldTime;
   const worldTime = prevWorldTime + dt;
 
+  // Ship destruction sequence: drift briefly with explosion debris, then recover at Home Outpost
+  if (state.ship.isDestroyed) {
+    const nextTimer = Math.max(0, state.ship.respawnTimer - dt);
+    const nextParticles: ExhaustParticle[] = [];
+    for (const p of state.particles) {
+      const nextLife = p.life + dt;
+      if (nextLife < p.maxLife) {
+        nextParticles.push({
+          ...p,
+          x: p.x + p.vx * dt,
+          y: p.y + p.vy * dt,
+          life: nextLife,
+        });
+      }
+    }
+    const destroyedState: UniverseState = {
+      ...state,
+      worldTime,
+      cameraShake: Math.max(0, state.cameraShake - dt * 12),
+      particles: nextParticles,
+      ship: {
+        ...state.ship,
+        x: state.ship.x + state.ship.vx * dt,
+        y: state.ship.y + state.ship.vy * dt,
+        respawnTimer: nextTimer,
+        hullHitFlash: Math.max(0, state.ship.hullHitFlash - dt * 1.6),
+      },
+    };
+    if (nextTimer <= 0) {
+      return respawnShipAtHomeBase(destroyedState);
+    }
+    return destroyedState;
+  }
+
   const miningBeamFiring = Boolean(input.miningBeamHeld) && !state.ship.isDocked;
 
   // Engaging the Mining Beam automatically drops out of Cruise for precision aiming
@@ -370,6 +465,9 @@ export function updateSimulation(
   let gravityPullIntensity = 0;
   let targetBeamGlow = 0;
   let targetThermalHeat = 0;
+  let blackHoleTidalStress = 0;
+  let maxAsteroidImpactSpeed = 0;
+  let asteroidImpactedThisFrame = false;
   let cameraShake = Math.max(0, state.cameraShake - dt * 16);
   let speed = Math.hypot(vx, vy);
   let asteroidBumpCounter = state.asteroidBumpCounter;
@@ -613,6 +711,16 @@ export function updateSimulation(
             // Gentle outward thermal/horizon push
             vx -= nx * 95 * dt;
             vy -= ny * 95 * dt;
+            if (isBlackHole) {
+              blackHoleTidalStress = 1;
+            }
+          }
+          if (isBlackHole && dist <= safeInnerRadius * 1.25) {
+            const tidalProximity =
+              1 -
+              Math.max(0, dist - safeInnerRadius) /
+                Math.max(1, safeInnerRadius * 0.25);
+            blackHoleTidalStress = Math.max(blackHoleTidalStress, tidalProximity);
           }
         }
 
@@ -705,6 +813,8 @@ export function updateSimulation(
             const astVx = -Math.sin(astAngle) * ast.orbitRadius * ast.orbitSpeed;
             const astVy = Math.cos(astAngle) * ast.orbitRadius * ast.orbitSpeed;
             const relVn = (vx - astVx) * nx + (vy - astVy) * ny;
+            const impactSpeed = Math.max(0, -relVn);
+            maxAsteroidImpactSpeed = Math.max(maxAsteroidImpactSpeed, impactSpeed);
             if (relVn < 0) {
               const bounceImpulse = -relVn * 1.48 + 48;
               vx += nx * bounceImpulse;
@@ -717,6 +827,7 @@ export function updateSimulation(
             cameraShake = Math.max(cameraShake, 3.6);
             if (!bumpedThisFrame) {
               bumpedThisFrame = true;
+              asteroidImpactedThisFrame = true;
               asteroidBumpCounter += 1;
             }
           }
@@ -1449,6 +1560,130 @@ export function updateSimulation(
     pushMiningPickup(scoopResult.pickupReadout);
   }
 
+  // --- Hull & Shield Survivability, Environmental Hazards, & Shield Regeneration ---
+  const maxHull = activeSpec.maxHull;
+  const maxShield = activeSpec.maxShield;
+  let hull = Math.max(0, Math.min(maxHull, state.ship.hull));
+  let shield = Math.max(0, Math.min(maxShield, state.ship.shield));
+  let shieldRegenCooldown = Math.max(0, state.ship.shieldRegenCooldown - dt);
+  let impactDamageCooldown = Math.max(0, state.ship.impactDamageCooldown - dt);
+  let shieldHitFlash = Math.max(0, state.ship.shieldHitFlash - dt * 3.8);
+  let hullHitFlash = Math.max(0, state.ship.hullHitFlash - dt * 3.2);
+  let activeHazardCause: ShipDamageCause | null = null;
+  let shieldHitCounter = state.shieldHitCounter;
+  let hullHitCounter = state.hullHitCounter;
+  let shieldDepletedCounter = state.shieldDepletedCounter;
+  let fatalCause: ShipDamageCause | null = null;
+  let hullChanged = false;
+
+  const applyHazardStep = (
+    rawDamage: number,
+    cause: ShipDamageCause,
+    opts?: { shieldMultiplier?: number; hullMultiplier?: number; resetShieldCooldown?: boolean },
+    isDiscreteImpact = false,
+  ) => {
+    if (rawDamage <= 0 || hull <= 0) return;
+    const res = applyShipDamage(
+      hull,
+      shield,
+      activeSpec.shieldRegenDelay,
+      rawDamage,
+      opts,
+    );
+    if (res.shieldDamageDealt > 0) {
+      shieldHitFlash = Math.max(shieldHitFlash, isDiscreteImpact ? 0.95 : 0.6);
+      if (isDiscreteImpact || state.ship.shieldHitFlash < 0.2) {
+        shieldHitCounter += 1;
+      }
+    }
+    if (res.hullDamageDealt > 0) {
+      hullHitFlash = Math.max(hullHitFlash, isDiscreteImpact ? 1.0 : 0.72);
+      hullChanged = true;
+      cameraShake = Math.max(cameraShake, isDiscreteImpact ? 6.5 : 2.6);
+      if (isDiscreteImpact || state.ship.hullHitFlash < 0.2) {
+        hullHitCounter += 1;
+      }
+    }
+    if (res.shieldDepleted) {
+      shieldDepletedCounter += 1;
+      cameraShake = Math.max(cameraShake, 5.2);
+    }
+    if (res.shieldRegenCooldown > 0) {
+      shieldRegenCooldown = Math.max(shieldRegenCooldown, res.shieldRegenCooldown);
+    }
+    hull = res.hull;
+    shield = res.shield;
+    activeHazardCause = cause;
+    if (res.destroyed && !fatalCause) {
+      fatalCause = cause;
+    }
+  };
+
+  if (dt > 0) {
+    if (isDocked) {
+      // Docked at Home Outpost: immune to hazards & rapid shield capacitor recharge
+      shieldRegenCooldown = 0;
+      shield = Math.min(
+        maxShield,
+        shield + activeSpec.shieldRegenRate * DOCKED_SHIELD_RECHARGE_MULTIPLIER * dt,
+      );
+    } else if (exitDir === null) {
+      // 1. Asteroid impact damage (all impacts hurt; scales with relative impact velocity)
+      if (asteroidImpactedThisFrame && impactDamageCooldown <= 0) {
+        const impactDmg = computeAsteroidImpactDamage(maxAsteroidImpactSpeed);
+        applyHazardStep(impactDmg, 'ASTEROID_IMPACT', undefined, true);
+        impactDamageCooldown = ASTEROID_IMPACT_COOLDOWN_SECONDS;
+      }
+
+      // 2. Stellar Corona thermal damage (skimming too close to luminous stars)
+      if (thermalHeat > 0.42) {
+        const heatNorm = (thermalHeat - 0.42) / 0.58;
+        const coronaDmg = Math.pow(heatNorm, 1.45) * 42 * dt;
+        applyHazardStep(coronaDmg, 'SOLAR_CORONA');
+      }
+
+      // 3. Solar Flare / CME eruption damage
+      if (phenomenaState.flareShimmerIntensity > 0.16) {
+        const flareDmg = phenomenaState.flareShimmerIntensity * 34 * dt;
+        applyHazardStep(flareDmg, 'SOLAR_FLARE');
+      }
+
+      // 4. Magnetar & Ion Storm EM Surge (shreds shields & stalls regen; light hull bleed)
+      if (phenomenaState.emInterferenceIntensity > 0.22) {
+        const emDmg = phenomenaState.emInterferenceIntensity * 28 * dt;
+        applyHazardStep(emDmg, 'EM_STORM', {
+          shieldMultiplier: 1.75,
+          hullMultiplier: 0.16,
+          resetShieldCooldown: true,
+        });
+      }
+
+      // 5. Neutron Star relativistic pulsar beam sweep
+      if (beamSweepGlow > 0.14) {
+        const beamDmg = beamSweepGlow * 78 * dt;
+        applyHazardStep(beamDmg, 'PULSAR_BEAM');
+      }
+
+      // 6. Black Hole event horizon tidal crushing stress
+      if (blackHoleTidalStress > 0.05) {
+        const tidalDmg = blackHoleTidalStress * 68 * dt;
+        applyHazardStep(tidalDmg, 'BLACK_HOLE');
+      }
+
+      // Passive shield regeneration when out of danger
+      if (shieldRegenCooldown <= 0 && shield < maxShield && hull > 0) {
+        shield = Math.min(maxShield, shield + activeSpec.shieldRegenRate * dt);
+      }
+    }
+  }
+
+  // Persist live hull integrity back onto the active OwnedShip in the hangar roster
+  if (hullChanged) {
+    hangarShips = hangarShips.map((s) =>
+      s.id === state.activeShipId ? { ...s, currentHull: hull } : s,
+    );
+  }
+
   const stepped: UniverseState = {
     ...state,
     worldTime,
@@ -1457,6 +1692,9 @@ export function updateSimulation(
     hangarShips,
     activeWaypoint,
     lastDockingEvent,
+    shieldHitCounter,
+    hullHitCounter,
+    shieldDepletedCounter,
     sectors,
     discovery,
     bioSightings,
@@ -1503,10 +1741,25 @@ export function updateSimulation(
       isDocked,
       dockedStationName,
       dockingCooldown,
+      hull,
+      maxHull,
+      shield,
+      maxShield,
+      shieldRegenCooldown,
+      impactDamageCooldown,
+      shieldHitFlash,
+      hullHitFlash,
+      activeHazardCause,
+      isDestroyed: false,
+      respawnTimer: 0,
       miningBeam: nextMiningBeam,
       scoop: scoopResult.scoop,
     },
   };
+
+  if (fatalCause !== null || hull <= 0) {
+    return triggerShipDestruction(stepped, fatalCause ?? 'ASTEROID_IMPACT');
+  }
 
   return dt > 0 ? tickScannerRuntime(stepped, dt) : stepped;
 }

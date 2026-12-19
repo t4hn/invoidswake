@@ -9,7 +9,9 @@ import {
   Package,
   Pencil,
   Radio,
+  Shield,
   Warehouse,
+  Wrench,
   X,
 } from 'lucide-react';
 import {
@@ -42,7 +44,13 @@ import { InventoryCategoryIcon } from './shared/InventoryCategoryIcon';
 import {
   formatResourceRarity,
   getResourceRarityTextClass,
+  RESOURCE_REGISTRY,
 } from '../simulation/resources';
+import {
+  calculateHullRepairCost,
+  canAffordHullRepair,
+  getAvailableRepairItemCount,
+} from '../simulation/health';
 
 export type OutpostTab = 'SHIPYARD' | 'STORAGE';
 type MobileStoragePane = 'SHIP' | 'WAREHOUSE';
@@ -62,6 +70,7 @@ export interface ShipyardModalProps {
   onClose: () => void;
   onBoardShip: (shipId: string) => void;
   onRenameShip: (shipId: string, newName: string) => void;
+  onRepairShip: (shipId: string) => void;
   onTransferShipToWarehouse: (
     slotIndex: number,
     quantity: number | 'ALL',
@@ -447,10 +456,16 @@ function renderSpecStats(spec: ShipSpec, compact = false) {
     <div
       className={
         compact
-          ? 'grid grid-cols-2 sm:grid-cols-4 gap-2.5'
-          : 'grid grid-cols-2 sm:grid-cols-4 gap-3'
+          ? 'grid grid-cols-2 sm:grid-cols-5 gap-2.5'
+          : 'grid grid-cols-2 sm:grid-cols-5 gap-3'
       }
     >
+      <StatBarRow
+        label="Hull / Shield"
+        value={spec.statRatings.durability}
+        readout={`${spec.maxHull} / ${spec.maxShield}`}
+        barColor="#10B981"
+      />
       <StatBarRow
         label="Maneuverability"
         value={spec.statRatings.maneuverability}
@@ -487,6 +502,7 @@ export const ShipyardModal: React.FC<ShipyardModalProps> = ({
   onClose,
   onBoardShip,
   onRenameShip,
+  onRepairShip,
   onTransferShipToWarehouse,
   onOffloadAllToWarehouse,
   onTransferWarehouseToShip,
@@ -831,6 +847,11 @@ export const ShipyardModal: React.FC<ShipyardModalProps> = ({
                     >
                       {activeSpec.modelName}
                     </span>
+                    {activeSpec.isAdminTestShip && (
+                      <span className="px-1.5 py-0.5 rounded border border-emerald-400/50 bg-emerald-500/15 font-mono text-[10px] font-semibold tracking-wider text-emerald-300 uppercase">
+                        DEV · OP
+                      </span>
+                    )}
                     <span aria-hidden="true">·</span>
                     <span>{activeSpec.roleLabel}</span>
                     <span aria-hidden="true">·</span>
@@ -844,6 +865,102 @@ export const ShipyardModal: React.FC<ShipyardModalProps> = ({
                   </p>
                 </div>
               </div>
+
+              {/* Hull Integrity & Drydock Repair Panel */}
+              {(() => {
+                const quote = calculateHullRepairCost(activeShip);
+                const hullPct = Math.max(
+                  0,
+                  Math.min(
+                    100,
+                    activeSpec.maxHull > 0
+                      ? (activeShip.currentHull / activeSpec.maxHull) * 100
+                      : 100,
+                  ),
+                );
+                const affordable = canAffordHullRepair(state, activeShip.id);
+                return (
+                  <div className="pt-3 border-t border-slate-800/85 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs">
+                        <Shield className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <span className="font-display font-medium text-slate-200">
+                          Hull Integrity
+                        </span>
+                        <span className="font-mono text-slate-300 tabular-nums">
+                          {Math.ceil(activeShip.currentHull)} / {activeSpec.maxHull}
+                        </span>
+                        <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                          ({Math.round(hullPct)}%)
+                        </span>
+                      </div>
+
+                      {quote.missingHull > 0 ? (
+                        isDocked ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {quote.costs.map((cost) => {
+                                const def = RESOURCE_REGISTRY[cost.itemId];
+                                const have = getAvailableRepairItemCount(
+                                  state,
+                                  cost.itemId,
+                                );
+                                const ok = have >= cost.quantity;
+                                return (
+                                  <span
+                                    key={cost.itemId}
+                                    className={`px-2 py-0.5 rounded border font-mono text-[11px] tabular-nums ${
+                                      ok
+                                        ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
+                                        : 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+                                    }`}
+                                    title={`${def.name}: ${have} available (Warehouse + Ship Hold)`}
+                                  >
+                                    {def.shortCode} {have}/{cost.quantity}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => onRepairShip(activeShip.id)}
+                              disabled={!affordable}
+                              className={`h-8 px-3 rounded-lg font-display text-xs font-semibold inline-flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                                affordable
+                                  ? 'bg-emerald-400 hover:bg-emerald-300 active:scale-[0.98] text-[#050811] cursor-pointer'
+                                  : 'border border-slate-800 bg-ui-base text-slate-500 cursor-not-allowed'
+                              }`}
+                            >
+                              <Wrench className="w-3.5 h-3.5" />
+                              Repair Hull
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="font-mono text-[11px] text-amber-300/90">
+                            Dock at Outpost to repair
+                          </span>
+                        )
+                      ) : (
+                        <span className="font-mono text-[11px] text-emerald-400/90">
+                          Hull Optimal · Shields Charged
+                        </span>
+                      )}
+                    </div>
+                    <div className="h-2 rounded-full bg-slate-900/90 overflow-hidden border border-slate-800/90">
+                      <div
+                        className={`h-full rounded-full transition-[width] duration-200 ${
+                          hullPct <= 30
+                            ? 'bg-gradient-to-r from-rose-600 to-rose-400'
+                            : hullPct <= 60
+                              ? 'bg-gradient-to-r from-amber-500 to-amber-300'
+                              : 'bg-gradient-to-r from-emerald-500 to-emerald-300'
+                        }`}
+                        style={{ width: `${hullPct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div className="pt-3 border-t border-slate-800/85">
                 {renderSpecStats(activeSpec)}
@@ -888,8 +1005,15 @@ export const ShipyardModal: React.FC<ShipyardModalProps> = ({
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-3">
                           <div className="min-w-0">
-                            <div className="font-display text-sm sm:text-base font-semibold text-slate-100 truncate">
-                              {ship.customName}
+                            <div className="flex items-center gap-2 min-w-0">
+                              <div className="font-display text-sm sm:text-base font-semibold text-slate-100 truncate">
+                                {ship.customName}
+                              </div>
+                              {spec.isAdminTestShip && (
+                                <span className="px-1.5 py-0.5 rounded border border-emerald-400/50 bg-emerald-500/15 font-mono text-[9px] font-semibold tracking-wider text-emerald-300 uppercase shrink-0">
+                                  DEV · OP
+                                </span>
+                              )}
                             </div>
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-400 mt-0.5">
                               <span
@@ -900,6 +1024,16 @@ export const ShipyardModal: React.FC<ShipyardModalProps> = ({
                               </span>
                               <span aria-hidden="true">·</span>
                               <span>{spec.roleLabel}</span>
+                              <span aria-hidden="true">·</span>
+                              <span
+                                className={`font-mono tabular-nums ${
+                                  ship.currentHull < spec.maxHull * 0.99
+                                    ? 'text-amber-300'
+                                    : 'text-emerald-300/85'
+                                }`}
+                              >
+                                Hull {Math.ceil(ship.currentHull)}/{spec.maxHull}
+                              </span>
                               <span aria-hidden="true">·</span>
                               <span className="font-mono tabular-nums text-slate-400">
                                 {formatFlightDistance(ship.totalDistanceFlown)}{' '}

@@ -57,10 +57,12 @@ import {
   boardHangarShip,
   createUniverseState,
   DEFAULT_SEED,
+  formatDamageCauseLabel,
   getCurrentSector,
   getDiscoveryState,
   renameHangarShip,
   renameHomeBaseStation,
+  repairHangarShip,
   setHomeBaseSystem,
   undockShip,
   updateSimulation,
@@ -101,6 +103,7 @@ import {
   NavigationWaypoint,
   SavedOptions,
   ScoopMode,
+  ShipDamageCause,
   UniverseState,
 } from './types/universe';
 
@@ -126,6 +129,13 @@ interface CockpitSnapshot {
   thermalHeat: number;
   emInterferenceActive: boolean;
   flareShimmerIntensity: number;
+  hull: number;
+  maxHull: number;
+  shield: number;
+  maxShield: number;
+  activeHazardCause: ShipDamageCause | null;
+  isDestroyed: boolean;
+  respawnTimer: number;
   scanSummary: InRangeScanSummary;
 }
 
@@ -152,6 +162,13 @@ function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
     thermalHeat: state.ship.thermalHeat,
     emInterferenceActive: state.phenomenaState.emInterferenceActive,
     flareShimmerIntensity: state.phenomenaState.flareShimmerIntensity,
+    hull: state.ship.hull,
+    maxHull: state.ship.maxHull,
+    shield: state.ship.shield,
+    maxShield: state.ship.maxShield,
+    activeHazardCause: state.ship.activeHazardCause,
+    isDestroyed: state.ship.isDestroyed,
+    respawnTimer: state.ship.respawnTimer,
     scanSummary: getInRangeScanSummary(state),
   };
 }
@@ -334,6 +351,14 @@ export default function App() {
   const lastMiningCargoFullRef = useRef<number>(
     universeRef.current.miningCargoFullCounter,
   );
+  const lastShieldHitRef = useRef<number>(universeRef.current.shieldHitCounter);
+  const lastHullHitRef = useRef<number>(universeRef.current.hullHitCounter);
+  const lastShieldDepletedRef = useRef<number>(
+    universeRef.current.shieldDepletedCounter,
+  );
+  const lastHandledShipDeathIdRef = useRef<number>(
+    universeRef.current.lastShipDeathEvent?.id ?? 0,
+  );
 
   const beginFlightTransition = useCallback(() => {
     const prefersReducedMotion =
@@ -482,6 +507,44 @@ export default function App() {
           tone: 'info',
         },
         2400,
+      );
+    },
+    [scheduleAutoSave, showToast],
+  );
+
+  const handleRepairShip = useCallback(
+    (shipId: string) => {
+      const prev = universeRef.current;
+      const result = repairHangarShip(prev, shipId);
+      if (!result.repaired) {
+        spaceAudio.playCargoHoldFull();
+        showToast(
+          {
+            title: 'INSUFFICIENT REPAIR MATERIALS',
+            subtitle: 'Gather more ore or offload to the Outpost Warehouse to complete repairs',
+            tone: 'warning',
+          },
+          2600,
+        );
+        return;
+      }
+
+      spaceAudio.playRepairComplete();
+      universeRef.current = result.nextState;
+      setOverlaySnapshot(result.nextState);
+      setCockpit(buildCockpitSnapshot(result.nextState));
+      scheduleAutoSave(result.nextState);
+
+      const repairedShip = result.nextState.hangarShips.find(
+        (s) => s.id === shipId,
+      );
+      showToast(
+        {
+          title: `HULL REPAIRED · ${(repairedShip?.customName ?? 'VESSEL').toUpperCase()}`,
+          subtitle: `Restored +${result.repairedHull} Hull Integrity at Frontier Drydock`,
+          tone: 'info',
+        },
+        2500,
       );
     },
     [scheduleAutoSave, showToast],
@@ -683,6 +746,11 @@ export default function App() {
         nextState.lastMiningHarvestEvent?.id ?? 0;
       lastMiningDepletedRef.current = nextState.miningNodeDepletedCounter;
       lastMiningCargoFullRef.current = nextState.miningCargoFullCounter;
+      lastShieldHitRef.current = nextState.shieldHitCounter;
+      lastHullHitRef.current = nextState.hullHitCounter;
+      lastShieldDepletedRef.current = nextState.shieldDepletedCounter;
+      lastHandledShipDeathIdRef.current =
+        nextState.lastShipDeathEvent?.id ?? 0;
       inputRef.current.cruiseToggleQueued = false;
       inputRef.current.miningBeamHeld = false;
 
@@ -1267,6 +1335,39 @@ export default function App() {
         spaceAudio.playAsteroidBump();
       }
 
+      // Shield & Hull damage audio feedback
+      if (nextState.shieldDepletedCounter !== lastShieldDepletedRef.current) {
+        lastShieldDepletedRef.current = nextState.shieldDepletedCounter;
+        spaceAudio.playShieldDepleted();
+      }
+      if (nextState.hullHitCounter !== lastHullHitRef.current) {
+        lastHullHitRef.current = nextState.hullHitCounter;
+        spaceAudio.playHullHit();
+      } else if (nextState.shieldHitCounter !== lastShieldHitRef.current) {
+        lastShieldHitRef.current = nextState.shieldHitCounter;
+        spaceAudio.playShieldHit();
+      }
+
+      // Ship destruction & Home Outpost emergency recovery feedback
+      const deathEvt = nextState.lastShipDeathEvent;
+      if (deathEvt && deathEvt.id !== lastHandledShipDeathIdRef.current) {
+        lastHandledShipDeathIdRef.current = deathEvt.id;
+        spaceAudio.playShipDestroyed();
+        setCockpit(buildCockpitSnapshot(nextState));
+        const cargoLossText =
+          deathEvt.lostCargoUnits > 0
+            ? `Lost ${deathEvt.lostCargoUnits} onboard cargo units`
+            : 'No onboard cargo lost';
+        showToast(
+          {
+            title: `HULL DESTROYED · ${formatDamageCauseLabel(deathEvt.cause).toUpperCase()}`,
+            subtitle: `Recovering at ${deathEvt.respawnStationName} · ${cargoLossText}`,
+            tone: 'warning',
+          },
+          4200,
+        );
+      }
+
       // Aether Jelly bio-electric shockwave audio feedback
       if (nextState.bioPulseCounter !== lastBioPulseRef.current) {
         lastBioPulseRef.current = nextState.bioPulseCounter;
@@ -1558,6 +1659,107 @@ export default function App() {
               />
             )}
 
+          {/* Top-Center Compact Shield & Hull Telemetry Strip */}
+          {!mapOpen &&
+            !systemMapOpen &&
+            !drawerOpen &&
+            !shipyardOpen &&
+            !scannerOpen &&
+            !logbookOpen &&
+            !cargoOpen &&
+            !galaxyModalOpen && (
+              <div className="fixed top-[max(0.85rem,env(safe-area-inset-top,14px))] left-1/2 -translate-x-1/2 z-25 pointer-events-none flex flex-col items-center gap-1.5">
+                <div className="w-[178px] sm:w-[228px] px-2.5 py-1.5 rounded-lg border border-slate-700/70 bg-[#060E17]/78 backdrop-blur-md shadow-lg">
+                  {/* Shield Bar */}
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="font-mono text-[9px] font-semibold tracking-wider text-sky-300 w-7 shrink-0">
+                      SHD
+                    </span>
+                    <div className="flex-1 h-1.5 rounded-full bg-slate-900/90 overflow-hidden border border-sky-500/20">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-[width] duration-100"
+                        style={{
+                          width: `${Math.max(
+                            0,
+                            Math.min(
+                              100,
+                              cockpit.maxShield > 0
+                                ? (cockpit.shield / cockpit.maxShield) * 100
+                                : 0,
+                            ),
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                    <span className="font-mono text-[9px] tabular-nums text-sky-200/90 w-9 text-right shrink-0">
+                      {Math.ceil(cockpit.shield)}
+                    </span>
+                  </div>
+                  {/* Hull Bar */}
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[9px] font-semibold tracking-wider text-emerald-300 w-7 shrink-0">
+                      HULL
+                    </span>
+                    <div className="flex-1 h-1.5 rounded-full bg-slate-900/90 overflow-hidden border border-slate-700/60">
+                      <div
+                        className={`h-full rounded-full transition-[width] duration-100 ${
+                          cockpit.maxHull > 0 && cockpit.hull / cockpit.maxHull <= 0.3
+                            ? 'bg-gradient-to-r from-rose-600 to-rose-400'
+                            : cockpit.maxHull > 0 && cockpit.hull / cockpit.maxHull <= 0.6
+                              ? 'bg-gradient-to-r from-amber-500 to-amber-300'
+                              : 'bg-gradient-to-r from-emerald-500 to-emerald-300'
+                        }`}
+                        style={{
+                          width: `${Math.max(
+                            0,
+                            Math.min(
+                              100,
+                              cockpit.maxHull > 0
+                                ? (cockpit.hull / cockpit.maxHull) * 100
+                                : 0,
+                            ),
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                    <span
+                      className={`font-mono text-[9px] tabular-nums w-9 text-right shrink-0 ${
+                        cockpit.maxHull > 0 && cockpit.hull / cockpit.maxHull <= 0.3
+                          ? 'text-rose-300'
+                          : 'text-emerald-200/90'
+                      }`}
+                    >
+                      {Math.ceil(cockpit.hull)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Live Hazard Alert Pill */}
+                {cockpit.activeHazardCause && !cockpit.isDestroyed && (
+                  <div className="px-2.5 py-0.5 rounded-md border border-rose-500/60 bg-rose-950/80 font-mono text-[10px] font-semibold text-rose-200 tracking-wider uppercase animate-pulse shadow-md">
+                    ⚠ {formatDamageCauseLabel(cockpit.activeHazardCause)}
+                  </div>
+                )}
+              </div>
+            )}
+
+          {/* Ship Destruction Emergency Recovery Overlay */}
+          {cockpit.isDestroyed && (
+            <div className="fixed inset-0 z-40 pointer-events-none flex items-center justify-center bg-rose-950/35 backdrop-blur-[2px]">
+              <div className="px-6 py-4 rounded-xl border border-rose-500/60 bg-[#0A0810]/90 text-center shadow-2xl">
+                <div className="font-mono text-xs tracking-[0.25em] text-rose-400 uppercase mb-1">
+                  Critical Hull Failure
+                </div>
+                <div className="text-lg sm:text-xl font-bold tracking-wide text-slate-100">
+                  EMERGENCY POD RECOVERY
+                </div>
+                <div className="font-mono text-xs text-slate-400 mt-1.5">
+                  Returning to Home Outpost in {Math.max(0, cockpit.respawnTimer).toFixed(1)}s · Onboard cargo lost
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Top-Right Flight Status Indicators (stacked cleanly below the top-right Cruise pill) */}
           {!mapOpen &&
             !systemMapOpen &&
@@ -1790,6 +1992,7 @@ export default function App() {
                 }}
                 onBoardShip={handleBoardShip}
                 onRenameShip={handleRenameShip}
+                onRepairShip={handleRepairShip}
                 onTransferShipToWarehouse={handleTransferShipToWarehouse}
                 onOffloadAllToWarehouse={handleOffloadAllToWarehouse}
                 onTransferWarehouseToShip={handleTransferWarehouseToShip}

@@ -23,6 +23,23 @@ export interface OrbitalOutpostData {
   stationRadius: number;
 }
 
+export type ShipDamageCause =
+  | 'ASTEROID_IMPACT'
+  | 'SOLAR_CORONA'
+  | 'SOLAR_FLARE'
+  | 'EM_STORM'
+  | 'PULSAR_BEAM'
+  | 'BLACK_HOLE';
+
+export interface ShipDeathEvent {
+  id: number;
+  shipName: string;
+  cause: ShipDamageCause;
+  lostCargoUnits: number;
+  lostCargoStacks: number;
+  respawnStationName: string;
+}
+
 export interface DockingEvent {
   id: number;
   docked: boolean;
@@ -74,6 +91,16 @@ export interface ShipSpec {
   sightingRangeMultiplier: number;
   /** Number of discrete onboard cargo slots for this hull class. */
   cargoSlots: number;
+  /** Maximum structural hull integrity points. */
+  maxHull: number;
+  /** Maximum regenerating deflector shield capacity. */
+  maxShield: number;
+  /** Shield points restored per second after recharge delay elapses. */
+  shieldRegenRate: number;
+  /** Delay in seconds after taking damage before shields begin recharging. */
+  shieldRegenDelay: number;
+  /** True for Admin / Debug / OP gametest hulls. */
+  isAdminTestShip?: boolean;
   thrusterPorts: readonly ThrusterPort[];
   /** Normalized 0..100 ratings for Shipyard comparison bars. */
   statRatings: {
@@ -81,6 +108,7 @@ export interface ShipSpec {
     cruiseSpeed: number;
     sensorRange: number;
     cargoCapacity: number;
+    durability: number;
   };
 }
 
@@ -90,6 +118,8 @@ export interface OwnedShip {
   customName: string;
   /** Cumulative flight distance logged in world units (u). */
   totalDistanceFlown: number;
+  /** Persistent current hull integrity for this vessel (0..spec.maxHull). */
+  currentHull: number;
   /** Individual slot-based onboard cargo hold retained per vessel across ship swaps. */
   cargo: CargoSlotStack[];
 }
@@ -125,6 +155,28 @@ export interface ShipState {
   dockedStationName: string | null;
   /** Short cooldown in seconds after undocking to prevent instant re-capture. */
   dockingCooldown: number;
+  /** Current live hull integrity (mirrors active OwnedShip.currentHull). */
+  hull: number;
+  /** Maximum hull integrity of the active ship. */
+  maxHull: number;
+  /** Current live deflector shield points (0..maxShield). */
+  shield: number;
+  /** Maximum deflector shield capacity of the active ship. */
+  maxShield: number;
+  /** Remaining seconds before shields begin regenerating. */
+  shieldRegenCooldown: number;
+  /** Brief invulnerability window after an asteroid impact to prevent multi-frame shredding. */
+  impactDamageCooldown: number;
+  /** Transient [0..1] shield-hit visual shimmer intensity. */
+  shieldHitFlash: number;
+  /** Transient [0..1] hull-damage visual flash intensity. */
+  hullHitFlash: number;
+  /** Active hazard cause while taking environmental or impact damage. */
+  activeHazardCause: ShipDamageCause | null;
+  /** True during the brief hull-destruction sequence prior to outpost recovery. */
+  isDestroyed: boolean;
+  /** Countdown in seconds remaining until emergency pod recovery completes at Home Outpost. */
+  respawnTimer: number;
   /** Live forward industrial mining beam state. */
   miningBeam: MiningBeamState;
   /** Live passive proximity scoop / exotic skim / bio-sampling state. */

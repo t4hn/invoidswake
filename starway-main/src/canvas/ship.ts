@@ -596,6 +596,32 @@ export function drawExhaustAndShip(
     ctx.restore();
   }
 
+  // If ship was just destroyed, draw an expanding breach shockwave ring and hide intact hull
+  if (ship.isDestroyed) {
+    const progress = Math.max(0, Math.min(1, 1 - ship.respawnTimer / 2.0));
+    const shockR = 16 + progress * 140;
+    const alpha = Math.max(0, 1 - progress * 1.15);
+    if (alpha > 0.01) {
+      ctx.save();
+      const grad = ctx.createRadialGradient(ship.x, ship.y, 0, ship.x, ship.y, shockR);
+      grad.addColorStop(0, `rgba(254, 243, 199, ${(alpha * 0.7).toFixed(3)})`);
+      grad.addColorStop(0.45, `rgba(251, 113, 133, ${(alpha * 0.45).toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(251, 113, 133, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(ship.x, ship.y, shockR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(253, 186, 116, ${(alpha * 0.8).toFixed(3)})`;
+      ctx.lineWidth = 2.4 / zoom;
+      ctx.beginPath();
+      ctx.arc(ship.x, ship.y, shockR * 0.85, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    return;
+  }
+
   // Subtle thermal corona or Solar Flare shimmer aura around ship
   const combinedHeat = Math.max(
     ship.thermalHeat,
@@ -748,6 +774,51 @@ export function drawExhaustAndShip(
   drawHullVectorGeometry(ctx, activeSpec, ship.cruiseActive, worldTime);
 
   ctx.restore();
+
+  // Deflector shield absorption bubble flash
+  if (ship.shieldHitFlash > 0.02) {
+    const sFlash = Math.min(1, ship.shieldHitFlash);
+    const shieldR = activeSpec.collisionRadius + 14;
+    ctx.save();
+    const sg = ctx.createRadialGradient(
+      ship.x,
+      ship.y,
+      shieldR * 0.45,
+      ship.x,
+      ship.y,
+      shieldR + 4,
+    );
+    sg.addColorStop(0, 'rgba(56, 189, 248, 0)');
+    sg.addColorStop(0.72, `rgba(56, 189, 248, ${(sFlash * 0.24).toFixed(3)})`);
+    sg.addColorStop(1, `rgba(125, 211, 252, ${(sFlash * 0.65).toFixed(3)})`);
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.arc(ship.x, ship.y, shieldR + 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = `rgba(186, 230, 253, ${(sFlash * 0.85).toFixed(3)})`;
+    ctx.lineWidth = 1.8 / zoom;
+    ctx.beginPath();
+    ctx.arc(ship.x, ship.y, shieldR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Hull structural damage flash halo
+  if (ship.hullHitFlash > 0.02) {
+    const hFlash = Math.min(1, ship.hullHitFlash);
+    const hullR = activeSpec.collisionRadius + 10;
+    ctx.save();
+    const hg = ctx.createRadialGradient(ship.x, ship.y, 4, ship.x, ship.y, hullR + 8);
+    hg.addColorStop(0, `rgba(251, 113, 133, ${(hFlash * 0.48).toFixed(3)})`);
+    hg.addColorStop(0.65, `rgba(249, 115, 22, ${(hFlash * 0.24).toFixed(3)})`);
+    hg.addColorStop(1, 'rgba(249, 115, 22, 0)');
+    ctx.fillStyle = hg;
+    ctx.beginPath();
+    ctx.arc(ship.x, ship.y, hullR + 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
   // Energized nose emitter flare layered cleanly over the bow tip while firing
   if (ship.miningBeam.intensity > 0.02) {

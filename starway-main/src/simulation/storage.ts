@@ -440,6 +440,10 @@ function sanitizeFleet(
       if (seenIds.has(rawId)) continue;
       seenIds.add(rawId);
 
+      const spec = getShipSpec(entry.hullType);
+      const rawHull = finiteNumber(entry.currentHull, spec.maxHull);
+      const currentHull = Math.max(1, Math.min(spec.maxHull, rawHull));
+
       sanitized.push({
         id: rawId,
         hullType: entry.hullType,
@@ -448,10 +452,8 @@ function sanitizeFleet(
           0,
           Math.round(finiteNumber(entry.totalDistanceFlown, 0)),
         ),
-        cargo: sanitizeCargoSlots(
-          entry.cargo,
-          getShipSpec(entry.hullType).cargoSlots,
-        ),
+        currentHull,
+        cargo: sanitizeCargoSlots(entry.cargo, spec.cargoSlots),
       });
     }
   }
@@ -930,6 +932,7 @@ export function serializeSaveData(
       hullType: s.hullType,
       customName: s.customName,
       totalDistanceFlown: Math.max(0, Math.round(s.totalDistanceFlown)),
+      currentHull: Math.max(0, Math.round(s.currentHull * 10) / 10),
       cargo: s.cargo.map((slot) => ({
         itemId: slot.itemId,
         quantity: slot.quantity,
@@ -1126,6 +1129,19 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
   }
 
   const fleet = sanitizeFleet(save.activeShipId, save.hangarShips);
+  const restoredActiveShip =
+    fleet.hangarShips.find((s) => s.id === fleet.activeShipId) ??
+    fleet.hangarShips[0];
+  const restoredSpec = getShipSpec(
+    restoredActiveShip?.hullType ?? 'HELIOS_SURVEYOR',
+  );
+  const restoredHull = Math.max(
+    1,
+    Math.min(
+      restoredSpec.maxHull,
+      restoredActiveShip?.currentHull ?? restoredSpec.maxHull,
+    ),
+  );
 
   const state: UniverseState = {
     ...base,
@@ -1161,6 +1177,17 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
       dockingCooldown: 0,
       orbitSyncPlanetId,
       orbitSyncPlanetName,
+      hull: restoredHull,
+      maxHull: restoredSpec.maxHull,
+      shield: restoredSpec.maxShield,
+      maxShield: restoredSpec.maxShield,
+      shieldRegenCooldown: 0,
+      impactDamageCooldown: 0,
+      shieldHitFlash: 0,
+      hullHitFlash: 0,
+      activeHazardCause: null,
+      isDestroyed: false,
+      respawnTimer: 0,
     },
   };
 

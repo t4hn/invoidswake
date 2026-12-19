@@ -20,6 +20,7 @@ import type {
   MiningHarvestEvent,
   MiningPickupReadout,
   OwnedShip,
+  ShipDeathEvent,
   ShipState,
   WarpEvent,
 } from './ship';
@@ -56,6 +57,14 @@ export interface UniverseState {
   homeBase: HomeBaseConfig | null;
   /** Most recent docking / undocking transition event for audio, toast, and auto-save hooks. */
   lastDockingEvent: DockingEvent | null;
+  /** Most recent ship destruction & outpost recovery event for HUD, audio, and auto-save hooks. */
+  lastShipDeathEvent: ShipDeathEvent | null;
+  /** Incremented whenever shields absorb damage for audio feedback. */
+  shieldHitCounter: number;
+  /** Incremented whenever hull takes damage for audio feedback. */
+  hullHitCounter: number;
+  /** Incremented whenever shields drop from >0 to 0 for audio feedback. */
+  shieldDepletedCounter: number;
   /** Lazily generated & cached sectors keyed by "x,y" across any integer coordinate. */
   sectors: Record<string, SectorData>;
   /** Sparse discovery map keyed by "x,y"; absent keys are 'UNEXPLORED'. */

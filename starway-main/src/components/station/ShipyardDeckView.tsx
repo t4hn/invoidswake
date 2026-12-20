@@ -7,6 +7,7 @@ import {
   Hammer,
   Lock,
   Package,
+  Palette,
   Pencil,
   Shield,
   Sparkles,
@@ -16,10 +17,17 @@ import {
 import {
   OwnedShip,
   ShipHullType,
+  ShipLiveryId,
   ShipSpec,
   UniverseState,
 } from '../../types/universe';
 import { calculateHullRepairCost } from '../../simulation/health';
+import {
+  DEFAULT_SHIP_LIVERY_ID,
+  getShipLiverySpec,
+  isShipLiveryUnlocked,
+  SHIP_LIVERY_CATALOG,
+} from '../../simulation/liveries';
 import {
   getInventoryItemDef,
   getShipCargoCapacity,
@@ -60,6 +68,7 @@ export interface ShipyardDeckViewProps {
   lastFeedback?: ShipyardFeedback | null;
   onBoardShip: (shipId: string) => void;
   onRenameShip: (shipId: string, newName: string) => void;
+  onSetShipLivery?: (shipId: string, liveryId: ShipLiveryId) => void;
   onConstructShip: (hullType: ShipHullType) => void;
   onCancelShipyardJob: (jobId: string) => void;
   onOpenRepairUpgrade?: () => void;
@@ -143,6 +152,7 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
   lastFeedback = null,
   onBoardShip,
   onRenameShip,
+  onSetShipLivery,
   onConstructShip,
   onCancelShipyardJob,
   onOpenRepairUpgrade,
@@ -150,6 +160,7 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
 }) => {
   const [editingActiveName, setEditingActiveName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
+  const [showLiveryPicker, setShowLiveryPicker] = useState(false);
 
   const isDocked = state.ship.isDocked;
   const activeShip: OwnedShip = getActiveOwnedShip(
@@ -312,6 +323,7 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
             hullType={activeShip.hullType}
             accentColor={activeSpec.accentColor}
             secondaryAccent={activeSpec.secondaryAccent}
+            liveryId={activeShip.liveryId}
             size="lg"
           />
 
@@ -438,6 +450,156 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
         </div>
 
         {renderSpecStats(activeSpec)}
+
+        {/* Hull Paint & Livery Customization */}
+        {onSetShipLivery && (() => {
+          const currentLiveryId = activeShip.liveryId ?? DEFAULT_SHIP_LIVERY_ID;
+          const currentLivery = getShipLiverySpec(currentLiveryId);
+          const standardLiveries = SHIP_LIVERY_CATALOG.filter(
+            (l) => !l.requiredMilestoneId,
+          );
+          const milestoneLiveries = SHIP_LIVERY_CATALOG.filter((l) =>
+            Boolean(l.requiredMilestoneId),
+          );
+          return (
+            <div className="pt-2 border-t border-slate-800/80 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setShowLiveryPicker((v) => !v)}
+                  className="inline-flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-slate-300 hover:text-slate-100 cursor-pointer transition-colors"
+                >
+                  <Palette className="w-3.5 h-3.5 text-sky-300" />
+                  <span>Hull Livery:</span>
+                  <span
+                    className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-slate-700/80 bg-ui-inset text-slate-100 normal-case tracking-normal"
+                  >
+                    <span
+                      className="w-2.5 h-2.5 rounded-full border border-white/25"
+                      style={{
+                        background: `linear-gradient(135deg, ${currentLivery.swatchPrimary} 55%, ${currentLivery.swatchAccent} 55%)`,
+                      }}
+                    />
+                    {currentLivery.name}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowLiveryPicker((v) => !v)}
+                  className="px-2.5 py-1 rounded-lg border border-slate-700/80 bg-ui-inset hover:border-sky-400/50 text-slate-300 hover:text-sky-200 font-mono text-[10px] uppercase tracking-wider cursor-pointer transition-colors"
+                >
+                  {showLiveryPicker ? 'Hide Paint Bay' : 'Customize Paint'}
+                </button>
+              </div>
+
+              {showLiveryPicker && (
+                <div className="rounded-xl border border-slate-800/90 bg-ui-inset/90 p-3 space-y-3">
+                  <div className="space-y-1.5">
+                    <div className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-slate-400">
+                      Standard Fleet Coats
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                      {standardLiveries.map((livery) => {
+                        const selected = currentLiveryId === livery.id;
+                        return (
+                          <button
+                            key={livery.id}
+                            type="button"
+                            onClick={() => onSetShipLivery(activeShip.id, livery.id)}
+                            title={livery.tagline}
+                            className={`px-2.5 py-1.5 rounded-lg border text-left flex items-center gap-2 transition-colors cursor-pointer ${
+                              selected
+                                ? 'border-sky-400/70 bg-sky-950/45 text-slate-50'
+                                : 'border-slate-800 bg-ui-card/70 text-slate-300 hover:border-slate-600'
+                            }`}
+                          >
+                            <span
+                              className="w-4 h-4 rounded-full shrink-0 border border-white/25"
+                              style={{
+                                background: `linear-gradient(135deg, ${livery.swatchPrimary} 55%, ${livery.swatchAccent} 55%)`,
+                              }}
+                            />
+                            <span className="font-mono text-[10px] truncate flex-1">
+                              {livery.name}
+                            </span>
+                            {selected && (
+                              <Check className="w-3 h-3 text-sky-300 shrink-0" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-amber-300/90 inline-flex items-center gap-1">
+                        <Sparkles className="w-3 h-3" />
+                        Logbook Milestone Liveries
+                      </span>
+                      <span className="font-mono text-[9.5px] text-slate-400">
+                        Unlock via Galactic Logbook surveys
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+                      {milestoneLiveries.map((livery) => {
+                        const unlocked = isShipLiveryUnlocked(
+                          livery.id,
+                          state.logbook,
+                        );
+                        const selected = currentLiveryId === livery.id;
+                        return (
+                          <button
+                            key={livery.id}
+                            type="button"
+                            disabled={!unlocked}
+                            onClick={() =>
+                              unlocked && onSetShipLivery(activeShip.id, livery.id)
+                            }
+                            title={
+                              unlocked
+                                ? livery.tagline
+                                : `Requires Logbook Milestone: ${livery.requiredMilestoneTitle} (${livery.requiredDiscoveries} discoveries)`
+                            }
+                            className={`px-2.5 py-2 rounded-lg border text-left flex items-center gap-2 transition-colors ${
+                              !unlocked
+                                ? 'border-slate-800/70 bg-ui-card/40 text-slate-500 cursor-not-allowed opacity-75'
+                                : selected
+                                  ? 'border-amber-400/75 bg-amber-950/40 text-amber-50 cursor-pointer'
+                                  : 'border-slate-700/80 bg-ui-card/75 text-slate-200 hover:border-amber-400/45 cursor-pointer'
+                            }`}
+                          >
+                            <span
+                              className="w-4 h-4 rounded-full shrink-0 border border-white/25"
+                              style={{
+                                background: `linear-gradient(135deg, ${livery.swatchPrimary} 55%, ${livery.swatchAccent} 55%)`,
+                              }}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="font-mono text-[10px] truncate">
+                                {livery.name}
+                              </div>
+                              <div className="font-mono text-[8.5px] text-slate-400 truncate">
+                                {unlocked
+                                  ? livery.requiredMilestoneTitle
+                                  : `${livery.requiredMilestoneTitle} (${livery.requiredDiscoveries})`}
+                              </div>
+                            </div>
+                            {!unlocked ? (
+                              <Lock className="w-3 h-3 text-slate-500 shrink-0" />
+                            ) : selected ? (
+                              <Check className="w-3 h-3 text-amber-300 shrink-0" />
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </section>
 
       {/* Hangar Fleet Roster */}
@@ -481,6 +643,7 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
                     hullType={ship.hullType}
                     accentColor={spec.accentColor}
                     secondaryAccent={spec.secondaryAccent}
+                    liveryId={ship.liveryId}
                     size="sm"
                   />
 

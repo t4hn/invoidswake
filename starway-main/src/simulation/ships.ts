@@ -48,8 +48,8 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
     shieldRegenRate: 18,
     shieldRegenDelay: 3.5,
     thrusterPorts: [
-      { x: -13, y: -6.2, widthScale: 0.62, lengthScale: 1.05 },
-      { x: -13, y: 6.2, widthScale: 0.62, lengthScale: 1.05 },
+      { x: -21.2, y: -3.6, widthScale: 0.62, lengthScale: 1.05 },
+      { x: -21.2, y: 3.6, widthScale: 0.62, lengthScale: 1.05 },
     ],
     statRatings: {
       maneuverability: 94,
@@ -88,8 +88,8 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
     shieldRegenRate: 16,
     shieldRegenDelay: 4.0,
     thrusterPorts: [
-      { x: -15, y: -7.5, widthScale: 0.76, lengthScale: 1.0 },
-      { x: -15, y: 7.5, widthScale: 0.76, lengthScale: 1.0 },
+      { x: -19.2, y: -15.2, widthScale: 0.78, lengthScale: 1.0 },
+      { x: -19.2, y: 15.2, widthScale: 0.78, lengthScale: 1.0 },
     ],
     statRatings: {
       maneuverability: 74,
@@ -130,10 +130,10 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
     miningRangeMultiplier: 1.0,
     extractionSpeedMultiplier: 1.15,
     thrusterPorts: [
-      { x: -20, y: -13.5, widthScale: 0.72, lengthScale: 0.92 },
-      { x: -20.5, y: -5.2, widthScale: 0.92, lengthScale: 1.08 },
-      { x: -20.5, y: 5.2, widthScale: 0.92, lengthScale: 1.08 },
-      { x: -20, y: 13.5, widthScale: 0.72, lengthScale: 0.92 },
+      { x: -31.2, y: -11.4, widthScale: 0.74, lengthScale: 0.94 },
+      { x: -31.6, y: -3.9, widthScale: 0.9, lengthScale: 1.08 },
+      { x: -31.6, y: 3.9, widthScale: 0.9, lengthScale: 1.08 },
+      { x: -31.2, y: 11.4, widthScale: 0.74, lengthScale: 0.94 },
     ],
     statRatings: {
       maneuverability: 28,
@@ -172,9 +172,9 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
     shieldRegenRate: 18,
     shieldRegenDelay: 4.5,
     thrusterPorts: [
-      { x: -17, y: -11.5, widthScale: 0.74, lengthScale: 0.92 },
-      { x: -18, y: 0, widthScale: 1.08, lengthScale: 1.24 },
-      { x: -17, y: 11.5, widthScale: 0.74, lengthScale: 0.92 },
+      { x: -23.0, y: -7.8, widthScale: 0.74, lengthScale: 0.94 },
+      { x: -25.8, y: 0, widthScale: 1.08, lengthScale: 1.24 },
+      { x: -23.0, y: 7.8, widthScale: 0.74, lengthScale: 0.94 },
     ],
     statRatings: {
       maneuverability: 52,

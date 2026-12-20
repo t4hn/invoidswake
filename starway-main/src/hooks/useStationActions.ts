@@ -35,6 +35,7 @@ import {
   resetStationPowerAllocation,
   runObservatorySweep,
   setAdminTestCruiserEnabled,
+  setHangarShipLivery,
   setHomeBaseSystem,
   setStationDeckColor,
   setStationPowerAllocation,
@@ -62,6 +63,7 @@ import {
   NavigationWaypoint,
   PowerGridTargetId,
   ShipHullType,
+  ShipLiveryId,
   ShipUpgradeSlotId,
   StationDeckLevelId,
   UniverseState,
@@ -401,6 +403,20 @@ export function useStationActions({
     (shipId: string, newName: string) => {
       const prev = universeRef.current;
       const updated = renameHangarShip(prev, shipId, newName);
+      if (updated === prev) return;
+
+      spaceAudio.playUiTick();
+      universeRef.current = updated;
+      setOverlaySnapshot(updated);
+      scheduleAutoSave(updated);
+    },
+    [universeRef, setOverlaySnapshot, scheduleAutoSave],
+  );
+
+  const handleSetShipLivery = useCallback(
+    (shipId: string, liveryId: ShipLiveryId) => {
+      const prev = universeRef.current;
+      const updated = setHangarShipLivery(prev, shipId, liveryId);
       if (updated === prev) return;
 
       spaceAudio.playUiTick();
@@ -1008,6 +1024,7 @@ export function useStationActions({
     handleRefineMaterial,
     handleCancelRefineryJob,
     handleRenameShip,
+    handleSetShipLivery,
     handleConstructShip,
     handleCancelShipyardJob,
     handleToggleAdminTestCruiser,

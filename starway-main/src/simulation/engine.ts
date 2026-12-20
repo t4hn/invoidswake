@@ -139,9 +139,18 @@ export {
   renameHangarShip,
   renameHomeBaseStation,
   setAdminTestCruiserEnabled,
+  setHangarShipLivery,
   setHomeBaseSystem,
   undockShip,
 } from './hangar';
+export {
+  DEFAULT_SHIP_LIVERY_ID,
+  getLiveryForMilestone,
+  getShipLiverySpec,
+  getUnlockedShipLiveryIds,
+  isShipLiveryUnlocked,
+  SHIP_LIVERY_CATALOG,
+} from './liveries';
 export {
   calculateHullRepairCost,
   canAffordHullRepair,
@@ -1312,34 +1321,56 @@ export function updateSimulation(
     state.cameraZoom +
     (targetZoom - state.cameraZoom) * Math.min(1, dt * zoomRate);
 
-  // Update exhaust particles (deterministic turbulence using worldTime)
+  // Update exhaust, RCS, and hull-damage particles (deterministic turbulence using worldTime)
   let particles: ExhaustParticle[] = [];
   for (let i = 0; i < state.particles.length; i++) {
     const p = state.particles[i];
     const nextLife = p.life - dt;
     if (nextLife > 0) {
+      const dragRate =
+        p.kind === 'SMOKE' ? 0.9 : p.kind === 'RCS' ? 3.2 : 1.8;
       particles.push({
         x: p.x + p.vx * dt,
         y: p.y + p.vy * dt,
-        vx: p.vx * Math.exp(-1.8 * dt),
-        vy: p.vy * Math.exp(-1.8 * dt),
+        vx: p.vx * Math.exp(-dragRate * dt),
+        vy: p.vy * Math.exp(-dragRate * dt),
         life: nextLife,
         maxLife: p.maxLife,
         size: p.size,
         cruise: p.cruise,
         tint: p.tint,
+        ...(p.kind ? { kind: p.kind } : {}),
       });
     }
   }
 
+  // Compute angular velocity & retro-braking intensity for cold-gas RCS puffs
+  const angularVelocity =
+    !isDocked && dt > 0
+      ? normalizeAngleDiff(angle, state.ship.angle) / dt
+      : 0;
+  let brakingIntensity = 0;
+  if (!isDocked && dt > 0 && state.ship.speed > 45) {
+    const speedDropRate = (state.ship.speed - speed) / dt;
+    const reverseThrustDot =
+      inputMag > 0.15
+        ? (ix * state.ship.vx + iy * state.ship.vy) /
+          Math.max(1, state.ship.speed)
+        : 0;
+    const decelSignal = Math.max(0, (speedDropRate - 90) / 420);
+    const reverseSignal =
+      reverseThrustDot < -0.25 ? Math.min(1, (-reverseThrustDot - 0.25) / 0.65) : 0;
+    brakingIntensity = Math.max(0, Math.min(1, Math.max(decelSignal, reverseSignal)));
+  }
+
   let particleAccumulator = state.particleAccumulator;
+  const cosA = Math.cos(angle);
+  const sinA = Math.sin(angle);
   if (thrustLevel > 0.12 && dt > 0) {
     const ports = activeSpec.thrusterPorts;
     const portCount = Math.max(1, ports.length);
     const spawnRate = (cruiseActive ? 42 : 26) * (0.75 + portCount * 0.25);
     particleAccumulator += dt * spawnRate * thrustLevel;
-    const cosA = Math.cos(angle);
-    const sinA = Math.sin(angle);
     const particleTint: 'CYAN' | 'AMBER' | 'EMERALD' =
       activeSpec.plumeStyle === 'EMERALD_TRIPLE'
         ? 'EMERALD'
@@ -1368,6 +1399,7 @@ export function updateSimulation(
         size: (cruiseActive ? 5.0 : 3.4) * port.widthScale,
         cruise: cruiseActive,
         tint: particleTint,
+        kind: 'EXHAUST',
       });
       if (particles.length > MAX_PARTICLES) {
         particles = particles.slice(particles.length - MAX_PARTICLES);
@@ -1375,6 +1407,99 @@ export function updateSimulation(
     }
   } else {
     particleAccumulator = 0;
+  }
+
+  // Cold-gas RCS thruster puffs on bow/flanks when turning sharply or retro-braking
+  if (!isDocked && dt > 0) {
+    const rcsRadius = activeSpec.collisionRadius;
+    const absTurn = Math.abs(angularVelocity);
+    if (absTurn > 1.8 && Math.sin(worldTime * 54) > 0.35) {
+      const turnDir = Math.sign(angularVelocity); // +1 CW (nose right/+Y), -1 CCW (nose left/-Y)
+      // Bow thruster fires opposite the turn direction (-turnDir) on the bow flank
+      const bowX = rcsRadius * 0.72;
+      const bowY = -turnDir * rcsRadius * 0.52;
+      const jetAngle = angle + (-turnDir * Math.PI * 0.5) + Math.sin(worldTime * 81) * 0.14;
+      const rcsSpeed = 115 + Math.min(90, absTurn * 16);
+      particles.push({
+        x: x + cosA * bowX - sinA * bowY,
+        y: y + sinA * bowX + cosA * bowY,
+        vx: vx * 0.45 + Math.cos(jetAngle) * rcsSpeed,
+        vy: vy * 0.45 + Math.sin(jetAngle) * rcsSpeed,
+        life: 0.22,
+        maxLife: 0.22,
+        size: 2.3,
+        cruise: false,
+        kind: 'RCS',
+      });
+    }
+    if (brakingIntensity > 0.28 && Math.sin(worldTime * 48 + 1.1) > 0.3) {
+      const side = Math.sin(worldTime * 73) >= 0 ? 1 : -1;
+      const bowX = rcsRadius * 0.78;
+      const bowY = side * rcsRadius * 0.45;
+      const jetAngle = angle + side * 0.28 + Math.sin(worldTime * 67) * 0.1;
+      const rcsSpeed = 135 + brakingIntensity * 95;
+      particles.push({
+        x: x + cosA * bowX - sinA * bowY,
+        y: y + sinA * bowX + cosA * bowY,
+        vx: vx * 0.4 + Math.cos(jetAngle) * rcsSpeed,
+        vy: vy * 0.4 + Math.sin(jetAngle) * rcsSpeed,
+        life: 0.24,
+        maxLife: 0.24,
+        size: 2.5,
+        cruise: false,
+        kind: 'RCS',
+      });
+    }
+  }
+
+  // Visible hull damage venting smoke wisps & electrical sparks when hull < 50% / 25%
+  const hullRatio = state.ship.hull / Math.max(1, state.ship.maxHull);
+  if (hullRatio < 0.5 && dt > 0) {
+    const critical = hullRatio < 0.25;
+    const damageRadius = activeSpec.collisionRadius * 0.58;
+    const smokeGate = critical ? 0.18 : 0.58;
+    if (Math.sin(worldTime * (critical ? 39 : 23) + 0.7) > smokeGate) {
+      const offsetX = Math.sin(worldTime * 19.3) * damageRadius * 0.7;
+      const offsetY = Math.cos(worldTime * 27.1) * damageRadius * 0.65;
+      const sx = x + cosA * offsetX - sinA * offsetY;
+      const sy = y + sinA * offsetX + cosA * offsetY;
+      const driftAngle = angle + Math.PI + Math.sin(worldTime * 31.7) * 0.85;
+      const driftSpeed = 35 + (critical ? 35 : 18);
+      particles.push({
+        x: sx,
+        y: sy,
+        vx: vx * 0.3 + Math.cos(driftAngle) * driftSpeed,
+        vy: vy * 0.3 + Math.sin(driftAngle) * driftSpeed,
+        life: critical ? 0.78 : 0.62,
+        maxLife: critical ? 0.78 : 0.62,
+        size: critical ? 5.6 : 4.2,
+        cruise: false,
+        kind: 'SMOKE',
+      });
+    }
+    const sparkGate = critical ? 0.45 : 0.78;
+    if (Math.sin(worldTime * (critical ? 71 : 41) + 2.1) > sparkGate) {
+      const offsetX = Math.cos(worldTime * 43.7) * damageRadius * 0.75;
+      const offsetY = Math.sin(worldTime * 53.3) * damageRadius * 0.7;
+      const sx = x + cosA * offsetX - sinA * offsetY;
+      const sy = y + sinA * offsetX + cosA * offsetY;
+      const sparkAngle = Math.sin(worldTime * 97.1) * Math.PI;
+      const sparkSpeed = 95 + Math.abs(Math.cos(worldTime * 61.3)) * 120;
+      particles.push({
+        x: sx,
+        y: sy,
+        vx: vx * 0.5 + Math.cos(sparkAngle) * sparkSpeed,
+        vy: vy * 0.5 + Math.sin(sparkAngle) * sparkSpeed,
+        life: 0.28,
+        maxLife: 0.28,
+        size: critical ? 2.4 : 1.9,
+        cruise: false,
+        kind: 'SPARK',
+      });
+    }
+    if (particles.length > MAX_PARTICLES) {
+      particles = particles.slice(particles.length - MAX_PARTICLES);
+    }
   }
 
   // Check seamless 6-edge hexagonal boundary warping
@@ -2279,6 +2404,8 @@ export function updateSimulation(
       cruiseActive,
       cruiseToggled,
       speed,
+      angularVelocity,
+      brakingIntensity,
       gravityPullIntensity,
       beamSweepGlow,
       thermalHeat: exitDir && activeWaypoint === null ? 0 : thermalHeat,

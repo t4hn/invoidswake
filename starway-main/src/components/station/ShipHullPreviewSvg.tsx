@@ -1,46 +1,77 @@
 import React, { useEffect, useState } from 'react';
-import { ShipHullType } from '../../types/universe';
+import { ShipHullType, ShipLiveryId } from '../../types/universe';
 import {
-  getHeavyCruiserSprite,
-  preloadHeavyCruiserSprite,
-} from '../../assets/heavyCruiserSprite';
+  getShipSprite,
+  preloadShipSprite,
+} from '../../assets/shipSprites';
+import {
+  DEFAULT_SHIP_LIVERY_ID,
+  getShipLiverySpec,
+} from '../../simulation/liveries';
 
 /**
- * Crisp top-down procedural vector blueprint SVG matching the live canvas hull geometry
- * (unified titanium-ceramic aerospace hull with calibrated class accent trims).
+ * High-detail painted top-down ship hull preview (with live livery tinting) framed
+ * over a crisp astrometric reticle, falling back to procedural vector geometry while loading.
  */
 export const ShipHullPreviewSvg: React.FC<{
   hullType: ShipHullType;
   accentColor: string;
   secondaryAccent: string;
+  liveryId?: ShipLiveryId;
   size?: 'lg' | 'sm';
-}> = ({ hullType, accentColor, secondaryAccent, size = 'sm' }) => {
-  const [cruiserSpriteUrl, setCruiserSpriteUrl] = useState<string | null>(
-    () => getHeavyCruiserSprite()?.dataUrl ?? null,
+}> = ({
+  hullType,
+  accentColor,
+  secondaryAccent,
+  liveryId = DEFAULT_SHIP_LIVERY_ID,
+  size = 'sm',
+}) => {
+  const [spriteUrl, setSpriteUrl] = useState<string | null>(
+    () => getShipSprite(hullType, liveryId)?.dataUrl ?? null,
   );
 
   useEffect(() => {
-    if (hullType !== 'HEAVY_CRUISER' || cruiserSpriteUrl) return;
+    const syncSprite = getShipSprite(hullType, liveryId);
+    if (syncSprite?.dataUrl) {
+      setSpriteUrl(syncSprite.dataUrl);
+      return;
+    }
     let active = true;
-    void preloadHeavyCruiserSprite().then((processed) => {
+    void preloadShipSprite(hullType, liveryId).then((processed) => {
       if (active && processed?.dataUrl) {
-        setCruiserSpriteUrl(processed.dataUrl);
+        setSpriteUrl(processed.dataUrl);
       }
     });
     return () => {
       active = false;
     };
-  }, [hullType, cruiserSpriteUrl]);
+  }, [hullType, liveryId]);
+
+  const livery = getShipLiverySpec(liveryId);
+  const effectiveAccent = livery.trimColor ?? accentColor;
 
   const boxClass =
     size === 'lg'
       ? 'w-24 h-24 sm:w-28 sm:h-28'
       : 'w-16 h-16 sm:w-[72px] sm:h-[72px]';
 
-  if (hullType === 'HEAVY_CRUISER') {
+  const isHeavyCruiser = hullType === 'HEAVY_CRUISER';
+
+  if (spriteUrl) {
     return (
       <div
-        className={`${boxClass} relative shrink-0 rounded-xl border border-emerald-500/40 bg-ui-inset flex items-center justify-center overflow-hidden shadow-[inset_0_0_22px_rgba(34,197,94,0.14)]`}
+        className={`${boxClass} relative shrink-0 rounded-xl border bg-ui-inset flex items-center justify-center overflow-hidden ${
+          isHeavyCruiser
+            ? 'border-emerald-500/40 shadow-[inset_0_0_22px_rgba(34,197,94,0.14)]'
+            : 'border-slate-700/85'
+        }`}
+        style={
+          !isHeavyCruiser
+            ? {
+                boxShadow: `inset 0 0 18px ${effectiveAccent}1F`,
+              }
+            : undefined
+        }
         aria-hidden="true"
       >
         <svg
@@ -52,7 +83,7 @@ export const ShipHullPreviewSvg: React.FC<{
             y1="0"
             x2="26"
             y2="0"
-            stroke="rgba(74,222,128,0.16)"
+            stroke={isHeavyCruiser ? 'rgba(74,222,128,0.16)' : `${effectiveAccent}24`}
             strokeWidth="0.7"
           />
           <line
@@ -60,7 +91,7 @@ export const ShipHullPreviewSvg: React.FC<{
             y1="-26"
             x2="0"
             y2="26"
-            stroke="rgba(74,222,128,0.16)"
+            stroke={isHeavyCruiser ? 'rgba(74,222,128,0.16)' : `${effectiveAccent}24`}
             strokeWidth="0.7"
           />
           <circle
@@ -68,37 +99,47 @@ export const ShipHullPreviewSvg: React.FC<{
             cy="0"
             r="22"
             fill="none"
-            stroke="rgba(34,197,94,0.22)"
+            stroke={isHeavyCruiser ? 'rgba(34,197,94,0.22)' : `${effectiveAccent}30`}
             strokeWidth="0.75"
             strokeDasharray="2 3"
           />
         </svg>
 
-        {cruiserSpriteUrl ? (
-          <img
-            src={cruiserSpriteUrl}
-            alt=""
-            className="relative z-10 h-[86%] w-auto object-contain select-none pointer-events-none drop-shadow-[0_0_10px_rgba(34,197,94,0.28)]"
-          />
-        ) : (
-          <svg
-            viewBox="-34 -34 68 68"
-            className="relative z-10 w-full h-full"
-          >
-            <g transform="rotate(-90)">
-              <polygon
-                points="28,0 14,-6 6,-9 13,-14 1,-18 -14,-17 -24,-11 -20,-7 -25,-4 -28,0 -25,4 -20,7 -24,11 -14,17 1,18 13,14 6,9 14,6"
-                fill="#1E242B"
-                stroke="#22C55E"
-                strokeWidth="1.2"
-              />
-              <polygon
-                points="19,0 14,-2.2 10,0 14,2.2"
-                fill="#4ADE80"
-              />
-            </g>
-          </svg>
-        )}
+        <img
+          src={spriteUrl}
+          alt=""
+          className="relative z-10 max-h-[86%] max-w-[86%] w-auto h-auto object-contain select-none pointer-events-none"
+          style={{
+            filter: `drop-shadow(0 0 8px ${effectiveAccent}40)`,
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (isHeavyCruiser) {
+    return (
+      <div
+        className={`${boxClass} relative shrink-0 rounded-xl border border-emerald-500/40 bg-ui-inset flex items-center justify-center overflow-hidden shadow-[inset_0_0_22px_rgba(34,197,94,0.14)]`}
+        aria-hidden="true"
+      >
+        <svg
+          viewBox="-34 -34 68 68"
+          className="relative z-10 w-full h-full"
+        >
+          <g transform="rotate(-90)">
+            <polygon
+              points="28,0 14,-6 6,-9 13,-14 1,-18 -14,-17 -24,-11 -20,-7 -25,-4 -28,0 -25,4 -20,7 -24,11 -14,17 1,18 13,14 6,9 14,6"
+              fill="#1E242B"
+              stroke="#22C55E"
+              strokeWidth="1.2"
+            />
+            <polygon
+              points="19,0 14,-2.2 10,0 14,2.2"
+              fill="#4ADE80"
+            />
+          </g>
+        </svg>
       </div>
     );
   }

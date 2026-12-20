@@ -17,6 +17,7 @@ import {
   CrewAssignableDeckId,
   PowerGridTargetId,
   ShipHullType,
+  ShipLiveryId,
   ShipUpgradeSlotId,
   StationDeckLevelId,
   UniverseState,
@@ -95,6 +96,7 @@ export interface StationModalProps {
   onRefreshCrewApplicants?: () => void;
   onBoardShip: (shipId: string) => void;
   onRenameShip: (shipId: string, newName: string) => void;
+  onSetShipLivery?: (shipId: string, liveryId: ShipLiveryId) => void;
   onConstructShip: (hullType: ShipHullType) => void;
   onCancelShipyardJob: (jobId: string) => void;
   onRepairShip: (shipId: string) => void;
@@ -197,6 +199,7 @@ export const StationModal: React.FC<StationModalProps> = ({
   onRefreshCrewApplicants,
   onBoardShip,
   onRenameShip,
+  onSetShipLivery,
   onConstructShip,
   onCancelShipyardJob,
   onRepairShip,
@@ -418,6 +421,7 @@ export const StationModal: React.FC<StationModalProps> = ({
               lastFeedback={lastShipyardFeedback}
               onBoardShip={onBoardShip}
               onRenameShip={onRenameShip}
+              onSetShipLivery={onSetShipLivery}
               onConstructShip={onConstructShip}
               onCancelShipyardJob={onCancelShipyardJob}
               onOpenRepairUpgrade={() => setActiveDeck('REPAIR_UPGRADE')}

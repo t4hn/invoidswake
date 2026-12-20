@@ -159,6 +159,7 @@ export const RepairUpgradeDeckView: React.FC<RepairUpgradeDeckViewProps> = ({
             hullType={selectedShip.hullType}
             accentColor={spec.accentColor}
             secondaryAccent={spec.secondaryAccent}
+            liveryId={selectedShip.liveryId}
             size="sm"
           />
 

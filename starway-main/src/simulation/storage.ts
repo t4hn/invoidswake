@@ -74,6 +74,10 @@ import {
 } from './resources';
 import { createInitialScannerState, getBioScanTargetId } from './scanner';
 import {
+  DEFAULT_SHIP_LIVERY_ID,
+  isValidShipLiveryId,
+} from './liveries';
+import {
   createOwnedShipFromHull,
   createStarterHangarShips,
   DEFAULT_ACTIVE_SHIP_ID,
@@ -498,6 +502,10 @@ function sanitizeFleet(
       const rawHull = finiteNumber(entry.currentHull, spec.maxHull);
       const currentHull = Math.max(1, Math.min(spec.maxHull, rawHull));
 
+      const rawLivery = isValidShipLiveryId(entry.liveryId)
+        ? entry.liveryId
+        : undefined;
+
       sanitized.push({
         id: rawId,
         hullType: entry.hullType,
@@ -509,6 +517,9 @@ function sanitizeFleet(
         currentHull,
         cargo: sanitizeCargoSlots(entry.cargo, spec.cargoSlots),
         ...(Object.keys(upgrades).length > 0 ? { upgrades } : {}),
+        ...(rawLivery && rawLivery !== DEFAULT_SHIP_LIVERY_ID
+          ? { liveryId: rawLivery }
+          : {}),
       });
     }
   }
@@ -1084,6 +1095,9 @@ export function serializeSaveData(
       })),
       ...(s.upgrades && Object.keys(s.upgrades).length > 0
         ? { upgrades: sanitizeShipUpgrades(s.upgrades) }
+        : {}),
+      ...(s.liveryId && s.liveryId !== DEFAULT_SHIP_LIVERY_ID
+        ? { liveryId: s.liveryId }
         : {}),
     })),
     homeBase: state.homeBase ? { ...state.homeBase } : null,

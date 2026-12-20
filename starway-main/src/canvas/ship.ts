@@ -1,11 +1,401 @@
-import { ShipHullType, ShipSpec, UniverseState, Vec2 } from '../types/universe';
-import { getActiveShipSpec } from '../simulation/ships';
-import { getHeavyCruiserSprite } from '../assets/heavyCruiserSprite';
+import {
+  ShipHullType,
+  ShipLiveryId,
+  ShipSpec,
+  StarData,
+  UniverseState,
+  Vec2,
+} from '../types/universe';
+import { getCurrentSector } from '../simulation/engine';
+import { getActiveOwnedShip, getEffectiveShipSpec } from '../simulation/ships';
+import {
+  getShipSprite,
+  ProcessedShipSprite,
+  SHIP_SPRITE_DRAW_WIDTH,
+} from '../assets/shipSprites';
 import {
   drawMiningBeam,
   drawMiningBeamEmitterFlare,
   drawProximityScoopEffect,
 } from './mining';
+
+interface NavStrobeLayout {
+  port: Vec2;
+  starboard: Vec2;
+  stern?: Vec2;
+}
+
+const HULL_NAV_STROBES: Readonly<Record<ShipHullType, NavStrobeLayout>> = {
+  VANGUARD_DART: {
+    port: { x: -2.0, y: -17.6 },
+    starboard: { x: -2.0, y: 17.6 },
+    stern: { x: -19.5, y: 0 },
+  },
+  HELIOS_SURVEYOR: {
+    port: { x: -6.5, y: -19.8 },
+    starboard: { x: -6.5, y: 19.8 },
+    stern: { x: -23.5, y: 0 },
+  },
+  ATLAS_FREIGHTER: {
+    port: { x: 25.5, y: -11.5 },
+    starboard: { x: 25.5, y: 11.5 },
+    stern: { x: -28.0, y: 0 },
+  },
+  AEGIS_CARTOGRAPHER: {
+    port: { x: -6.2, y: -26.8 },
+    starboard: { x: -6.2, y: 26.8 },
+    stern: { x: -24.5, y: 0 },
+  },
+  HEAVY_CRUISER: {
+    port: { x: 1.5, y: -24.8 },
+    starboard: { x: 1.5, y: 24.8 },
+    stern: { x: -39.5, y: 0 },
+  },
+};
+
+/** Reusable offscreen buffer for pixel-accurate star-side rim lighting on ship sprites. */
+let lightingBufferCanvas: HTMLCanvasElement | null = null;
+let lightingBufferCtx: CanvasRenderingContext2D | null = null;
+
+function getLightingBuffer(
+  minW: number,
+  minH: number,
+): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
+  if (typeof document === 'undefined') return null;
+  const targetW = Math.max(128, Math.ceil(minW));
+  const targetH = Math.max(128, Math.ceil(minH));
+  if (!lightingBufferCanvas) {
+    lightingBufferCanvas = document.createElement('canvas');
+    lightingBufferCanvas.width = targetW;
+    lightingBufferCanvas.height = targetH;
+    lightingBufferCtx = lightingBufferCanvas.getContext('2d');
+  } else if (
+    lightingBufferCanvas.width < targetW ||
+    lightingBufferCanvas.height < targetH
+  ) {
+    lightingBufferCanvas.width = Math.max(lightingBufferCanvas.width, targetW);
+    lightingBufferCanvas.height = Math.max(lightingBufferCanvas.height, targetH);
+  }
+  if (!lightingBufferCtx) return null;
+  return { canvas: lightingBufferCanvas, ctx: lightingBufferCtx };
+}
+
+/**
+ * Resolves the star-colored rim highlight RGB triplet for the current sector's primary star.
+ */
+function resolveSectorStarRimRgb(star: StarData | undefined): [number, number, number] {
+  if (!star) return [226, 232, 240];
+  if (star.objectKind === 'NEUTRON_STAR') return [167, 139, 250]; // Vivid violet-indigo
+  if (star.objectKind === 'BLACK_HOLE') return [245, 158, 11]; // Accretion amber-gold
+  if (star.objectKind === 'WHITE_DWARF') return [224, 242, 254]; // Crisp ice-white
+  switch (star.spectralClass) {
+    case 'O':
+    case 'B':
+      return [147, 197, 253]; // Icy sapphire blue
+    case 'A':
+      return [226, 232, 240]; // Cool white
+    case 'F':
+      return [254, 240, 138]; // Warm cream-gold
+    case 'G':
+      return [252, 211, 77]; // Warm solar gold
+    case 'K':
+      return [251, 146, 60]; // Rich amber-orange
+    case 'M':
+      return [252, 165, 165]; // Warm crimson-rose
+    default:
+      return [252, 211, 77];
+  }
+}
+
+/**
+ * Draws a processed ship sprite with pixel-accurate star-side rim highlight + opposite shadow
+ * gradient composited via `source-atop` so the vessel is grounded into every sector's lighting.
+ */
+function drawLitShipSprite(
+  ctx: CanvasRenderingContext2D,
+  sprite: ProcessedShipSprite,
+  drawWidth: number,
+  drawHeight: number,
+  localStarAngle: number,
+  starRgb: [number, number, number],
+): void {
+  const bufScale = 2; // 2x supersampled lighting buffer for Retina crispness
+  const bw = Math.ceil(drawWidth * bufScale) + 8;
+  const bh = Math.ceil(drawHeight * bufScale) + 8;
+  const buf = getLightingBuffer(bw, bh);
+
+  ctx.save();
+  // Source artwork faces straight up (-Y); rotate +PI/2 so nose aligns with +X heading
+  ctx.rotate(Math.PI / 2);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  if (!buf) {
+    ctx.drawImage(
+      sprite.canvas,
+      -drawWidth * 0.5,
+      -drawHeight * 0.5,
+      drawWidth,
+      drawHeight,
+    );
+    ctx.restore();
+    return;
+  }
+
+  const { canvas: bCanvas, ctx: bCtx } = buf;
+  bCtx.save();
+  bCtx.clearRect(0, 0, bw, bh);
+  bCtx.imageSmoothingEnabled = true;
+  bCtx.imageSmoothingQuality = 'high';
+
+  const ox = (bw - drawWidth * bufScale) * 0.5;
+  const oy = (bh - drawHeight * bufScale) * 0.5;
+  const sw = drawWidth * bufScale;
+  const sh = drawHeight * bufScale;
+  bCtx.drawImage(sprite.canvas, ox, oy, sw, sh);
+
+  // Convert ship-local star angle (+X nose) into sprite-local coordinates (-Y nose => rotate -PI/2)
+  const spriteStarAngle = localStarAngle - Math.PI / 2;
+  const dx = Math.cos(spriteStarAngle);
+  const dy = Math.sin(spriteStarAngle);
+  const cx = bw * 0.5;
+  const cy = bh * 0.5;
+  const extent = Math.hypot(sw, sh) * 0.48;
+
+  const [sr, sg, sb] = starRgb;
+  bCtx.globalCompositeOperation = 'source-atop';
+
+  // Directional star-side rim highlight + deep-space shadow terminator across the hull
+  const grad = bCtx.createLinearGradient(
+    cx + dx * extent,
+    cy + dy * extent,
+    cx - dx * extent,
+    cy - dy * extent,
+  );
+  grad.addColorStop(0, `rgba(${sr}, ${sg}, ${sb}, 0.44)`);
+  grad.addColorStop(0.22, `rgba(${sr}, ${sg}, ${sb}, 0.16)`);
+  grad.addColorStop(0.52, 'rgba(0, 0, 0, 0)');
+  grad.addColorStop(0.82, 'rgba(5, 9, 20, 0.24)');
+  grad.addColorStop(1, 'rgba(4, 7, 18, 0.44)');
+  bCtx.fillStyle = grad;
+  bCtx.fillRect(0, 0, bw, bh);
+
+  // Subtle star-edge specular highlight on the closest 22% of the hull (strictly silhouette-clipped)
+  const rimGrad = bCtx.createLinearGradient(
+    cx + dx * extent,
+    cy + dy * extent,
+    cx + dx * extent * 0.45,
+    cy + dy * extent * 0.45,
+  );
+  rimGrad.addColorStop(0, `rgba(${sr}, ${sg}, ${sb}, 0.28)`);
+  rimGrad.addColorStop(1, `rgba(${sr}, ${sg}, ${sb}, 0)`);
+  bCtx.fillStyle = rimGrad;
+  bCtx.fillRect(0, 0, bw, bh);
+
+  bCtx.restore();
+
+  ctx.drawImage(
+    bCanvas,
+    ox,
+    oy,
+    sw,
+    sh,
+    -drawWidth * 0.5,
+    -drawHeight * 0.5,
+    drawWidth,
+    drawHeight,
+  );
+  ctx.restore();
+}
+
+/**
+ * Draws crisp cold-gas RCS jet cones on bow/flanks when turning sharply or retro-braking.
+ */
+function drawRcsNozzleCones(
+  ctx: CanvasRenderingContext2D,
+  spec: ShipSpec,
+  angularVelocity: number,
+  brakingIntensity: number,
+  worldTime: number,
+): void {
+  const r = spec.collisionRadius;
+  const absTurn = Math.abs(angularVelocity);
+  const pulse = 0.78 + 0.22 * Math.sin(worldTime * 74);
+
+  const drawJet = (x: number, y: number, dirX: number, dirY: number, len: number, halfW: number) => {
+    const endX = x + dirX * len;
+    const endY = y + dirY * len;
+    const perpX = -dirY * halfW;
+    const perpY = dirX * halfW;
+    const grad = ctx.createLinearGradient(x, y, endX, endY);
+    grad.addColorStop(0, 'rgba(224, 242, 254, 0.88)');
+    grad.addColorStop(0.45, 'rgba(186, 230, 253, 0.42)');
+    grad.addColorStop(1, 'rgba(186, 230, 253, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(endX + perpX, endY + perpY);
+    ctx.lineTo(endX - perpX, endY - perpY);
+    ctx.closePath();
+    ctx.fill();
+  };
+
+  // Rotational bow + aft flank RCS jets
+  if (absTurn > 1.6) {
+    const strength = Math.min(1, (absTurn - 1.6) / 6.5) * pulse;
+    const dir = Math.sign(angularVelocity); // +1 CW, -1 CCW
+    const jetLen = 9 + strength * 10;
+    const jetW = 2.4 + strength * 1.6;
+    // Bow lateral thruster firing away from turn direction
+    drawJet(r * 0.72, -dir * r * 0.52, 0, -dir, jetLen, jetW);
+    // Opposing aft flank thruster for realistic torque couple
+    drawJet(-r * 0.65, dir * r * 0.68, 0, dir, jetLen * 0.78, jetW * 0.85);
+  }
+
+  // Forward retro-braking RCS jets on both bow flanks
+  if (brakingIntensity > 0.24) {
+    const strength = Math.min(1, (brakingIntensity - 0.24) / 0.65) * pulse;
+    const jetLen = 10 + strength * 11;
+    const jetW = 2.6 + strength * 1.6;
+    drawJet(r * 0.78, -r * 0.45, 0.92, -0.38, jetLen, jetW);
+    drawJet(r * 0.78, r * 0.45, 0.92, 0.38, jetLen, jetW);
+  }
+}
+
+/**
+ * Draws slow-blinking port (red) / starboard (green) wingtip navigation strobes + stern beacon.
+ * Below 50% / 25% hull integrity, lights flicker erratically for dramatic damaged-hull feedback.
+ */
+function drawNavigationStrobes(
+  ctx: CanvasRenderingContext2D,
+  hullType: ShipHullType,
+  hullRatio: number,
+  worldTime: number,
+): void {
+  const layout = HULL_NAV_STROBES[hullType] ?? HULL_NAV_STROBES.HELIOS_SURVEYOR;
+
+  // Aviation double-blink cadence every 2.4s
+  const phase = worldTime % 2.4;
+  const strobeFlash =
+    (phase >= 0.0 && phase <= 0.14) || (phase >= 0.26 && phase <= 0.38)
+      ? 1
+      : 0;
+  const steadyGlow = 0.36 + 0.12 * Math.sin(worldTime * 2.6);
+
+  // Damage-induced electrical flicker below 50% / 25% hull
+  let portMult = 1;
+  let stbdMult = 1;
+  if (hullRatio < 0.5) {
+    const critical = hullRatio < 0.25;
+    const n1 = Math.sin(worldTime * 37.3) * Math.cos(worldTime * 19.7);
+    const n2 = Math.sin(worldTime * 43.1 + 1.4) * Math.cos(worldTime * 23.3);
+    if (critical) {
+      portMult = n1 > 0.15 ? 0.9 : 0.08;
+      stbdMult = n2 > 0.3 ? 0.75 : 0.05;
+    } else {
+      portMult = n1 > -0.35 ? 1 : 0.18;
+      stbdMult = n2 > -0.45 ? 1 : 0.25;
+    }
+  }
+
+  const drawLight = (pos: Vec2, rgb: string, intensity: number, radius: number) => {
+    if (intensity <= 0.04) return;
+    const haloR = radius * (2.6 + intensity * 2.2);
+    const g = ctx.createRadialGradient(pos.x, pos.y, 0.4, pos.x, pos.y, haloR);
+    g.addColorStop(0, `rgba(${rgb}, ${(0.88 * intensity).toFixed(3)})`);
+    g.addColorStop(0.45, `rgba(${rgb}, ${(0.34 * intensity).toFixed(3)})`);
+    g.addColorStop(1, `rgba(${rgb}, 0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, haloR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = `rgba(255, 255, 255, ${(0.85 * intensity).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, radius * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  // Port (left / -Y): Red navigation light
+  drawLight(
+    layout.port,
+    '248, 113, 113',
+    Math.min(1, steadyGlow + strobeFlash * 0.68) * portMult,
+    1.55,
+  );
+  // Starboard (right / +Y): Green navigation light
+  drawLight(
+    layout.starboard,
+    '52, 211, 153',
+    Math.min(1, steadyGlow + strobeFlash * 0.68) * stbdMult,
+    1.55,
+  );
+  // Stern anti-collision white strobe (brief flash on opposite half-cycle)
+  if (layout.stern) {
+    const sternPhase = (worldTime + 1.2) % 2.4;
+    const sternFlash = sternPhase < 0.11 ? 0.92 : 0.16;
+    drawLight(
+      layout.stern,
+      '226, 232, 240',
+      sternFlash * Math.max(portMult, stbdMult),
+      1.25,
+    );
+  }
+}
+
+/**
+ * Draws localized dorsal hull breach embers and brief electrical arcs when hull < 50% / 25%.
+ */
+function drawHullDamageOverlay(
+  ctx: CanvasRenderingContext2D,
+  spec: ShipSpec,
+  hullRatio: number,
+  worldTime: number,
+): void {
+  if (hullRatio >= 0.5) return;
+  const critical = hullRatio < 0.25;
+  const r = spec.collisionRadius * 0.55;
+
+  // Pulsing breach ember glow points
+  const emberSites: readonly Vec2[] = critical
+    ? [
+        { x: r * 0.35, y: -r * 0.38 },
+        { x: -r * 0.42, y: r * 0.34 },
+        { x: -r * 0.1, y: -r * 0.12 },
+      ]
+    : [{ x: -r * 0.32, y: r * 0.28 }];
+
+  for (let i = 0; i < emberSites.length; i++) {
+    const site = emberSites[i];
+    const pulse = 0.45 + 0.55 * Math.sin(worldTime * (8.5 + i * 3.1) + i * 2.1);
+    const glowR = (critical ? 8.5 : 6.0) * (0.85 + pulse * 0.3);
+    const g = ctx.createRadialGradient(site.x, site.y, 0.5, site.x, site.y, glowR);
+    g.addColorStop(0, `rgba(254, 215, 170, ${(0.72 * pulse).toFixed(3)})`);
+    g.addColorStop(0.42, `rgba(249, 115, 22, ${(0.42 * pulse).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(220, 38, 38, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(site.x, site.y, glowR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Intermittent short-circuit electrical arc across hull panels when critical (< 25%)
+  if (critical && Math.sin(worldTime * 31.7) > 0.72) {
+    const aX = Math.sin(worldTime * 17.3) * r * 0.6;
+    const aY = Math.cos(worldTime * 23.1) * r * 0.5;
+    const bX = aX + Math.cos(worldTime * 41.9) * 8;
+    const bY = aY + Math.sin(worldTime * 53.7) * 8;
+    const midX = (aX + bX) * 0.5 + Math.sin(worldTime * 97) * 3;
+    const midY = (aY + bY) * 0.5 + Math.cos(worldTime * 89) * 3;
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.9)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(aX, aY);
+    ctx.lineTo(midX, midY);
+    ctx.lineTo(bX, bY);
+    ctx.stroke();
+  }
+}
 
 /**
  * Draws a crisp hull-matched miniature vector silhouette centered at (0, 0) pointing along +X.
@@ -161,7 +551,26 @@ function drawHullVectorGeometry(
   spec: ShipSpec,
   cruiseActive: boolean,
   worldTime: number,
+  liveryId: ShipLiveryId | undefined,
+  localStarAngle: number,
+  starRgb: [number, number, number],
 ): void {
+  // High-detail painted top-down sprite with star-side rim lighting for all 5 hull classes
+  const sprite = getShipSprite(spec.hullType, liveryId);
+  if (sprite) {
+    const drawWidth = SHIP_SPRITE_DRAW_WIDTH[spec.hullType] ?? 42;
+    const drawHeight = drawWidth * sprite.heightToWidth;
+    drawLitShipSprite(
+      ctx,
+      sprite,
+      drawWidth,
+      drawHeight,
+      localStarAngle,
+      starRgb,
+    );
+    return;
+  }
+
   if (spec.hullType === 'VANGUARD_DART') {
     // VANGUARD DART: Sleek forward-swept delta interceptor with crisp cyan class accents
     // Main titanium-ceramic delta fuselage & forward-swept wings
@@ -519,27 +928,6 @@ function drawHullVectorGeometry(
   }
 
   if (spec.hullType === 'HEAVY_CRUISER') {
-    // HEAVY CRUISER (Void Sovereign): Custom obsidian-and-emerald warship sprite
-    const sprite = getHeavyCruiserSprite();
-    if (sprite) {
-      const drawWidth = 52;
-      const drawHeight = drawWidth * sprite.heightToWidth;
-      ctx.save();
-      // Source artwork faces straight up (-Y); rotate +PI/2 so nose aligns with +X heading
-      ctx.rotate(Math.PI / 2);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(
-        sprite.canvas,
-        -drawWidth * 0.5,
-        -drawHeight * 0.5,
-        drawWidth,
-        drawHeight,
-      );
-      ctx.restore();
-      return;
-    }
-
     // Heavy obsidian-and-emerald vector fallback matching 52x85 elongated cruiser proportions
     ctx.fillStyle = '#1E242B';
     ctx.beginPath();
@@ -703,12 +1091,45 @@ export function drawExhaustAndShip(
   zoom: number,
 ): void {
   const { ship, particles, worldTime } = state;
-  const activeSpec = getActiveShipSpec(state.hangarShips, state.activeShipId);
+  const activeOwnedShip = getActiveOwnedShip(
+    state.hangarShips,
+    state.activeShipId,
+  );
+  const activeSpec = getEffectiveShipSpec(activeOwnedShip);
+  const sector = getCurrentSector(state);
+  const starRgb = resolveSectorStarRimRgb(sector.stars[0]);
 
-  // Exhaust trail particles
+  // Exhaust, RCS cold-gas, and hull-damage smoke/spark particles
   for (let i = 0; i < particles.length; i++) {
     const p = particles[i];
     const ratio = p.life / p.maxLife;
+    if (p.kind === 'RCS') {
+      ctx.globalAlpha = ratio * 0.58;
+      ctx.fillStyle = ratio > 0.5 ? '#E0F2FE' : '#94A3B8';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, Math.max(0.9, p.size * (1.2 - ratio * 0.4)), 0, Math.PI * 2);
+      ctx.fill();
+      continue;
+    }
+    if (p.kind === 'SMOKE') {
+      ctx.globalAlpha = ratio * 0.42;
+      ctx.fillStyle = ratio > 0.55 ? '#64748B' : '#334155';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, Math.max(1.8, p.size * (1.65 - ratio * 0.65)), 0, Math.PI * 2);
+      ctx.fill();
+      continue;
+    }
+    if (p.kind === 'SPARK') {
+      ctx.globalAlpha = Math.min(1, ratio * 1.15);
+      ctx.strokeStyle = ratio > 0.55 ? '#FEF3C7' : '#F97316';
+      ctx.lineWidth = Math.max(1.0, p.size * 0.65);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x - p.vx * 0.032, p.y - p.vy * 0.032);
+      ctx.stroke();
+      continue;
+    }
+
     const isEmerald = p.tint === 'EMERALD';
     const isCyan = !isEmerald && (p.tint === 'CYAN' || p.cruise);
     ctx.globalAlpha = ratio * (p.cruise ? 0.76 : 0.62);
@@ -903,7 +1324,9 @@ export function drawExhaustAndShip(
 
     // Align Heavy Cruiser plumes dynamically to the processed sprite's true rear stern (+drawHeight / 2)
     const heavySprite =
-      activeSpec.hullType === 'HEAVY_CRUISER' ? getHeavyCruiserSprite() : null;
+      activeSpec.hullType === 'HEAVY_CRUISER'
+        ? getShipSprite('HEAVY_CRUISER', activeOwnedShip.liveryId)
+        : null;
     const heavySternX = heavySprite ? -(52 * heavySprite.heightToWidth) * 0.5 : null;
 
     activeSpec.thrusterPorts.forEach((port, idx) => {
@@ -920,8 +1343,41 @@ export function drawExhaustAndShip(
     });
   }
 
-  // Distinct procedural vector hull geometry or custom sprite with class accents
-  drawHullVectorGeometry(ctx, activeSpec, ship.cruiseActive, worldTime);
+  // Cold-gas RCS nozzle cones when turning sharply or retro-braking
+  if (!ship.isDocked) {
+    drawRcsNozzleCones(
+      ctx,
+      activeSpec,
+      ship.angularVelocity ?? 0,
+      ship.brakingIntensity ?? 0,
+      worldTime,
+    );
+  }
+
+  // Compute star-side rim lighting angle in ship-local frame
+  const angleToStar = Math.atan2(
+    primaryStarPos.y - ship.y,
+    primaryStarPos.x - ship.x,
+  );
+  const localStarAngle = angleToStar - ship.angle;
+
+  // High-detail painted ship sprite (with star-side rim lighting & livery) or vector fallback
+  drawHullVectorGeometry(
+    ctx,
+    activeSpec,
+    ship.cruiseActive,
+    worldTime,
+    activeOwnedShip.liveryId,
+    localStarAngle,
+    starRgb,
+  );
+
+  // Persistent hull breach embers & electrical arcs below 50% / 25% hull
+  const hullRatio = ship.hull / Math.max(1, ship.maxHull);
+  drawHullDamageOverlay(ctx, activeSpec, hullRatio, worldTime);
+
+  // Slow-blinking port/starboard wingtip nav strobes (flickering when damaged)
+  drawNavigationStrobes(ctx, activeSpec.hullType, hullRatio, worldTime);
 
   ctx.restore();
 

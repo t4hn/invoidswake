@@ -61,6 +61,20 @@ export type ShipHullType =
   | 'AEGIS_CARTOGRAPHER'
   | 'HEAVY_CRUISER';
 
+export type ShipLiveryId =
+  | 'STANDARD'
+  | 'POLAR_SURVEY'
+  | 'SOLAR_VANGUARD'
+  | 'CRIMSON_CORSAIR'
+  | 'DEEP_COBALT'
+  | 'VIRIDIAN_RECON'
+  | 'FOUNDRY_HAZARD'
+  | 'CARTOGRAPHER_INDIGO'
+  | 'PROSPECTOR_FORGE'
+  | 'BIOLUME_DRIFT'
+  | 'ARCHIVIST_GILDED'
+  | 'WAKE_SOVEREIGN';
+
 export interface ShipyardJob {
   id: string;
   hullType: ShipHullType;
@@ -164,6 +178,8 @@ export interface OwnedShip {
   cargo: CargoSlotStack[];
   /** Installed per-ship crafted upgrade tiers (0..3 per subsystem). */
   upgrades?: ShipUpgrades;
+  /** Selected hull paint / livery customization ID (defaults to 'STANDARD'). */
+  liveryId?: ShipLiveryId;
 }
 
 export interface ShipState {
@@ -181,6 +197,10 @@ export interface ShipState {
   cruiseToggled: boolean;
   /** Current scalar speed in world units per second. */
   speed: number;
+  /** Signed angular turning rate in rad/s (+clockwise, -counterclockwise) for RCS puffs. */
+  angularVelocity?: number;
+  /** Normalized [0..1] retro-braking / hard-deceleration intensity for bow RCS puffs. */
+  brakingIntensity?: number;
   /** Normalized [0..1] intensity of stellar or black hole gravitational pull. */
   gravityPullIntensity: number;
   /** Normalized [0..1] glow intensity when swept by a Neutron Star beam. */
@@ -401,6 +421,8 @@ export interface ExhaustParticle {
   size: number;
   cruise: boolean;
   tint?: 'CYAN' | 'AMBER' | 'EMERALD';
+  /** Particle visual category (defaults to 'EXHAUST' when omitted). */
+  kind?: 'EXHAUST' | 'RCS' | 'SPARK' | 'SMOKE';
 }
 
 export interface SimulationInput {

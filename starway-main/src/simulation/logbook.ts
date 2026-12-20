@@ -43,6 +43,8 @@ export interface SurveyMilestone {
   refinerySpeedBonusPct: number;
   unlockedBlueprintIds?: readonly string[];
   unlockedBlueprintLabel?: string;
+  unlockedLiveryId?: string;
+  unlockedLiveryLabel?: string;
 }
 
 export interface LogbookMilestoneBonuses {
@@ -59,6 +61,7 @@ export interface LogbookMilestoneBonuses {
   contractPayoutMultiplier: number;
   refinerySpeedMultiplier: number;
   unlockedBlueprintIds: readonly string[];
+  unlockedLiveryIds: readonly string[];
 }
 
 export const LOGBOOK_CATEGORIES: readonly {
@@ -82,6 +85,7 @@ export const SURVEY_MILESTONES: readonly SurveyMilestone[] = [
     rewardSummary: '+12% Scanner & Radar Range · +750 CR',
     rewardDetails: [
       '+12% Active Scanner & Radar Range across all fleet hulls',
+      "Unlocks Cartographer's Indigo hull livery",
       '+750 CR Frontier Survey Grant',
     ],
     scannerRangeBonusPct: 12,
@@ -89,6 +93,8 @@ export const SURVEY_MILESTONES: readonly SurveyMilestone[] = [
     salvageSpeedBonusPct: 0,
     contractPayoutBonusPct: 0,
     refinerySpeedBonusPct: 0,
+    unlockedLiveryId: 'CARTOGRAPHER_INDIGO',
+    unlockedLiveryLabel: "Cartographer's Indigo Livery",
   },
   {
     id: 'prospector',
@@ -99,6 +105,7 @@ export const SURVEY_MILESTONES: readonly SurveyMilestone[] = [
     rewardSummary: '+15% Extraction & Scoop Speed · +1,500 CR',
     rewardDetails: [
       '+15% Mining Beam, Orbital Probe & Scoop Harvest Speed',
+      "Unlocks Prospector's Forge hull livery",
       '+1,500 CR Prospecting Stipend',
     ],
     scannerRangeBonusPct: 0,
@@ -106,6 +113,8 @@ export const SURVEY_MILESTONES: readonly SurveyMilestone[] = [
     salvageSpeedBonusPct: 0,
     contractPayoutBonusPct: 0,
     refinerySpeedBonusPct: 0,
+    unlockedLiveryId: 'PROSPECTOR_FORGE',
+    unlockedLiveryLabel: "Prospector's Forge Livery",
   },
   {
     id: 'naturalist',
@@ -117,6 +126,7 @@ export const SURVEY_MILESTONES: readonly SurveyMilestone[] = [
     rewardDetails: [
       '+20% Credits earned from Command Bridge Survey Contracts',
       '+15% Salvage Tether Recovery Speed',
+      'Unlocks Bioluminescent Drift hull livery',
       '+3,000 CR Xenobiology & Telemetry Grant',
     ],
     scannerRangeBonusPct: 0,
@@ -124,6 +134,8 @@ export const SURVEY_MILESTONES: readonly SurveyMilestone[] = [
     salvageSpeedBonusPct: 15,
     contractPayoutBonusPct: 20,
     refinerySpeedBonusPct: 0,
+    unlockedLiveryId: 'BIOLUME_DRIFT',
+    unlockedLiveryLabel: 'Bioluminescent Drift Livery',
   },
   {
     id: 'archivist',
@@ -136,6 +148,7 @@ export const SURVEY_MILESTONES: readonly SurveyMilestone[] = [
       '+25% Outpost Refinery Processing Speed',
       '+15% Additional Scanner & Radar Range',
       'Unlocks 3 Masterwork Archivist Refinery Blueprints',
+      "Unlocks Archivist's Gilded hull livery",
       '+6,000 CR Archivist Commission',
     ],
     scannerRangeBonusPct: 15,
@@ -149,6 +162,8 @@ export const SURVEY_MILESTONES: readonly SurveyMilestone[] = [
       'archivist-bio-matrix',
     ],
     unlockedBlueprintLabel: 'Archivist Masterwork Blueprints',
+    unlockedLiveryId: 'ARCHIVIST_GILDED',
+    unlockedLiveryLabel: "Archivist's Gilded Livery",
   },
   {
     id: 'master',
@@ -160,6 +175,7 @@ export const SURVEY_MILESTONES: readonly SurveyMilestone[] = [
     rewardDetails: [
       '+8% Scanner Range (+35% total) & +10% Extraction/Salvage (+25% total)',
       '+15% Contract Credit Payouts (+35% total) & +15% Refinery Speed (+40% total)',
+      'Unlocks Wake Sovereign flagship hull livery',
       '+15,000 CR Grand Cartography Laureate Grant',
     ],
     scannerRangeBonusPct: 8,
@@ -167,6 +183,8 @@ export const SURVEY_MILESTONES: readonly SurveyMilestone[] = [
     salvageSpeedBonusPct: 10,
     contractPayoutBonusPct: 15,
     refinerySpeedBonusPct: 15,
+    unlockedLiveryId: 'WAKE_SOVEREIGN',
+    unlockedLiveryLabel: 'Wake Sovereign Livery',
   },
 ];
 
@@ -868,6 +886,7 @@ export function getLogbookMilestoneBonuses(
 
   const earnedMilestoneIds: string[] = [];
   const unlockedBlueprintIds: string[] = [];
+  const unlockedLiveryIds: string[] = [];
   let scannerRangeBonusPct = 0;
   let extractionSpeedBonusPct = 0;
   let salvageSpeedBonusPct = 0;
@@ -886,6 +905,9 @@ export function getLogbookMilestoneBonuses(
         for (const bpId of m.unlockedBlueprintIds) {
           unlockedBlueprintIds.push(bpId);
         }
+      }
+      if (m.unlockedLiveryId) {
+        unlockedLiveryIds.push(m.unlockedLiveryId);
       }
     }
   }
@@ -910,6 +932,7 @@ export function getLogbookMilestoneBonuses(
       (1 + refinerySpeedBonusPct / 100).toFixed(3),
     ),
     unlockedBlueprintIds,
+    unlockedLiveryIds,
   };
 }
 

@@ -4,6 +4,11 @@
  */
 
 import { lazy, Suspense, useCallback, useRef, useState } from 'react';
+import { preloadAllShipSprites } from './assets/shipSprites';
+
+if (typeof window !== 'undefined') {
+  preloadAllShipSprites();
+}
 import { FlightHudOverlays } from './components/FlightHudOverlays';
 import { MinimapRadar } from './components/MinimapRadar';
 import type { OutpostTab } from './components/ShipyardModal';
@@ -329,6 +334,7 @@ export default function App() {
     handleRefineMaterial,
     handleCancelRefineryJob,
     handleRenameShip,
+    handleSetShipLivery,
     handleConstructShip,
     handleCancelShipyardJob,
     handleToggleAdminTestCruiser,
@@ -1042,6 +1048,7 @@ export default function App() {
                 onRefreshCrewApplicants={handleRefreshCrewApplicants}
                 onBoardShip={handleBoardShip}
                 onRenameShip={handleRenameShip}
+                onSetShipLivery={handleSetShipLivery}
                 onConstructShip={handleConstructShip}
                 onCancelShipyardJob={handleCancelShipyardJob}
                 onRepairShip={handleRepairShip}

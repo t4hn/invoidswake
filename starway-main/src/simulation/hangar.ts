@@ -1,4 +1,14 @@
-import { HomeBaseConfig, UniverseState, WarehouseInventory } from '../types/universe';
+import {
+  HomeBaseConfig,
+  ShipLiveryId,
+  UniverseState,
+  WarehouseInventory,
+} from '../types/universe';
+import {
+  DEFAULT_SHIP_LIVERY_ID,
+  isShipLiveryUnlocked,
+  sanitizeShipLiveryId,
+} from './liveries';
 import {
   createOwnedShipFromHull,
   getEffectiveShipSpec,
@@ -233,6 +243,43 @@ export function renameHangarShip(
   const nextHangar = state.hangarShips.map((ship, i) =>
     i === idx ? { ...ship, customName: cleaned } : ship,
   );
+  return {
+    ...state,
+    hangarShips: nextHangar,
+  };
+}
+
+/**
+ * Applies a hull paint / livery coat to an owned ship in the player's hangar roster.
+ * Enforces Logbook Milestone unlocks for special liveries.
+ */
+export function setHangarShipLivery(
+  state: UniverseState,
+  shipId: string,
+  liveryId: ShipLiveryId,
+): UniverseState {
+  const idx = state.hangarShips.findIndex((s) => s.id === shipId);
+  if (idx < 0) return state;
+
+  const cleanLivery = sanitizeShipLiveryId(liveryId);
+  if (!isShipLiveryUnlocked(cleanLivery, state.logbook)) {
+    return state;
+  }
+
+  const existing = state.hangarShips[idx];
+  const currentLivery = existing.liveryId ?? DEFAULT_SHIP_LIVERY_ID;
+  if (currentLivery === cleanLivery) return state;
+
+  const nextHangar = state.hangarShips.map((ship, i) => {
+    if (i !== idx) return ship;
+    if (cleanLivery === DEFAULT_SHIP_LIVERY_ID) {
+      const copy = { ...ship };
+      delete copy.liveryId;
+      return copy;
+    }
+    return { ...ship, liveryId: cleanLivery };
+  });
+
   return {
     ...state,
     hangarShips: nextHangar,

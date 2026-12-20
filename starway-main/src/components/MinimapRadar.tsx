@@ -5,6 +5,8 @@ import { drawShipHullMiniSilhouette } from '../canvas/renderer';
 import {
   getCurrentSector,
   getLogbookMilestoneBonuses,
+  getResolvedOutpostPosition,
+  resolveActiveSectorOutpost,
 } from '../simulation/engine';
 import {
   getSalvagePoiStatus,
@@ -484,16 +486,19 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = ({
           });
         }
 
-        // Home Base Frontier Outpost & Active Navigation Waypoint
+        // Capital or Claimed Frontier Outpost & Active Navigation Waypoint
         if (showOutpostRef.current) {
-          const outpost = getSectorOutpost(sector, state.homeBase);
-          if (
-            outpost &&
-            outpost.planetIndex >= 0 &&
-            outpost.planetIndex < sector.planets.length
-          ) {
-            const hostPlanet = sector.planets[outpost.planetIndex];
-            const oPos = getOutpostPosition(outpost, hostPlanet, state.worldTime);
+          const resolvedOutpost = resolveActiveSectorOutpost(
+            sector,
+            state.homeBase,
+            state.claimedTerritories,
+          );
+          if (resolvedOutpost) {
+            const outpost = resolvedOutpost.outpost;
+            const oPos = getResolvedOutpostPosition(
+              resolvedOutpost,
+              state.worldTime,
+            );
             const odx = (oPos.x - sx0) * scale;
             const ody = (oPos.y - sy0) * scale;
             const oDistPx = Math.hypot(odx, ody);
@@ -504,7 +509,9 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = ({
               const ringPx = Math.max(4.5, outpost.dockingRingRadius * scale);
               ctx.strokeStyle = state.ship.isDocked
                 ? 'rgba(52, 211, 153, 0.72)'
-                : 'rgba(251, 191, 36, 0.55)';
+                : resolvedOutpost.kind === 'CAPITAL'
+                  ? 'rgba(251, 191, 36, 0.55)'
+                  : 'rgba(56, 189, 248, 0.55)';
               ctx.lineWidth = 1;
               ctx.beginPath();
               ctx.arc(ox, oy, ringPx, 0, Math.PI * 2);

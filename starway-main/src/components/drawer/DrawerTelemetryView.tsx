@@ -7,6 +7,11 @@ import {
   WaypointTargetKind,
 } from '../../types/universe';
 import {
+  canClaimTerritory,
+  formatCredits,
+  getClaimedTerritoryAt,
+} from '../../simulation/engine';
+import {
   detectGalaxyPreset,
   formatArchetypeLabel,
   formatBioSpeciesHabitat,
@@ -29,7 +34,7 @@ export interface DrawerTelemetryViewProps {
   state: UniverseState;
   sector: SectorData;
   onSetWaypoint: (waypoint: NavigationWaypoint | null) => void;
-  onSetHomeBase: (gridX: number, gridY: number, stationName?: string) => void;
+  onClaimTerritory: (gridX: number, gridY: number, outpostName?: string) => void;
   onRenameHomeBase: (stationName: string) => void;
 }
 
@@ -37,7 +42,7 @@ export const DrawerTelemetryView: React.FC<DrawerTelemetryViewProps> = ({
   state,
   sector,
   onSetWaypoint,
-  onSetHomeBase,
+  onClaimTerritory,
   onRenameHomeBase,
 }) => {
   const [confirmingRelocate, setConfirmingRelocate] = useState(false);
@@ -225,27 +230,46 @@ export const DrawerTelemetryView: React.FC<DrawerTelemetryViewProps> = ({
               </button>
             ) : null}
           </>
-        ) : sector.planets.length > 0 ? (
-          confirmingRelocate && state.homeBase ? (
+        ) : (() => {
+          const claimed = getClaimedTerritoryAt(
+            state,
+            sector.gridX,
+            sector.gridY,
+          );
+          if (claimed) {
+            return (
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-sky-300">
+                    Claimed Frontier Territory
+                  </div>
+                  <div className="font-display text-sm font-semibold text-sky-100 truncate mt-0.5">
+                    {claimed.outpostName}
+                  </div>
+                </div>
+              </div>
+            );
+          }
+
+          const check = canClaimTerritory(state, sector.gridX, sector.gridY);
+          return confirmingRelocate ? (
             <div className="space-y-2.5">
-              <div className="text-xs text-amber-200 leading-relaxed">
-                Relocate{' '}
-                <span className="font-semibold">
-                  {state.homeBase.stationName}
-                </span>{' '}
-                from Sector ({state.homeBase.q}, {state.homeBase.r}) to{' '}
-                {sector.name}?
+              <div className="text-xs text-sky-200 leading-relaxed">
+                Claim <span className="font-semibold">{sector.name}</span> for{' '}
+                {formatCredits(check.quote.credits)} + refined materials and
+                deploy a Frontier Outpost?
               </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  disabled={!check.allowed}
                   onClick={() => {
-                    onSetHomeBase(sector.gridX, sector.gridY);
+                    onClaimTerritory(sector.gridX, sector.gridY);
                     setConfirmingRelocate(false);
                   }}
-                  className="flex-1 h-9 px-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#050811] font-display text-xs font-semibold cursor-pointer whitespace-nowrap"
+                  className="flex-1 h-9 px-3 rounded-lg bg-sky-400 hover:bg-sky-300 disabled:opacity-40 text-[#050811] font-display text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
-                  Confirm Relocation
+                  Confirm Claim
                 </button>
                 <button
                   type="button"
@@ -260,36 +284,24 @@ export const DrawerTelemetryView: React.FC<DrawerTelemetryViewProps> = ({
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="font-display text-xs sm:text-sm font-medium text-slate-100">
-                  Home System Outpost
+                  Frontier Territory Claim
                 </div>
                 <div className="text-[11px] text-slate-400 truncate mt-0.5">
-                  {state.homeBase
-                    ? `Current: ${state.homeBase.stationName} (${state.homeBase.q}, ${state.homeBase.r})`
-                    : 'Establish an automated Frontier Outpost here'}
+                  Cost: {formatCredits(check.quote.credits)} + refined materials
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  if (state.homeBase) {
-                    setConfirmingRelocate(true);
-                  } else {
-                    onSetHomeBase(sector.gridX, sector.gridY);
-                  }
-                }}
-                className="h-9 px-3 rounded-lg border border-amber-500/45 bg-amber-950/25 hover:bg-amber-950/45 text-amber-200 font-display text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                disabled={!check.allowed}
+                onClick={() => setConfirmingRelocate(true)}
+                className="h-9 px-3 rounded-lg border border-sky-500/45 bg-sky-950/25 hover:bg-sky-950/45 disabled:opacity-45 disabled:cursor-not-allowed text-sky-200 font-display text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
-                <Home className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                Set as Home System
+                <Home className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                Claim Territory
               </button>
             </div>
-          )
-        ) : (
-          <div className="text-xs text-slate-500 flex items-center gap-2">
-            <Home className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-            No planets detected — cannot establish Home Outpost in this sector.
-          </div>
-        )}
+          );
+        })()}
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-slate-800/80">

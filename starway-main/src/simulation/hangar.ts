@@ -16,11 +16,13 @@ import {
 } from './ships';
 import {
   DEFAULT_STATION_NAME,
-  getOutpostRelativeVelocity,
-  getSectorOutpost,
   sanitizeStationName,
   selectHomeOutpostPlanetIndex,
 } from './orbitalMath';
+import {
+  getResolvedOutpostRelativeVelocity,
+  resolveActiveSectorOutpost,
+} from './territory';
 import {
   ensureSectorCached,
   getCurrentSector,
@@ -158,14 +160,18 @@ export function renameHomeBaseStation(
 export function undockShip(state: UniverseState): UniverseState {
   if (!state.ship.isDocked) return state;
   const activeSector = getCurrentSector(state);
-  const activeOutpost = getSectorOutpost(activeSector, state.homeBase);
-  const relVel = activeOutpost
-    ? getOutpostRelativeVelocity(activeOutpost, state.worldTime)
+  const resolvedOutpost = resolveActiveSectorOutpost(
+    activeSector,
+    state.homeBase,
+    state.claimedTerritories,
+  );
+  const relVel = resolvedOutpost
+    ? getResolvedOutpostRelativeVelocity(resolvedOutpost, state.worldTime)
     : { x: 0, y: 0 };
   const nextEventId = state.eventCounter + 1;
   const stationName =
     state.ship.dockedStationName ??
-    activeOutpost?.stationName ??
+    resolvedOutpost?.outpost.stationName ??
     DEFAULT_STATION_NAME;
 
   return {

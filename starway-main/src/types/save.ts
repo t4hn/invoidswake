@@ -12,6 +12,7 @@ import type { RefineryJob, WarehouseInventory } from './inventory';
 import type { LogbookEntry } from './scanner';
 import type { HomeBaseConfig, OwnedShip, ShipyardJob } from './ship';
 import type {
+  ClaimedTerritory,
   CrewRosterState,
   ObservatoryState,
   StationBuildJob,
@@ -69,6 +70,7 @@ export interface HeliosSaveData {
   stationColors?: StationColorPalette;
   crewRoster?: CrewRosterState;
   homeBase: HomeBaseConfig | null;
+  claimedTerritories?: Record<string, ClaimedTerritory>;
   galacticRoute?: GalacticRoute | null;
   visitedAndScannedSectors: Record<string, SavedSectorDelta>;
   logbook?: Record<string, LogbookEntry>;

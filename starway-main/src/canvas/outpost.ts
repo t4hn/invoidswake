@@ -7,8 +7,12 @@ import {
 import {
   DOCKING_MAX_REL_SPEED,
   getCurrentSector,
+  getResolvedOutpostPosition,
+  getResolvedOutpostRelativeVelocity,
   getStationDeckLevel,
   getStationModifiers,
+  ResolvedSectorOutpost,
+  resolveActiveSectorOutpost,
   resolveStationDeckColor,
   resolveStationPrimaryColor,
 } from '../simulation/engine';
@@ -832,7 +836,174 @@ export interface DockedOutpostScreenBounds {
 }
 
 /**
- * Projects the active Home Frontier Outpost into CSS screen coordinates while the ship is docked,
+ * Renders a compact, sleek Frontier Outpost beacon/relay hub for player-claimed territories
+ * (distinct from the full 8-deck Home Capital tower, supporting both planetary orbit and deep-space anchors).
+ */
+export function drawFrontierOutpost(
+  ctx: CanvasRenderingContext2D,
+  resolved: ResolvedSectorOutpost,
+  state: UniverseState,
+  zoom: number,
+  camX: number,
+  camY: number,
+  cssWidth: number,
+  cssHeight: number,
+  topEdgeSafeY: number,
+  showEdgeAvoidance: boolean,
+  showOrbitalPaths: boolean,
+): void {
+  const { worldTime, ship } = state;
+  const { outpost, hostPlanet } = resolved;
+  const pos = getResolvedOutpostPosition(resolved, worldTime);
+  const primaryColor = resolveStationPrimaryColor(state);
+
+  if (showOrbitalPaths && hostPlanet) {
+    const planetPos = getPlanetPosition(hostPlanet, worldTime);
+    ctx.save();
+    ctx.setLineDash([6 / zoom, 10 / zoom]);
+    ctx.strokeStyle = rgbaFromHex(primaryColor, 0.2);
+    ctx.lineWidth = 1.0 / zoom;
+    ctx.beginPath();
+    ctx.arc(planetPos.x, planetPos.y, outpost.orbitRadius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const cullHalfW = cssWidth / (2 * zoom) + outpost.dockingRingRadius + 140;
+  const cullHalfH = cssHeight / (2 * zoom) + outpost.dockingRingRadius + 140;
+  if (
+    Math.abs(pos.x - camX) > cullHalfW ||
+    Math.abs(pos.y - camY) > cullHalfH
+  ) {
+    return;
+  }
+
+  const distToShip = Math.hypot(ship.x - pos.x, ship.y - pos.y);
+  const inDockingRing = showEdgeAvoidance && distToShip <= outpost.dockingRingRadius;
+  const relVel = getResolvedOutpostRelativeVelocity(resolved, worldTime);
+  const relSpeed = Math.hypot(ship.vx - relVel.x, ship.vy - relVel.y);
+  const approachReady =
+    inDockingRing && !ship.cruiseActive && relSpeed < DOCKING_MAX_REL_SPEED;
+
+  const ringR = outpost.dockingRingRadius;
+  const r = outpost.stationRadius;
+
+  ctx.save();
+  ctx.translate(pos.x, pos.y);
+
+  // Docking perimeter ring
+  if (showEdgeAvoidance) {
+    const ringStroke = ship.isDocked
+      ? 'rgba(52, 211, 153, 0.48)'
+      : approachReady
+        ? rgbaFromHex(primaryColor, 0.48)
+        : inDockingRing
+          ? 'rgba(251, 191, 36, 0.36)'
+          : rgbaFromHex(primaryColor, 0.2);
+    ctx.setLineDash([12 / zoom, 10 / zoom]);
+    ctx.lineDashOffset = -worldTime * 12;
+    ctx.strokeStyle = ringStroke;
+    ctx.lineWidth = (ship.isDocked ? 1.7 : 1.25) / zoom;
+    ctx.beginPath();
+    ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Ambient transponder glow
+  const glow = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 2.2);
+  glow.addColorStop(0, rgbaFromHex(primaryColor, 0.24));
+  glow.addColorStop(1, 'rgba(5, 8, 17, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 2.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Slowly rotating 4-vane Frontier Relay hull
+  ctx.save();
+  ctx.rotate(worldTime * 0.16);
+  for (let i = 0; i < 4; i++) {
+    ctx.save();
+    ctx.rotate((i * Math.PI) / 2);
+    // Strut arm
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#64748B';
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(r * 0.36, -3.5, r * 0.72, 7);
+    ctx.strokeRect(r * 0.36, -3.5, r * 0.72, 7);
+
+    // Compact solar/relay vane
+    ctx.fillStyle = '#1E293B';
+    ctx.strokeStyle = rgbaFromHex(primaryColor, 0.75);
+    ctx.lineWidth = 1.1;
+    ctx.fillRect(r * 0.78, -9, r * 0.44, 18);
+    ctx.strokeRect(r * 0.78, -9, r * 0.44, 18);
+
+    // Blinking nav strobe on vane tips
+    const strobe = 0.45 + 0.55 * Math.sin(worldTime * 3.5 + i * 1.5);
+    ctx.fillStyle = rgbaFromHex(primaryColor, strobe);
+    ctx.beginPath();
+    ctx.arc(r * 1.24, 0, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Octagonal central hub
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4 + Math.PI / 8;
+    const vx = Math.cos(a) * r * 0.56;
+    const vy = Math.sin(a) * r * 0.56;
+    if (i === 0) ctx.moveTo(vx, vy);
+    else ctx.lineTo(vx, vy);
+  }
+  ctx.closePath();
+  ctx.fillStyle = '#0F172A';
+  ctx.fill();
+  ctx.strokeStyle = '#94A3B8';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  // Inner reactor/beacon core
+  const pulse = 0.7 + 0.3 * Math.sin(worldTime * 2.4);
+  ctx.fillStyle = rgbaFromHex(primaryColor, pulse);
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.restore();
+
+  // Diegetic label
+  if (!showEdgeAvoidance) return;
+  const labelY = pos.y + r * 1.55 + 14 / zoom;
+  const screenX = cssWidth * 0.5 + (pos.x - camX) * zoom;
+  const screenY = cssHeight * 0.5 + (labelY - camY) * zoom;
+  if (
+    screenY < topEdgeSafeY &&
+    Math.abs(screenX - cssWidth * 0.5) < 160
+  ) {
+    return;
+  }
+
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = 'rgba(226, 232, 240, 0.88)';
+  ctx.font = `600 ${10.5 / zoom}px "IBM Plex Mono", monospace`;
+  ctx.fillText(outpost.stationName, pos.x, labelY);
+  ctx.fillStyle = rgbaFromHex(primaryColor, 0.82);
+  ctx.font = `500 ${8.5 / zoom}px "IBM Plex Mono", monospace`;
+  ctx.fillText(
+    ship.isDocked ? 'DOCKED · FRONTIER OUTPOST' : 'FRONTIER OUTPOST',
+    pos.x,
+    labelY + 13 / zoom,
+  );
+  ctx.restore();
+}
+
+/**
+ * Projects the active Capital or Frontier Outpost into CSS screen coordinates while docked,
  * matching renderUniverse's active flight camera transform for pixel-accurate tap/click hit-testing.
  */
 export function getDockedOutpostScreenBounds(
@@ -840,30 +1011,27 @@ export function getDockedOutpostScreenBounds(
   cssWidth: number,
   cssHeight: number,
 ): DockedOutpostScreenBounds | null {
-  if (!state.ship.isDocked || !state.homeBase) return null;
+  if (!state.ship.isDocked) return null;
   const sector = getCurrentSector(state);
-  const sectorOutpost = getSectorOutpost(sector, state.homeBase);
-  if (
-    !sectorOutpost ||
-    sectorOutpost.planetIndex < 0 ||
-    sectorOutpost.planetIndex >= sector.planets.length
-  ) {
-    return null;
-  }
+  const resolved = resolveActiveSectorOutpost(
+    sector,
+    state.homeBase,
+    state.claimedTerritories,
+  );
+  if (!resolved) return null;
 
-  const hostPlanet = sector.planets[sectorOutpost.planetIndex];
-  const pos = getOutpostPosition(sectorOutpost, hostPlanet, state.worldTime);
+  const pos = getResolvedOutpostPosition(resolved, state.worldTime);
   const mobileScale = cssWidth < 640 ? 0.78 : 1.0;
   const zoom = state.cameraZoom * mobileScale;
 
   const screenX = cssWidth * 0.5 + (pos.x - state.ship.x) * zoom;
   const screenY = cssHeight * 0.5 + (pos.y - state.ship.y) * zoom;
-  const radius = Math.max(54, sectorOutpost.stationRadius * zoom * 1.65);
+  const radius = Math.max(54, resolved.outpost.stationRadius * zoom * 1.65);
 
   return {
     x: screenX,
     y: screenY,
     radius,
-    stationName: sectorOutpost.stationName,
+    stationName: resolved.outpost.stationName,
   };
 }

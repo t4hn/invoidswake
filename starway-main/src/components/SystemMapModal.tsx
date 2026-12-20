@@ -18,7 +18,13 @@ import {
   WaypointTargetKind,
 } from '../types/universe';
 import { renderSystemMapFrame } from './systemMap/systemMapCanvas';
-import { getCurrentSector } from '../simulation/engine';
+import {
+  canClaimTerritory,
+  formatCredits,
+  getClaimedTerritoryAt,
+  getCurrentSector,
+  resolveActiveSectorOutpost,
+} from '../simulation/engine';
 import {
   formatSalvagePoiKindName,
   getSalvagePoiStatus,
@@ -59,7 +65,7 @@ export interface SystemMapModalProps {
   showPhenomena?: boolean;
   onClose: () => void;
   onSetWaypoint: (waypoint: NavigationWaypoint | null) => void;
-  onSetHomeBase: (gridX: number, gridY: number, stationName?: string) => void;
+  onClaimTerritory: (gridX: number, gridY: number, outpostName?: string) => void;
   onRenameHomeBase: (stationName: string) => void;
 }
 
@@ -91,7 +97,7 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
   showPhenomena = true,
   onClose,
   onSetWaypoint,
-  onSetHomeBase,
+  onClaimTerritory,
   onRenameHomeBase,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -825,24 +831,48 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
                     </div>
                   )}
                 </div>
-              ) : canHostOutpost ? (
-                confirmingRelocate && homeBase ? (
+              ) : (() => {
+                const liveState = getLiveState();
+                const claimed = getClaimedTerritoryAt(
+                  liveState,
+                  sector.gridX,
+                  sector.gridY,
+                );
+                if (claimed) {
+                  return (
+                    <div className="space-y-1">
+                      <div className="font-mono text-[11px] text-sky-300 flex items-center gap-1.5">
+                        <Home className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                        CLAIMED TERRITORY
+                      </div>
+                      <div className="font-display text-sm font-semibold text-sky-100 truncate">
+                        {claimed.outpostName}
+                      </div>
+                    </div>
+                  );
+                }
+                const check = canClaimTerritory(
+                  liveState,
+                  sector.gridX,
+                  sector.gridY,
+                );
+                return confirmingRelocate ? (
                   <div className="space-y-2">
-                    <div className="text-xs text-amber-200 leading-snug">
-                      Relocate{' '}
-                      <span className="font-semibold">{homeBase.stationName}</span>{' '}
-                      from ({homeBase.q}, {homeBase.r}) to {sector.name}?
+                    <div className="text-xs text-sky-200 leading-snug">
+                      Claim <span className="font-semibold">{sector.name}</span>{' '}
+                      for {formatCredits(check.quote.credits)} + refined materials?
                     </div>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
+                        disabled={!check.allowed}
                         onClick={() => {
-                          onSetHomeBase(sector.gridX, sector.gridY);
+                          onClaimTerritory(sector.gridX, sector.gridY);
                           setConfirmingRelocate(false);
                         }}
-                        className="flex-1 h-8 px-2.5 rounded-md bg-amber-400 hover:bg-amber-300 text-[#050811] font-display text-xs font-semibold cursor-pointer whitespace-nowrap"
+                        className="flex-1 h-8 px-2.5 rounded-md bg-sky-400 hover:bg-sky-300 disabled:opacity-40 text-[#050811] font-display text-xs font-semibold cursor-pointer whitespace-nowrap"
                       >
-                        Confirm Relocate
+                        Confirm Claim
                       </button>
                       <button
                         type="button"
@@ -856,25 +886,17 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
                 ) : (
                   <button
                     type="button"
-                    onClick={() => {
-                      if (homeBase) {
-                        setConfirmingRelocate(true);
-                      } else {
-                        onSetHomeBase(sector.gridX, sector.gridY);
-                      }
-                    }}
-                    className="w-full h-9 px-3 rounded-lg border border-amber-500/45 bg-amber-950/25 hover:bg-amber-950/45 text-amber-200 font-display text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    disabled={!check.allowed}
+                    onClick={() => setConfirmingRelocate(true)}
+                    className="w-full h-9 px-3 rounded-lg border border-sky-500/45 bg-sky-950/25 hover:bg-sky-950/45 disabled:opacity-45 disabled:cursor-not-allowed text-sky-200 font-display text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    <Home className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    Set as Home System
+                    <Home className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                    {check.allowed
+                      ? `Claim Territory (${formatCredits(check.quote.credits)})`
+                      : `Claim Territory · ${formatCredits(check.quote.credits)}`}
                   </button>
-                )
-              ) : (
-                <div className="text-[11px] font-mono text-slate-500 flex items-center gap-1.5">
-                  <Home className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                  No planets — cannot establish Home Outpost
-                </div>
-              )}
+                );
+              })()}
             </div>
 
             {/* Active Waypoint Bar */}

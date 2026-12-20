@@ -22,7 +22,10 @@ import {
   StationDeckLevelId,
   UniverseState,
 } from '../../types/universe';
-import { formatCredits } from '../../simulation/engine';
+import {
+  formatCredits,
+  isHomeCapitalSector,
+} from '../../simulation/engine';
 import {
   getStationDeckLevel,
   isStationDeckUnlocked,
@@ -238,17 +241,29 @@ export const StationModal: React.FC<StationModalProps> = ({
   if (!isOpen) return null;
 
   const isDocked = state.ship.isDocked;
+  const isCapitalSector = isHomeCapitalSector(
+    state,
+    state.currentGridX,
+    state.currentGridY,
+  );
+  const isFrontierOutpost = isDocked && !isCapitalSector;
   const stationLabel =
     state.ship.dockedStationName ??
     state.homeBase?.stationName ??
     'Frontier Outpost';
 
   const resolvedDeckOrder = sanitizeStationDeckOrder(deckOrder);
-  const unlockedDeckOrder = resolvedDeckOrder.filter((id) =>
-    isStationDeckUnlocked(state, id),
-  );
+  const unlockedDeckOrder = (
+    isFrontierOutpost
+      ? (['STORAGE', 'REPAIR_UPGRADE'] as StationDeckLevelId[])
+      : resolvedDeckOrder
+  ).filter((id) => isStationDeckUnlocked(state, id));
   const effectiveActiveDeck: StationDeckId =
-    activeDeck !== 'HUB' && !isStationDeckUnlocked(state, activeDeck)
+    activeDeck !== 'HUB' &&
+    (!isStationDeckUnlocked(state, activeDeck) ||
+      (isFrontierOutpost &&
+        activeDeck !== 'STORAGE' &&
+        activeDeck !== 'REPAIR_UPGRADE'))
       ? 'HUB'
       : activeDeck;
   const currentDeckIndex =
@@ -298,7 +313,9 @@ export const StationModal: React.FC<StationModalProps> = ({
                 <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber-300/90">
                   {currentDeckMeta && currentDeckCode
                     ? `${stationLabel} · ${currentDeckCode}`
-                    : 'Frontier Outpost Station'}
+                    : isFrontierOutpost
+                      ? 'Claimed Frontier Outpost'
+                      : 'Home Capital Station'}
                 </span>
                 {currentDeckLevel > 0 && (
                   <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/40 font-mono text-[9px] uppercase tracking-wider text-sky-200">
@@ -376,7 +393,77 @@ export const StationModal: React.FC<StationModalProps> = ({
 
         {/* Scrollable Deck Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5">
-          {effectiveActiveDeck === 'HUB' && (
+          {effectiveActiveDeck === 'HUB' && isFrontierOutpost && (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-sky-500/35 bg-sky-950/25 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-sky-300">
+                    Frontier Territory Relay · ({state.currentGridX},{' '}
+                    {state.currentGridY})
+                  </div>
+                  <h3 className="font-display text-lg font-semibold text-slate-100 mt-0.5">
+                    {stationLabel}
+                  </h3>
+                  <p className="text-xs text-slate-300 mt-1 max-w-xl">
+                    Linked to your Capital subspace warehouse. Offload cargo,
+                    repair hull damage, or anchor emergency recovery here. Full
+                    Refinery, Shipyard, Observatory, and Crew decks remain at
+                    your Home Capital.
+                  </p>
+                </div>
+                {state.homeBase && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onPlotRoute(
+                        state.homeBase!.q,
+                        state.homeBase!.r,
+                        state.homeBase!.stationName,
+                      );
+                      onClose();
+                    }}
+                    className="h-10 px-4 rounded-xl border border-amber-400/50 bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 font-display text-xs font-semibold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+                  >
+                    <Compass className="w-4 h-4 text-amber-300" />
+                    Plot Route to Capital
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setActiveDeck('STORAGE')}
+                  className="text-left rounded-2xl border border-amber-500/35 bg-ui-card hover:bg-ui-hover p-4 transition-colors cursor-pointer space-y-1.5"
+                >
+                  <div className="flex items-center gap-2 text-amber-300 font-display text-sm font-semibold">
+                    <Package className="w-4 h-4" />
+                    Storage &amp; Cargo Transfer
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    Offload raw ore, ice, gas, and salvage directly into your
+                    shared Outpost Warehouse.
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveDeck('REPAIR_UPGRADE')}
+                  className="text-left rounded-2xl border border-emerald-500/35 bg-ui-card hover:bg-ui-hover p-4 transition-colors cursor-pointer space-y-1.5"
+                >
+                  <div className="flex items-center gap-2 text-emerald-300 font-display text-sm font-semibold">
+                    <Wrench className="w-4 h-4" />
+                    Hull Repair &amp; Systems Bay
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    Patch structural hull damage and tune onboard ship upgrades
+                    before pushing deeper into the frontier.
+                  </p>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {effectiveActiveDeck === 'HUB' && !isFrontierOutpost && (
             <StationHubView
               state={state}
               stationLabel={stationLabel}

@@ -26,7 +26,8 @@ export interface SectorChartModalProps {
   state: UniverseState;
   onClose: () => void;
   onToggleBookmark: (gridX: number, gridY: number) => void;
-  onSetHomeBase: (gridX: number, gridY: number, stationName?: string) => void;
+  onClaimTerritory: (gridX: number, gridY: number, outpostName?: string) => void;
+  onRenameClaimedTerritory: (gridX: number, gridY: number, newName: string) => void;
   onRenameHomeBase: (stationName: string) => void;
   onPlotRoute: (gridX: number, gridY: number, label?: string) => void;
   onClearRoute: () => void;
@@ -38,7 +39,8 @@ export const SectorChartModal: React.FC<SectorChartModalProps> = ({
   state,
   onClose,
   onToggleBookmark,
-  onSetHomeBase,
+  onClaimTerritory,
+  onRenameClaimedTerritory,
   onRenameHomeBase,
   onPlotRoute,
   onClearRoute,
@@ -547,13 +549,15 @@ export const SectorChartModal: React.FC<SectorChartModalProps> = ({
           >
             {sheetTab === 'INSPECTOR' ? (
               <SectorInspectorTab
+                state={state}
                 selectedCoords={selectedCoords}
                 selectedDiscovery={selectedDiscovery}
                 selectedSector={selectedSector}
                 selectedLead={selectedLead}
                 isSelectedHome={isSelectedHome}
                 homeBase={state.homeBase}
-                onSetHomeBase={onSetHomeBase}
+                onClaimTerritory={onClaimTerritory}
+                onRenameClaimedTerritory={onRenameClaimedTerritory}
                 onRenameHomeBase={onRenameHomeBase}
                 onPlotRoute={onPlotRoute}
               />

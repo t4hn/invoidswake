@@ -1,9 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Home, Navigation, Pencil, Radio, X } from 'lucide-react';
+import { Check, Flag, Home, Navigation, Pencil, Radio, X } from 'lucide-react';
 import {
+  canClaimTerritory,
   formatCredits,
   formatSalvageLeadKindLabel,
+  getAvailableStationItemCount,
+  getClaimedTerritoryAt,
 } from '../../simulation/engine';
+import { getInventoryItemDef } from '../../simulation/inventory';
 import {
   formatArchetypeLabel,
   formatArchetypeSubtitle,
@@ -24,37 +28,42 @@ import {
   HomeBaseConfig,
   SalvageLead,
   SectorData,
+  UniverseState,
 } from '../../types/universe';
 
 export interface SectorInspectorTabProps {
+  state: UniverseState;
   selectedCoords: { x: number; y: number };
   selectedDiscovery: DiscoveryState;
   selectedSector: SectorData | undefined;
   selectedLead?: SalvageLead | null;
   isSelectedHome: boolean;
   homeBase: HomeBaseConfig | null;
-  onSetHomeBase: (gridX: number, gridY: number, stationName?: string) => void;
+  onClaimTerritory: (gridX: number, gridY: number, outpostName?: string) => void;
+  onRenameClaimedTerritory: (gridX: number, gridY: number, newName: string) => void;
   onRenameHomeBase: (stationName: string) => void;
   onPlotRoute?: (gridX: number, gridY: number, label?: string) => void;
 }
 
 export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
+  state,
   selectedCoords,
   selectedDiscovery,
   selectedSector,
   selectedLead = null,
   isSelectedHome,
   homeBase,
-  onSetHomeBase,
+  onClaimTerritory,
+  onRenameClaimedTerritory,
   onRenameHomeBase,
   onPlotRoute,
 }) => {
-  const [confirmingRelocate, setConfirmingRelocate] = useState<boolean>(false);
+  const [confirmingClaim, setConfirmingClaim] = useState<boolean>(false);
   const [editingStationName, setEditingStationName] = useState<boolean>(false);
   const [stationNameDraft, setStationNameDraft] = useState<string>('');
 
   useEffect(() => {
-    setConfirmingRelocate(false);
+    setConfirmingClaim(false);
     setEditingStationName(false);
   }, [selectedCoords.x, selectedCoords.y]);
 
@@ -98,7 +107,7 @@ export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-amber-300">
                 <Home className="w-3.5 h-3.5 text-amber-400" />
-                Home System
+                Home Capital System
               </span>
               {!editingStationName && (
                 <button
@@ -161,51 +170,183 @@ export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
               </div>
             )}
           </div>
-        ) : selectedSector.planets.length > 0 ? (
-          confirmingRelocate && homeBase ? (
-            <div className="rounded-lg border border-amber-500/45 bg-amber-950/20 px-3.5 py-2.5 space-y-2.5">
-              <p className="text-xs text-amber-200 leading-snug">
-                Relocate{' '}
-                <span className="font-semibold">{homeBase.stationName}</span>{' '}
-                from ({homeBase.q}, {homeBase.r}) to {selectedSector.name}?
-              </p>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSetHomeBase(selectedSector.gridX, selectedSector.gridY);
-                    setConfirmingRelocate(false);
-                  }}
-                  className="flex-1 h-9 px-3 rounded-md bg-amber-400 hover:bg-amber-300 text-[#050811] font-display text-xs font-semibold cursor-pointer whitespace-nowrap"
-                >
-                  Confirm Relocate
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmingRelocate(false)}
-                  className="h-9 px-3 rounded-md border border-slate-700 bg-ui-control hover:bg-ui-hover text-xs text-slate-300 cursor-pointer"
-                >
-                  Cancel
-                </button>
+        ) : (() => {
+          const claimed = getClaimedTerritoryAt(
+            state,
+            selectedSector.gridX,
+            selectedSector.gridY,
+          );
+          if (claimed) {
+            const hostPlanet =
+              claimed.planetIndex >= 0
+                ? selectedSector.planets[claimed.planetIndex]
+                : null;
+            return (
+              <div className="rounded-lg border border-sky-500/45 bg-sky-950/25 px-3.5 py-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-sky-300">
+                    <Flag className="w-3.5 h-3.5 text-sky-400" />
+                    Claimed Frontier Territory
+                  </span>
+                  {!editingStationName && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStationNameDraft(claimed.outpostName);
+                        setEditingStationName(true);
+                      }}
+                      className="font-mono text-[11px] text-slate-400 hover:text-sky-200 flex items-center gap-1 cursor-pointer"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      Rename
+                    </button>
+                  )}
+                </div>
+
+                {editingStationName ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      onRenameClaimedTerritory(
+                        selectedSector.gridX,
+                        selectedSector.gridY,
+                        stationNameDraft,
+                      );
+                      setEditingStationName(false);
+                    }}
+                    className="flex items-center gap-1.5"
+                  >
+                    <input
+                      type="text"
+                      value={stationNameDraft}
+                      onChange={(e) => setStationNameDraft(e.target.value)}
+                      maxLength={28}
+                      aria-label="Frontier Outpost name"
+                      className="flex-1 min-w-0 h-9 px-2.5 rounded-md border border-slate-700 bg-ui-inset font-mono text-xs text-slate-100 focus:outline-none focus:border-sky-400"
+                    />
+                    <button
+                      type="submit"
+                      aria-label="Save outpost name"
+                      className="h-9 px-2.5 rounded-md bg-sky-400 hover:bg-sky-300 text-[#050811] flex items-center justify-center cursor-pointer"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingStationName(false)}
+                      aria-label="Cancel rename"
+                      className="h-9 px-2.5 rounded-md border border-slate-700 text-slate-400 hover:text-slate-200 flex items-center justify-center cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </form>
+                ) : (
+                  <div>
+                    <div className="font-display text-sm font-semibold text-sky-200 truncate">
+                      {claimed.outpostName}
+                    </div>
+                    <div className="font-mono text-[11px] text-slate-400 mt-0.5">
+                      {hostPlanet
+                        ? `Orbiting ${hostPlanet.name} · Shared Warehouse & Repair`
+                        : 'Deep-Space Relay Anchor · Shared Warehouse & Repair'}
+                    </div>
+                  </div>
+                )}
               </div>
+            );
+          }
+
+          const claimCheck = canClaimTerritory(
+            state,
+            selectedSector.gridX,
+            selectedSector.gridY,
+          );
+          const { quote } = claimCheck;
+          const hasCredits = state.credits >= quote.credits;
+
+          return (
+            <div className="rounded-lg border border-sky-500/35 bg-sky-950/15 px-3.5 py-2.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-sky-300">
+                  <Flag className="w-3.5 h-3.5 text-sky-400" />
+                  Claim Frontier Territory
+                </span>
+                <span className="font-mono text-[10px] text-slate-400">
+                  {quote.distanceToNearestClaim === 1
+                    ? 'Adjacent Border'
+                    : `${quote.distanceToNearestClaim} Hops (+${formatCredits(quote.distanceSurchargeCredits)})`}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 font-mono text-[10.5px]">
+                <span
+                  className={`px-2 py-0.5 rounded border ${
+                    hasCredits
+                      ? 'border-amber-500/40 bg-amber-950/30 text-amber-200'
+                      : 'border-rose-500/40 bg-rose-950/30 text-rose-300'
+                  }`}
+                >
+                  {formatCredits(quote.credits)}
+                </span>
+                {quote.materials.map((m) => {
+                  const have = getAvailableStationItemCount(state, m.itemId);
+                  const ok = have >= m.quantity;
+                  const def = getInventoryItemDef(m.itemId);
+                  return (
+                    <span
+                      key={m.itemId}
+                      className={`px-2 py-0.5 rounded border ${
+                        ok
+                          ? 'border-slate-700 bg-slate-900/60 text-slate-200'
+                          : 'border-rose-500/40 bg-rose-950/30 text-rose-300'
+                      }`}
+                    >
+                      {def?.name ?? m.itemId}: {have}/{m.quantity}
+                    </span>
+                  );
+                })}
+              </div>
+
+              {confirmingClaim ? (
+                <div className="flex items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    disabled={!claimCheck.allowed}
+                    onClick={() => {
+                      onClaimTerritory(
+                        selectedSector.gridX,
+                        selectedSector.gridY,
+                      );
+                      setConfirmingClaim(false);
+                    }}
+                    className="flex-1 h-9 px-3 rounded-md bg-sky-400 hover:bg-sky-300 disabled:opacity-40 text-[#050811] font-display text-xs font-semibold cursor-pointer whitespace-nowrap"
+                  >
+                    Confirm Claim &amp; Deploy Outpost
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingClaim(false)}
+                    className="h-9 px-3 rounded-md border border-slate-700 bg-ui-control hover:bg-ui-hover text-xs text-slate-300 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!claimCheck.allowed}
+                  onClick={() => setConfirmingClaim(true)}
+                  className="w-full h-9 px-3 rounded-lg border border-sky-500/45 bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-45 disabled:cursor-not-allowed text-sky-100 font-display text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Flag className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                  {claimCheck.allowed
+                    ? 'Claim Sector & Build Frontier Outpost'
+                    : 'Insufficient Credits or Materials'}
+                </button>
+              )}
             </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                if (homeBase) {
-                  setConfirmingRelocate(true);
-                } else {
-                  onSetHomeBase(selectedSector.gridX, selectedSector.gridY);
-                }
-              }}
-              className="w-full h-10 px-3 rounded-lg border border-amber-500/40 bg-amber-950/20 hover:bg-amber-950/40 text-amber-200 font-display text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Home className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              Set as Home System
-            </button>
-          )
-        ) : null}
+          );
+        })()}
 
         {/* Key Astronomical Telemetry Metrics */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-slate-800/80">

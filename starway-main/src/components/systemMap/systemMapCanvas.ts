@@ -4,7 +4,11 @@ import {
   UniverseState,
 } from "../../types/universe";
 import { drawShipHullMiniSilhouette } from "../../canvas/renderer";
-import { getCurrentSector } from "../../simulation/engine";
+import {
+  getCurrentSector,
+  getResolvedOutpostPosition,
+  resolveActiveSectorOutpost,
+} from "../../simulation/engine";
 import {
   getSalvagePoiStatus,
   isSalvagePoiKind,
@@ -362,32 +366,43 @@ export function renderSystemMapFrame({
             ctx.fillText(z > 0.045 ? planet.name : shortName, px, py + pr + 5);
           }
 
-          // Home Base Frontier Outpost schematic marker
-          const curOutpost = getSectorOutpost(curSector, state.homeBase);
-          if (
-            curOutpost &&
-            curOutpost.planetIndex >= 0 &&
-            curOutpost.planetIndex < curSector.planets.length
-          ) {
-            const hostPlanet = curSector.planets[curOutpost.planetIndex];
-            const hpPos = getPlanetPosition(hostPlanet, state.worldTime);
-            const oPos = getOutpostPosition(curOutpost, hostPlanet, state.worldTime);
+          // Capital or Frontier Outpost schematic marker
+          const resolvedOutpost = resolveActiveSectorOutpost(
+            curSector,
+            state.homeBase,
+            state.claimedTerritories,
+          );
+          if (resolvedOutpost) {
+            const curOutpost = resolvedOutpost.outpost;
+            const oPos = getResolvedOutpostPosition(
+              resolvedOutpost,
+              state.worldTime,
+            );
             const ox = toScreenX(oPos.x);
             const oy = toScreenY(oPos.y);
-            const hpSx = toScreenX(hpPos.x);
-            const hpSy = toScreenY(hpPos.y);
 
-            // Station orbital track around host planet
-            const oOrbR = curOutpost.orbitRadius * z;
-            if (oOrbR > 5) {
-              ctx.save();
-              ctx.setLineDash([3, 3]);
-              ctx.strokeStyle = 'rgba(251, 191, 36, 0.35)';
-              ctx.lineWidth = 1;
-              ctx.beginPath();
-              ctx.arc(hpSx, hpSy, oOrbR, 0, Math.PI * 2);
-              ctx.stroke();
-              ctx.restore();
+            // Station orbital track around host planet (when planet-anchored)
+            if (resolvedOutpost.hostPlanet) {
+              const hpPos = getPlanetPosition(
+                resolvedOutpost.hostPlanet,
+                state.worldTime,
+              );
+              const hpSx = toScreenX(hpPos.x);
+              const hpSy = toScreenY(hpPos.y);
+              const oOrbR = curOutpost.orbitRadius * z;
+              if (oOrbR > 5) {
+                ctx.save();
+                ctx.setLineDash([3, 3]);
+                ctx.strokeStyle =
+                  resolvedOutpost.kind === 'CAPITAL'
+                    ? 'rgba(251, 191, 36, 0.35)'
+                    : 'rgba(56, 189, 248, 0.35)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.arc(hpSx, hpSy, oOrbR, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+              }
             }
 
             // Faint 220u docking ring when zoomed in

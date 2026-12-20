@@ -1,0 +1,138 @@
+import { describe, expect, it } from 'vitest';
+import {
+  adminGrantCredits,
+  adminStockWarehouse,
+  adminTeleportToSector,
+} from '../admin';
+import {
+  calculateTerritoryClaimCost,
+  canClaimTerritory,
+  claimTerritorySystem,
+  createUniverseState,
+  findNearestRespawnAnchor,
+  getClaimedTerritoryAt,
+  getResolvedOutpostPosition,
+  isSectorClaimed,
+  renameClaimedTerritoryOutpost,
+  resolveActiveSectorOutpost,
+  respawnShipAtHomeBase,
+} from '../engine';
+import {
+  hydrateSaveData,
+  loadFallbackOptions,
+  serializeSaveData,
+} from '../storage';
+
+describe('territory claiming and frontier outposts', () => {
+  it('enforces visited requirement, credit/material costs, and scales cost by count and distance', () => {
+    let state = createUniverseState('TERRITORY-TEST-SEED');
+    const adjQ = state.currentGridX + 1;
+    const adjR = state.currentGridY;
+
+    // Unvisited sector cannot be claimed
+    const unvisitedCheck = canClaimTerritory(state, adjQ, adjR);
+    expect(unvisitedCheck.allowed).toBe(false);
+    expect(unvisitedCheck.reason).toBe('UNVISITED');
+
+    // Visit adjacent sector without enough funds -> blocked by INSUFFICIENT_FUNDS
+    state = adminTeleportToSector(state, adjQ, adjR).nextState;
+    const brokeCheck = canClaimTerritory(state, adjQ, adjR);
+    expect(brokeCheck.allowed).toBe(false);
+    expect(brokeCheck.reason).toBe('INSUFFICIENT_FUNDS');
+
+    // Adjacent vs. distant exclave quote: distant exclave incurs surcharge
+    const adjQuote = calculateTerritoryClaimCost(state, adjQ, adjR);
+    const farQuote = calculateTerritoryClaimCost(
+      state,
+      state.currentGridX + 4,
+      state.currentGridY,
+    );
+    expect(adjQuote.distanceSurchargeCredits).toBe(0);
+    expect(farQuote.distanceSurchargeCredits).toBeGreaterThan(0);
+    expect(farQuote.credits).toBeGreaterThan(adjQuote.credits);
+
+    // Fund player and claim adjacent sector
+    state = adminGrantCredits(state, 20000);
+    state = adminStockWarehouse(state, 50);
+    const prevCredits = state.credits;
+    const claimRes = claimTerritorySystem(state, adjQ, adjR, 'Aegis Relay');
+    expect(claimRes.claimed).toBe(true);
+    expect(claimRes.territory?.outpostName).toBe('Aegis Relay');
+    expect(claimRes.nextState.credits).toBe(prevCredits - adjQuote.credits);
+    expect(isSectorClaimed(claimRes.nextState, adjQ, adjR)).toBe(true);
+
+    // Next claim costs more due to existingClaimCount scaling
+    const nextQuote = calculateTerritoryClaimCost(
+      claimRes.nextState,
+      adjQ + 1,
+      adjR,
+    );
+    expect(nextQuote.baseCredits).toBeGreaterThan(adjQuote.baseCredits);
+  });
+
+  it('resolves a dockable Frontier Outpost in claimed sectors (including planetless sectors) and supports renaming', () => {
+    let state = createUniverseState('TERRITORY-OUTPOST-SEED');
+    const targetQ = state.currentGridX + 1;
+    const targetR = state.currentGridY - 1;
+    state = adminTeleportToSector(state, targetQ, targetR).nextState;
+    state = adminGrantCredits(state, 25000);
+    state = adminStockWarehouse(state, 50);
+
+    const claimRes = claimTerritorySystem(state, targetQ, targetR);
+    expect(claimRes.claimed).toBe(true);
+    state = claimRes.nextState;
+
+    const sector = state.sectors[`${targetQ},${targetR}`];
+    const resolved = resolveActiveSectorOutpost(
+      sector,
+      state.homeBase,
+      state.claimedTerritories,
+    );
+    expect(resolved).not.toBeNull();
+    expect(resolved?.kind).toBe('FRONTIER_OUTPOST');
+    const pos = getResolvedOutpostPosition(resolved!, state.worldTime);
+    expect(Number.isFinite(pos.x)).toBe(true);
+    expect(Number.isFinite(pos.y)).toBe(true);
+
+    state = renameClaimedTerritoryOutpost(state, targetQ, targetR, 'Vanguard Watch');
+    expect(getClaimedTerritoryAt(state, targetQ, targetR)?.outpostName).toBe(
+      'Vanguard Watch',
+    );
+  });
+
+  it('respawns destroyed ships at the nearest claimed Frontier Outpost and persists claims through save/load', () => {
+    let state = createUniverseState('TERRITORY-RESPAWN-SEED');
+    const farQ = state.currentGridX + 5;
+    const farR = state.currentGridY;
+
+    state = adminTeleportToSector(state, farQ, farR).nextState;
+    state = adminGrantCredits(state, 50000);
+    state = adminStockWarehouse(state, 50);
+
+    const claimRes = claimTerritorySystem(state, farQ, farR, 'Deep Reach Relay');
+    expect(claimRes.claimed).toBe(true);
+    state = claimRes.nextState;
+
+    // Move 1 hex further out -> nearest respawn anchor should be Deep Reach Relay, not Home Capital
+    state = adminTeleportToSector(state, farQ + 1, farR).nextState;
+    const anchor = findNearestRespawnAnchor(state);
+    expect(anchor.q).toBe(farQ);
+    expect(anchor.r).toBe(farR);
+    expect(anchor.isCapital).toBe(false);
+
+    const respawned = respawnShipAtHomeBase(state);
+    expect(respawned.currentGridX).toBe(farQ);
+    expect(respawned.currentGridY).toBe(farR);
+    expect(respawned.ship.isDocked).toBe(true);
+    expect(respawned.ship.dockedStationName).toBe('Deep Reach Relay');
+
+    // Serialize & restore save
+    const saved = serializeSaveData(respawned, loadFallbackOptions());
+    const { state: restored } = hydrateSaveData(saved);
+    expect(restored.claimedTerritories[`${farQ},${farR}`]?.outpostName).toBe(
+      'Deep Reach Relay',
+    );
+    expect(restored.ship.isDocked).toBe(true);
+    expect(restored.ship.dockedStationName).toBe('Deep Reach Relay');
+  });
+});

@@ -39,7 +39,7 @@ export interface AppDrawerProps {
   onOpenLogbook: () => void;
   onOpenCargo: () => void;
   onSetWaypoint: (waypoint: NavigationWaypoint | null) => void;
-  onSetHomeBase: (gridX: number, gridY: number, stationName?: string) => void;
+  onClaimTerritory: (gridX: number, gridY: number, outpostName?: string) => void;
   onRenameHomeBase: (stationName: string) => void;
   onUndock: () => void;
   onChangeJoystickSide: (side: JoystickSide) => void;
@@ -87,7 +87,7 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
   onOpenLogbook,
   onOpenCargo,
   onSetWaypoint,
-  onSetHomeBase,
+  onClaimTerritory,
   onRenameHomeBase,
   onUndock,
   onChangeJoystickSide,
@@ -287,7 +287,7 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
                 state={state}
                 sector={sector}
                 onSetWaypoint={onSetWaypoint}
-                onSetHomeBase={onSetHomeBase}
+                onClaimTerritory={onClaimTerritory}
                 onRenameHomeBase={onRenameHomeBase}
               />
             )}

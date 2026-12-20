@@ -1,5 +1,9 @@
 import { UniverseState } from "../../types/universe";
-import { getDiscoveryState } from "../../simulation/engine";
+import {
+  getDiscoveryState,
+  isSectorClaimed,
+  resolveStationPrimaryColor,
+} from "../../simulation/engine";
 import { axialToHexPlane, SQRT3 } from "../../simulation/hexMath";
 import {
   getArchetypeAccentColor,
@@ -14,6 +18,14 @@ export const PEEK_HEIGHT = 68;
 
 function positiveMod(n: number, m: number): number {
   return ((n % m) + m) % m;
+}
+
+function hexToRgbTriplet(hex: string): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return '56, 189, 248';
+  const num = parseInt(clean, 16);
+  if (Number.isNaN(num)) return '56, 189, 248';
+  return `${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}`;
 }
 
 export interface SectorChartRenderParams {
@@ -79,6 +91,15 @@ export function renderSectorChartCanvas({
     let selectedCenter: { x: number; y: number } | null = null;
     let currentCenter: { x: number; y: number } | null = null;
     let homeCenter: { x: number; y: number } | null = null;
+    const claimedHexCells: Array<{
+      q: number;
+      r: number;
+      midX: number;
+      midY: number;
+      isHome: boolean;
+    }> = [];
+    const territoryPrimaryHex = resolveStationPrimaryColor(state);
+    const territoryRgb = hexToRgbTriplet(territoryPrimaryHex);
 
     for (let q = startQ; q <= endQ; q++) {
       const startR = Math.floor(minPy / SQRT3 - 0.5 * q) - 1;
@@ -113,6 +134,10 @@ export function renderSectorChartCanvas({
         if (isSelected) selectedCenter = { x: midX, y: midY };
         if (isCurrent) currentCenter = { x: midX, y: midY };
         if (isHome) homeCenter = { x: midX, y: midY };
+        const isClaimed = isSectorClaimed(state, q, r);
+        if (isClaimed) {
+          claimedHexCells.push({ q, r, midX, midY, isHome });
+        }
 
         // Hex fill based on strict fog of war
         traceFlatTopHex(midX, midY, drawR);
@@ -124,6 +149,12 @@ export function renderSectorChartCanvas({
           ctx.fillStyle = '#050811';
         }
         ctx.fill();
+
+        // Subtle Stellaris-style territory tint across Capital & Claimed Frontier hexes
+        if (isClaimed) {
+          ctx.fillStyle = `rgba(${territoryRgb}, ${isHome ? 0.16 : 0.12})`;
+          ctx.fill();
+        }
 
         // Subtle colored nebula tinting on scanned/visited nebula hexes only
         if (
@@ -475,6 +506,76 @@ export function renderSectorChartCanvas({
         ctx.closePath();
         ctx.fillStyle = beaconColor;
         ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Merged Stellaris-style Outer Territory Borders & Frontier Outpost pips
+    if (claimedHexCells.length > 0) {
+      const borderR = hexR - gap * 0.35;
+      const bHr = borderR * 0.5;
+      const bAp = borderR * SQRT3 * 0.5;
+      const neighborOffsets: ReadonlyArray<readonly [number, number]> = [
+        [1, 0],   // SE: v0 -> v1
+        [0, 1],   // S:  v1 -> v2
+        [-1, 1],  // SW: v2 -> v3
+        [-1, 0],  // NW: v3 -> v4
+        [0, -1],  // N:  v4 -> v5
+        [1, -1],  // NE: v5 -> v0
+      ];
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // Soft outer glow pass
+      ctx.beginPath();
+      for (const cell of claimedHexCells) {
+        const verts: ReadonlyArray<readonly [number, number]> = [
+          [cell.midX + borderR, cell.midY],
+          [cell.midX + bHr, cell.midY + bAp],
+          [cell.midX - bHr, cell.midY + bAp],
+          [cell.midX - borderR, cell.midY],
+          [cell.midX - bHr, cell.midY - bAp],
+          [cell.midX + bHr, cell.midY - bAp],
+        ];
+        for (let e = 0; e < 6; e++) {
+          const [dq, dr] = neighborOffsets[e];
+          if (isSectorClaimed(state, cell.q + dq, cell.r + dr)) continue;
+          const vA = verts[e];
+          const vB = verts[(e + 1) % 6];
+          ctx.moveTo(vA[0], vA[1]);
+          ctx.lineTo(vB[0], vB[1]);
+        }
+      }
+      ctx.strokeStyle = `rgba(${territoryRgb}, 0.28)`;
+      ctx.lineWidth = Math.max(3.6, Math.min(6.5, hexR * 0.2));
+      ctx.stroke();
+
+      // Crisp inner territory border line
+      ctx.strokeStyle = `rgba(${territoryRgb}, 0.92)`;
+      ctx.lineWidth = Math.max(1.5, Math.min(2.6, hexR * 0.085));
+      ctx.stroke();
+
+      // Compact Frontier Outpost diamond markers on non-capital claimed hexes
+      if (hexR >= 9) {
+        const pipR = Math.max(2.6, Math.min(4.8, hexR * 0.16));
+        for (const cell of claimedHexCells) {
+          if (cell.isHome) continue;
+          const px = cell.midX + drawR * 0.44;
+          const py = cell.midY - drawR * 0.42;
+          ctx.beginPath();
+          ctx.moveTo(px, py - pipR);
+          ctx.lineTo(px + pipR, py);
+          ctx.lineTo(px, py + pipR);
+          ctx.lineTo(px - pipR, py);
+          ctx.closePath();
+          ctx.fillStyle = territoryPrimaryHex;
+          ctx.fill();
+          ctx.strokeStyle = '#04070F';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
       }
       ctx.restore();
     }

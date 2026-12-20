@@ -99,6 +99,11 @@ import {
 import { tickRefineryJobs } from './refinery';
 import { tickShipyardJobs } from './shipyard';
 import { reconcileRouteAfterWarp } from './routing';
+import {
+  getResolvedOutpostPosition,
+  getResolvedOutpostRelativeVelocity,
+  resolveActiveSectorOutpost,
+} from './territory';
 import { stepSalvageSimulation } from './salvage';
 import {
   advanceContractsOnHarvest,
@@ -267,6 +272,28 @@ export {
   plotGalacticRoute,
   reconcileRouteAfterWarp,
 } from './routing';
+export {
+  calculateTerritoryClaimCost,
+  canAffordTerritoryClaim,
+  canClaimTerritory,
+  claimTerritorySystem,
+  findNearestRespawnAnchor,
+  getClaimedTerritoryAt,
+  getClaimedTerritoryCount,
+  getNearestClaimedHexDistance,
+  getResolvedOutpostPosition,
+  getResolvedOutpostRelativeVelocity,
+  isHomeCapitalSector,
+  isSectorClaimed,
+  renameClaimedTerritoryOutpost,
+  resolveActiveSectorOutpost,
+} from './territory';
+export type {
+  ClaimTerritoryResult,
+  ResolvedSectorOutpost,
+  TerritoryClaimMaterialCost,
+  TerritoryClaimQuote,
+} from './territory';
 export {
   computeSalvageBlastDamage,
   findActiveSalvageTarget,
@@ -466,6 +493,7 @@ export function createUniverseState(
     galacticRoute: null,
     lastRouteArrivalEvent: null,
     homeBase: initialHomeBase,
+    claimedTerritories: {},
     lastDockingEvent: null,
     lastShipDeathEvent: null,
     shieldHitCounter: 0,
@@ -585,15 +613,16 @@ export function advanceWorldTimeOnly(
   let { x, y } = state.ship;
 
   const activeSector = getCurrentSector(state);
-  const activeOutpost = getSectorOutpost(activeSector, state.homeBase);
-  if (state.ship.isDocked && activeOutpost) {
-    const hostPlanet = activeSector.planets[activeOutpost.planetIndex];
-    if (hostPlanet) {
-      const prevPos = getOutpostPosition(activeOutpost, hostPlanet, prevWorldTime);
-      const nextPos = getOutpostPosition(activeOutpost, hostPlanet, worldTime);
-      x += nextPos.x - prevPos.x;
-      y += nextPos.y - prevPos.y;
-    }
+  const resolvedOutpost = resolveActiveSectorOutpost(
+    activeSector,
+    state.homeBase,
+    state.claimedTerritories,
+  );
+  if (state.ship.isDocked && resolvedOutpost) {
+    const prevPos = getResolvedOutpostPosition(resolvedOutpost, prevWorldTime);
+    const nextPos = getResolvedOutpostPosition(resolvedOutpost, worldTime);
+    x += nextPos.x - prevPos.x;
+    y += nextPos.y - prevPos.y;
   } else if (state.ship.orbitSyncPlanetId && !state.ship.cruiseActive) {
     const planet = activeSector.planets.find(
       (p) => p.id === state.ship.orbitSyncPlanetId,
@@ -730,10 +759,13 @@ export function updateSimulation(
   let salvageLeads = state.salvageLeads;
   let lastSalvageLeadEvent = state.lastSalvageLeadEvent;
   const activeSector = getCurrentSector(state);
-  const activeOutpost = getSectorOutpost(activeSector, state.homeBase);
-  const outpostPlanet = activeOutpost
-    ? activeSector.planets[activeOutpost.planetIndex]
-    : undefined;
+  const resolvedOutpost = resolveActiveSectorOutpost(
+    activeSector,
+    state.homeBase,
+    state.claimedTerritories,
+  );
+  const activeOutpost = resolvedOutpost?.outpost ?? null;
+  const outpostPlanet = resolvedOutpost?.hostPlanet ?? undefined;
 
   let isDocked = state.ship.isDocked;
   let dockedStationName = state.ship.dockedStationName;
@@ -743,12 +775,15 @@ export function updateSimulation(
 
   // Release docking cleanly if outpost no longer exists in this sector, or if thrust / CRUISE engaged
   if (isDocked) {
-    if (!activeOutpost || !outpostPlanet) {
+    if (!resolvedOutpost || !activeOutpost) {
       isDocked = false;
       dockedStationName = null;
       dockingCooldown = DOCKING_RECAPTURE_COOLDOWN;
     } else if (cruiseActive || inputMag > DOCKING_INPUT_THRESHOLD) {
-      const releaseVel = getOutpostRelativeVelocity(activeOutpost, prevWorldTime);
+      const releaseVel = getResolvedOutpostRelativeVelocity(
+        resolvedOutpost,
+        prevWorldTime,
+      );
       vx = releaseVel.x;
       vy = releaseVel.y;
       isDocked = false;
@@ -775,16 +810,14 @@ export function updateSimulation(
   let speed = Math.hypot(vx, vy);
   let asteroidBumpCounter = state.asteroidBumpCounter;
 
-  if (isDocked && activeOutpost && outpostPlanet) {
-    // Station-Keeping / Docked orbital lock: carry ship deterministically with station around planet & star
-    const prevOutpostPos = getOutpostPosition(
-      activeOutpost,
-      outpostPlanet,
+  if (isDocked && resolvedOutpost && activeOutpost) {
+    // Station-Keeping / Docked orbital lock: carry ship deterministically with Capital or Frontier Outpost
+    const prevOutpostPos = getResolvedOutpostPosition(
+      resolvedOutpost,
       prevWorldTime,
     );
-    const nextOutpostPos = getOutpostPosition(
-      activeOutpost,
-      outpostPlanet,
+    const nextOutpostPos = getResolvedOutpostPosition(
+      resolvedOutpost,
       worldTime,
     );
     if (dt > 0) {
@@ -807,8 +840,8 @@ export function updateSimulation(
     vx = 0;
     vy = 0;
     speed = 0;
-    orbitSyncPlanetId = outpostPlanet.id;
-    orbitSyncPlanetName = outpostPlanet.name;
+    orbitSyncPlanetId = outpostPlanet?.id ?? null;
+    orbitSyncPlanetName = outpostPlanet?.name ?? null;
     dockedStationName = activeOutpost.stationName;
   } else {
     // Co-Moving Planetary Frame: when within a planet's local gravity sphere (or its outpost docking vicinity)
@@ -1138,20 +1171,23 @@ export function updateSimulation(
       }
     }
 
-    // Automatic Station-Keeping / Docking lock when inside the 220 u Docking Ring
+    // Automatic Station-Keeping / Docking lock when inside the Docking Ring
     // with CRUISE OFF, low relative speed (< 45 u/s), and thrust idle
     if (
       dt > 0 &&
+      resolvedOutpost &&
       activeOutpost &&
-      outpostPlanet &&
       !cruiseActive &&
       dockingCooldown <= 0 &&
       inputMag <= DOCKING_INPUT_THRESHOLD
     ) {
-      const outpostPos = getOutpostPosition(activeOutpost, outpostPlanet, worldTime);
+      const outpostPos = getResolvedOutpostPosition(resolvedOutpost, worldTime);
       const distToOutpost = Math.hypot(x - outpostPos.x, y - outpostPos.y);
       if (distToOutpost <= activeOutpost.dockingRingRadius) {
-        const outpostRelVel = getOutpostRelativeVelocity(activeOutpost, worldTime);
+        const outpostRelVel = getResolvedOutpostRelativeVelocity(
+          resolvedOutpost,
+          worldTime,
+        );
         const relSpeed = Math.hypot(vx - outpostRelVel.x, vy - outpostRelVel.y);
         if (relSpeed < DOCKING_MAX_REL_SPEED) {
           isDocked = true;
@@ -1159,8 +1195,8 @@ export function updateSimulation(
           vx = 0;
           vy = 0;
           speed = 0;
-          orbitSyncPlanetId = outpostPlanet.id;
-          orbitSyncPlanetName = outpostPlanet.name;
+          orbitSyncPlanetId = outpostPlanet?.id ?? null;
+          orbitSyncPlanetName = outpostPlanet?.name ?? null;
           eventCounter += 1;
           lastDockingEvent = {
             id: eventCounter,

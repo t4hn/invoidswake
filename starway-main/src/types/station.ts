@@ -118,3 +118,19 @@ export interface CrewRosterState {
   applicants: CrewSpecialist[];
   applicantBoardRevision: number;
 }
+
+export type TerritoryOutpostSpecialization = 'STANDARD';
+
+export interface ClaimedTerritory {
+  sectorKey: string;
+  q: number;
+  r: number;
+  outpostName: string;
+  claimedAt: number;
+  /** Host planet index if orbiting a planet, or -1 for deep-space / belt anchor. */
+  planetIndex: number;
+  /** Local world coordinates when planetIndex === -1 (planetless sector anchor). */
+  anchorX?: number;
+  anchorY?: number;
+  specialization: TerritoryOutpostSpecialization;
+}

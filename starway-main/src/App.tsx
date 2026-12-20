@@ -359,7 +359,8 @@ export default function App() {
     handleAssignCrewSpecialist,
     handleDismissCrewSpecialist,
     handleRefreshCrewApplicants,
-    handleSetHomeBase,
+    handleClaimTerritory,
+    handleRenameClaimedTerritory,
     handleRenameHomeBase,
     handleUndock,
     handleBoardShip,
@@ -1244,7 +1245,7 @@ export default function App() {
                 onOpenLogbook={handleOpenLogbookFromDrawer}
                 onOpenCargo={handleOpenCargoFromDrawer}
                 onSetWaypoint={handleSetWaypoint}
-                onSetHomeBase={handleSetHomeBase}
+                onClaimTerritory={handleClaimTerritory}
                 onRenameHomeBase={handleRenameHomeBase}
                 onUndock={handleUndock}
                 onChangeJoystickSide={handleChangeJoystickSide}
@@ -1383,7 +1384,7 @@ export default function App() {
                   setSystemMapOpen(false);
                 }}
                 onSetWaypoint={handleSetWaypoint}
-                onSetHomeBase={handleSetHomeBase}
+                onClaimTerritory={handleClaimTerritory}
                 onRenameHomeBase={handleRenameHomeBase}
               />
             )}
@@ -1399,7 +1400,8 @@ export default function App() {
                   setMapOpen(false);
                 }}
                 onToggleBookmark={handleToggleBookmark}
-                onSetHomeBase={handleSetHomeBase}
+                onClaimTerritory={handleClaimTerritory}
+                onRenameClaimedTerritory={handleRenameClaimedTerritory}
                 onRenameHomeBase={handleRenameHomeBase}
                 onPlotRoute={handlePlotRoute}
                 onClearRoute={handleClearRoute}

@@ -19,6 +19,11 @@ import {
 import { createSectorPhenomenaState } from './phenomena';
 import { ensureSectorCached } from './sectorCache';
 import { getActiveOwnedShip, getEffectiveShipSpec } from './ships';
+import {
+  findNearestRespawnAnchor,
+  getResolvedOutpostPosition,
+  resolveActiveSectorOutpost,
+} from './territory';
 import { getStationModifiers } from './stationModifiers';
 import { START_GRID_X, START_GRID_Y } from './worldGen';
 
@@ -444,8 +449,9 @@ export function respawnShipAtHomeBase(state: UniverseState): UniverseState {
   const spec = getEffectiveShipSpec(activeOwned);
 
   const nextSectors = { ...state.sectors };
-  const targetQ = state.homeBase?.q ?? START_GRID_X;
-  const targetR = state.homeBase?.r ?? START_GRID_Y;
+  const respawnAnchor = findNearestRespawnAnchor(state);
+  const targetQ = respawnAnchor.q;
+  const targetR = respawnAnchor.r;
   const targetSector = ensureSectorCached(
     nextSectors,
     state.globalSeed,
@@ -453,10 +459,11 @@ export function respawnShipAtHomeBase(state: UniverseState): UniverseState {
     targetR,
     state.galaxyConfig,
   );
-  const targetOutpost = getSectorOutpost(targetSector, state.homeBase);
-  const hostPlanet = targetOutpost
-    ? targetSector.planets[targetOutpost.planetIndex]
-    : undefined;
+  const resolvedOutpost = resolveActiveSectorOutpost(
+    targetSector,
+    state.homeBase,
+    state.claimedTerritories,
+  );
 
   let spawnX = 0;
   let spawnY = 2940;
@@ -465,18 +472,17 @@ export function respawnShipAtHomeBase(state: UniverseState): UniverseState {
   let orbitSyncPlanetId: string | null = null;
   let orbitSyncPlanetName: string | null = null;
 
-  if (targetOutpost && hostPlanet) {
-    const outpostPos = getOutpostPosition(
-      targetOutpost,
-      hostPlanet,
+  if (resolvedOutpost) {
+    const outpostPos = getResolvedOutpostPosition(
+      resolvedOutpost,
       state.worldTime,
     );
     spawnX = outpostPos.x + 96;
     spawnY = outpostPos.y;
     isDocked = true;
-    dockedStationName = targetOutpost.stationName;
-    orbitSyncPlanetId = hostPlanet.id;
-    orbitSyncPlanetName = hostPlanet.name;
+    dockedStationName = resolvedOutpost.outpost.stationName;
+    orbitSyncPlanetId = resolvedOutpost.hostPlanet?.id ?? null;
+    orbitSyncPlanetName = resolvedOutpost.hostPlanet?.name ?? null;
   }
 
   const sectorChanged =

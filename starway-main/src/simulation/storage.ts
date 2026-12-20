@@ -32,6 +32,11 @@ import {
 import { sanitizeRefineryJobs } from './refinery';
 import { sanitizeGalacticRoute } from './routing';
 import { sanitizeShipyardJobs } from './shipyard';
+import {
+  getResolvedOutpostPosition,
+  resolveActiveSectorOutpost,
+  sanitizeClaimedTerritories,
+} from './territory';
 import { sanitizeCrewRoster } from './crew';
 import {
   sanitizeObservatoryState,
@@ -961,6 +966,19 @@ export function migrateSaveData(
     activeShipId: fleet.activeShipId,
     hangarShips: fleet.hangarShips,
     homeBase: sanitizeHomeBase(working.homeBase),
+    ...(Object.keys(
+      sanitizeClaimedTerritories(
+        working.claimedTerritories,
+        sanitizeHomeBase(working.homeBase),
+      ),
+    ).length > 0
+      ? {
+          claimedTerritories: sanitizeClaimedTerritories(
+            working.claimedTerritories,
+            sanitizeHomeBase(working.homeBase),
+          ),
+        }
+      : {}),
     ...(sanitizedRoute ? { galacticRoute: sanitizedRoute } : {}),
     outpostWarehouse: sanitizeWarehouseInventory(working.outpostWarehouse),
     credits: sanitizedCredits,
@@ -1101,6 +1119,9 @@ export function serializeSaveData(
         : {}),
     })),
     homeBase: state.homeBase ? { ...state.homeBase } : null,
+    ...(Object.keys(state.claimedTerritories).length > 0
+      ? { claimedTerritories: { ...state.claimedTerritories } }
+      : {}),
     ...(state.galacticRoute
       ? {
           galacticRoute: {
@@ -1340,23 +1361,31 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
   let orbitSyncPlanetId: string | null = null;
   let orbitSyncPlanetName: string | null = null;
 
-  // Restore Docked / Station-Keeping state cleanly if the player saved while docked at their outpost
+  const restoredClaimedTerritories = sanitizeClaimedTerritories(
+    save.claimedTerritories,
+    restoredHomeBase,
+  );
+
+  // Restore Docked / Station-Keeping state cleanly if the player saved while docked at their Capital or Frontier Outpost
   if (save.playerShip.isDocked && !save.playerShip.cruiseToggled) {
-    const outpost = getSectorOutpost(currentSec, restoredHomeBase);
-    const hostPlanet = outpost ? currentSec.planets[outpost.planetIndex] : undefined;
-    if (outpost && hostPlanet) {
-      const oPos = getOutpostPosition(outpost, hostPlanet, restoredWorldTime);
+    const resolvedOutpost = resolveActiveSectorOutpost(
+      currentSec,
+      restoredHomeBase,
+      restoredClaimedTerritories,
+    );
+    if (resolvedOutpost) {
+      const oPos = getResolvedOutpostPosition(resolvedOutpost, restoredWorldTime);
       const dist = Math.hypot(shipX - oPos.x, shipY - oPos.y);
-      if (dist > outpost.dockingRingRadius) {
+      if (dist > resolvedOutpost.outpost.dockingRingRadius) {
         shipX = oPos.x + 96;
         shipY = oPos.y;
       }
       shipVx = 0;
       shipVy = 0;
       isDocked = true;
-      dockedStationName = outpost.stationName;
-      orbitSyncPlanetId = hostPlanet.id;
-      orbitSyncPlanetName = hostPlanet.name;
+      dockedStationName = resolvedOutpost.outpost.stationName;
+      orbitSyncPlanetId = resolvedOutpost.hostPlanet?.id ?? null;
+      orbitSyncPlanetName = resolvedOutpost.hostPlanet?.name ?? null;
     }
   }
 
@@ -1419,6 +1448,7 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     activeShipId: fleet.activeShipId,
     hangarShips: fleet.hangarShips,
     homeBase: restoredHomeBase,
+    claimedTerritories: restoredClaimedTerritories,
     galacticRoute: sanitizeGalacticRoute(save.galacticRoute, gx, gy),
     lastRouteArrivalEvent: null,
     outpostWarehouse: sanitizeWarehouseInventory(save.outpostWarehouse),

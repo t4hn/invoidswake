@@ -41,6 +41,7 @@ import type {
   WarpEvent,
 } from './ship';
 import type {
+  ClaimedTerritory,
   CrewRosterState,
   ObservatoryState,
   StationBuildCompletedEvent,
@@ -132,6 +133,8 @@ export interface UniverseState {
   lastRouteArrivalEvent: RouteArrivalEvent | null;
   /** Designated player Home Base system & Orbital Outpost configuration (null if unassigned). */
   homeBase: HomeBaseConfig | null;
+  /** Player-claimed frontier territory sectors keyed by "q,r", each hosting a small Frontier Outpost. */
+  claimedTerritories: Record<string, ClaimedTerritory>;
   /** Most recent docking / undocking transition event for audio, toast, and auto-save hooks. */
   lastDockingEvent: DockingEvent | null;
   /** Most recent ship destruction & outpost recovery event for HUD, audio, and auto-save hooks. */

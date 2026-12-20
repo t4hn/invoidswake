@@ -1,5 +1,9 @@
 import { PlanetData, SectorData, UniverseState, Vec2 } from '../types/universe';
-import { getCurrentSector } from '../simulation/engine';
+import {
+  getCurrentSector,
+  getResolvedOutpostPosition,
+  resolveActiveSectorOutpost,
+} from '../simulation/engine';
 import { evaluateSolarFlarePrecursors } from '../simulation/phenomena';
 import {
   formatSalvagePoiShortLabel,
@@ -38,7 +42,7 @@ import {
 } from './celestial';
 import { drawSpaceborneEcosystem } from './ecology';
 import { drawMiningBeam, drawMiningPickupReadouts } from './mining';
-import { drawOrbitalOutpost } from './outpost';
+import { drawFrontierOutpost, drawOrbitalOutpost } from './outpost';
 import {
   computeWarpFovMultiplier,
   drawHexBorderIndicators,
@@ -187,13 +191,12 @@ export function renderUniverse(
   const cometFocusPos: Vec2 =
     sector.stars.length === 1 ? primaryStarPos : { x: 0, y: 0 };
 
-  const sectorOutpost = getSectorOutpost(sector, state.homeBase);
-  const outpostHostPlanet =
-    sectorOutpost &&
-    sectorOutpost.planetIndex >= 0 &&
-    sectorOutpost.planetIndex < sector.planets.length
-      ? sector.planets[sectorOutpost.planetIndex]
-      : null;
+  const resolvedOutpost = resolveActiveSectorOutpost(
+    sector,
+    state.homeBase,
+    state.claimedTerritories,
+  );
+  const outpostHostPlanet = resolvedOutpost?.hostPlanet ?? null;
 
   // Compute active flight camera
   let flightCamX = state.ship.x;
@@ -406,12 +409,26 @@ export function renderUniverse(
     outpostHostPlanet?.id ?? null,
   );
 
-  if (sectorOutpost && outpostHostPlanet) {
+  if (resolvedOutpost && resolvedOutpost.kind === 'CAPITAL' && outpostHostPlanet) {
     drawOrbitalOutpost(
       ctx,
-      sectorOutpost,
+      resolvedOutpost.outpost,
       outpostHostPlanet,
       primaryStarPos,
+      state,
+      zoom,
+      camX,
+      camY,
+      cssWidth,
+      cssHeight,
+      topEdgeSafeY,
+      showFlightLabels,
+      effectiveOrbitalPaths,
+    );
+  } else if (resolvedOutpost && resolvedOutpost.kind === 'FRONTIER_OUTPOST') {
+    drawFrontierOutpost(
+      ctx,
+      resolvedOutpost,
       state,
       zoom,
       camX,
@@ -584,15 +601,14 @@ export function renderUniverse(
       );
     }
 
-    // Home Base Frontier Outpost off-screen indicator when in Home System
-    if (sectorOutpost && outpostHostPlanet) {
+    // Capital or Claimed Frontier Outpost off-screen indicator
+    if (resolvedOutpost) {
       const isWaypointTarget =
         state.activeWaypoint?.targetKind === 'OUTPOST' &&
-        state.activeWaypoint.targetId === sectorOutpost.id;
+        state.activeWaypoint.targetId === resolvedOutpost.outpost.id;
       if (!isWaypointTarget) {
-        const outpostPos = getOutpostPosition(
-          sectorOutpost,
-          outpostHostPlanet,
+        const outpostPos = getResolvedOutpostPosition(
+          resolvedOutpost,
           state.worldTime,
         );
         drawOffscreenTargetIndicator(
@@ -605,7 +621,7 @@ export function renderUniverse(
           outpostPos.x,
           outpostPos.y,
           'OUTPOST',
-          '#FBBF24',
+          resolvedOutpost.kind === 'CAPITAL' ? '#FBBF24' : '#38BDF8',
           indicatorTopMargin,
           indicatorBottomMargin,
           indicatorSideMargin,

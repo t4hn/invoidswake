@@ -16,6 +16,7 @@ import {
   cancelShipyardJob,
   cancelStationBuildJob,
   claimSurveyContract,
+  claimTerritorySystem,
   dismissCrewSpecialist,
   dismissSalvageLead,
   formatCredits,
@@ -28,6 +29,7 @@ import {
   queueStationBuildJob,
   refreshContractBoard,
   refreshCrewApplicants,
+  renameClaimedTerritoryOutpost,
   renameHangarShip,
   renameHomeBaseStation,
   repairHangarShip,
@@ -135,6 +137,66 @@ export function useStationActions({
       detail: 'Berthed in your Outpost Hangar Roster and ready to board',
     });
   }, []);
+
+  const handleClaimTerritory = useCallback(
+    (gridX: number, gridY: number, outpostName?: string) => {
+      const prev = universeRef.current;
+      const res = claimTerritorySystem(prev, gridX, gridY, outpostName);
+      if (!res.claimed || !res.territory) {
+        spaceAudio.playUiTick();
+        showToast(
+          {
+            title: 'TERRITORY CLAIM UNAVAILABLE',
+            subtitle:
+              res.reason === 'INSUFFICIENT_FUNDS'
+                ? 'Insufficient Credits or refined materials in Warehouse / Cargo'
+                : 'Sector must be visited and unclaimed',
+            tone: 'warning',
+          },
+          2600,
+        );
+        return;
+      }
+
+      spaceAudio.playRepairComplete();
+      universeRef.current = res.nextState;
+      setOverlaySnapshot(res.nextState);
+      setCockpit(buildCockpitSnapshot(res.nextState));
+      scheduleAutoSave(res.nextState);
+
+      showToast(
+        {
+          title: `TERRITORY CLAIMED · ${res.territory.outpostName.toUpperCase()}`,
+          subtitle: `Frontier Outpost deployed at (${gridX}, ${gridY}) · Shared Warehouse & Repair online`,
+          tone: 'info',
+        },
+        3400,
+      );
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast],
+  );
+
+  const handleRenameClaimedTerritory = useCallback(
+    (gridX: number, gridY: number, newName: string) => {
+      const prev = universeRef.current;
+      const updated = renameClaimedTerritoryOutpost(prev, gridX, gridY, newName);
+      if (updated === prev) return;
+
+      spaceAudio.playUiTick();
+      universeRef.current = updated;
+      setActiveWaypoint(updated.activeWaypoint);
+      setOverlaySnapshot(updated);
+      setCockpit(buildCockpitSnapshot(updated));
+      scheduleAutoSave(updated);
+    },
+    [
+      universeRef,
+      setActiveWaypoint,
+      setOverlaySnapshot,
+      setCockpit,
+      scheduleAutoSave,
+    ],
+  );
 
   const handleSetHomeBase = useCallback(
     (gridX: number, gridY: number, stationName?: string) => {
@@ -1015,6 +1077,8 @@ export function useStationActions({
     handleAssignCrewSpecialist,
     handleDismissCrewSpecialist,
     handleRefreshCrewApplicants,
+    handleClaimTerritory,
+    handleRenameClaimedTerritory,
     handleSetHomeBase,
     handleRenameHomeBase,
     handleUndock,

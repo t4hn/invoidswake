@@ -403,6 +403,7 @@ export function renderUniverse(
     topEdgeSafeY,
     showFlightLabels,
     effectiveOrbitalPaths,
+    outpostHostPlanet?.id ?? null,
   );
 
   if (sectorOutpost && outpostHostPlanet) {

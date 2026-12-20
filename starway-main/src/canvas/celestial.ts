@@ -21,6 +21,12 @@ import {
 } from '../simulation/salvageCatalog';
 import { fbm2D, hashStringToSeed, SeededRng } from '../simulation/prng';
 import {
+  getBakedPlanetTextures,
+  getPlanetAtmosphereProfile,
+  getPlanetCityLightClusters,
+  getPlanetRingletSystem,
+} from './planetTextures';
+import {
   formatStarClassification,
   getAsteroidTransform,
   getMoonPosition,
@@ -2460,30 +2466,52 @@ function drawPlanetRingArcs(
   castPlanetUmbra: boolean,
 ): void {
   if (!planet.hasRings || planet.ringBands.length === 0) return;
+  const ringlets = getPlanetRingletSystem(planet);
+  if (ringlets.length === 0) return;
+
   ctx.save();
   ctx.translate(pos.x, pos.y);
   ctx.rotate(planet.ringTilt);
 
+  let minInnerScale = Infinity;
   let maxOuterScale = 1.6;
-  for (const band of planet.ringBands) {
-    maxOuterScale = Math.max(maxOuterScale, band.outerScale);
-    const midScale = (band.innerScale + band.outerScale) * 0.5;
-    const thickness = (band.outerScale - band.innerScale) * planet.radius;
-    ctx.globalAlpha = band.opacity;
-    ctx.strokeStyle = band.color;
-    ctx.lineWidth = Math.max(2, thickness);
+  for (let i = 0; i < ringlets.length; i++) {
+    const rl = ringlets[i];
+    if (rl.scale < minInnerScale) minInnerScale = rl.scale;
+    if (rl.scale > maxOuterScale) maxOuterScale = rl.scale;
+    const rx = planet.radius * rl.scale;
+    const ry = rx * 0.32;
+    ctx.globalAlpha = rl.alpha;
+    ctx.strokeStyle = rl.color;
+    ctx.lineWidth = Math.max(0.85, rl.widthScale * planet.radius);
     ctx.beginPath();
-    ctx.ellipse(
-      0,
-      0,
-      planet.radius * midScale,
-      planet.radius * midScale * 0.32,
-      0,
-      startAngle,
-      endAngle,
-    );
+    ctx.ellipse(0, 0, rx, ry, 0, startAngle, endAngle);
     ctx.stroke();
   }
+
+  // Subtle radial icy specular glint along the star-facing ring ansa
+  const starLocal = angleToStar - planet.ringTilt;
+  const midRingScale = (Math.min(minInnerScale, maxOuterScale) + maxOuterScale) * 0.5;
+  const glintX = Math.cos(starLocal) * planet.radius * midRingScale;
+  const glintY = Math.sin(starLocal) * planet.radius * midRingScale * 0.32;
+  const glintR = planet.radius * (maxOuterScale - minInnerScale + 0.35) * 0.72;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const glintGrad = ctx.createRadialGradient(glintX, glintY, 0, glintX, glintY, glintR);
+  glintGrad.addColorStop(0, 'rgba(248, 250, 252, 0.24)');
+  glintGrad.addColorStop(0.45, 'rgba(224, 242, 254, 0.10)');
+  glintGrad.addColorStop(1, 'rgba(224, 242, 254, 0)');
+  ctx.strokeStyle = glintGrad;
+  for (let i = 0; i < ringlets.length; i += 2) {
+    const rl = ringlets[i];
+    const rx = planet.radius * rl.scale;
+    ctx.globalAlpha = rl.alpha * rl.glintWeight * 0.72;
+    ctx.lineWidth = Math.max(0.7, rl.widthScale * planet.radius * 0.85);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, rx * 0.32, 0, startAngle, endAngle);
+    ctx.stroke();
+  }
+  ctx.restore();
 
   // Subtle planet shadow cast across the back ring arc away from the star
   if (castPlanetUmbra) {
@@ -2498,8 +2526,8 @@ function drawPlanetRingArcs(
       shadowY,
       planet.radius * maxOuterScale * 0.62,
     );
-    umbra.addColorStop(0, 'rgba(2, 5, 14, 0.78)');
-    umbra.addColorStop(0.65, 'rgba(2, 5, 14, 0.38)');
+    umbra.addColorStop(0, 'rgba(2, 5, 14, 0.82)');
+    umbra.addColorStop(0.65, 'rgba(2, 5, 14, 0.42)');
     umbra.addColorStop(1, 'rgba(2, 5, 14, 0)');
     ctx.globalAlpha = 1;
     ctx.fillStyle = umbra;
@@ -2520,6 +2548,132 @@ function drawPlanetRingArcs(
   ctx.restore();
 }
 
+function drawPlanetPolarAuroras(
+  ctx: CanvasRenderingContext2D,
+  r: number,
+  axisTilt: number,
+  angleToStar: number,
+  worldTime: number,
+  seed: number,
+  primaryRgb: readonly [number, number, number],
+  secondaryRgb: readonly [number, number, number],
+  intensity: number,
+): void {
+  if (intensity <= 0.01) return;
+  const sunLocalAngle = angleToStar - axisTilt;
+  const sunDirX = Math.cos(sunLocalAngle);
+  const sunDirY = Math.sin(sunLocalAngle);
+
+  ctx.save();
+  ctx.rotate(axisTilt);
+  ctx.globalCompositeOperation = 'lighter';
+
+  for (const poleSign of [-1, 1] as const) {
+    const poleY = poleSign * r * 0.82;
+    const poleDotSun = poleSign * sunDirY;
+    // Auroras shimmer more vividly when the polar cap leans toward twilight/night
+    const nightWeight = 0.55 + Math.max(0, -poleDotSun) * 0.55;
+    const shimmer =
+      0.72 + 0.28 * Math.sin(worldTime * 1.45 + seed * 0.13 + poleSign * 2.1);
+    const alpha = intensity * nightWeight * shimmer;
+
+    const ovalRx = r * 0.38;
+    const ovalRy = r * 0.095;
+    const waveShift = Math.sin(worldTime * 0.9 + seed + poleSign) * r * 0.03;
+
+    // Soft diffuse auroral curtain glow
+    const aurGrad = ctx.createRadialGradient(
+      -sunDirX * r * 0.08 + waveShift,
+      poleY,
+      r * 0.04,
+      0,
+      poleY,
+      ovalRx * 1.25,
+    );
+    aurGrad.addColorStop(0, `rgba(${primaryRgb[0]}, ${primaryRgb[1]}, ${primaryRgb[2]}, ${(alpha * 0.65).toFixed(3)})`);
+    aurGrad.addColorStop(0.55, `rgba(${secondaryRgb[0]}, ${secondaryRgb[1]}, ${secondaryRgb[2]}, ${(alpha * 0.32).toFixed(3)})`);
+    aurGrad.addColorStop(1, `rgba(${secondaryRgb[0]}, ${secondaryRgb[1]}, ${secondaryRgb[2]}, 0)`);
+    ctx.fillStyle = aurGrad;
+    ctx.beginPath();
+    ctx.ellipse(waveShift, poleY, ovalRx * 1.15, ovalRy * 1.85, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Delicate shimmering auroral ribbon arc
+    ctx.strokeStyle = `rgba(${primaryRgb[0]}, ${primaryRgb[1]}, ${primaryRgb[2]}, ${(alpha * 0.72).toFixed(3)})`;
+    ctx.lineWidth = Math.max(1.2, r * 0.024);
+    ctx.beginPath();
+    ctx.ellipse(
+      waveShift,
+      poleY,
+      ovalRx * 0.88,
+      ovalRy,
+      0,
+      poleSign < 0 ? 0.15 : Math.PI + 0.15,
+      poleSign < 0 ? Math.PI - 0.15 : Math.PI * 2 - 0.15,
+    );
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawHomeBaseCityLights(
+  ctx: CanvasRenderingContext2D,
+  planet: PlanetData,
+  r: number,
+  axisTilt: number,
+  angleToStar: number,
+  worldTime: number,
+): void {
+  const dots = getPlanetCityLightClusters(planet);
+  if (dots.length === 0) return;
+
+  const sunLocal = angleToStar - axisTilt;
+  const sunX = Math.cos(sunLocal);
+  const sunY = Math.sin(sunLocal);
+
+  ctx.save();
+  ctx.rotate(axisTilt);
+  ctx.globalCompositeOperation = 'lighter';
+
+  for (let i = 0; i < dots.length; i++) {
+    const dot = dots[i];
+    // Project point onto star direction; only illuminate settlements on the night side / dusk
+    const dotSun = dot.xNorm * sunX + dot.yNorm * sunY;
+    const rawNight = Math.max(0, Math.min(1, (-dotSun + 0.08) / 0.42));
+    if (rawNight <= 0.02) continue;
+    const nightVis = rawNight * rawNight * (3 - 2 * rawNight);
+    const twinkle =
+      0.8 + 0.2 * Math.sin(worldTime * dot.twinkleSpeed + dot.twinklePhase);
+    const alpha = nightVis * twinkle * (dot.isHub ? 0.92 : 0.72);
+
+    const cx = dot.xNorm * r;
+    const cy = dot.yNorm * r;
+    const dotR = Math.max(0.85, dot.radiusNorm * r);
+
+    // Warm urban glow halo
+    const haloR = dotR * (dot.isHub ? 3.2 : 2.2);
+    const g = Math.round(218 - dot.warmth * 60);
+    const b = Math.round(138 - dot.warmth * 88);
+    const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, haloR);
+    halo.addColorStop(0, `rgba(255, ${g}, ${b}, ${(alpha * 0.85).toFixed(3)})`);
+    halo.addColorStop(0.45, `rgba(251, 146, 60, ${(alpha * 0.34).toFixed(3)})`);
+    halo.addColorStop(1, 'rgba(251, 146, 60, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(cx, cy, haloR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp warm pinpoint core
+    ctx.fillStyle = `rgba(255, 247, 224, ${(alpha * 0.95).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(cx, cy, dotR * 0.55, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
 export function drawPlanetsAndMoons(
   ctx: CanvasRenderingContext2D,
   planets: PlanetData[],
@@ -2536,15 +2690,14 @@ export function drawPlanetsAndMoons(
   topEdgeSafeY: number,
   showEdgeAvoidance: boolean,
   showOrbitalPaths: boolean,
+  homeBasePlanetId?: string | null,
 ): void {
+  const cullHalfW = cssWidth / (2 * Math.max(0.05, zoom));
+  const cullHalfH = cssHeight / (2 * Math.max(0.05, zoom));
+
   for (const planet of planets) {
     const pos = getPlanetPosition(planet, worldTime);
-    const angleToStar = Math.atan2(
-      primaryStarPos.y - pos.y,
-      primaryStarPos.x - pos.x,
-    );
     const r = planet.radius;
-    const features = getPlanetSurfaceFeatures(planet);
 
     // Subtle co-moving gravity sphere indicator when the ship is actively orbit-synced
     if (orbitSyncPlanetId === planet.id) {
@@ -2569,26 +2722,50 @@ export function drawPlanetsAndMoons(
       }
     }
 
-    // Back half of multi-ring systems (with subtle planetary umbra)
+    const maxExtent = Math.max(
+      r * 3.2,
+      planet.moons.reduce((m, moon) => Math.max(m, moon.orbitRadius + moon.radius * 2), 0),
+    );
+    if (
+      Math.abs(pos.x - camX) > cullHalfW + maxExtent ||
+      Math.abs(pos.y - camY) > cullHalfH + maxExtent
+    ) {
+      continue;
+    }
+
+    const angleToStar = Math.atan2(
+      primaryStarPos.y - pos.y,
+      primaryStarPos.x - pos.x,
+    );
+    const features = getPlanetSurfaceFeatures(planet);
+    const atmo = getPlanetAtmosphereProfile(planet.category);
+    const baked = getBakedPlanetTextures(planet);
+
+    // Back half of fine multi-ringlet systems (with subtle planetary umbra)
     drawPlanetRingArcs(ctx, pos, planet, angleToStar, Math.PI, Math.PI * 2, true);
 
-    // Atmospheric halo glow on TERRAN, OCEANIC, GAS_GIANT, ICE_GIANT
-    if (planet.atmosphereColor) {
+    // Atmospheric outer scattering halo (star-facing biased)
+    if (planet.atmosphereColor || atmo.hasAtmosphere) {
       const haloScale =
         planet.category === 'TERRAN' ||
         planet.category === 'OCEANIC' ||
-        planet.category === 'GAS_GIANT'
-          ? 1.38
-          : 1.24;
+        planet.category === 'GAS_GIANT' ||
+        planet.category === 'ICE_GIANT'
+          ? 1.36
+          : 1.22;
       const haloGrad = ctx.createRadialGradient(
-        pos.x + Math.cos(angleToStar) * r * 0.16,
-        pos.y + Math.sin(angleToStar) * r * 0.16,
-        r * 0.84,
+        pos.x + Math.cos(angleToStar) * r * 0.18,
+        pos.y + Math.sin(angleToStar) * r * 0.18,
+        r * 0.86,
         pos.x,
         pos.y,
         r * haloScale,
       );
-      haloGrad.addColorStop(0, planet.atmosphereColor);
+      haloGrad.addColorStop(
+        0,
+        planet.atmosphereColor ??
+          `rgba(${atmo.fresnelRgb[0]}, ${atmo.fresnelRgb[1]}, ${atmo.fresnelRgb[2]}, 0.34)`,
+      );
       haloGrad.addColorStop(1, 'rgba(5, 8, 17, 0)');
       ctx.fillStyle = haloGrad;
       ctx.beginPath();
@@ -2602,311 +2779,282 @@ export function drawPlanetsAndMoons(
     ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
     ctx.clip();
 
-    // Base surface fill
+    // Base surface fill (instant fallback if offscreen baking unavailable)
     ctx.fillStyle = planet.color;
     ctx.fillRect(pos.x - r, pos.y - r, r * 2, r * 2);
 
-    // Procedural archetype surface details oriented by deterministic axisTilt
+    // Pre-baked 256x256 procedural fBm planet surface oriented by axisTilt
     ctx.save();
     ctx.translate(pos.x, pos.y);
     ctx.rotate(features.axisTilt);
 
-    if (planet.category === 'GAS_GIANT' || planet.category === 'ICE_GIANT') {
-      // Multi-tone atmospheric bands with gentle turbulent shear waves
-      for (const band of features.gasBands) {
-        const y0 = band.yNorm * r;
-        const h = band.thickness * r;
-        const wave = Math.sin(worldTime * 0.12 + band.wavePhase) * band.waveAmp * r;
-        ctx.globalAlpha = band.alpha;
-        ctx.fillStyle = band.color;
-        ctx.beginPath();
-        ctx.moveTo(-r * 1.15, y0 - h * 0.5);
-        ctx.quadraticCurveTo(0, y0 - h * 0.5 + wave, r * 1.15, y0 - h * 0.5);
-        ctx.lineTo(r * 1.15, y0 + h * 0.5);
-        ctx.quadraticCurveTo(0, y0 + h * 0.5 - wave * 0.7, -r * 1.15, y0 + h * 0.5);
-        ctx.closePath();
-        ctx.fill();
-      }
+    if (baked) {
+      const drawR = r * 1.015;
+      ctx.drawImage(baked.surfaceCanvas, -drawR, -drawR, drawR * 2, drawR * 2);
+    }
 
-      // Subtle swirling storm ovals drifting along equatorial belts
+    if (planet.category === 'GAS_GIANT' || planet.category === 'ICE_GIANT') {
+      // Subtle live drifting secondary shear eddies on top of baked turbulent bands
       for (const storm of features.storms) {
         const rawX = storm.xNorm + ((worldTime * storm.driftSpeed) % 2.4);
         const wrappedX = ((((rawX + 1.2) % 2.4) + 2.4) % 2.4) - 1.2;
         const sx = wrappedX * r;
         const sy = storm.yNorm * r;
-        const srx = storm.rx * r;
-        const sry = storm.ry * r;
+        const srx = storm.rx * r * 0.82;
+        const sry = storm.ry * r * 0.78;
 
-        ctx.globalAlpha = 0.56;
-        ctx.fillStyle = storm.color;
+        const stormGrad = ctx.createRadialGradient(sx, sy, srx * 0.1, sx, sy, srx);
+        stormGrad.addColorStop(0, storm.innerColor);
+        stormGrad.addColorStop(0.55, storm.color);
+        stormGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.globalAlpha = 0.36;
+        ctx.fillStyle = stormGrad;
         ctx.beginPath();
         ctx.ellipse(sx, sy, srx, sry, 0, 0, Math.PI * 2);
         ctx.fill();
-
-        ctx.globalAlpha = 0.45;
-        ctx.strokeStyle = storm.innerColor;
-        ctx.lineWidth = Math.max(1.2, r * 0.025);
-        ctx.beginPath();
-        ctx.ellipse(sx, sy, srx * 0.65, sry * 0.58, 0.1, 0, Math.PI * 1.65);
-        ctx.stroke();
-
-        ctx.globalAlpha = 0.4;
-        ctx.fillStyle = storm.innerColor;
-        ctx.beginPath();
-        ctx.ellipse(sx, sy, srx * 0.34, sry * 0.3, 0, 0, Math.PI * 2);
-        ctx.fill();
       }
+      ctx.globalAlpha = 1;
 
       // Ring shadow cast across the planet's surface away from the primary star
       if (planet.hasRings && planet.ringBands.length > 0) {
         const starRelAngle = angleToStar - features.axisTilt;
         const shadowShiftY = -Math.sin(starRelAngle) * r * 0.28;
         const shadowBandY = shadowShiftY + (shadowShiftY >= 0 ? r * 0.08 : -r * 0.08);
-        ctx.globalAlpha = 0.42;
+        ctx.globalAlpha = 0.44;
         ctx.strokeStyle = '#020612';
-        ctx.lineWidth = r * 0.16;
+        ctx.lineWidth = r * 0.14;
         ctx.beginPath();
         ctx.ellipse(0, shadowBandY, r * 1.25, r * 0.24, 0, 0, Math.PI);
         ctx.stroke();
 
         ctx.globalAlpha = 0.22;
-        ctx.lineWidth = r * 0.06;
+        ctx.lineWidth = r * 0.05;
         ctx.beginPath();
-        ctx.ellipse(0, shadowBandY + r * 0.14, r * 1.22, r * 0.22, 0, 0, Math.PI);
+        ctx.ellipse(0, shadowBandY + r * 0.13, r * 1.22, r * 0.22, 0, 0, Math.PI);
         ctx.stroke();
-      }
-    } else if (
-      planet.category === 'TERRAN' ||
-      planet.category === 'OCEANIC' ||
-      planet.category === 'FROZEN'
-    ) {
-      // Procedural continents / archipelagos / glacial shelves
-      ctx.fillStyle = planet.secondaryColor;
-      for (const patch of features.patches) {
-        ctx.globalAlpha = patch.alpha;
-        ctx.beginPath();
-        ctx.ellipse(
-          patch.xNorm * r,
-          patch.yNorm * r,
-          patch.rx * r,
-          patch.ry * r,
-          patch.rotation,
-          0,
-          Math.PI * 2,
-        );
-        ctx.fill();
-      }
-
-      // Polar ice caps
-      if (features.polarCapSize > 0) {
-        const capH = features.polarCapSize * r;
-        ctx.fillStyle = planet.category === 'FROZEN' ? '#F0F9FF' : '#E2E8F0';
-        ctx.globalAlpha = planet.category === 'FROZEN' ? 0.62 : 0.72;
-        ctx.beginPath();
-        ctx.ellipse(0, -r * 0.94, r * 0.74, capH, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.ellipse(0, r * 0.94, r * 0.72, capH * 0.92, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Specular ocean highlight facing the primary star (TERRAN & OCEANIC)
-      if (planet.category === 'TERRAN' || planet.category === 'OCEANIC') {
-        const localLight = angleToStar - features.axisTilt;
-        const specX = Math.cos(localLight) * r * 0.42;
-        const specY = Math.sin(localLight) * r * 0.42;
-        const specGrad = ctx.createRadialGradient(
-          specX,
-          specY,
-          r * 0.02,
-          specX,
-          specY,
-          r * 0.42,
-        );
-        specGrad.addColorStop(
-          0,
-          planet.category === 'OCEANIC'
-            ? 'rgba(224, 242, 254, 0.58)'
-            : 'rgba(224, 242, 254, 0.38)',
-        );
-        specGrad.addColorStop(0.45, 'rgba(186, 230, 253, 0.14)');
-        specGrad.addColorStop(1, 'rgba(186, 230, 253, 0)');
         ctx.globalAlpha = 1;
-        ctx.fillStyle = specGrad;
-        ctx.beginPath();
-        ctx.arc(specX, specY, r * 0.42, 0, Math.PI * 2);
-        ctx.fill();
       }
-
-      // Soft drifting atmospheric cloud wisps
-      ctx.fillStyle = '#F8FAFC';
-      for (const cloud of features.clouds) {
-        const rawX = cloud.xNorm + ((worldTime * cloud.driftSpeed) % 2.6);
-        const wrappedX = ((((rawX + 1.3) % 2.6) + 2.6) % 2.6) - 1.3;
-        ctx.globalAlpha = cloud.alpha;
-        ctx.beginPath();
-        ctx.ellipse(
-          wrappedX * r,
-          cloud.yNorm * r,
-          cloud.rx * r,
-          cloud.ry * r,
-          cloud.rotation,
-          0,
-          Math.PI * 2,
-        );
-        ctx.fill();
-      }
-    } else if (
-      planet.category === 'VOLCANIC' ||
-      planet.category === 'SCORCHED'
-    ) {
-      // Dark basalt plains & impact craters
-      ctx.fillStyle =
-        planet.category === 'VOLCANIC' ? '#1C1917' : '#292524';
-      for (const patch of features.patches) {
-        ctx.globalAlpha = patch.alpha;
-        ctx.beginPath();
-        ctx.ellipse(
-          patch.xNorm * r,
-          patch.yNorm * r,
-          patch.rx * r,
-          patch.ry * r,
-          patch.rotation,
-          0,
-          Math.PI * 2,
-        );
-        ctx.fill();
-      }
-    } else {
-      // ARID basins & canyon ridges
-      ctx.fillStyle = planet.secondaryColor;
-      for (const patch of features.patches) {
-        ctx.globalAlpha = patch.alpha;
-        ctx.beginPath();
-        ctx.ellipse(
-          patch.xNorm * r,
-          patch.yNorm * r,
-          patch.rx * r,
-          patch.ry * r,
-          patch.rotation,
-          0,
-          Math.PI * 2,
-        );
-        ctx.fill();
-      }
+    } else if (planet.category === 'TERRAN' || planet.category === 'OCEANIC') {
+      // Specular sun-glint on ocean basins facing the primary star
+      const localLight = angleToStar - features.axisTilt;
+      const specX = Math.cos(localLight) * r * 0.4;
+      const specY = Math.sin(localLight) * r * 0.4;
+      const specGrad = ctx.createRadialGradient(
+        specX,
+        specY,
+        r * 0.015,
+        specX,
+        specY,
+        r * 0.46,
+      );
+      specGrad.addColorStop(
+        0,
+        planet.category === 'OCEANIC'
+          ? 'rgba(224, 242, 254, 0.56)'
+          : 'rgba(224, 242, 254, 0.36)',
+      );
+      specGrad.addColorStop(0.38, 'rgba(186, 230, 253, 0.14)');
+      specGrad.addColorStop(1, 'rgba(186, 230, 253, 0)');
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = specGrad;
+      ctx.beginPath();
+      ctx.arc(specX, specY, r * 0.46, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
+
+    // Separate slowly drifting fractal cloud layer on top (TERRAN, OCEANIC, FROZEN)
+    if (baked?.cloudCanvas) {
+      const drawR = r * 1.02;
+      ctx.save();
+      ctx.rotate(worldTime * 0.011 + (planet.seed % 100) * 0.02);
+      ctx.globalAlpha = planet.category === 'FROZEN' ? 0.55 : 0.86;
+      ctx.drawImage(baked.cloudCanvas, -drawR, -drawR, drawR * 2, drawR * 2);
+      ctx.restore();
+    }
+
     ctx.restore();
     ctx.globalAlpha = 1;
 
     // Directional starlight shading (day/night terminator shadow relative to primary star)
-    const lightX = pos.x + Math.cos(angleToStar) * r * 0.58;
-    const lightY = pos.y + Math.sin(angleToStar) * r * 0.58;
+    const lightX = pos.x + Math.cos(angleToStar) * r * 0.56;
+    const lightY = pos.y + Math.sin(angleToStar) * r * 0.56;
     const shadeGrad = ctx.createRadialGradient(
       lightX,
       lightY,
-      r * 0.18,
+      r * 0.16,
       pos.x,
       pos.y,
       r * 1.24,
     );
-    shadeGrad.addColorStop(0, 'rgba(255, 255, 255, 0.18)');
-    shadeGrad.addColorStop(0.52, 'rgba(5, 8, 17, 0.08)');
-    shadeGrad.addColorStop(0.84, 'rgba(2, 6, 18, 0.74)');
-    shadeGrad.addColorStop(1, 'rgba(2, 5, 14, 0.94)');
+    shadeGrad.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+    shadeGrad.addColorStop(0.5, 'rgba(5, 8, 17, 0.08)');
+    shadeGrad.addColorStop(0.82, 'rgba(2, 6, 18, 0.76)');
+    shadeGrad.addColorStop(1, 'rgba(2, 5, 14, 0.95)');
     ctx.fillStyle = shadeGrad;
     ctx.fillRect(pos.x - r, pos.y - r, r * 2, r * 2);
 
-    // Emissive cracked magma veins on VOLCANIC & SCORCHED worlds — drawn AFTER terminator
-    // shadow so glowing fissures shine dramatically across the shaded night hemisphere!
-    if (
-      (planet.category === 'VOLCANIC' || planet.category === 'SCORCHED') &&
-      features.magmaVeins.length > 0
-    ) {
-      const sunDirX = Math.cos(angleToStar);
-      const sunDirY = Math.sin(angleToStar);
-      const magmaPulse = 0.86 + Math.sin(worldTime * 2.4 + planet.seed) * 0.14;
-
+    // Atmospheric twilight Rayleigh scattering band right along the day/night terminator
+    if (atmo.hasAtmosphere && atmo.twilightOpacity > 0.02) {
       ctx.save();
       ctx.translate(pos.x, pos.y);
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-
-      for (const vein of features.magmaVeins) {
-        if (vein.points.length < 2) continue;
-        // Compute midpoint dot with sun direction so night-side veins glow brighter
-        const mid = vein.points[Math.floor(vein.points.length / 2)];
-        const dotSun = mid.x * sunDirX + mid.y * sunDirY;
-        const nightBoost = Math.max(0.32, Math.min(1, 0.68 - dotSun * 0.55));
-        const baseAlpha =
-          (planet.category === 'VOLCANIC' ? 0.92 : 0.62) *
-          nightBoost *
-          magmaPulse;
-
-        // Soft outer ember bloom
-        ctx.strokeStyle = '#EA580C';
-        ctx.globalAlpha = baseAlpha * 0.42;
-        ctx.lineWidth = Math.max(2.6, vein.widthNorm * r * 2.5);
-        ctx.beginPath();
-        for (let p = 0; p < vein.points.length; p++) {
-          const vx = vein.points[p].x * r;
-          const vy = vein.points[p].y * r;
-          if (p === 0) ctx.moveTo(vx, vy);
-          else ctx.lineTo(vx, vy);
-        }
-        ctx.stroke();
-
-        // Crisp molten magma core fissure
-        ctx.strokeStyle = vein.glowColor;
-        ctx.globalAlpha = baseAlpha;
-        ctx.lineWidth = Math.max(1.2, vein.widthNorm * r);
-        ctx.stroke();
-      }
-      ctx.restore();
-      ctx.globalAlpha = 1;
-    }
-
-    ctx.restore();
-
-    // Crisp sunlit atmospheric crescent rim on TERRAN, OCEANIC, GAS_GIANT, ICE_GIANT
-    if (
-      planet.category === 'TERRAN' ||
-      planet.category === 'OCEANIC' ||
-      planet.category === 'GAS_GIANT' ||
-      planet.category === 'ICE_GIANT'
-    ) {
-      ctx.save();
-      ctx.strokeStyle =
-        planet.category === 'GAS_GIANT'
-          ? 'rgba(253, 230, 138, 0.42)'
-          : 'rgba(125, 211, 252, 0.55)';
-      ctx.lineWidth = Math.max(2, r * 0.045);
+      ctx.rotate(angleToStar);
+      ctx.globalCompositeOperation = 'lighter';
+      const [tr, tg, tb] = atmo.twilightRgb;
+      const twGrad = ctx.createLinearGradient(-r * 0.34, 0, r * 0.28, 0);
+      twGrad.addColorStop(0, `rgba(${tr}, ${tg}, ${tb}, 0)`);
+      twGrad.addColorStop(0.46, `rgba(${tr}, ${tg}, ${tb}, ${(atmo.twilightOpacity * 0.85).toFixed(3)})`);
+      twGrad.addColorStop(0.62, `rgba(${tr}, ${tg}, ${tb}, ${(atmo.twilightOpacity * 0.35).toFixed(3)})`);
+      twGrad.addColorStop(1, `rgba(${tr}, ${tg}, ${tb}, 0)`);
+      ctx.strokeStyle = twGrad;
+      ctx.lineWidth = r * 0.24;
       ctx.beginPath();
-      ctx.arc(pos.x, pos.y, r - 0.5, angleToStar - 1.15, angleToStar + 1.15);
+      ctx.ellipse(-r * 0.06, 0, r * 0.24, r * 1.05, 0, -Math.PI * 0.52, Math.PI * 0.52);
       ctx.stroke();
       ctx.restore();
     }
 
-    // Front half of multi-ring systems
+    // Emissive lava fissures on VOLCANIC & SCORCHED worlds — drawn AFTER terminator shadow
+    // so glowing tectonic cracks shine vividly across the shaded night hemisphere!
+    if (baked?.emissiveCanvas) {
+      const magmaPulse = 0.84 + Math.sin(worldTime * 2.2 + planet.seed) * 0.16;
+      const drawR = r * 1.015;
+      ctx.save();
+      ctx.translate(pos.x, pos.y);
+      ctx.rotate(features.axisTilt);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha =
+        (planet.category === 'VOLCANIC' ? 0.94 : 0.72) * magmaPulse;
+      ctx.drawImage(baked.emissiveCanvas, -drawR, -drawR, drawR * 2, drawR * 2);
+      ctx.restore();
+    }
+
+    // Subtle "Living World" details:
+    // 1. Faint polar aurora shimmer on TERRAN, OCEANIC, GAS_GIANT, ICE_GIANT
+    if (atmo.hasAurora) {
+      ctx.save();
+      ctx.translate(pos.x, pos.y);
+      drawPlanetPolarAuroras(
+        ctx,
+        r,
+        features.axisTilt,
+        angleToStar,
+        worldTime,
+        planet.seed,
+        atmo.auroraPrimaryRgb,
+        atmo.auroraSecondaryRgb,
+        atmo.auroraIntensity,
+      );
+      ctx.restore();
+    }
+
+    // 2. Warm twinkling city / colony light clusters on the night side of the Home Base planet
+    if (homeBasePlanetId && planet.id === homeBasePlanetId) {
+      ctx.save();
+      ctx.translate(pos.x, pos.y);
+      drawHomeBaseCityLights(
+        ctx,
+        planet,
+        r,
+        features.axisTilt,
+        angleToStar,
+        worldTime,
+      );
+      ctx.restore();
+    }
+
+    // Crisp star-facing atmospheric Fresnel inner rim glow
+    if (atmo.hasAtmosphere && atmo.fresnelOpacity > 0.05) {
+      ctx.save();
+      ctx.translate(pos.x, pos.y);
+      ctx.rotate(angleToStar);
+      ctx.globalCompositeOperation = 'lighter';
+      const [fr, fg, fb] = atmo.fresnelRgb;
+      const fresnelGrad = ctx.createRadialGradient(
+        -r * 0.18,
+        0,
+        r * 0.74,
+        0,
+        0,
+        r * 1.02,
+      );
+      fresnelGrad.addColorStop(0, `rgba(${fr}, ${fg}, ${fb}, 0)`);
+      fresnelGrad.addColorStop(0.68, `rgba(${fr}, ${fg}, ${fb}, ${(atmo.fresnelOpacity * 0.22).toFixed(3)})`);
+      fresnelGrad.addColorStop(0.92, `rgba(${fr}, ${fg}, ${fb}, ${(atmo.fresnelOpacity * 0.62).toFixed(3)})`);
+      fresnelGrad.addColorStop(1, `rgba(255, 255, 255, ${(atmo.fresnelOpacity * 0.78).toFixed(3)})`);
+      ctx.fillStyle = fresnelGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, -Math.PI * 0.56, Math.PI * 0.56);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.restore(); // end planet disk clip
+
+    // Crisp star-facing outer Fresnel atmospheric limb arc
+    if (atmo.hasAtmosphere && atmo.fresnelOpacity > 0.15) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const [fr, fg, fb] = atmo.fresnelRgb;
+      ctx.strokeStyle = `rgba(${fr}, ${fg}, ${fb}, ${(atmo.fresnelOpacity * 0.68).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1.6, r * 0.032);
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, r - 0.4, angleToStar - 1.18, angleToStar + 1.18);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Front half of fine multi-ringlet systems
     drawPlanetRingArcs(ctx, pos, planet, angleToStar, 0, Math.PI, false);
 
-    // Draw orbiting moons with directional terminator shading
+    // Draw orbiting moons with clipped directional terminator & subtle cratered relief
     for (const moon of planet.moons) {
       const mPos = getMoonPosition(moon, pos, worldTime);
-      ctx.fillStyle = moon.color;
+      const mr = moon.radius;
+      ctx.save();
       ctx.beginPath();
-      ctx.arc(mPos.x, mPos.y, moon.radius, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(mPos.x, mPos.y, mr, 0, Math.PI * 2);
+      ctx.clip();
 
-      ctx.fillStyle = 'rgba(2, 6, 18, 0.52)';
+      // Sunlit moon sphere gradient
+      const mLightX = mPos.x + Math.cos(angleToStar) * mr * 0.45;
+      const mLightY = mPos.y + Math.sin(angleToStar) * mr * 0.45;
+      const mGrad = ctx.createRadialGradient(
+        mLightX,
+        mLightY,
+        mr * 0.1,
+        mPos.x,
+        mPos.y,
+        mr * 1.18,
+      );
+      mGrad.addColorStop(0, '#F8FAFC');
+      mGrad.addColorStop(0.28, moon.color);
+      mGrad.addColorStop(0.74, '#1E293B');
+      mGrad.addColorStop(1, '#020617');
+      ctx.fillStyle = mGrad;
+      ctx.fillRect(mPos.x - mr, mPos.y - mr, mr * 2, mr * 2);
+
+      // Subtle moon crater dimple
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
       ctx.beginPath();
       ctx.arc(
-        mPos.x - Math.cos(angleToStar) * moon.radius * 0.34,
-        mPos.y - Math.sin(angleToStar) * moon.radius * 0.34,
-        moon.radius * 0.85,
+        mPos.x - Math.cos(angleToStar) * mr * 0.16,
+        mPos.y + Math.sin(angleToStar) * mr * 0.22,
+        mr * 0.24,
         0,
         Math.PI * 2,
       );
       ctx.fill();
+      ctx.restore();
+
+      // Subtle star-facing rim highlight on moon
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.32)';
+      ctx.lineWidth = Math.max(0.8, 1.0 / zoom);
+      ctx.beginPath();
+      ctx.arc(mPos.x, mPos.y, mr - 0.3, angleToStar - 1.1, angleToStar + 1.1);
+      ctx.stroke();
     }
 
     // Quiet planet label when within sensor view distance and clear of top edge indicator

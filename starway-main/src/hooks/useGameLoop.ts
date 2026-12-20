@@ -37,6 +37,7 @@ export interface OverlayOpenRefs {
   mapOpenRef: RefObject<boolean>;
   systemMapOpenRef: RefObject<boolean>;
   galaxyModalOpenRef: RefObject<boolean>;
+  adminConsoleOpenRef: RefObject<boolean>;
 }
 
 export interface UseGameLoopParams {
@@ -84,6 +85,7 @@ export function useGameLoop({
     mapOpenRef,
     systemMapOpenRef,
     galaxyModalOpenRef,
+    adminConsoleOpenRef,
   } = overlayRefs;
 
   useEffect(() => {
@@ -128,7 +130,8 @@ export function useGameLoop({
         logbookOpenRef.current ||
         cargoOpenRef.current ||
         systemMapActive ||
-        galaxyModalOpenRef.current;
+        galaxyModalOpenRef.current ||
+        adminConsoleOpenRef.current;
       const controlsActive = isPlaying && !overlayActive;
 
       const inp = inputRef.current;
@@ -144,22 +147,33 @@ export function useGameLoop({
         inp.cruiseToggleQueued = false;
       }
 
+      const timeScale = Math.max(
+        1,
+        Math.min(20, universeRef.current.adminTimeScale ?? 1),
+      );
+      const scaledDt = dt * timeScale;
+
       let nextState: UniverseState;
       if (!isPlaying || systemMapActive || scannerActive) {
         // Keep planetary orbits and active sensor pulse waves alive during Title Showcase,
         // Glide Transition, System Map, and Scanner App while keeping the ship parked safely
         nextState = advanceWorldTimeOnly(universeRef.current, dt);
       } else if (overlayActive) {
-        // Pause flight simulation cleanly while Station, Cargo, Logbook, or Star Chart overlays are active
+        // Pause flight simulation cleanly while Station, Cargo, Logbook, Admin, or Star Chart overlays are active
         nextState = universeRef.current;
       } else {
-        nextState = updateSimulation(universeRef.current, dt, {
-          moveX,
-          moveY,
-          shiftBoostHeld: controlsActive && inp.shiftBoostHeld,
-          cruiseToggleJustPressed,
-          miningBeamHeld: controlsActive && inp.miningBeamHeld,
-        });
+        const subSteps = Math.max(1, Math.round(timeScale));
+        const stepDt = scaledDt / subSteps;
+        nextState = universeRef.current;
+        for (let step = 0; step < subSteps; step++) {
+          nextState = updateSimulation(nextState, stepDt, {
+            moveX,
+            moveY,
+            shiftBoostHeld: controlsActive && inp.shiftBoostHeld,
+            cruiseToggleJustPressed: step === 0 && cruiseToggleJustPressed,
+            miningBeamHeld: controlsActive && inp.miningBeamHeld,
+          });
+        }
       }
 
       // Keep active Refinery, Shipyard, Station Build & Observatory timers running smoothly even while menus/overlays are open

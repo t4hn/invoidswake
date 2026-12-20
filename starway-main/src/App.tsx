@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { lazy, Suspense, useCallback, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { preloadAllShipSprites } from './assets/shipSprites';
 
 if (typeof window !== 'undefined') {
@@ -27,6 +27,28 @@ import { TitleTransitionState, useGameLoop } from './hooks/useGameLoop';
 import { useGameOptions } from './hooks/useGameOptions';
 import { useStationActions } from './hooks/useStationActions';
 import { useToast } from './hooks/useToast';
+import {
+  adminAdvanceWorldTime,
+  adminApplyTestDamage,
+  AdminArchetypeQuery,
+  adminClearActiveCargo,
+  adminClearWarehouse,
+  adminCompleteActiveContracts,
+  adminCompleteAllJobs,
+  adminFindAndTeleportToArchetype,
+  adminFullRestoreShip,
+  adminGrantCredits,
+  adminMaxAllStationDecks,
+  adminRevealHexRadius,
+  adminSetGodMode,
+  adminSetTimeScale,
+  adminSpawnSalvageNearShip,
+  adminStockWarehouse,
+  adminTeleportHomeDocked,
+  adminTeleportToSector,
+  adminUnlockAllHulls,
+  adminUnlockAllLogbook,
+} from './simulation/admin';
 import { spaceAudio } from './simulation/audio';
 import { spawnDebugBioNearShip } from './simulation/ecology';
 import {
@@ -52,9 +74,17 @@ import { detectGalaxyPreset, sectorKey } from './simulation/worldGen';
 import {
   GalaxyConfig,
   NavigationWaypoint,
+  SalvageHazardKind,
+  SalvagePoiKind,
   SavedOptions,
   UniverseState,
 } from './types/universe';
+
+const AdminConsoleModal = lazy(() =>
+  import('./components/AdminConsoleModal').then((m) => ({
+    default: m.AdminConsoleModal,
+  })),
+);
 
 const AppDrawer = lazy(() =>
   import('./components/AppDrawer').then((m) => ({ default: m.AppDrawer })),
@@ -139,6 +169,7 @@ export default function App() {
   const [mapOpen, setMapOpen] = useState<boolean>(false);
   const [systemMapOpen, setSystemMapOpen] = useState<boolean>(false);
   const [galaxyModalOpen, setGalaxyModalOpen] = useState<boolean>(false);
+  const [adminConsoleOpen, setAdminConsoleOpen] = useState<boolean>(false);
   const [activeWaypoint, setActiveWaypoint] =
     useState<NavigationWaypoint | null>(universeRef.current.activeWaypoint);
   const [cockpit, setCockpit] = useState<CockpitSnapshot>(() =>
@@ -224,6 +255,8 @@ export default function App() {
   systemMapOpenRef.current = systemMapOpen;
   const galaxyModalOpenRef = useRef<boolean>(galaxyModalOpen);
   galaxyModalOpenRef.current = galaxyModalOpen;
+  const adminConsoleOpenRef = useRef<boolean>(adminConsoleOpen);
+  adminConsoleOpenRef.current = adminConsoleOpen;
 
   const closeAllOverlays = useCallback(() => {
     setDrawerOpen(false);
@@ -233,6 +266,7 @@ export default function App() {
     setScannerOpen(false);
     setLogbookOpen(false);
     setCargoOpen(false);
+    setAdminConsoleOpen(false);
   }, []);
 
   const beginFlightTransition = useCallback(() => {
@@ -790,6 +824,276 @@ export default function App() {
     }
   }, [scheduleAutoSave, showToast]);
 
+  const applyAdminState = useCallback(
+    (
+      nextState: UniverseState,
+      toastTitle: string,
+      toastSubtitle: string,
+      opts?: { persist?: boolean; closeConsole?: boolean; tone?: 'info' | 'warning' },
+    ) => {
+      universeRef.current = nextState;
+      setOverlaySnapshot(nextState);
+      setActiveWaypoint(nextState.activeWaypoint);
+      setCockpit(buildCockpitSnapshot(nextState));
+      if (opts?.persist !== false) {
+        scheduleAutoSave(nextState);
+      }
+      if (opts?.closeConsole) {
+        setAdminConsoleOpen(false);
+      }
+      spaceAudio.playUiTick();
+      showToast(
+        {
+          title: toastTitle,
+          subtitle: toastSubtitle,
+          tone: opts?.tone ?? 'info',
+        },
+        2600,
+      );
+    },
+    [scheduleAutoSave, showToast],
+  );
+
+  const handleOpenAdminConsole = useCallback(() => {
+    spaceAudio.playUiTick();
+    setDrawerOpen(false);
+    setOverlaySnapshot(universeRef.current);
+    setAdminConsoleOpen(true);
+  }, []);
+
+  // Global F9 / Backquote (~) hotkey to toggle the Admin Console while playing
+  useEffect(() => {
+    if (screen !== 'PLAYING') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.code === 'F9' || e.code === 'Backquote') {
+        e.preventDefault();
+        setOverlaySnapshot(universeRef.current);
+        setAdminConsoleOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [screen]);
+
+  const handleAdminGrantCredits = useCallback(
+    (delta: number) => {
+      const next = adminGrantCredits(universeRef.current, delta);
+      applyAdminState(
+        next,
+        `ADMIN · +${delta.toLocaleString()} CR`,
+        `Wallet balance: ${next.credits.toLocaleString()} CR`,
+      );
+    },
+    [applyAdminState],
+  );
+
+  const handleAdminStockWarehouse = useCallback(
+    (qtyPerItem: number) => {
+      const next = adminStockWarehouse(universeRef.current, qtyPerItem);
+      applyAdminState(
+        next,
+        `ADMIN · WAREHOUSE STOCKED`,
+        `Added +${qtyPerItem} of every raw, refined & salvage item`,
+      );
+    },
+    [applyAdminState],
+  );
+
+  const handleAdminClearActiveCargo = useCallback(() => {
+    const next = adminClearActiveCargo(universeRef.current);
+    applyAdminState(next, 'ADMIN · CARGO CLEARED', 'Active ship cargo bay emptied');
+  }, [applyAdminState]);
+
+  const handleAdminClearWarehouse = useCallback(() => {
+    const next = adminClearWarehouse(universeRef.current);
+    applyAdminState(next, 'ADMIN · WAREHOUSE CLEARED', 'Outpost warehouse emptied');
+  }, [applyAdminState]);
+
+  const handleAdminCompleteAllJobs = useCallback(() => {
+    const next = adminCompleteAllJobs(universeRef.current);
+    applyAdminState(
+      next,
+      'ADMIN · ALL JOBS COMPLETED',
+      'Refinery, Shipyard, Station Builds & Observatory cooldown finished',
+    );
+  }, [applyAdminState]);
+
+  const handleAdminAdvanceWorldTime = useCallback(
+    (seconds: number) => {
+      const next = adminAdvanceWorldTime(universeRef.current, seconds);
+      applyAdminState(
+        next,
+        `ADMIN · +${seconds}s WORLD TIME`,
+        `World clock now at ${next.worldTime.toFixed(1)}s`,
+      );
+    },
+    [applyAdminState],
+  );
+
+  const handleAdminSetTimeScale = useCallback(
+    (scale: number) => {
+      const next = adminSetTimeScale(universeRef.current, scale);
+      applyAdminState(
+        next,
+        `ADMIN · TIME SCALE ${scale}×`,
+        scale > 1
+          ? 'Simulation running in fast-forward (runtime only)'
+          : 'Simulation restored to 1× normal speed',
+        { persist: false },
+      );
+    },
+    [applyAdminState],
+  );
+
+  const handleAdminTeleportToSector = useCallback(
+    (q: number, r: number) => {
+      const res = adminTeleportToSector(universeRef.current, q, r);
+      applyAdminState(
+        res.nextState,
+        `ADMIN JUMP · ${res.sector.name.toUpperCase()}`,
+        `Sector (${q}, ${r}) · ${res.sector.archetype}`,
+        { closeConsole: true },
+      );
+    },
+    [applyAdminState],
+  );
+
+  const handleAdminFindAndTeleportArchetype = useCallback(
+    (query: AdminArchetypeQuery) => {
+      const res = adminFindAndTeleportToArchetype(universeRef.current, query);
+      if (!res.found) {
+        showToast(
+          {
+            title: `ADMIN · NO ${query} FOUND`,
+            subtitle: 'No matching sector within 24 hex rings',
+            tone: 'warning',
+          },
+          2600,
+        );
+        return;
+      }
+      applyAdminState(
+        res.nextState,
+        `ADMIN JUMP · ${res.sector.name.toUpperCase()}`,
+        `Matched ${query} (${res.hops} hops away) at (${res.sector.gridX}, ${res.sector.gridY})`,
+        { closeConsole: true },
+      );
+    },
+    [applyAdminState, showToast],
+  );
+
+  const handleAdminTeleportHomeDocked = useCallback(() => {
+    const next = adminTeleportHomeDocked(universeRef.current);
+    applyAdminState(
+      next,
+      'ADMIN · DOCKED AT HOME BASE',
+      next.ship.dockedStationName ?? 'Frontier Outpost',
+      { closeConsole: true },
+    );
+  }, [applyAdminState]);
+
+  const handleAdminRevealHexRadius = useCallback(
+    (radius: number) => {
+      const next = adminRevealHexRadius(universeRef.current, radius);
+      applyAdminState(
+        next,
+        `ADMIN · REVEALED ${radius}-HEX RADIUS`,
+        'Open Galactic Star Chart to inspect scanned sectors',
+      );
+    },
+    [applyAdminState],
+  );
+
+  const handleAdminSpawnSalvage = useCallback(
+    (poiKind: SalvagePoiKind, hazardKind: SalvageHazardKind) => {
+      const next = adminSpawnSalvageNearShip(
+        universeRef.current,
+        poiKind,
+        hazardKind,
+      );
+      applyAdminState(
+        next,
+        `ADMIN · SPAWNED ${hazardKind}`,
+        `${poiKind} placed 260u ahead of ship`,
+        { closeConsole: true },
+      );
+    },
+    [applyAdminState],
+  );
+
+  const handleAdminApplyTestDamage = useCallback(
+    (fraction: number) => {
+      const next = adminApplyTestDamage(universeRef.current, fraction);
+      applyAdminState(
+        next,
+        'ADMIN · TEST HULL DAMAGE',
+        `Hull now ${Math.round(next.ship.hull)} / ${Math.round(next.ship.maxHull)}`,
+        { tone: 'warning' },
+      );
+    },
+    [applyAdminState],
+  );
+
+  const handleAdminFullRestoreShip = useCallback(() => {
+    const next = adminFullRestoreShip(universeRef.current);
+    applyAdminState(
+      next,
+      'ADMIN · SHIP RESTORED',
+      'Hull & Shields at 100%, thermal heat cleared',
+    );
+  }, [applyAdminState]);
+
+  const handleAdminSetGodMode = useCallback(
+    (enabled: boolean) => {
+      const next = adminSetGodMode(universeRef.current, enabled);
+      applyAdminState(
+        next,
+        `ADMIN · GOD MODE ${enabled ? 'ENABLED' : 'DISABLED'}`,
+        enabled ? 'Ship is immune to all damage (runtime only)' : 'Normal damage rules restored',
+        { persist: false },
+      );
+    },
+    [applyAdminState],
+  );
+
+  const handleAdminUnlockAllHulls = useCallback(() => {
+    const next = adminUnlockAllHulls(universeRef.current);
+    applyAdminState(
+      next,
+      'ADMIN · ALL HULLS UNLOCKED',
+      `Hangar now holds ${next.hangarShips.length} vessels`,
+    );
+  }, [applyAdminState]);
+
+  const handleAdminMaxAllStationDecks = useCallback(() => {
+    const next = adminMaxAllStationDecks(universeRef.current);
+    applyAdminState(
+      next,
+      'ADMIN · ALL STATION DECKS MK III',
+      'Every Home Outpost deck unlocked and maxed',
+    );
+  }, [applyAdminState]);
+
+  const handleAdminCompleteActiveContracts = useCallback(() => {
+    const next = adminCompleteActiveContracts(universeRef.current);
+    applyAdminState(
+      next,
+      'ADMIN · CONTRACTS COMPLETED',
+      'Claim payouts at the Outpost Command Bridge',
+    );
+  }, [applyAdminState]);
+
+  const handleAdminUnlockAllLogbook = useCallback(() => {
+    const next = adminUnlockAllLogbook(universeRef.current);
+    applyAdminState(
+      next,
+      'ADMIN · LOGBOOK UNLOCKED',
+      'All Field Guide entries cataloged',
+    );
+  }, [applyAdminState]);
+
   // Canvas resize observer with crisp devicePixelRatio scaling
   useCanvasResize(containerRef, canvasRef, viewportSizeRef);
 
@@ -812,6 +1116,7 @@ export default function App() {
       mapOpenRef,
       systemMapOpenRef,
       galaxyModalOpenRef,
+      adminConsoleOpenRef,
     },
     setScreen,
     setCockpit,
@@ -827,7 +1132,8 @@ export default function App() {
     scannerOpen ||
     logbookOpen ||
     cargoOpen ||
-    galaxyModalOpen;
+    galaxyModalOpen ||
+    adminConsoleOpen;
 
   const titleActiveShip = getActiveOwnedShip(
     overlaySnapshot.hangarShips,
@@ -959,6 +1265,7 @@ export default function App() {
                 }
                 onDebugLoadSampleCargo={handleDebugLoadSampleCargo}
                 onToggleAdminTestCruiser={handleToggleAdminTestCruiser}
+                onOpenAdminConsole={handleOpenAdminConsole}
                 onTogglePinContract={handleTogglePinContract}
                 onAbandonContract={handleAbandonContract}
                 onPlotRoute={handlePlotRoute}
@@ -1096,6 +1403,47 @@ export default function App() {
                 onRenameHomeBase={handleRenameHomeBase}
                 onPlotRoute={handlePlotRoute}
                 onClearRoute={handleClearRoute}
+              />
+            )}
+
+            {/* Admin / Developer QA Console Modal (F9 / ~) */}
+            {adminConsoleOpen && (
+              <AdminConsoleModal
+                isOpen={adminConsoleOpen}
+                state={overlaySnapshot}
+                onClose={() => {
+                  spaceAudio.playUiTick();
+                  setAdminConsoleOpen(false);
+                }}
+                onGrantCredits={handleAdminGrantCredits}
+                onStockWarehouse={handleAdminStockWarehouse}
+                onLoadSampleCargo={handleDebugLoadSampleCargo}
+                onClearActiveCargo={handleAdminClearActiveCargo}
+                onClearWarehouse={handleAdminClearWarehouse}
+                onCompleteAllJobs={handleAdminCompleteAllJobs}
+                onAdvanceWorldTime={handleAdminAdvanceWorldTime}
+                onSetTimeScale={handleAdminSetTimeScale}
+                onTeleportToSector={handleAdminTeleportToSector}
+                onFindAndTeleportArchetype={handleAdminFindAndTeleportArchetype}
+                onTeleportHomeDocked={handleAdminTeleportHomeDocked}
+                onRevealHexRadius={handleAdminRevealHexRadius}
+                onSpawnSalvage={handleAdminSpawnSalvage}
+                onSpawnPhenomenaNearShip={() => {
+                  setAdminConsoleOpen(false);
+                  handleDebugSpawnPhenomenaNearShip();
+                }}
+                onSpawnBioNearShip={() => {
+                  setAdminConsoleOpen(false);
+                  handleDebugSpawnBioNearShip();
+                }}
+                onApplyTestDamage={handleAdminApplyTestDamage}
+                onFullRestoreShip={handleAdminFullRestoreShip}
+                onSetGodMode={handleAdminSetGodMode}
+                onToggleAdminTestCruiser={handleToggleAdminTestCruiser}
+                onUnlockAllHulls={handleAdminUnlockAllHulls}
+                onMaxAllStationDecks={handleAdminMaxAllStationDecks}
+                onCompleteActiveContracts={handleAdminCompleteActiveContracts}
+                onUnlockAllLogbook={handleAdminUnlockAllLogbook}
               />
             )}
           </Suspense>

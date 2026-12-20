@@ -58,6 +58,7 @@ export interface AppDrawerProps {
   onDebugSpawnPhenomenaNearShip: () => void;
   onDebugLoadSampleCargo: () => void;
   onToggleAdminTestCruiser: () => void;
+  onOpenAdminConsole: () => void;
   onTogglePinContract: (contractId: string) => void;
   onAbandonContract: (contractId: string) => void;
   onPlotRoute: (gridX: number, gridY: number, label?: string) => void;
@@ -105,6 +106,7 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
   onDebugSpawnPhenomenaNearShip,
   onDebugLoadSampleCargo,
   onToggleAdminTestCruiser,
+  onOpenAdminConsole,
   onTogglePinContract,
   onAbandonContract,
   onPlotRoute,
@@ -319,6 +321,7 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
                 onDebugSpawnPhenomenaNearShip={onDebugSpawnPhenomenaNearShip}
                 onDebugLoadSampleCargo={onDebugLoadSampleCargo}
                 onToggleAdminTestCruiser={onToggleAdminTestCruiser}
+                onOpenAdminConsole={onOpenAdminConsole}
               />
             )}
           </div>

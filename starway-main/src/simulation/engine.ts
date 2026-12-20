@@ -2233,6 +2233,7 @@ export function updateSimulation(
     opts?: { shieldMultiplier?: number; hullMultiplier?: number; resetShieldCooldown?: boolean },
     isDiscreteImpact = false,
   ) => {
+    if (state.adminGodMode) return;
     if (rawDamage <= 0 || hull <= 0) return;
     const res = applyShipDamage(
       hull,

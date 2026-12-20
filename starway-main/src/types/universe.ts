@@ -207,5 +207,9 @@ export interface UniverseState {
   particles: ExhaustParticle[];
   particleAccumulator: number;
   eventCounter: number;
+  /** Runtime-only Admin Console invincibility toggle (never persisted to saves). */
+  adminGodMode?: boolean;
+  /** Runtime-only Admin Console simulation time multiplier (1, 5, or 20; never persisted). */
+  adminTimeScale?: number;
 }
 

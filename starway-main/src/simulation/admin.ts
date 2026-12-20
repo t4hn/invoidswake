@@ -1,0 +1,782 @@
+import {
+  DeepSpacePoiData,
+  DiscoveryState,
+  LogbookEntry,
+  SalvageHazardKind,
+  SalvagePoiKind,
+  SectorData,
+  ShipHullType,
+  StationDeckLevelId,
+  StationDeckState,
+  SystemArchetype,
+  UniverseState,
+  WarehouseInventory,
+} from '../types/universe';
+import { createSectorEcology } from './ecology';
+import { createIdleScoopState } from './harvesting';
+import { hexDistance } from './hexMath';
+import { LOGBOOK_CATALOG } from './logbook';
+import { createIdleMiningBeamState } from './mining';
+import {
+  DEFAULT_STATION_NAME,
+  getOutpostPosition,
+  getPlanetPosition,
+  getSectorOutpost,
+  sectorKey,
+  START_GRID_X,
+  START_GRID_Y,
+} from './orbitalMath';
+import { createSectorPhenomenaState } from './phenomena';
+import { REFINED_MATERIAL_REGISTRY, tickRefineryJobs } from './refinery';
+import { RESOURCE_LIST } from './resources';
+import { reconcileRouteAfterWarp } from './routing';
+import { SALVAGE_ITEM_REGISTRY } from './salvageCatalog';
+import {
+  applySectorDiscovery,
+  ensureSectorCached,
+  getCurrentSector,
+} from './sectorCache';
+import {
+  createOwnedShipFromHull,
+  getActiveOwnedShip,
+  getEffectiveShipSpec,
+  SHIP_HULL_ORDER,
+} from './ships';
+import { tickShipyardJobs } from './shipyard';
+import {
+  MAX_STATION_DECK_LEVEL,
+  STATION_DECK_CATALOG,
+  tickStationBuildJobs,
+} from './stationDecks';
+import { generateSector } from './worldGen';
+
+export type AdminArchetypeQuery =
+  | SystemArchetype
+  | 'BLACK_HOLE'
+  | 'NEUTRON_STAR'
+  | 'WHITE_DWARF';
+
+export interface AdminTeleportResult {
+  nextState: UniverseState;
+  sector: SectorData;
+  found: boolean;
+  hops: number;
+}
+
+export interface AdminDiagnostics {
+  sectorKey: string;
+  sectorName: string;
+  archetype: SystemArchetype;
+  regionKind: string;
+  sectorKind: string;
+  sectorSeed: number;
+  starCount: number;
+  planetCount: number;
+  beltCount: number;
+  poiCount: number;
+  bioCount: number;
+  phenomenaCount: number;
+  cometCount: number;
+  discoveredSectors: number;
+  visitedSectors: number;
+  activeJobsCount: number;
+  warehouseItemTypes: number;
+  warehouseTotalUnits: number;
+  worldTime: number;
+  godMode: boolean;
+  timeScale: number;
+}
+
+/**
+ * Adds (or subtracts, clamped >= 0) Credits (CR) to the player wallet.
+ */
+export function adminGrantCredits(
+  state: UniverseState,
+  delta: number,
+): UniverseState {
+  if (!Number.isFinite(delta) || delta === 0) return state;
+  const nextCredits = Math.max(0, Math.floor(state.credits + delta));
+  return {
+    ...state,
+    credits: nextCredits,
+  };
+}
+
+/**
+ * Stocks the Outpost Warehouse with `quantityPerItem` of every raw resource,
+ * refined material, and salvage item.
+ */
+export function adminStockWarehouse(
+  state: UniverseState,
+  quantityPerItem = 50,
+): UniverseState {
+  const qty = Math.max(1, Math.floor(quantityPerItem));
+  const nextWarehouse: WarehouseInventory = { ...state.outpostWarehouse };
+
+  for (const res of RESOURCE_LIST) {
+    nextWarehouse[res.id] = (nextWarehouse[res.id] ?? 0) + qty;
+  }
+  for (const id of Object.keys(REFINED_MATERIAL_REGISTRY)) {
+    nextWarehouse[id] = (nextWarehouse[id] ?? 0) + qty;
+  }
+  for (const id of Object.keys(SALVAGE_ITEM_REGISTRY)) {
+    nextWarehouse[id] = (nextWarehouse[id] ?? 0) + qty;
+  }
+
+  return {
+    ...state,
+    outpostWarehouse: nextWarehouse,
+  };
+}
+
+/**
+ * Clears the currently boarded ship's onboard cargo hold.
+ */
+export function adminClearActiveCargo(state: UniverseState): UniverseState {
+  const nextHangarShips = state.hangarShips.map((ship) =>
+    ship.id === state.activeShipId ? { ...ship, cargo: [] } : ship,
+  );
+  return {
+    ...state,
+    hangarShips: nextHangarShips,
+  };
+}
+
+/**
+ * Clears all items from the Outpost Warehouse.
+ */
+export function adminClearWarehouse(state: UniverseState): UniverseState {
+  return {
+    ...state,
+    outpostWarehouse: {},
+  };
+}
+
+/**
+ * Instantly completes all active Refinery, Shipyard, and Station Construction timers
+ * and resets the Observatory sweep cooldown.
+ */
+export function adminCompleteAllJobs(state: UniverseState): UniverseState {
+  let nextState = state;
+  const hugeDt = 1_000_000;
+
+  if (nextState.refineryJobs.length > 0) {
+    const refTick = tickRefineryJobs(
+      nextState.refineryJobs,
+      nextState.outpostWarehouse,
+      hugeDt,
+    );
+    nextState = {
+      ...nextState,
+      outpostWarehouse: refTick.nextWarehouse,
+      refineryJobs: refTick.nextJobs,
+      refineryCompletedCounter:
+        nextState.refineryCompletedCounter + refTick.completedBatchesCount,
+    };
+  }
+
+  if (nextState.shipyardJobs.length > 0) {
+    const shipTick = tickShipyardJobs(
+      nextState.shipyardJobs,
+      nextState.hangarShips,
+      nextState.eventCounter,
+      hugeDt,
+    );
+    nextState = {
+      ...nextState,
+      hangarShips: shipTick.nextHangarShips,
+      shipyardJobs: shipTick.nextJobs,
+      eventCounter: shipTick.nextEventCounter,
+      shipyardCompletedCounter:
+        nextState.shipyardCompletedCounter + shipTick.completedCount,
+      lastShipyardCompletedEvent:
+        shipTick.lastCompletedEvent ?? nextState.lastShipyardCompletedEvent,
+    };
+  }
+
+  if (nextState.stationBuildJobs.length > 0) {
+    const buildTick = tickStationBuildJobs(
+      nextState.stationBuildJobs,
+      nextState.stationDecks,
+      nextState.eventCounter,
+      hugeDt,
+    );
+    nextState = {
+      ...nextState,
+      stationDecks: buildTick.nextDecks,
+      stationBuildJobs: buildTick.nextJobs,
+      eventCounter: buildTick.nextEventCounter,
+      stationBuildCompletedCounter:
+        nextState.stationBuildCompletedCounter + buildTick.completedCount,
+      lastStationBuildCompletedEvent:
+        buildTick.lastCompletedEvent ?? nextState.lastStationBuildCompletedEvent,
+    };
+  }
+
+  nextState = {
+    ...nextState,
+    observatoryState: {
+      ...nextState.observatoryState,
+      lastSweepWorldTime: -9999,
+    },
+  };
+
+  return nextState;
+}
+
+/**
+ * Advances worldTime by `seconds` and ticks all background station timers accordingly.
+ */
+export function adminAdvanceWorldTime(
+  state: UniverseState,
+  seconds: number,
+): UniverseState {
+  if (!Number.isFinite(seconds) || seconds <= 0) return state;
+  let nextState: UniverseState = {
+    ...state,
+    worldTime: state.worldTime + seconds,
+  };
+
+  if (nextState.refineryJobs.length > 0) {
+    const refTick = tickRefineryJobs(
+      nextState.refineryJobs,
+      nextState.outpostWarehouse,
+      seconds,
+    );
+    nextState = {
+      ...nextState,
+      outpostWarehouse: refTick.nextWarehouse,
+      refineryJobs: refTick.nextJobs,
+      refineryCompletedCounter:
+        nextState.refineryCompletedCounter + refTick.completedBatchesCount,
+    };
+  }
+
+  if (nextState.shipyardJobs.length > 0) {
+    const shipTick = tickShipyardJobs(
+      nextState.shipyardJobs,
+      nextState.hangarShips,
+      nextState.eventCounter,
+      seconds,
+    );
+    nextState = {
+      ...nextState,
+      hangarShips: shipTick.nextHangarShips,
+      shipyardJobs: shipTick.nextJobs,
+      eventCounter: shipTick.nextEventCounter,
+      shipyardCompletedCounter:
+        nextState.shipyardCompletedCounter + shipTick.completedCount,
+      lastShipyardCompletedEvent:
+        shipTick.lastCompletedEvent ?? nextState.lastShipyardCompletedEvent,
+    };
+  }
+
+  if (nextState.stationBuildJobs.length > 0) {
+    const buildTick = tickStationBuildJobs(
+      nextState.stationBuildJobs,
+      nextState.stationDecks,
+      nextState.eventCounter,
+      seconds,
+    );
+    nextState = {
+      ...nextState,
+      stationDecks: buildTick.nextDecks,
+      stationBuildJobs: buildTick.nextJobs,
+      eventCounter: buildTick.nextEventCounter,
+      stationBuildCompletedCounter:
+        nextState.stationBuildCompletedCounter + buildTick.completedCount,
+      lastStationBuildCompletedEvent:
+        buildTick.lastCompletedEvent ?? nextState.lastStationBuildCompletedEvent,
+    };
+  }
+
+  return nextState;
+}
+
+/**
+ * Sets runtime-only simulation time multiplier (clamped to [1, 20]).
+ */
+export function adminSetTimeScale(
+  state: UniverseState,
+  scale: number,
+): UniverseState {
+  const safeScale = Number.isFinite(scale)
+    ? Math.max(1, Math.min(20, scale))
+    : 1;
+  return {
+    ...state,
+    adminTimeScale: safeScale,
+  };
+}
+
+/**
+ * Toggles runtime-only invincibility. Enabling restores hull & shield to max.
+ */
+export function adminSetGodMode(
+  state: UniverseState,
+  enabled: boolean,
+): UniverseState {
+  const base: UniverseState = {
+    ...state,
+    adminGodMode: enabled,
+  };
+  return enabled ? adminFullRestoreShip(base) : base;
+}
+
+/**
+ * Restores the active ship's hull & shield to 100% and clears active hazard/death state.
+ */
+export function adminFullRestoreShip(state: UniverseState): UniverseState {
+  const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
+  const spec = getEffectiveShipSpec(activeShip);
+  const nextHangarShips = state.hangarShips.map((ship) =>
+    ship.id === activeShip.id ? { ...ship, currentHull: spec.maxHull } : ship,
+  );
+  return {
+    ...state,
+    hangarShips: nextHangarShips,
+    ship: {
+      ...state.ship,
+      hull: spec.maxHull,
+      maxHull: spec.maxHull,
+      shield: spec.maxShield,
+      maxShield: spec.maxShield,
+      shieldRegenCooldown: 0,
+      thermalHeat: 0,
+      activeHazardCause: null,
+      isDestroyed: false,
+      respawnTimer: 0,
+    },
+  };
+}
+
+/**
+ * Applies direct hull damage (bypassing shields) to test damage visuals and repair flows.
+ */
+export function adminApplyTestDamage(
+  state: UniverseState,
+  hullFraction = 0.3,
+): UniverseState {
+  const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
+  const spec = getEffectiveShipSpec(activeShip);
+  const dmg = Math.max(1, Math.round(spec.maxHull * Math.max(0.05, Math.min(0.9, hullFraction))));
+  const nextHull = Math.max(1, Math.round(state.ship.hull - dmg));
+  const nextHangarShips = state.hangarShips.map((ship) =>
+    ship.id === activeShip.id ? { ...ship, currentHull: nextHull } : ship,
+  );
+  return {
+    ...state,
+    hangarShips: nextHangarShips,
+    hullHitCounter: state.hullHitCounter + 1,
+    cameraShake: Math.max(state.cameraShake, 6),
+    ship: {
+      ...state.ship,
+      hull: nextHull,
+      hullHitFlash: 1.0,
+    },
+  };
+}
+
+/**
+ * Safely teleports the ship to any integer hex coordinate (gridX, gridY),
+ * updating fog-of-war discovery, sector cache, ecology, phenomena, and route state.
+ */
+export function adminTeleportToSector(
+  state: UniverseState,
+  gridX: number,
+  gridY: number,
+): AdminTeleportResult {
+  const q = Math.trunc(gridX);
+  const r = Math.trunc(gridY);
+  const hops = hexDistance(state.currentGridX, state.currentGridY, q, r);
+
+  const { nextDiscovery, nextSectors } = applySectorDiscovery(
+    state.discovery,
+    state.sectors,
+    state.globalSeed,
+    q,
+    r,
+    state.galaxyConfig,
+  );
+
+  const targetSector = ensureSectorCached(
+    nextSectors,
+    state.globalSeed,
+    q,
+    r,
+    state.galaxyConfig,
+  );
+
+  // Pick a safe spawn position outside any central star/corona
+  let spawnX = 0;
+  let spawnY = 2600;
+  if (targetSector.stars.length > 0) {
+    const maxStarR = Math.max(...targetSector.stars.map((s) => s.radius + s.orbitRadius));
+    spawnY = Math.max(2200, maxStarR * 3.2 + 420);
+  }
+  if (targetSector.planets.length > 0) {
+    const p0 = targetSector.planets[0];
+    const pPos = getPlanetPosition(p0, state.worldTime);
+    const angle = Math.atan2(pPos.y, pPos.x);
+    spawnX = pPos.x + Math.cos(angle) * (p0.radius + 260);
+    spawnY = pPos.y + Math.sin(angle) * (p0.radius + 260);
+  }
+
+  const nextEcology = createSectorEcology(targetSector, state.worldTime);
+  const nextPhenomena = createSectorPhenomenaState(targetSector, state.worldTime);
+  const routeRes = reconcileRouteAfterWarp(state.galacticRoute, q, r);
+
+  const nextState: UniverseState = {
+    ...state,
+    currentGridX: q,
+    currentGridY: r,
+    sectors: nextSectors,
+    discovery: nextDiscovery,
+    ecology: nextEcology,
+    phenomenaState: nextPhenomena,
+    galacticRoute: routeRes.nextRoute,
+    activeWaypoint: null,
+    asteroidNodes: {},
+    miningPickups: [],
+    activeSalvageFuses: [],
+    salvageBlastEffects: [],
+    particles: [],
+    warpFlashAlpha: 0.75,
+    warpFlashDirection: null,
+    warpFlashBlocked: false,
+    ship: {
+      ...state.ship,
+      x: spawnX,
+      y: spawnY,
+      vx: 0,
+      vy: 0,
+      speed: 0,
+      cruiseActive: false,
+      cruiseToggled: false,
+      isDocked: false,
+      dockedStationName: null,
+      orbitSyncPlanetId: null,
+      orbitSyncPlanetName: null,
+      thermalHeat: 0,
+      activeHazardCause: null,
+      miningBeam: createIdleMiningBeamState(),
+      scoop: createIdleScoopState(),
+    },
+  };
+
+  return {
+    nextState,
+    sector: targetSector,
+    found: true,
+    hops,
+  };
+}
+
+function sectorMatchesAdminQuery(
+  sector: SectorData,
+  query: AdminArchetypeQuery,
+): boolean {
+  if (query === 'BLACK_HOLE' || query === 'NEUTRON_STAR' || query === 'WHITE_DWARF') {
+    return sector.stars.some((s) => s.objectKind === query);
+  }
+  return sector.archetype === query;
+}
+
+/**
+ * Searches expanding hex rings around the ship's current sector for the nearest
+ * sector matching the requested SystemArchetype or exotic star class, and teleports there.
+ */
+export function adminFindAndTeleportToArchetype(
+  state: UniverseState,
+  query: AdminArchetypeQuery,
+  maxRadius = 24,
+): AdminTeleportResult {
+  const cx = state.currentGridX;
+  const cy = state.currentGridY;
+
+  for (let ring = 1; ring <= maxRadius; ring++) {
+    for (let dq = -ring; dq <= ring; dq++) {
+      for (let dr = -ring; dr <= ring; dr++) {
+        if (hexDistance(0, 0, dq, dr) !== ring) continue;
+        const q = cx + dq;
+        const r = cy + dr;
+        const candidate =
+          state.sectors[sectorKey(q, r)] ??
+          generateSector(state.globalSeed, q, r, state.galaxyConfig);
+        if (sectorMatchesAdminQuery(candidate, query)) {
+          return adminTeleportToSector(state, q, r);
+        }
+      }
+    }
+  }
+
+  return {
+    nextState: state,
+    sector: getCurrentSector(state),
+    found: false,
+    hops: 0,
+  };
+}
+
+/**
+ * Teleports the ship directly to the Home Base system and docks at the Frontier Outpost.
+ */
+export function adminTeleportHomeDocked(state: UniverseState): UniverseState {
+  const targetQ = state.homeBase?.q ?? START_GRID_X;
+  const targetR = state.homeBase?.r ?? START_GRID_Y;
+  const { nextState, sector } = adminTeleportToSector(state, targetQ, targetR);
+  const outpost = getSectorOutpost(sector, nextState.homeBase);
+  if (!outpost) return nextState;
+
+  const hostPlanet = sector.planets[outpost.planetIndex];
+  if (!hostPlanet) return nextState;
+
+  const outpostPos = getOutpostPosition(outpost, hostPlanet, nextState.worldTime);
+  const stationName = nextState.homeBase?.stationName ?? DEFAULT_STATION_NAME;
+
+  return {
+    ...nextState,
+    ship: {
+      ...nextState.ship,
+      x: outpostPos.x + 96,
+      y: outpostPos.y,
+      vx: 0,
+      vy: 0,
+      speed: 0,
+      isDocked: true,
+      dockedStationName: stationName,
+      dockingCooldown: 0,
+    },
+  };
+}
+
+/**
+ * Reveals all hex sectors within `radius` hops of the current sector as at least 'SCANNED'.
+ */
+export function adminRevealHexRadius(
+  state: UniverseState,
+  radius = 4,
+): UniverseState {
+  const safeRadius = Math.max(1, Math.min(10, Math.floor(radius)));
+  const nextDiscovery: Record<string, DiscoveryState> = { ...state.discovery };
+  const cx = state.currentGridX;
+  const cy = state.currentGridY;
+
+  for (let dq = -safeRadius; dq <= safeRadius; dq++) {
+    for (let dr = -safeRadius; dr <= safeRadius; dr++) {
+      if (hexDistance(0, 0, dq, dr) > safeRadius) continue;
+      const key = sectorKey(cx + dq, cy + dr);
+      if (nextDiscovery[key] !== 'VISITED') {
+        nextDiscovery[key] = 'SCANNED';
+      }
+    }
+  }
+
+  return {
+    ...state,
+    discovery: nextDiscovery,
+  };
+}
+
+/**
+ * Spawns an interactive salvage POI directly ahead of the ship in the current sector.
+ */
+export function adminSpawnSalvageNearShip(
+  state: UniverseState,
+  poiKind: SalvagePoiKind = 'DERELICT_WRECK',
+  hazardKind: SalvageHazardKind = 'UNSTABLE_CORE',
+): UniverseState {
+  const sector = getCurrentSector(state);
+  const nextEventCounter = state.eventCounter + 1;
+  const dist = 260;
+  const spawnX = state.ship.x + Math.cos(state.ship.angle) * dist;
+  const spawnY = state.ship.y + Math.sin(state.ship.angle) * dist;
+
+  const poiId = `${sector.key}-debug-salvage-${nextEventCounter}`;
+  const isVolatile = hazardKind !== 'INTACT';
+  const newPoi: DeepSpacePoiData = {
+    id: poiId,
+    name:
+      poiKind === 'DERELICT_WRECK'
+        ? `Debug Wreck #${nextEventCounter}`
+        : poiKind === 'SIGNAL_CACHE'
+          ? `Debug Signal Cache #${nextEventCounter}`
+          : `Debug Survey Probe #${nextEventCounter}`,
+    kind: poiKind,
+    x: spawnX,
+    y: spawnY,
+    radius: poiKind === 'DERELICT_WRECK' ? 42 : 28,
+    seed: (sector.seed + nextEventCounter * 7919) >>> 0,
+    pulseSpeed: 1.8,
+    pulseOffset: 0,
+    color: hazardKind === 'ARMED_SCUTTLE' ? '#F43F5E' : '#F59E0B',
+    secondaryColor: '#38BDF8',
+    salvageHazard: hazardKind,
+    blastRadius: isVolatile ? (hazardKind === 'ARMED_SCUTTLE' ? 360 : 280) : undefined,
+    blastDamage: isVolatile ? (hazardKind === 'ARMED_SCUTTLE' ? 115 : 75) : undefined,
+    fuseDuration: isVolatile ? (hazardKind === 'ARMED_SCUTTLE' ? 4.2 : 5.4) : undefined,
+    salvageContext: 'Admin Spawn',
+  };
+
+  const nextSector: SectorData = {
+    ...sector,
+    pois: [...sector.pois, newPoi],
+  };
+
+  return {
+    ...state,
+    eventCounter: nextEventCounter,
+    sectors: {
+      ...state.sectors,
+      [sector.key]: nextSector,
+    },
+  };
+}
+
+/**
+ * Unlocks all craftable non-admin ship hulls in the player's hangar.
+ */
+export function adminUnlockAllHulls(state: UniverseState): UniverseState {
+  const ownedTypes = new Set<ShipHullType>(
+    state.hangarShips.map((ship) => ship.hullType),
+  );
+  const additions = SHIP_HULL_ORDER.filter(
+    (hullType) => hullType !== 'HEAVY_CRUISER' && !ownedTypes.has(hullType),
+  ).map((hullType) => createOwnedShipFromHull(hullType));
+
+  if (additions.length === 0) return state;
+
+  return {
+    ...state,
+    hangarShips: [...state.hangarShips, ...additions],
+    shipyardJobs: [],
+  };
+}
+
+/**
+ * Unlocks and upgrades every Home Outpost station deck to Mk III.
+ */
+export function adminMaxAllStationDecks(state: UniverseState): UniverseState {
+  const nextDecks: StationDeckState = { ...state.stationDecks };
+  for (const deckId of Object.keys(STATION_DECK_CATALOG) as StationDeckLevelId[]) {
+    nextDecks[deckId] = MAX_STATION_DECK_LEVEL;
+  }
+  return {
+    ...state,
+    stationDecks: nextDecks,
+    stationBuildJobs: [],
+  };
+}
+
+/**
+ * Marks all currently active Survey Contracts as COMPLETED so they can be claimed immediately.
+ */
+export function adminCompleteActiveContracts(
+  state: UniverseState,
+): UniverseState {
+  if (state.activeContracts.length === 0) return state;
+  const nextActive = state.activeContracts.map((c) =>
+    c.status === 'ACTIVE'
+      ? {
+          ...c,
+          progress: c.target,
+          status: 'COMPLETED' as const,
+          completedAt: state.worldTime,
+        }
+      : c,
+  );
+  return {
+    ...state,
+    activeContracts: nextActive,
+  };
+}
+
+/**
+ * Unlocks all Field Guide Logbook entries for QA / milestone inspection.
+ */
+export function adminUnlockAllLogbook(state: UniverseState): UniverseState {
+  const sector = getCurrentSector(state);
+  const nextLogbook: Record<string, LogbookEntry> = { ...state.logbook };
+  const now = Date.now();
+
+  for (const spec of LOGBOOK_CATALOG) {
+    if (!nextLogbook[spec.id]) {
+      nextLogbook[spec.id] = {
+        archetypeId: spec.id,
+        category: spec.category,
+        firstDiscoveredAt: now,
+        firstSectorKey: sector.key,
+        firstSectorName: sector.name,
+        firstGridX: state.currentGridX,
+        firstGridY: state.currentGridY,
+        firstBodyName: spec.title,
+        scanCount: 1,
+        prospectedSites: [],
+      };
+    }
+  }
+
+  return {
+    ...state,
+    logbook: nextLogbook,
+  };
+}
+
+/**
+ * Computes compact live telemetry diagnostics for the Admin Console Inspector tab.
+ */
+export function getAdminDiagnostics(state: UniverseState): AdminDiagnostics {
+  const sector = getCurrentSector(state);
+  let discoveredSectors = 0;
+  let visitedSectors = 0;
+  for (const val of Object.values(state.discovery)) {
+    if (val === 'VISITED') {
+      visitedSectors += 1;
+      discoveredSectors += 1;
+    } else if (val === 'SCANNED') {
+      discoveredSectors += 1;
+    }
+  }
+
+  let warehouseItemTypes = 0;
+  let warehouseTotalUnits = 0;
+  for (const qty of Object.values(state.outpostWarehouse)) {
+    if (qty > 0) {
+      warehouseItemTypes += 1;
+      warehouseTotalUnits += qty;
+    }
+  }
+
+  const bioCount =
+    state.ecology.leviathans.length +
+    state.ecology.mantas.length +
+    state.ecology.swarmerClusters.length +
+    state.ecology.jellies.length;
+
+  return {
+    sectorKey: sector.key,
+    sectorName: sector.name,
+    archetype: sector.archetype,
+    regionKind: sector.regionKind,
+    sectorKind: sector.kind,
+    sectorSeed: sector.seed,
+    starCount: sector.stars.length,
+    planetCount: sector.planets.length,
+    beltCount: sector.asteroidBelts.length,
+    poiCount: sector.pois.length,
+    bioCount,
+    phenomenaCount: state.phenomenaState.activePhenomena.length,
+    cometCount: state.phenomenaState.liveComets.length,
+    discoveredSectors,
+    visitedSectors,
+    activeJobsCount:
+      state.refineryJobs.length +
+      state.shipyardJobs.length +
+      state.stationBuildJobs.length,
+    warehouseItemTypes,
+    warehouseTotalUnits,
+    worldTime: state.worldTime,
+    godMode: Boolean(state.adminGodMode),
+    timeScale: state.adminTimeScale ?? 1,
+  };
+}

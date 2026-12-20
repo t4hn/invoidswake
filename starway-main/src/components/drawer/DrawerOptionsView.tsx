@@ -8,6 +8,7 @@ import {
   Package,
   RefreshCw,
   Sparkles,
+  Terminal,
   Upload,
   Volume2,
   VolumeX,
@@ -56,6 +57,7 @@ export interface DrawerOptionsViewProps {
   onDebugSpawnPhenomenaNearShip: () => void;
   onDebugLoadSampleCargo: () => void;
   onToggleAdminTestCruiser: () => void;
+  onOpenAdminConsole: () => void;
 }
 
 const ToggleSwitch: React.FC<{
@@ -126,6 +128,7 @@ export const DrawerOptionsView: React.FC<DrawerOptionsViewProps> = ({
   onDebugSpawnPhenomenaNearShip,
   onDebugLoadSampleCargo,
   onToggleAdminTestCruiser,
+  onOpenAdminConsole,
 }) => {
   const hasAdminTestCruiser = state.hangarShips.some(
     (s) => s.hullType === 'HEAVY_CRUISER',
@@ -544,6 +547,14 @@ export const DrawerOptionsView: React.FC<DrawerOptionsViewProps> = ({
             sample cargo
           </div>
         </div>
+        <button
+          type="button"
+          onClick={onOpenAdminConsole}
+          className="w-full h-11 px-4 rounded-lg border border-emerald-400/55 bg-emerald-500/20 hover:bg-emerald-500/30 active:scale-[0.99] text-emerald-100 font-display text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
+        >
+          <Terminal className="w-4 h-4 text-emerald-300 shrink-0" />
+          Open Admin Console (F9 / ~)
+        </button>
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 px-3.5 py-2.5 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">

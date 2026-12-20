@@ -1292,8 +1292,8 @@ export function updateSimulation(
     state.ship.thrustLevel +
     (targetThrust - state.ship.thrustLevel) * Math.min(1, dt * 14);
 
-  // Decay warp flash
-  let warpFlashAlpha = Math.max(0, state.warpFlashAlpha - dt * 1.9);
+  // Decay ceremonial sector warp burst (~0.65s duration for radial streaks & FOV pull/snap)
+  let warpFlashAlpha = Math.max(0, state.warpFlashAlpha - dt * 1.55);
   let warpFlashDirection = state.warpFlashDirection;
   let warpFlashBlocked = state.warpFlashBlocked;
   if (warpFlashAlpha <= 0.001) {

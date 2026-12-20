@@ -10,11 +10,11 @@ import {
   distanceToHexEdge,
   getHexApothem,
   getHexNeighborInDirection,
-  getOppositeHexDirection,
   HEX_EDGE_BY_DIR,
   HEX_EDGE_DEFS,
   isPointInHex,
 } from '../simulation/hexMath';
+import { hashStringToSeed, SeededRng } from '../simulation/prng';
 import { resolveHighlightPosition } from '../simulation/scanner';
 import {
   getOutpostPosition,
@@ -24,7 +24,7 @@ import {
   resolveWaypointTarget,
   sectorKey,
 } from '../simulation/worldGen';
-import { formatUnits } from './utils';
+import { formatUnits, smoothstep } from './utils';
 
 export interface HudScreenRect {
   left: number;
@@ -428,6 +428,70 @@ export function drawHexBorderIndicators(
   }
 }
 
+interface WarpBurstRay {
+  angle: number;
+  cosA: number;
+  sinA: number;
+  innerFrac: number;
+  lengthFrac: number;
+  speedMult: number;
+  width: number;
+  alpha: number;
+  rgb: string;
+  isHero: boolean;
+}
+
+const WARP_RAY_RGBS = [
+  '224, 242, 254', // icy white-cyan
+  '125, 211, 252', // electric sky
+  '56, 189, 248', // hyper-cyan
+  '165, 243, 252', // bright aqua
+  '199, 210, 254', // subtle chromatic indigo-white
+] as const;
+
+function buildWarpBurstRays(): readonly WarpBurstRay[] {
+  const rng = new SeededRng(hashStringToSeed('SECTOR_WARP_BURST_V1'));
+  const rays: WarpBurstRay[] = [];
+  const count = 52;
+  const step = (Math.PI * 2) / count;
+  for (let i = 0; i < count; i++) {
+    const angle = i * step + rng.range(-step * 0.36, step * 0.36);
+    const isHero = i % 6 === 0;
+    rays.push({
+      angle,
+      cosA: Math.cos(angle),
+      sinA: Math.sin(angle),
+      innerFrac: rng.range(0.11, 0.25),
+      lengthFrac: isHero ? rng.range(0.46, 0.72) : rng.range(0.28, 0.56),
+      speedMult: rng.range(0.84, 1.36),
+      width: isHero ? rng.range(2.1, 3.0) : rng.range(1.05, 2.0),
+      alpha: isHero ? rng.range(0.62, 0.88) : rng.range(0.32, 0.64),
+      rgb: rng.pick(WARP_RAY_RGBS),
+      isHero,
+    });
+  }
+  return rays;
+}
+
+const WARP_BURST_RAYS = buildWarpBurstRays();
+
+/**
+ * Computes the brief camera FOV pull-out and elastic snap-in zoom multiplier during a sector warp.
+ * `warpFlashAlpha` decays from 1 -> 0 over the ceremonial jump window.
+ */
+export function computeWarpFovMultiplier(
+  warpFlashAlpha: number,
+  blocked: boolean,
+): number {
+  if (blocked || warpFlashAlpha <= 0.001) return 1;
+  const p = 1 - Math.max(0, Math.min(1, warpFlashAlpha));
+  // Immediate wide-angle FOV pull-back peaking near p = 0.10, followed by crisp snap-in overshoot near p = 0.50
+  const pullOut = -0.165 * Math.exp(-Math.pow((p - 0.1) / 0.16, 2));
+  const snapOvershoot = 0.042 * Math.exp(-Math.pow((p - 0.5) / 0.2, 2));
+  const endFade = 1 - smoothstep(0.84, 1.0, p);
+  return 1 + (pullOut + snapOvershoot) * endFade;
+}
+
 export function drawWarpEdgeFlash(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -438,37 +502,154 @@ export function drawWarpEdgeFlash(
 ): void {
   if (alpha <= 0.01 || !direction) return;
 
-  const rgb = blocked ? '245, 158, 11' : '56, 189, 248';
-  const peak = (blocked ? 0.42 : 0.36) * alpha;
-  const edgeSpan = Math.min(width, height) * 0.28;
+  // Preserve amber edge pulse when a sector boundary is blocked
+  if (blocked) {
+    const rgb = '245, 158, 11';
+    const peak = 0.42 * alpha;
+    const edgeSpan = Math.min(width, height) * 0.28;
+    const edge = HEX_EDGE_BY_DIR[direction];
 
-  const flashEdge: HexDirection = blocked
-    ? direction
-    : getOppositeHexDirection(direction);
-  const edge = HEX_EDGE_BY_DIR[flashEdge];
+    let grad: CanvasGradient;
+    if (direction === 'N') {
+      grad = ctx.createLinearGradient(0, 0, 0, edgeSpan);
+    } else if (direction === 'S') {
+      grad = ctx.createLinearGradient(0, height, 0, height - edgeSpan);
+    } else {
+      const startX = edge.nx > 0 ? width : 0;
+      const startY = edge.ny > 0 ? height : 0;
+      const diagSpan = edgeSpan * 1.35;
+      grad = ctx.createLinearGradient(
+        startX,
+        startY,
+        startX - edge.nx * diagSpan,
+        startY - edge.ny * diagSpan,
+      );
+    }
 
-  let grad: CanvasGradient;
-  if (flashEdge === 'N') {
-    grad = ctx.createLinearGradient(0, 0, 0, edgeSpan);
-  } else if (flashEdge === 'S') {
-    grad = ctx.createLinearGradient(0, height, 0, height - edgeSpan);
-  } else {
-    const startX = edge.nx > 0 ? width : 0;
-    const startY = edge.ny > 0 ? height : 0;
-    const diagSpan = edgeSpan * 1.35;
-    grad = ctx.createLinearGradient(
-      startX,
-      startY,
-      startX - edge.nx * diagSpan,
-      startY - edge.ny * diagSpan,
-    );
+    grad.addColorStop(0, `rgba(${rgb}, ${peak.toFixed(3)})`);
+    grad.addColorStop(1, `rgba(${rgb}, 0)`);
+
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+    return;
   }
 
-  grad.addColorStop(0, `rgba(${rgb}, ${peak.toFixed(3)})`);
-  grad.addColorStop(1, `rgba(${rgb}, 0)`);
+  // Ceremonial Sector Warp: directional radial warp-streak burst + expanding jump aperture ring
+  const clampedAlpha = Math.max(0, Math.min(1, alpha));
+  const progress = 1 - clampedAlpha;
+  const minDim = Math.min(width, height);
+  const diag = Math.hypot(width, height);
+  const edge = HEX_EDGE_BY_DIR[direction];
 
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, width, height);
+  // Subtle vanishing-point bias along the travel direction grounds the jump spatially
+  const cx = width * 0.5 + edge.nx * minDim * 0.075;
+  const cy = height * 0.5 + edge.ny * minDim * 0.075;
+
+  ctx.save();
+
+  // 1. Peripheral warp-tunnel bloom (keeps the central ship & new sector clearly legible)
+  const tunnelInnerR = minDim * (0.22 + progress * 0.26);
+  const tunnelOuterR = diag * 0.68;
+  const tunnelAlpha = Math.pow(clampedAlpha, 1.25) * 0.34;
+  if (tunnelAlpha > 0.005) {
+    const tunnelGrad = ctx.createRadialGradient(
+      cx,
+      cy,
+      tunnelInnerR,
+      cx,
+      cy,
+      tunnelOuterR,
+    );
+    tunnelGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+    tunnelGrad.addColorStop(
+      0.58,
+      `rgba(56, 189, 248, ${(tunnelAlpha * 0.42).toFixed(3)})`,
+    );
+    tunnelGrad.addColorStop(
+      0.86,
+      `rgba(125, 211, 252, ${(tunnelAlpha * 0.85).toFixed(3)})`,
+    );
+    tunnelGrad.addColorStop(
+      1,
+      `rgba(199, 210, 254, ${tunnelAlpha.toFixed(3)})`,
+    );
+    ctx.fillStyle = tunnelGrad;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  // 2. Radial warp-streak rays erupting outward around the viewport
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+  const burstEnv =
+    (0.76 + 0.24 * smoothstep(0.0, 0.08, progress)) *
+    Math.pow(clampedAlpha, 1.15);
+
+  if (burstEnv > 0.01) {
+    const lengthPulse =
+      (0.62 + 0.58 * Math.sin(Math.min(1, progress * 1.5) * Math.PI * 0.5)) *
+      (0.32 + 0.68 * clampedAlpha);
+
+    for (let i = 0; i < WARP_BURST_RAYS.length; i++) {
+      const ray = WARP_BURST_RAYS[i];
+      const rInner =
+        minDim * ray.innerFrac + diag * 0.34 * progress * ray.speedMult;
+      const streakLen = diag * ray.lengthFrac * lengthPulse;
+      const rOuter = rInner + streakLen;
+      if (rInner > diag * 0.82) continue;
+
+      const x0 = cx + ray.cosA * rInner;
+      const y0 = cy + ray.sinA * rInner;
+      const x1 = cx + ray.cosA * rOuter;
+      const y1 = cy + ray.sinA * rOuter;
+      const rayAlpha = ray.alpha * burstEnv;
+
+      if (ray.isHero) {
+        ctx.strokeStyle = `rgba(${ray.rgb}, ${(rayAlpha * 0.28).toFixed(3)})`;
+        ctx.lineWidth = ray.width * 2.5;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = `rgba(${ray.rgb}, ${(rayAlpha * 0.72).toFixed(3)})`;
+      ctx.lineWidth = ray.width;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+
+      // Luminous leading core along the outer half of each warp streak
+      const rMid = rInner + streakLen * 0.45;
+      ctx.strokeStyle = `rgba(240, 249, 255, ${(rayAlpha * 0.82).toFixed(3)})`;
+      ctx.lineWidth = Math.max(0.8, ray.width * 0.58);
+      ctx.beginPath();
+      ctx.moveTo(cx + ray.cosA * rMid, cy + ray.sinA * rMid);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    }
+  }
+
+  // 3. Expanding ceremonial jump-aperture shockwave ring
+  if (progress < 0.72) {
+    const ringP = progress / 0.72;
+    const ringAlpha = (1 - ringP) * (1 - ringP) * 0.56;
+    const ringR = minDim * 0.11 + diag * 0.54 * Math.pow(ringP, 0.72);
+
+    ctx.strokeStyle = `rgba(56, 189, 248, ${(ringAlpha * 0.42).toFixed(3)})`;
+    ctx.lineWidth = 7 * (1 - ringP * 0.5);
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(224, 242, 254, ${ringAlpha.toFixed(3)})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.restore();
 }
 
 export function drawWorldWaypointReticle(

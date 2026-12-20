@@ -13,6 +13,7 @@ import {
   ProcessedShipSprite,
   SHIP_SPRITE_DRAW_WIDTH,
 } from '../assets/shipSprites';
+import { smoothstep } from './utils';
 import {
   drawMiningBeam,
   drawMiningBeamEmitterFlare,
@@ -1290,10 +1291,15 @@ export function drawExhaustAndShip(
   ctx.translate(ship.x, ship.y);
   ctx.rotate(ship.angle);
 
-  // Subtle supercruise bow wave arc
-  if (ship.cruiseActive && ship.speed > 560) {
+  // Velocity-scaled supercruise bow-wave & wingtip slipstream ribbons
+  if ((ship.cruiseActive || ship.speed > 760) && ship.speed > 560) {
     const denom = Math.max(300, activeSpec.cruiseMaxSpeed - 560);
-    const alpha = Math.min(0.42, ((ship.speed - 560) / denom) * 0.42);
+    const cruiseGate = ship.cruiseActive ? 1 : smoothstep(760, 1080, ship.speed);
+    const baseRatio = Math.min(1, (ship.speed - 560) / denom) * cruiseGate;
+    const hyperRatio =
+      smoothstep(950, Math.max(1450, activeSpec.cruiseMaxSpeed), ship.speed) *
+      cruiseGate;
+    const pulse = 0.88 + 0.12 * Math.sin(worldTime * 19.5);
     const isHeavyCruiser = activeSpec.hullType === 'HEAVY_CRUISER';
     const bowRadius = isHeavyCruiser
       ? 46
@@ -1302,13 +1308,56 @@ export function drawExhaustAndShip(
         : activeSpec.hullType === 'AEGIS_CARTOGRAPHER'
           ? 32
           : 28;
-    ctx.strokeStyle = isHeavyCruiser
-      ? `rgba(74, 222, 128, ${alpha.toFixed(3)})`
-      : `rgba(125, 211, 252, ${alpha.toFixed(3)})`;
-    ctx.lineWidth = 2;
+    const primaryRgb = isHeavyCruiser ? '74, 222, 128' : '125, 211, 252';
+    const coreRgb = isHeavyCruiser ? '220, 252, 231' : '224, 242, 254';
+    const arcHalfSpan = 0.78 - hyperRatio * 0.14;
+
+    ctx.save();
+    ctx.lineCap = 'round';
+
+    // Soft outer bow-wave pressure halo
+    ctx.strokeStyle = `rgba(${primaryRgb}, ${(baseRatio * 0.24 * pulse).toFixed(3)})`;
+    ctx.lineWidth = 4.6 + hyperRatio * 2.4;
     ctx.beginPath();
-    ctx.arc(8, 0, bowRadius, -0.75, 0.75);
+    ctx.arc(8, 0, bowRadius + 1.5, -arcHalfSpan, arcHalfSpan);
     ctx.stroke();
+
+    // Crisp leading bow-wave shock arc
+    ctx.strokeStyle = `rgba(${coreRgb}, ${(Math.min(0.68, baseRatio * 0.44 + hyperRatio * 0.22) * pulse).toFixed(3)})`;
+    ctx.lineWidth = 1.8 + hyperRatio * 0.6;
+    ctx.beginPath();
+    ctx.arc(8, 0, bowRadius, -arcHalfSpan * 0.92, arcHalfSpan * 0.92);
+    ctx.stroke();
+
+    // High-speed slipstream ribbons peeling aft from port & starboard flanks past 1,000+ u/s
+    if (hyperRatio > 0.04) {
+      const flankY = bowRadius * 0.72;
+      const startX = 8 + bowRadius * 0.42;
+      const trailLen = 30 + hyperRatio * 46;
+      const shimmer = 0.82 + 0.18 * Math.sin(worldTime * 31.4);
+      const ribbonAlpha = hyperRatio * 0.36 * shimmer;
+
+      for (const side of [-1, 1] as const) {
+        const sy = side * flankY;
+        const grad = ctx.createLinearGradient(startX, sy, startX - trailLen, sy * 1.18);
+        grad.addColorStop(0, `rgba(${coreRgb}, ${(ribbonAlpha * 0.95).toFixed(3)})`);
+        grad.addColorStop(0.45, `rgba(${primaryRgb}, ${(ribbonAlpha * 0.55).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${primaryRgb}, 0)`);
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 1.15 + hyperRatio * 0.55;
+        ctx.beginPath();
+        ctx.moveTo(startX, sy);
+        ctx.quadraticCurveTo(
+          startX - trailLen * 0.45,
+          sy * 1.12,
+          startX - trailLen,
+          sy * 1.2,
+        );
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
   }
 
   // Hull-specific multi-port engine thruster plumes

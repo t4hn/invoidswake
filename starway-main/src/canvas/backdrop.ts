@@ -172,6 +172,20 @@ export interface GraveyardDebrisContext {
   intensity: number;
 }
 
+interface ForegroundDustMote {
+  x: number;
+  y: number;
+  parallaxFactor: number;
+  size: number;
+  baseAlpha: number;
+  streakWeight: number;
+  color: string;
+  cruiseColor: string;
+  driftVx: number;
+  driftVy: number;
+  twinklePhase: number;
+}
+
 interface NebulaLobe {
   xNorm: number; // [-0.8..1.8] relative to screen span
   yNorm: number;
@@ -248,6 +262,78 @@ const MAGNETAR_FLUX_RGBS = [
 ] as const;
 
 const BAND_STAR_TILE_LEN = 1800;
+const FOREGROUND_DUST_TILE = 960;
+
+const FOREGROUND_DUST_COLORS = [
+  '#CBD5E1',
+  '#E2E8F0',
+  '#BAE6FD',
+  '#94A3B8',
+] as const;
+
+const FOREGROUND_DUST_CRUISE_COLORS = [
+  '#E0F2FE',
+  '#BAE6FD',
+  '#7DD3FC',
+  '#F0F9FF',
+] as const;
+
+function buildForegroundDustMotes(): readonly ForegroundDustMote[] {
+  const rng = new SeededRng(hashStringToSeed('FOREGROUND_MICRO_DUST_V1'));
+  const motes: ForegroundDustMote[] = [];
+  const count = 52;
+  for (let i = 0; i < count; i++) {
+    motes.push({
+      x: rng.range(0, FOREGROUND_DUST_TILE),
+      y: rng.range(0, FOREGROUND_DUST_TILE),
+      // ~1.2x parallax with subtle depth stratification so foreground motes sweep past the ship
+      parallaxFactor: rng.range(1.12, 1.3),
+      size: rng.range(0.75, 1.5),
+      baseAlpha: rng.range(0.09, 0.2),
+      streakWeight: rng.range(0.76, 1.34),
+      color: rng.pick(FOREGROUND_DUST_COLORS),
+      cruiseColor: rng.pick(FOREGROUND_DUST_CRUISE_COLORS),
+      driftVx: rng.range(-3.6, 3.6),
+      driftVy: rng.range(-3.6, 3.6),
+      twinklePhase: rng.range(0, Math.PI * 2),
+    });
+  }
+  return motes;
+}
+
+const FOREGROUND_DUST_MOTES = buildForegroundDustMotes();
+
+export interface SupercruiseStreakProfile {
+  /** Normalized onset [0..1] for background star streaks (520 -> 1300 u/s). */
+  starStreak: number;
+  /** High-velocity supercruise escalation [0..1] as speed climbs past 1,000+ u/s. */
+  hyperStreak: number;
+  /** Foreground dust speed-line factor [0..1] (smooth onset from 620 u/s, dramatic past 1,000+ u/s). */
+  dustStreak: number;
+}
+
+/**
+ * Pure velocity-to-streak curve shared by parallax starfields and foreground micro-dust.
+ * Keeps maneuver speed crisp and makes crossing 1,000+ u/s in Supercruise feel dramatic.
+ */
+export function computeSupercruiseSpeedLineProfile(
+  speed: number,
+  cruiseActive: boolean,
+): SupercruiseStreakProfile {
+  if (speed <= 520 || (!cruiseActive && speed <= 720)) {
+    return { starStreak: 0, hyperStreak: 0, dustStreak: 0 };
+  }
+
+  // Smooth coast-down multiplier when cruise is disengaged while still moving fast
+  const cruiseGate = cruiseActive ? 1 : smoothstep(720, 1080, speed);
+  const starStreak = smoothstep(520, 1300, speed) * cruiseGate;
+  const hyperStreak = smoothstep(980, 2250, speed) * cruiseGate;
+  const dustOnset = smoothstep(620, 1040, speed) * 0.28;
+  const dustSurge = smoothstep(980, 2100, speed) * 0.72;
+  const dustStreak = Math.min(1, (dustOnset + dustSurge) * cruiseGate);
+
+  return { starStreak, hyperStreak, dustStreak };
+}
 
 function buildParallaxLayer(
   seedLabel: string,
@@ -1521,10 +1607,11 @@ export function drawParallaxStarfields(
   graveyardDebris: GraveyardDebrisContext | null = null,
 ): void {
   const speed = Math.hypot(shipVx, shipVy);
-  const streakScale =
-    !titleScreenMode && cruiseActive && speed > 520
-      ? Math.min(1, (speed - 520) / 1100)
-      : 0;
+  const streakProfile = titleScreenMode
+    ? { starStreak: 0, hyperStreak: 0, dustStreak: 0 }
+    : computeSupercruiseSpeedLineProfile(speed, cruiseActive);
+  const streakScale = streakProfile.starStreak;
+  const hyperStreak = streakProfile.hyperStreak;
 
   const bandIntensity = computeGalacticBandIntensity(backdrop);
   const farDensityFactor = smoothstep(0.33, 0.69, backdrop.density);
@@ -1758,14 +1845,44 @@ export function drawParallaxStarfields(
           if (finalAlpha <= 0.015) continue;
 
           if (streakScale > 0.04 && l >= 1 && maxLens < 0.25) {
-            ctx.globalAlpha = finalAlpha;
-            const stretch = streakScale * (l === 2 ? 0.022 : 0.011);
-            ctx.strokeStyle = starColor;
-            ctx.lineWidth = Math.max(1, star.size * 0.72);
-            ctx.beginPath();
-            ctx.moveTo(sx, sy);
-            ctx.lineTo(sx - shipVx * stretch, sy - shipVy * stretch);
-            ctx.stroke();
+            const stretch =
+              (streakScale * (l === 2 ? 0.024 : 0.011) +
+                hyperStreak * (l === 2 ? 0.022 : 0.008)) *
+              (l === 2 ? 1 : 0.92);
+            const tailX = sx - shipVx * stretch;
+            const tailY = sy - shipVy * stretch;
+            const streakColor =
+              l === 2 && hyperStreak > 0.35 && i % 3 === 0
+                ? '#BAE6FD'
+                : starColor;
+
+            ctx.lineCap = 'round';
+            if (l === 2 && hyperStreak > 0.08) {
+              // Sleek tapered two-segment streak: soft wake tail + bright leading star core
+              ctx.globalAlpha = finalAlpha * 0.44;
+              ctx.strokeStyle = streakColor;
+              ctx.lineWidth = Math.max(0.95, star.size * 0.62);
+              ctx.beginPath();
+              ctx.moveTo(sx, sy);
+              ctx.lineTo(tailX, tailY);
+              ctx.stroke();
+
+              ctx.globalAlpha = Math.min(1, finalAlpha * (0.9 + hyperStreak * 0.16));
+              ctx.strokeStyle = hyperStreak > 0.5 ? '#F0F9FF' : streakColor;
+              ctx.lineWidth = Math.max(1.15, star.size * 0.8);
+              ctx.beginPath();
+              ctx.moveTo(sx, sy);
+              ctx.lineTo(sx - shipVx * stretch * 0.38, sy - shipVy * stretch * 0.38);
+              ctx.stroke();
+            } else {
+              ctx.globalAlpha = finalAlpha;
+              ctx.strokeStyle = streakColor;
+              ctx.lineWidth = Math.max(1, star.size * 0.72);
+              ctx.beginPath();
+              ctx.moveTo(sx, sy);
+              ctx.lineTo(tailX, tailY);
+              ctx.stroke();
+            }
           } else if (
             maxLens > 0.16 &&
             lensBh &&
@@ -1855,6 +1972,119 @@ export function drawParallaxStarfields(
   }
   ctx.globalAlpha = 1;
   ctx.lineCap = 'butt';
+}
+
+/**
+ * Draws faint foreground micro-dust motes at ~1.2x parallax that stretch into sleek
+ * aerodynamic/relativistic speed-lines as Supercruise climbs past 1,000+ u/s.
+ * Rendered above world-space geometry and below HUD overlays for unmistakable depth & speed feel.
+ */
+export function drawForegroundMicroDust(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  backdrop: GalacticBackdropSample,
+  worldTime: number,
+  shipVx: number,
+  shipVy: number,
+  cruiseActive: boolean,
+  warpBurstAlpha: number = 0,
+): void {
+  const speed = Math.hypot(shipVx, shipVy);
+  const profile = computeSupercruiseSpeedLineProfile(speed, cruiseActive);
+  const dustStreak = Math.min(1, profile.dustStreak + warpBurstAlpha * 0.45);
+  const hyperStreak = Math.min(1, profile.hyperStreak + warpBurstAlpha * 0.55);
+
+  const dirX = speed > 1 ? shipVx / speed : 0;
+  const dirY = speed > 1 ? shipVy / speed : 0;
+  const speedCap = Math.min(speed, 3200);
+  // Base streak length grows subtly from 620 u/s and surges dramatically past 1,000+ u/s
+  const baseLineLen =
+    dustStreak > 0.01
+      ? (12 + (speedCap / 1000) * 28 + hyperStreak * 56) * dustStreak
+      : 0;
+
+  const tile = FOREGROUND_DUST_TILE;
+  const globalCamX = backdrop.globalCamX;
+  const globalCamY = backdrop.globalCamY;
+  const centerX = width * 0.5;
+  const centerY = height * 0.5;
+  const cullPad = Math.max(24, baseLineLen + 20);
+
+  ctx.save();
+  ctx.lineCap = 'round';
+
+  for (let i = 0; i < FOREGROUND_DUST_MOTES.length; i++) {
+    const mote = FOREGROUND_DUST_MOTES[i];
+    const baseX = positiveMod(
+      mote.x + worldTime * mote.driftVx - globalCamX * mote.parallaxFactor,
+      tile,
+    );
+    const baseY = positiveMod(
+      mote.y + worldTime * mote.driftVy - globalCamY * mote.parallaxFactor,
+      tile,
+    );
+    const startX = baseX > tile - cullPad ? baseX - tile : baseX;
+    const startY = baseY > tile - cullPad ? baseY - tile : baseY;
+
+    const shimmer = 0.85 + 0.15 * Math.sin(worldTime * 1.9 + mote.twinklePhase);
+    const alpha = Math.min(
+      0.58,
+      (mote.baseAlpha + dustStreak * 0.19 + hyperStreak * 0.14) * shimmer,
+    );
+    if (alpha <= 0.015) continue;
+
+    for (let sx = startX; sx < width + cullPad; sx += tile) {
+      for (let sy = startY; sy < height + cullPad; sy += tile) {
+        if (sx < -cullPad || sy < -cullPad) continue;
+
+        // Keep a clean breathing aperture around the ship at screen center
+        const distCenter = Math.hypot(sx - centerX, sy - centerY);
+        const centerFade = smoothstep(28, 86, distCenter);
+        if (centerFade <= 0.02) continue;
+
+        const finalAlpha = alpha * centerFade;
+
+        if (baseLineLen > 3.5 && speed > 520) {
+          const len = Math.min(148, baseLineLen * mote.streakWeight);
+          const tailX = sx - dirX * len;
+          const tailY = sy - dirY * len;
+          const midX = sx - dirX * len * 0.36;
+          const midY = sy - dirY * len * 0.36;
+          const lineColor = hyperStreak > 0.25 ? mote.cruiseColor : mote.color;
+
+          // Full-length faint aerodynamic wake
+          ctx.globalAlpha = finalAlpha * 0.42;
+          ctx.strokeStyle = lineColor;
+          ctx.lineWidth = Math.max(0.75, mote.size * 0.65);
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(tailX, tailY);
+          ctx.stroke();
+
+          // Crisp luminous leading speed-line core
+          ctx.globalAlpha = Math.min(0.85, finalAlpha * (0.95 + hyperStreak * 0.25));
+          ctx.strokeStyle = hyperStreak > 0.55 ? '#F0F9FF' : lineColor;
+          ctx.lineWidth = Math.max(0.95, mote.size * 0.85);
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(midX, midY);
+          ctx.stroke();
+        } else {
+          // Subtle ambient micro-dust mote at maneuver speeds
+          ctx.globalAlpha = finalAlpha;
+          ctx.fillStyle = mote.color;
+          ctx.beginPath();
+          ctx.arc(sx, sy, mote.size * 0.72, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  }
+
+  ctx.globalAlpha = 1;
+  ctx.lineCap = 'butt';
+  ctx.restore();
 }
 
 export function drawCoordinateGridAndBounds(

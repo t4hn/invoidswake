@@ -21,6 +21,7 @@ import {
   buildPhenomenaBleedContext,
   drawBioluminescentSporeDrift,
   drawCoordinateGridAndBounds,
+  drawForegroundMicroDust,
   drawMidgroundPhenomenaBleed,
   drawMilkyWayBand,
   drawMilkyWayBandStars,
@@ -38,6 +39,7 @@ import { drawSpaceborneEcosystem } from './ecology';
 import { drawMiningBeam, drawMiningPickupReadouts } from './mining';
 import { drawOrbitalOutpost } from './outpost';
 import {
+  computeWarpFovMultiplier,
   drawHexBorderIndicators,
   drawOffscreenTargetIndicator,
   drawScannerPulsesAndBrackets,
@@ -196,7 +198,12 @@ export function renderUniverse(
   let flightCamX = state.ship.x;
   let flightCamY = state.ship.y;
   const mobileScale = cssWidth < 640 ? 0.78 : 1.0;
-  const flightZoom = state.cameraZoom * mobileScale;
+  const warpFovMult = computeWarpFovMultiplier(
+    state.warpFlashAlpha,
+    state.warpFlashBlocked,
+  );
+  const flightZoom =
+    state.cameraZoom * mobileScale * (1 + (warpFovMult - 1) * flightVisibility);
 
   if (!isPureShowcase) {
     if (state.cameraShake > 0.05) {
@@ -493,6 +500,24 @@ export function renderUniverse(
   }
 
   ctx.restore();
+
+  // 3b. Foreground micro-dust motes (~1.2x parallax) & velocity-scaled supercruise speed-lines
+  if (!isPureShowcase && flightVisibility > 0.02) {
+    ctx.save();
+    ctx.globalAlpha = flightVisibility;
+    drawForegroundMicroDust(
+      ctx,
+      cssWidth,
+      cssHeight,
+      galacticBackdrop,
+      state.worldTime,
+      state.ship.vx,
+      state.ship.vy,
+      state.ship.cruiseActive,
+      state.warpFlashBlocked ? 0 : state.warpFlashAlpha,
+    );
+    ctx.restore();
+  }
 
   // 4. Screen-space navigation cues (hidden in Title Showcase Mode, faded in smoothly on launch)
   if (guideFade > 0.01) {

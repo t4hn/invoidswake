@@ -1,4 +1,4 @@
-import { MutableRefObject, RefObject, useEffect } from 'react';
+import { Dispatch, MutableRefObject, RefObject, SetStateAction, useEffect } from 'react';
 import {
   getDockedOutpostScreenBounds,
   renderUniverse,
@@ -17,6 +17,7 @@ import {
   buildCockpitSnapshot,
   CockpitSnapshot,
   GameScreen,
+  reconcileCockpitSnapshot,
 } from './cockpitSnapshot';
 import { FrameEventContext } from './useAudioSync';
 import { ViewportSize } from './useCanvasResize';
@@ -51,7 +52,7 @@ export interface UseGameLoopParams {
   titleTransitionRef: MutableRefObject<TitleTransitionState>;
   overlayRefs: OverlayOpenRefs;
   setScreen: (screen: GameScreen) => void;
-  setCockpit: (snapshot: CockpitSnapshot) => void;
+  setCockpit: Dispatch<SetStateAction<CockpitSnapshot>>;
   scheduleAutoSave: (stateOverride?: UniverseState) => void;
   processFrameEvents: (state: UniverseState, ctx: FrameEventContext) => void;
 }
@@ -93,6 +94,10 @@ export function useGameLoop({
     let lastTimestamp = performance.now();
     let cockpitTimer = 0;
     let saveTimer = 0;
+    let lastRenderedState: UniverseState | null = null;
+    let lastRenderedWidth = 0;
+    let lastRenderedHeight = 0;
+    let lastRenderedOptionsKey = '';
 
     const tick = (now: number) => {
       const rawDt = (now - lastTimestamp) / 1000;
@@ -269,47 +274,73 @@ export function useGameLoop({
         overlayActive,
       });
 
-      // Draw frame directly to canvas (unobstructed full screen: topHudHeight = 10)
-      const canvas = canvasRef.current;
-      if (canvas) {
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          const { width, height } = viewportSizeRef.current;
-          renderUniverse(ctx, nextState, width, height, {
-            titleScreenMode: titleShowcaseBlend >= 0.995,
-            titleShowcaseBlend,
-            topHudHeight: 10,
-            showGridGuides: optionsRef.current.showGridGuides,
-            showOrbitalPaths: optionsRef.current.showOrbitalPaths,
-            showEdgeIndicators: optionsRef.current.showEdgeIndicators,
-          });
+      // Draw frame directly to canvas (skip when an opaque full-screen modal covers the viewport,
+      // or when a translucent modal pauses simulation and nothing visible has changed)
+      const opaqueModalActive =
+        isPlaying &&
+        (mapOpenRef.current ||
+          systemMapActive ||
+          scannerActive ||
+          logbookOpenRef.current ||
+          cargoOpenRef.current);
 
-          // Keep the interactive Frontier Outpost hit-target synced to its live screen position while docked
-          const outpostBtn = outpostHitBtnRef.current;
-          if (outpostBtn) {
-            const bounds =
-              controlsActive && nextState.ship.isDocked
-                ? getDockedOutpostScreenBounds(nextState, width, height)
-                : null;
-            if (bounds) {
-              const size = Math.round(bounds.radius * 2);
-              outpostBtn.style.width = `${size}px`;
-              outpostBtn.style.height = `${size}px`;
-              outpostBtn.style.transform = `translate3d(${Math.round(bounds.x - bounds.radius)}px, ${Math.round(bounds.y - bounds.radius)}px, 0)`;
-              outpostBtn.style.pointerEvents = 'auto';
-            } else {
-              outpostBtn.style.transform = 'translate3d(-9999px, -9999px, 0)';
-              outpostBtn.style.pointerEvents = 'none';
-            }
+      const canvas = canvasRef.current;
+      if (canvas && !opaqueModalActive) {
+        const { width, height } = viewportSizeRef.current;
+        const opts = optionsRef.current;
+        const optionsKey = `${opts.showGridGuides ? 1 : 0}${opts.showOrbitalPaths ? 1 : 0}${opts.showEdgeIndicators ? 1 : 0}:${opts.uiTheme}`;
+        const shouldRenderCanvas =
+          !isPlaying ||
+          !overlayActive ||
+          nextState !== lastRenderedState ||
+          width !== lastRenderedWidth ||
+          height !== lastRenderedHeight ||
+          optionsKey !== lastRenderedOptionsKey;
+
+        if (shouldRenderCanvas) {
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            renderUniverse(ctx, nextState, width, height, {
+              titleScreenMode: titleShowcaseBlend >= 0.995,
+              titleShowcaseBlend,
+              topHudHeight: 10,
+              showGridGuides: opts.showGridGuides,
+              showOrbitalPaths: opts.showOrbitalPaths,
+              showEdgeIndicators: opts.showEdgeIndicators,
+            });
+            lastRenderedState = nextState;
+            lastRenderedWidth = width;
+            lastRenderedHeight = height;
+            lastRenderedOptionsKey = optionsKey;
+          }
+        }
+
+        // Keep the interactive Frontier Outpost hit-target synced to its live screen position while docked
+        const outpostBtn = outpostHitBtnRef.current;
+        if (outpostBtn) {
+          const bounds =
+            controlsActive && nextState.ship.isDocked
+              ? getDockedOutpostScreenBounds(nextState, width, height)
+              : null;
+          if (bounds) {
+            const size = Math.round(bounds.radius * 2);
+            outpostBtn.style.width = `${size}px`;
+            outpostBtn.style.height = `${size}px`;
+            outpostBtn.style.transform = `translate3d(${Math.round(bounds.x - bounds.radius)}px, ${Math.round(bounds.y - bounds.radius)}px, 0)`;
+            outpostBtn.style.pointerEvents = 'auto';
+          } else {
+            outpostBtn.style.transform = 'translate3d(-9999px, -9999px, 0)';
+            outpostBtn.style.pointerEvents = 'none';
           }
         }
       }
 
-      // Throttled HUD snapshot (~15Hz) + debounced periodic flight auto-save (~10s)
+      // Throttled HUD snapshot (~15Hz) with value-equality bailout + debounced periodic flight auto-save (~10s)
       cockpitTimer += dt;
       if (isPlaying && !overlayActive && cockpitTimer >= 0.066) {
         cockpitTimer = 0;
-        setCockpit(buildCockpitSnapshot(nextState));
+        const nextSnapshot = buildCockpitSnapshot(nextState);
+        setCockpit((prev) => reconcileCockpitSnapshot(prev, nextSnapshot));
       }
 
       saveTimer += dt;
@@ -342,6 +373,7 @@ export function useGameLoop({
     mapOpenRef,
     systemMapOpenRef,
     galaxyModalOpenRef,
+    adminConsoleOpenRef,
     setScreen,
     setCockpit,
     scheduleAutoSave,

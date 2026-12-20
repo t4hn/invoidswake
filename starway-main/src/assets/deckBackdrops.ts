@@ -1,9 +1,9 @@
-import bridgeDeckSrc from './decks/bridge.jpg';
-import crewQuartersDeckSrc from './decks/crew-quarters.jpg';
-import powerCoreDeckSrc from './decks/power-core.jpg';
-import refineryDeckSrc from './decks/refinery.jpg';
-import repairUpgradeDeckSrc from './decks/repair-upgrade.jpg';
-import storageDeckSrc from './decks/storage.jpg';
+import bridgeDeckSrc from './decks/bridge.webp';
+import crewQuartersDeckSrc from './decks/crew-quarters.webp';
+import powerCoreDeckSrc from './decks/power-core.webp';
+import refineryDeckSrc from './decks/refinery.webp';
+import repairUpgradeDeckSrc from './decks/repair-upgrade.webp';
+import storageDeckSrc from './decks/storage.webp';
 import { StationDeckLevelId } from '../types/universe';
 
 /**

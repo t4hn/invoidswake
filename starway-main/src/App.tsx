@@ -4,11 +4,7 @@
  */
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { preloadAllShipSprites } from './assets/shipSprites';
-
-if (typeof window !== 'undefined') {
-  preloadAllShipSprites();
-}
+import { preloadShipSprite } from './assets/shipSprites';
 import type { DrawerView } from './components/AppDrawer';
 import { FlightHudOverlays } from './components/FlightHudOverlays';
 import { MinimapRadar } from './components/MinimapRadar';
@@ -1166,6 +1162,11 @@ export default function App() {
   );
   const titleActiveShipSpec = getShipSpec(titleActiveShip.hullType);
 
+  // Preload only the active ship sprite on boot/swap; other hulls load lazily on demand
+  useEffect(() => {
+    void preloadShipSprite(titleActiveShip.hullType, titleActiveShip.liveryId);
+  }, [titleActiveShip.hullType, titleActiveShip.liveryId]);
+
   return (
     <div
       ref={containerRef}
@@ -1207,6 +1208,7 @@ export default function App() {
               showBioSignatures={radarSettings.showBioSignatures}
               showPhenomena={radarSettings.showPhenomena}
               emInterferenceActive={cockpit.emInterferenceActive}
+              uiTheme={uiTheme}
               onOpenSystemMap={handleOpenSystemMap}
             />
           )}

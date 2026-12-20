@@ -1,8 +1,8 @@
-import aegisCartographerSrc from './aegis-cartographer.png';
-import atlasFreighterSrc from './atlas-freighter.png';
-import heavyCruiserSrc from './heavy-cruiser.png';
-import heliosSurveyorSrc from './helios-surveyor.png';
-import vanguardDartSrc from './vanguard-dart.png';
+import aegisCartographerSrc from './aegis-cartographer.webp';
+import atlasFreighterSrc from './atlas-freighter.webp';
+import heavyCruiserSrc from './heavy-cruiser.webp';
+import heliosSurveyorSrc from './helios-surveyor.webp';
+import vanguardDartSrc from './vanguard-dart.webp';
 import { ShipHullType, ShipLiveryId } from '../types/universe';
 import {
   DEFAULT_SHIP_LIVERY_ID,

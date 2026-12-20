@@ -47,7 +47,7 @@ const MiningBeamIcon: React.FC<{ className?: string }> = ({ className }) => (
   </svg>
 );
 
-export const TouchControls: React.FC<TouchControlsProps> = ({
+export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
   enabled,
   joystickSide,
   isDocked,
@@ -704,4 +704,4 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
       </div>
     </div>
   );
-};
+});

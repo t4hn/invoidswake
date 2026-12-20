@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Zap } from 'lucide-react';
-import { UniverseState } from '../types/universe';
+import { UiThemeId, UniverseState } from '../types/universe';
 import { drawShipHullMiniSilhouette } from '../canvas/renderer';
 import {
   getCurrentSector,
@@ -18,11 +18,7 @@ import {
   getShipBioRadarRange,
   getShipRadarRange,
 } from '../simulation/ships';
-import {
-  DEFAULT_UI_THEME,
-  getUiThemeDef,
-  isValidUiThemeId,
-} from '../simulation/themes';
+import { DEFAULT_UI_THEME, getUiThemeDef } from '../simulation/themes';
 import {
   getAsteroidTransform,
   getMoonPosition,
@@ -41,19 +37,23 @@ export interface MinimapRadarProps {
   showBioSignatures: boolean;
   showPhenomena: boolean;
   emInterferenceActive?: boolean;
+  uiTheme?: UiThemeId;
   onOpenSystemMap: () => void;
 }
 
+const MINIMAP_FRAME_INTERVAL_MS = 33;
+
 /**
  * Compact translucent circular corner Minimap Radar.
- * Driven by its own lightweight rAF loop reading live UniverseState (zero React re-renders).
+ * Driven by a throttled (~30Hz) rAF loop reading live UniverseState (zero React re-renders).
  */
-export const MinimapRadar: React.FC<MinimapRadarProps> = ({
+export const MinimapRadar: React.FC<MinimapRadarProps> = React.memo(({
   getLiveState,
   showOutpostAndWaypoints,
   showBioSignatures,
   showPhenomena,
   emInterferenceActive = false,
+  uiTheme = DEFAULT_UI_THEME,
   onOpenSystemMap,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -64,15 +64,21 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = ({
   showBioRef.current = showBioSignatures;
   const showPhenomenaRef = useRef<boolean>(showPhenomena);
   showPhenomenaRef.current = showPhenomena;
+  const activeThemeRef = useRef(getUiThemeDef(uiTheme));
+  activeThemeRef.current = getUiThemeDef(uiTheme);
 
   useEffect(() => {
     const wrap = wrapRef.current;
     const canvas = canvasRef.current;
     if (!wrap || !canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
 
     let size = 104;
     let rafResize: number | null = null;
     let rafDraw = 0;
+    let lastDrawMs = 0;
+    let forceDraw = true;
 
     const syncSize = () => {
       const rect = wrap.getBoundingClientRect();
@@ -82,6 +88,7 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = ({
       if (canvas.width !== px || canvas.height !== px) {
         canvas.width = px;
         canvas.height = px;
+        forceDraw = true;
       }
     };
 
@@ -97,9 +104,15 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = ({
     const ro = new ResizeObserver(scheduleResize);
     ro.observe(wrap);
 
-    const draw = () => {
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
+    const draw = (now: number) => {
+      if (!forceDraw && now - lastDrawMs < MINIMAP_FRAME_INTERVAL_MS) {
+        rafDraw = window.requestAnimationFrame(draw);
+        return;
+      }
+      lastDrawMs = now;
+      forceDraw = false;
+
+      {
         const state = getLiveState();
         const activeSpec = getActiveShipSpec(
           state.hangarShips,
@@ -126,13 +139,7 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = ({
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, size, size);
 
-        const rawThemeAttr =
-          typeof document !== 'undefined'
-            ? document.documentElement.getAttribute('data-ui-theme')
-            : null;
-        const activeTheme = getUiThemeDef(
-          isValidUiThemeId(rawThemeAttr) ? rawThemeAttr : DEFAULT_UI_THEME,
-        );
+        const activeTheme = activeThemeRef.current;
 
         // Translucent dark circular radar dish (nested inside outer Shield/Hull arcs)
         ctx.save();
@@ -838,4 +845,4 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = ({
       )}
     </div>
   );
-};
+});

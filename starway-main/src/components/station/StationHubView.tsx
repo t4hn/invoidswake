@@ -29,6 +29,7 @@ import {
   getShipCargoCapacity,
   getShipTotalUnits,
 } from '../../simulation/inventory';
+import { InventoryCategoryIcon } from '../shared/InventoryCategoryIcon';
 import {
   formatRefineryDuration,
   getAvailableStationItemCount,
@@ -733,13 +734,23 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
           return (
             <span
               key={mat.itemId}
-              className={`px-2 py-0.5 rounded-md border font-mono text-[10px] tabular-nums ${
+              className={`px-2 py-0.5 rounded-md border font-mono text-[10px] tabular-nums inline-flex items-center gap-1.5 ${
                 ok
                   ? 'border-emerald-500/45 bg-emerald-950/45 text-emerald-200'
                   : 'border-rose-500/45 bg-rose-950/50 text-rose-200'
               }`}
             >
-              {def?.name ?? mat.itemId}: {owned}/{mat.quantity}
+              {def && (
+                <InventoryCategoryIcon
+                  itemId={mat.itemId}
+                  category={def.category}
+                  color={def.accentColor}
+                  className="w-3 h-3 shrink-0"
+                />
+              )}
+              <span>
+                {def?.name ?? mat.itemId}: {owned}/{mat.quantity}
+              </span>
             </span>
           );
         })}

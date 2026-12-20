@@ -40,6 +40,19 @@ interface CachedComet {
   driftPhase: number;
 }
 
+interface DerelictDebrisChunk {
+  orbitRadius: number;
+  orbitAngle: number;
+  orbitSpeed: number;
+  spinAngle: number;
+  spinSpeed: number;
+  points: Vec2[];
+  fillColor: string;
+  edgeColor: string;
+  isGirder: boolean;
+  alpha: number;
+}
+
 interface GasBandFeature {
   yNorm: number;
   thickness: number;
@@ -98,6 +111,556 @@ const beltRockCache = new Map<number, CachedBeltRock[]>();
 const asteroidShapeCache = new Map<number, Vec2[]>();
 const planetSurfaceCache = new Map<number, PlanetSurfaceFeatures>();
 const cometClusterCache = new Map<number, CachedComet[]>();
+const derelictDebrisCache = new Map<number, DerelictDebrisChunk[]>();
+
+function getDerelictDebrisChunks(seed: number, radius: number): DerelictDebrisChunk[] {
+  const cacheKey = (seed ^ Math.round(radius * 100)) >>> 0;
+  const existing = derelictDebrisCache.get(cacheKey);
+  if (existing) return existing;
+
+  const rng = new SeededRng((seed ^ 0x57524543) >>> 0);
+  const chunks: DerelictDebrisChunk[] = [];
+  const fillColors = ['#475569', '#334155', '#57534E', '#3F3F46', '#292524'];
+  const edgeColors = ['#94A3B8', '#CBD5E1', '#D97706', '#A8A29E'];
+  const count = 13;
+
+  for (let i = 0; i < count; i++) {
+    const isGirder = i % 4 === 0;
+    const isMajorChunk = i < 3;
+    const orbitRadius = radius * (isMajorChunk ? rng.range(1.08, 1.48) : rng.range(1.15, 2.25));
+    const orbitAngle = (i / count) * Math.PI * 2 + rng.range(-0.35, 0.35);
+    const orbitDir = i % 3 === 0 ? -1 : 1;
+    const orbitSpeed = orbitDir * rng.range(0.055, 0.19);
+    const spinSpeed = rng.range(-1.15, 1.15);
+
+    const points: Vec2[] = [];
+    if (isGirder) {
+      const halfL = radius * rng.range(0.14, 0.28);
+      const halfW = Math.max(1.2, radius * rng.range(0.035, 0.055));
+      points.push(
+        { x: -halfL, y: -halfW },
+        { x: halfL, y: -halfW * 0.85 },
+        { x: halfL * 0.92, y: halfW },
+        { x: -halfL, y: halfW * 0.9 },
+      );
+    } else {
+      const verts = isMajorChunk ? 5 : 4;
+      const baseSize = radius * (isMajorChunk ? rng.range(0.16, 0.25) : rng.range(0.075, 0.15));
+      for (let v = 0; v < verts; v++) {
+        const a = (v / verts) * Math.PI * 2 + rng.range(-0.26, 0.26);
+        const rad = baseSize * rng.range(0.58, 1.18);
+        points.push({ x: Math.cos(a) * rad, y: Math.sin(a) * rad });
+      }
+    }
+
+    chunks.push({
+      orbitRadius,
+      orbitAngle,
+      orbitSpeed,
+      spinAngle: rng.range(0, Math.PI * 2),
+      spinSpeed,
+      points,
+      fillColor: rng.pick(fillColors),
+      edgeColor: rng.pick(edgeColors),
+      isGirder,
+      alpha: isMajorChunk ? rng.range(0.82, 0.96) : rng.range(0.55, 0.86),
+    });
+  }
+
+  derelictDebrisCache.set(cacheKey, chunks);
+  return chunks;
+}
+
+/**
+ * Slow-blinking amber distress beacon envelope [0..1] (2.8s cadence with twin pulse).
+ */
+export function computeDistressBeaconIntensity(
+  worldTime: number,
+  pulseOffset: number,
+): number {
+  const period = 2.8;
+  const phase = (((worldTime + pulseOffset * 1.7) % period) + period) % period;
+  // Crisp twin amber distress flash followed by a quiet dark interval
+  if (phase < 0.24) {
+    return Math.sin((phase / 0.24) * Math.PI);
+  }
+  if (phase >= 0.42 && phase < 0.62) {
+    return Math.sin(((phase - 0.42) / 0.2) * Math.PI) * 0.82;
+  }
+  return 0.08;
+}
+
+export interface FuseTelegraphProfile {
+  progress: number;
+  arcCount: number;
+  arcReachScale: number;
+  ventGlowRadiusScale: number;
+  tremorPx: number;
+  isArmedScuttle: boolean;
+}
+
+/**
+ * Escalating in-world fuse danger profile for UNSTABLE_CORE and ARMED_SCUTTLE salvages.
+ */
+export function computeFuseTelegraphProfile(
+  fuse: ActiveSalvageFuse,
+): FuseTelegraphProfile {
+  const progress = Math.max(
+    0,
+    Math.min(1, fuse.elapsed / Math.max(0.1, fuse.duration)),
+  );
+  const isArmedScuttle = fuse.hazardKind === 'ARMED_SCUTTLE';
+  return {
+    progress,
+    arcCount: 3 + Math.floor(progress * 4),
+    arcReachScale: 0.95 + progress * 0.95,
+    ventGlowRadiusScale: 0.68 + progress * 0.88,
+    tremorPx: 0.55 + progress * 2.45,
+    isArmedScuttle,
+  };
+}
+
+/**
+ * Renders dramatic in-world fuse telegraphing directly on a destabilizing salvage POI:
+ * venting reactor meltdown glow, directional plasma gas jets, and crackling multi-segment plasma arcs.
+ */
+function drawActiveFuseWreckTelegraph(
+  ctx: CanvasRenderingContext2D,
+  r: number,
+  fuse: ActiveSalvageFuse,
+  worldTime: number,
+  invZoom: number,
+  seed: number,
+): void {
+  const profile = computeFuseTelegraphProfile(fuse);
+  const { progress, arcCount, arcReachScale, ventGlowRadiusScale, isArmedScuttle } =
+    profile;
+
+  const coreRgb = isArmedScuttle ? '255, 228, 230' : '255, 247, 237';
+  const midRgb = isArmedScuttle ? '251, 113, 133' : '251, 146, 60';
+  const outerRgb = isArmedScuttle ? '225, 29, 72' : '234, 88, 12';
+  const flicker =
+    0.76 + 0.24 * Math.sin(worldTime * (18 + progress * 28) + seed * 0.37);
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+
+  // 1. Venting reactor core meltdown bloom erupting from the hull breach
+  const glowR = r * ventGlowRadiusScale * (0.94 + flicker * 0.14);
+  const glowGrad = ctx.createRadialGradient(0, 0, r * 0.06, 0, 0, glowR);
+  glowGrad.addColorStop(
+    0,
+    `rgba(${coreRgb}, ${(Math.min(0.95, (0.58 + progress * 0.38) * flicker)).toFixed(3)})`,
+  );
+  glowGrad.addColorStop(
+    0.34,
+    `rgba(${midRgb}, ${((0.46 + progress * 0.34) * flicker).toFixed(3)})`,
+  );
+  glowGrad.addColorStop(
+    0.72,
+    `rgba(${outerRgb}, ${((0.18 + progress * 0.22) * flicker).toFixed(3)})`,
+  );
+  glowGrad.addColorStop(1, `rgba(${outerRgb}, 0)`);
+  ctx.fillStyle = glowGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, glowR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2. Directional superheated plasma venting jets shooting out from the breach seam
+  const ventCount = 2 + (progress > 0.35 ? 1 : 0) + (progress > 0.7 ? 1 : 0);
+  for (let v = 0; v < ventCount; v++) {
+    const baseAngle =
+      (v === 0 ? -Math.PI * 0.52 : v === 1 ? Math.PI * 0.48 : v === 2 ? -0.18 : Math.PI + 0.22) +
+      Math.sin(worldTime * 4.5 + v * 2.1 + seed) * 0.12;
+    const jetLen =
+      r *
+      (0.58 + progress * 0.78) *
+      (0.82 + 0.18 * Math.sin(worldTime * (26 + v * 7) + seed));
+    const halfSpread = 0.14 + progress * 0.08;
+    const cosA = Math.cos(baseAngle);
+    const sinA = Math.sin(baseAngle);
+    const ex = cosA * jetLen;
+    const ey = sinA * jetLen;
+
+    const jetGrad = ctx.createLinearGradient(0, 0, ex, ey);
+    jetGrad.addColorStop(0, `rgba(${coreRgb}, ${(0.72 * flicker).toFixed(3)})`);
+    jetGrad.addColorStop(0.45, `rgba(${midRgb}, ${(0.42 * flicker).toFixed(3)})`);
+    jetGrad.addColorStop(1, `rgba(${outerRgb}, 0)`);
+    ctx.fillStyle = jetGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(
+      Math.cos(baseAngle - halfSpread) * jetLen,
+      Math.sin(baseAngle - halfSpread) * jetLen,
+    );
+    ctx.lineTo(
+      Math.cos(baseAngle + halfSpread) * jetLen,
+      Math.sin(baseAngle + halfSpread) * jetLen,
+    );
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // 3. Crackling multi-segment jagged plasma arcs snapping across the wreck
+  // Step time in fast discrete ticks so arcs snap/crackle like real high-voltage plasma
+  const crackleTick = Math.floor(worldTime * (14 + progress * 18));
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  for (let a = 0; a < arcCount; a++) {
+    const arcSeed = (seed * 31 + crackleTick * 17 + a * 131) >>> 0;
+    const h1 = Math.sin(arcSeed * 12.9898) * 43758.5453;
+    const frac1 = h1 - Math.floor(h1);
+    const startAngle = (a / arcCount) * Math.PI * 2 + (frac1 - 0.5) * 0.95;
+    const reach = r * arcReachScale * (0.72 + frac1 * 0.42);
+    const segments = 4;
+
+    const pts: Vec2[] = [
+      { x: Math.cos(startAngle) * r * 0.12, y: Math.sin(startAngle) * r * 0.12 },
+    ];
+    const perpX = -Math.sin(startAngle);
+    const perpY = Math.cos(startAngle);
+
+    for (let s = 1; s <= segments; s++) {
+      const t = s / segments;
+      const segHash = Math.sin((arcSeed + s * 59) * 78.233) * 43758.5453;
+      const jitter = (segHash - Math.floor(segHash) - 0.5) * 2;
+      const lateral = jitter * r * (0.28 + progress * 0.18) * Math.sin(t * Math.PI);
+      const dist = r * 0.12 + (reach - r * 0.12) * t;
+      pts.push({
+        x: Math.cos(startAngle) * dist + perpX * lateral,
+        y: Math.sin(startAngle) * dist + perpY * lateral,
+      });
+    }
+
+    // Wide outer plasma halo stroke
+    ctx.strokeStyle = `rgba(${midRgb}, ${(0.42 + progress * 0.34).toFixed(3)})`;
+    ctx.lineWidth = (3.6 + progress * 2.2) * invZoom;
+    ctx.beginPath();
+    for (let p = 0; p < pts.length; p++) {
+      if (p === 0) ctx.moveTo(pts[p].x, pts[p].y);
+      else ctx.lineTo(pts[p].x, pts[p].y);
+    }
+    ctx.stroke();
+
+    // Razor-sharp white-hot core filament
+    ctx.strokeStyle = `rgba(${coreRgb}, ${(0.82 + progress * 0.18).toFixed(3)})`;
+    ctx.lineWidth = (1.25 + progress * 0.5) * invZoom;
+    ctx.beginPath();
+    for (let p = 0; p < pts.length; p++) {
+      if (p === 0) ctx.moveTo(pts[p].x, pts[p].y);
+      else ctx.lineTo(pts[p].x, pts[p].y);
+    }
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Draws a detailed fractured derelict starship (broken fore & aft halves, exposed girders,
+ * scorched armor seams, dead thrusters, orbiting tumbling scrap chunks, & amber distress beacon).
+ */
+function drawDerelictWreckHullAndDebris(
+  ctx: CanvasRenderingContext2D,
+  poi: DeepSpacePoiData,
+  r: number,
+  worldTime: number,
+  invZoom: number,
+  isLooted: boolean,
+  activeFuse: ActiveSalvageFuse | null,
+): void {
+  const chunks = getDerelictDebrisChunks(poi.seed, r);
+  const hullVariant = Math.abs(poi.seed) % 2; // 0 = Bulk Freighter, 1 = Survey Corvette
+  const driftBreath = Math.sin(worldTime * 0.42 + poi.pulseOffset) * r * 0.045;
+  const tiltBreath = Math.sin(worldTime * 0.28 + poi.seed) * 0.035;
+
+  // 1. Orbiting tumbling scrap chunks & sheared girders around the wreck
+  ctx.save();
+  for (let i = 0; i < chunks.length; i++) {
+    const c = chunks[i];
+    const orbA = c.orbitAngle + worldTime * c.orbitSpeed;
+    const cx = Math.cos(orbA) * c.orbitRadius;
+    const cy = Math.sin(orbA) * c.orbitRadius;
+    const rot = c.spinAngle + worldTime * c.spinSpeed;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.globalAlpha = isLooted ? c.alpha * 0.45 : c.alpha;
+
+    ctx.fillStyle = c.fillColor;
+    ctx.beginPath();
+    for (let p = 0; p < c.points.length; p++) {
+      if (p === 0) ctx.moveTo(c.points[p].x, c.points[p].y);
+      else ctx.lineTo(c.points[p].x, c.points[p].y);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = c.edgeColor;
+    ctx.lineWidth = (c.isGirder ? 0.9 : 1.05) * invZoom;
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // Base metallic armor palette (weathered industrial slate/titanium)
+  const litArmor = isLooted ? '#334155' : '#64748B';
+  const darkArmor = isLooted ? '#1E293B' : '#334155';
+  const hullOutline = isLooted ? '#475569' : '#0F172A';
+  const rimStroke = isLooted ? '#64748B' : '#94A3B8';
+  const stripeColor = isLooted ? '#475569' : '#D97706';
+  const girderColor = isLooted ? '#475569' : '#B45309';
+
+  // 2. Exposed twisted structural girders & severed conduits spanning the central hull breach
+  ctx.save();
+  ctx.strokeStyle = girderColor;
+  ctx.lineWidth = 1.6 * invZoom;
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.24, -r * 0.28);
+  ctx.lineTo(r * 0.28, -r * 0.16);
+  ctx.moveTo(-r * 0.2, -r * 0.04);
+  ctx.lineTo(r * 0.32, r * 0.08);
+  ctx.moveTo(-r * 0.28, r * 0.24);
+  ctx.lineTo(r * 0.22, r * 0.3);
+  // Diagonal snapped cross-brace
+  ctx.moveTo(-r * 0.12, -r * 0.24);
+  ctx.lineTo(r * 0.1, r * 0.26);
+  ctx.stroke();
+
+  // Dim interior reactor glow inside the torn midship breach (superseded by dramatic telegraph when fuse active)
+  if (!isLooted && !activeFuse) {
+    const corePulse = 0.55 + 0.45 * Math.sin(worldTime * 2.1 + poi.pulseOffset);
+    const coreGrad = ctx.createRadialGradient(0, 0, r * 0.04, 0, 0, r * 0.44);
+    coreGrad.addColorStop(0, `rgba(254, 243, 199, ${(0.55 * corePulse).toFixed(3)})`);
+    coreGrad.addColorStop(0.45, `rgba(245, 158, 11, ${(0.32 * corePulse).toFixed(3)})`);
+    coreGrad.addColorStop(1, 'rgba(217, 119, 6, 0)');
+    ctx.fillStyle = coreGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.44, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 3. Fractured FORE (bow) hull half — tilted & drifting slightly forward-left
+  ctx.save();
+  ctx.translate(-r * 0.28 - driftBreath, -r * 0.04);
+  ctx.rotate(-0.14 + tiltBreath);
+
+  if (hullVariant === 0) {
+    // Bulk Freighter twin-prow armored bow half
+    ctx.fillStyle = litArmor;
+    ctx.beginPath();
+    ctx.moveTo(-r * 1.08, -r * 0.18);
+    ctx.lineTo(-r * 1.08, -r * 0.52);
+    ctx.lineTo(-r * 0.62, -r * 0.66);
+    ctx.lineTo(r * 0.14, -r * 0.58);
+    // Jagged sheared fracture edge along +X
+    ctx.lineTo(r * 0.04, -r * 0.26);
+    ctx.lineTo(r * 0.22, -r * 0.04);
+    ctx.lineTo(-r * 0.02, r * 0.22);
+    ctx.lineTo(r * 0.16, r * 0.54);
+    ctx.lineTo(-r * 0.62, r * 0.66);
+    ctx.lineTo(-r * 1.08, r * 0.52);
+    ctx.lineTo(-r * 1.08, r * 0.18);
+    ctx.lineTo(-r * 0.78, r * 0.14);
+    ctx.lineTo(-r * 0.78, -r * 0.14);
+    ctx.closePath();
+    ctx.fill();
+
+    // Starboard shadow half for solid 3D bevel volume
+    ctx.fillStyle = darkArmor;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.78, 0);
+    ctx.lineTo(r * 0.22, -r * 0.04);
+    ctx.lineTo(-r * 0.02, r * 0.22);
+    ctx.lineTo(r * 0.16, r * 0.54);
+    ctx.lineTo(-r * 0.62, r * 0.66);
+    ctx.lineTo(-r * 1.08, r * 0.52);
+    ctx.lineTo(-r * 1.08, r * 0.18);
+    ctx.lineTo(-r * 0.78, r * 0.14);
+    ctx.closePath();
+    ctx.fill();
+
+    // Recessed forward cargo bays & fractured command bridge visor
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(-r * 0.56, -r * 0.34, r * 0.42, r * 0.24);
+    ctx.fillRect(-r * 0.56, r * 0.1, r * 0.38, r * 0.24);
+    ctx.fillStyle = isLooted ? '#0F172A' : '#0C4A6E';
+    ctx.fillRect(-r * 0.76, -r * 0.11, r * 0.16, r * 0.22);
+
+    // Faded industrial hazard stripes along bow sponsons
+    ctx.strokeStyle = stripeColor;
+    ctx.lineWidth = 2.1 * invZoom;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.94, -r * 0.46);
+    ctx.lineTo(-r * 0.46, -r * 0.54);
+    ctx.moveTo(-r * 0.94, r * 0.46);
+    ctx.lineTo(-r * 0.46, r * 0.54);
+    ctx.stroke();
+  } else {
+    // Survey Corvette sleek swept-delta bow half
+    ctx.fillStyle = litArmor;
+    ctx.beginPath();
+    ctx.moveTo(-r * 1.18, 0);
+    ctx.lineTo(-r * 0.55, -r * 0.34);
+    ctx.lineTo(-r * 0.22, -r * 0.72);
+    ctx.lineTo(r * 0.18, -r * 0.56);
+    // Jagged fracture edge
+    ctx.lineTo(r * 0.02, -r * 0.2);
+    ctx.lineTo(r * 0.2, r * 0.04);
+    ctx.lineTo(-r * 0.04, r * 0.28);
+    ctx.lineTo(r * 0.12, r * 0.58);
+    ctx.lineTo(-r * 0.28, r * 0.68);
+    ctx.lineTo(-r * 0.55, r * 0.34);
+    ctx.closePath();
+    ctx.fill();
+
+    // Starboard shadow half
+    ctx.fillStyle = darkArmor;
+    ctx.beginPath();
+    ctx.moveTo(-r * 1.18, 0);
+    ctx.lineTo(r * 0.2, r * 0.04);
+    ctx.lineTo(-r * 0.04, r * 0.28);
+    ctx.lineTo(r * 0.12, r * 0.58);
+    ctx.lineTo(-r * 0.28, r * 0.68);
+    ctx.lineTo(-r * 0.55, r * 0.34);
+    ctx.closePath();
+    ctx.fill();
+
+    // Cracked lance cockpit canopy
+    ctx.fillStyle = isLooted ? '#0F172A' : '#164E63';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.86, 0);
+    ctx.lineTo(-r * 0.46, -r * 0.13);
+    ctx.lineTo(-r * 0.34, 0);
+    ctx.lineTo(-r * 0.46, r * 0.13);
+    ctx.closePath();
+    ctx.fill();
+
+    // Wing trim accents
+    ctx.strokeStyle = stripeColor;
+    ctx.lineWidth = 1.9 * invZoom;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.44, -r * 0.42);
+    ctx.lineTo(-r * 0.16, -r * 0.62);
+    ctx.moveTo(-r * 0.44, r * 0.42);
+    ctx.lineTo(-r * 0.2, r * 0.58);
+    ctx.stroke();
+  }
+
+  // Blast scorch gradient along the sheared fracture edge
+  const foreScorch = ctx.createLinearGradient(r * 0.22, 0, -r * 0.26, 0);
+  foreScorch.addColorStop(0, 'rgba(12, 10, 9, 0.72)');
+  foreScorch.addColorStop(1, 'rgba(12, 10, 9, 0)');
+  ctx.fillStyle = foreScorch;
+  ctx.fillRect(-r * 0.26, -r * 0.58, r * 0.48, r * 1.16);
+
+  // Crisp silhouette outline + sunlit metallic edge rim
+  ctx.strokeStyle = hullOutline;
+  ctx.lineWidth = 1.6 * invZoom;
+  ctx.stroke();
+  ctx.strokeStyle = rimStroke;
+  ctx.lineWidth = 0.85 * invZoom;
+  ctx.beginPath();
+  ctx.moveTo(-r * 1.0, -r * 0.24);
+  ctx.lineTo(-r * 0.46, -r * 0.56);
+  ctx.stroke();
+
+  // Slow-blinking amber distress beacon mounted on the fore bridge deck
+  if (!isLooted) {
+    const beaconX = -r * 0.58;
+    const beaconY = -r * 0.22;
+    const beaconIntensity = activeFuse
+      ? 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(worldTime * 22))
+      : computeDistressBeaconIntensity(worldTime, poi.pulseOffset);
+    const beaconRgb = activeFuse ? '251, 113, 133' : '245, 158, 11';
+
+    if (beaconIntensity > 0.05) {
+      const haloR = r * (0.28 + beaconIntensity * 0.36);
+      const bg = ctx.createRadialGradient(beaconX, beaconY, 0.5, beaconX, beaconY, haloR);
+      bg.addColorStop(0, `rgba(254, 243, 199, ${(0.95 * beaconIntensity).toFixed(3)})`);
+      bg.addColorStop(0.32, `rgba(${beaconRgb}, ${(0.72 * beaconIntensity).toFixed(3)})`);
+      bg.addColorStop(1, `rgba(${beaconRgb}, 0)`);
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(beaconX, beaconY, haloR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = `rgba(255, 251, 235, ${(0.75 + 0.25 * beaconIntensity).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(beaconX, beaconY, Math.max(1.6, r * 0.065), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  // 4. Fractured AFT (stern) hull half — offset & tilted across the breach
+  ctx.save();
+  ctx.translate(r * 0.34 + driftBreath, r * 0.08);
+  ctx.rotate(0.24 - tiltBreath * 1.15);
+
+  ctx.fillStyle = litArmor;
+  ctx.beginPath();
+  // Jagged torn forward fracture edge along -X
+  ctx.moveTo(-r * 0.24, -r * 0.5);
+  ctx.lineTo(r * 0.68, -r * 0.54);
+  ctx.lineTo(r * 0.94, -r * 0.36);
+  ctx.lineTo(r * 0.96, r * 0.36);
+  ctx.lineTo(r * 0.68, r * 0.54);
+  ctx.lineTo(-r * 0.18, r * 0.5);
+  ctx.lineTo(r * 0.04, r * 0.22);
+  ctx.lineTo(-r * 0.12, -r * 0.04);
+  ctx.lineTo(r * 0.02, -r * 0.26);
+  ctx.closePath();
+  ctx.fill();
+
+  // Starboard shadow half
+  ctx.fillStyle = darkArmor;
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.12, -r * 0.04);
+  ctx.lineTo(r * 0.96, 0);
+  ctx.lineTo(r * 0.96, r * 0.36);
+  ctx.lineTo(r * 0.68, r * 0.54);
+  ctx.lineTo(-r * 0.18, r * 0.5);
+  ctx.lineTo(r * 0.04, r * 0.22);
+  ctx.closePath();
+  ctx.fill();
+
+  // Dead unlit stern engine thruster bells
+  ctx.fillStyle = '#1E293B';
+  ctx.strokeStyle = hullOutline;
+  ctx.lineWidth = 1.2 * invZoom;
+  const bellYs = hullVariant === 0 ? [-r * 0.3, 0, r * 0.3] : [-r * 0.24, r * 0.24];
+  for (let b = 0; b < bellYs.length; b++) {
+    const by = bellYs[b];
+    ctx.fillRect(r * 0.92, by - r * 0.095, r * 0.18, r * 0.19);
+    ctx.strokeRect(r * 0.92, by - r * 0.095, r * 0.18, r * 0.19);
+  }
+
+  // Dorsal panel seams & industrial trim
+  ctx.strokeStyle = stripeColor;
+  ctx.lineWidth = 1.8 * invZoom;
+  ctx.beginPath();
+  ctx.moveTo(r * 0.24, -r * 0.42);
+  ctx.lineTo(r * 0.72, -r * 0.42);
+  ctx.moveTo(r * 0.24, r * 0.42);
+  ctx.lineTo(r * 0.72, r * 0.42);
+  ctx.stroke();
+
+  // Aft fracture scorch shading
+  const aftScorch = ctx.createLinearGradient(-r * 0.24, 0, r * 0.26, 0);
+  aftScorch.addColorStop(0, 'rgba(12, 10, 9, 0.72)');
+  aftScorch.addColorStop(1, 'rgba(12, 10, 9, 0)');
+  ctx.fillStyle = aftScorch;
+  ctx.fillRect(-r * 0.24, -r * 0.5, r * 0.5, r * 1.0);
+
+  ctx.strokeStyle = hullOutline;
+  ctx.lineWidth = 1.6 * invZoom;
+  ctx.stroke();
+  ctx.restore();
+}
 
 function getBeltRocks(belt: AsteroidBeltData): CachedBeltRock[] {
   const existing = beltRockCache.get(belt.seed);
@@ -1581,45 +2144,67 @@ export function drawDeepSpacePois(
       ctx.arc(0, 0, r * 1.95, 0, Math.PI * 2);
       ctx.fill();
 
-      // Outer fractured geometric monolith ring (3 arc segments)
+      // Outer fractured geometric monolith ring (3 stepped obsidian arc megaliths)
       ctx.save();
       ctx.rotate(outerRot);
-      ctx.strokeStyle = '#94A3B8';
-      ctx.lineWidth = Math.max(3.5, r * 0.11);
       for (let seg = 0; seg < 3; seg++) {
         const startA = (seg * Math.PI * 2) / 3 + 0.14;
         const endA = ((seg + 1) * Math.PI * 2) / 3 - 0.22;
+
+        // Broad dark obsidian base megalith slab
+        ctx.strokeStyle = '#1E293B';
+        ctx.lineWidth = Math.max(5.5, r * 0.17);
         ctx.beginPath();
         ctx.arc(0, 0, r * 0.96, startA, endA);
         ctx.stroke();
 
-        // Luminous precursor circuit inlay along each monolith arc
-        ctx.strokeStyle = '#C084FC';
-        ctx.lineWidth = 1.6 * invZoom;
+        // Stepped slate-titanium outer bevel ridge
+        ctx.strokeStyle = '#64748B';
+        ctx.lineWidth = Math.max(3.2, r * 0.095);
         ctx.beginPath();
-        ctx.arc(0, 0, r * 0.96, startA + 0.06, endA - 0.06);
+        ctx.arc(0, 0, r * 0.96, startA + 0.03, endA - 0.03);
         ctx.stroke();
-        ctx.strokeStyle = '#334155';
-        ctx.lineWidth = Math.max(3.5, r * 0.11);
+
+        // Luminous precursor circuit inlay along each monolith arc
+        ctx.strokeStyle = `rgba(192, 132, 252, ${(0.72 + pulse * 0.28).toFixed(3)})`;
+        ctx.lineWidth = 1.7 * invZoom;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.96, startA + 0.07, endA - 0.07);
+        ctx.stroke();
       }
 
-      // 4 orbiting monolith obelisk pylons
+      // 4 orbiting monolith obelisk pylons with faint energy tethers to the core
       for (let p = 0; p < 4; p++) {
         const a = (p * Math.PI) / 2;
         ctx.save();
         ctx.rotate(a);
+
+        // Faint cyan resonance conduit linking pylon inward toward singularity core
+        ctx.strokeStyle = `rgba(34, 211, 238, ${(0.22 + pulse * 0.22).toFixed(3)})`;
+        ctx.lineWidth = 1.1 * invZoom;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.56, 0);
+        ctx.lineTo(r * 1.06, 0);
+        ctx.stroke();
+
         ctx.translate(r * 1.24, 0);
         ctx.fillStyle = '#1E1B4B';
         ctx.strokeStyle = '#22D3EE';
-        ctx.lineWidth = 1.3 * invZoom;
+        ctx.lineWidth = 1.4 * invZoom;
         ctx.beginPath();
-        ctx.moveTo(r * 0.22, 0);
-        ctx.lineTo(0, r * 0.11);
-        ctx.lineTo(-r * 0.18, 0);
-        ctx.lineTo(0, -r * 0.11);
+        ctx.moveTo(r * 0.25, 0);
+        ctx.lineTo(0, r * 0.125);
+        ctx.lineTo(-r * 0.2, 0);
+        ctx.lineTo(0, -r * 0.125);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
+
+        // Glowing violet obelisk keystone pip
+        ctx.fillStyle = `rgba(216, 180, 254, ${(0.65 + pulse * 0.35).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(1.4, r * 0.045), 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
       }
       ctx.restore();
@@ -1669,7 +2254,15 @@ export function drawDeepSpacePois(
         0.5 + 0.5 * Math.sin(worldTime * poi.pulseSpeed * 2.2 + poi.pulseOffset);
 
       ctx.save();
-      ctx.translate(poi.x, poi.y);
+      // Subtle escalating structural tremor when an active salvage fuse is destabilizing the wreck
+      let tremorX = 0;
+      let tremorY = 0;
+      if (activeFuse && !isDetonated) {
+        const fuseProfile = computeFuseTelegraphProfile(activeFuse);
+        tremorX = Math.sin(worldTime * 71.3 + poi.seed) * fuseProfile.tremorPx;
+        tremorY = Math.cos(worldTime * 63.7 + poi.seed * 1.3) * fuseProfile.tremorPx;
+      }
+      ctx.translate(poi.x + tremorX, poi.y + tremorY);
 
       if (isDetonated) {
         // Charred blasted debris field
@@ -1741,59 +2334,15 @@ export function drawDeepSpacePois(
             ctx.fill();
           }
         } else if (poi.kind === 'DERELICT_WRECK') {
-          // Fractured fore hull half
-          ctx.fillStyle = isLooted ? '#334155' : '#292524';
-          ctx.strokeStyle = isLooted ? '#64748B' : '#F59E0B';
-          ctx.lineWidth = 1.6 * invZoom;
-          ctx.beginPath();
-          ctx.moveTo(-r * 1.15, -r * 0.34);
-          ctx.lineTo(-r * 0.12, -r * 0.52);
-          ctx.lineTo(r * 0.1, -r * 0.08);
-          ctx.lineTo(-r * 0.25, r * 0.46);
-          ctx.lineTo(-r * 1.05, r * 0.32);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-
-          // Fractured aft hull half (slightly offset & tilted)
-          ctx.save();
-          ctx.translate(r * 0.34, r * 0.08);
-          ctx.rotate(0.24);
-          ctx.beginPath();
-          ctx.moveTo(-r * 0.18, -r * 0.42);
-          ctx.lineTo(r * 0.85, -r * 0.26);
-          ctx.lineTo(r * 0.92, r * 0.26);
-          ctx.lineTo(-r * 0.12, r * 0.44);
-          ctx.lineTo(r * 0.04, 0);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          ctx.restore();
-
-          // Exposed structural girders spanning the hull breach
-          ctx.strokeStyle = isLooted ? '#475569' : '#D97706';
-          ctx.lineWidth = 1.3 * invZoom;
-          ctx.beginPath();
-          ctx.moveTo(-r * 0.1, -r * 0.2);
-          ctx.lineTo(r * 0.26, -r * 0.12);
-          ctx.moveTo(-r * 0.16, r * 0.18);
-          ctx.lineTo(r * 0.24, r * 0.22);
-          ctx.stroke();
-
-          // Dim amber reactor core glow inside breach
-          if (!isLooted) {
-            ctx.fillStyle = activeFuse ? '#FB7185' : '#FBBF24';
-            ctx.globalAlpha = 0.45 + beaconPulse * 0.5;
-            ctx.beginPath();
-            ctx.arc(r * 0.06, 0, r * 0.2, 0, Math.PI * 2);
-            ctx.fill();
-          }
-
-          // Small tumbling hull fragments around wreck
-          ctx.globalAlpha = isLooted ? 0.35 : 0.7;
-          ctx.fillStyle = '#64748B';
-          ctx.fillRect(-r * 0.7, -r * 0.86, 6, 3);
-          ctx.fillRect(r * 0.62, r * 0.68, 7, 3.5);
+          drawDerelictWreckHullAndDebris(
+            ctx,
+            poi,
+            r,
+            worldTime,
+            invZoom,
+            isLooted,
+            activeFuse,
+          );
         } else {
           // SIGNAL_CACHE: armored hexagonal encrypted dead-drop pod
           ctx.fillStyle = isLooted ? '#334155' : '#1E1433';
@@ -1827,11 +2376,22 @@ export function drawDeepSpacePois(
           }
         }
 
-        // Subtle visual tell for volatile / booby-trapped salvage POIs even before scanning
-        if (!isLooted && isHazardous) {
+        // Dramatic in-world fuse telegraphing: crackling plasma arcs + venting reactor meltdown glow
+        if (!isLooted && activeFuse) {
+          ctx.globalAlpha = 1;
+          drawActiveFuseWreckTelegraph(
+            ctx,
+            r,
+            activeFuse,
+            worldTime,
+            invZoom,
+            poi.seed,
+          );
+        } else if (!isLooted && isHazardous) {
+          // Subtle intermittent visual tell for dormant volatile / booby-trapped salvage POIs
           const sparkFlash = Math.sin(worldTime * 15 + poi.seed) > 0.72;
-          if (sparkFlash || activeFuse) {
-            ctx.globalAlpha = activeFuse ? 0.95 : 0.78;
+          if (sparkFlash) {
+            ctx.globalAlpha = 0.82;
             ctx.strokeStyle =
               poi.salvageHazard === 'ARMED_SCUTTLE' ? '#FB7185' : '#F97316';
             ctx.lineWidth = 1.5 * invZoom;
@@ -1839,12 +2399,17 @@ export function drawDeepSpacePois(
             ctx.beginPath();
             ctx.moveTo(Math.cos(a0) * r * 0.35, Math.sin(a0) * r * 0.35);
             ctx.lineTo(
-              Math.cos(a0 + 0.35) * r * 0.95,
-              Math.sin(a0 + 0.35) * r * 0.95,
+              Math.cos(a0 + 0.18) * r * 0.68,
+              Math.sin(a0 + 0.18) * r * 0.68,
+            );
+            ctx.lineTo(
+              Math.cos(a0 + 0.35) * r * 0.98,
+              Math.sin(a0 + 0.35) * r * 0.98,
             );
             ctx.stroke();
 
-            ctx.fillStyle = '#FB7185';
+            ctx.fillStyle =
+              poi.salvageHazard === 'ARMED_SCUTTLE' ? '#FB7185' : '#FB923C';
             ctx.beginPath();
             ctx.arc(r * 0.36, -r * 0.36, 3.2 * invZoom, 0, Math.PI * 2);
             ctx.fill();

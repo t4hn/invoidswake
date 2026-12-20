@@ -262,6 +262,7 @@ export const StorageDeckView: React.FC<StorageDeckViewProps> = ({
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <InventoryCategoryIcon
+                        itemId={slot.itemId}
                         category={def.category}
                         color={def.accentColor}
                         className="w-4 h-4 shrink-0"
@@ -409,6 +410,7 @@ export const StorageDeckView: React.FC<StorageDeckViewProps> = ({
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <InventoryCategoryIcon
+                        itemId={entry.itemId}
                         category={entry.category}
                         color={entry.accentColor}
                         className="w-4 h-4 shrink-0"

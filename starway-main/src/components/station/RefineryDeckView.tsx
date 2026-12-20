@@ -157,6 +157,7 @@ export const RefineryDeckView: React.FC<RefineryDeckViewProps> = ({
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <InventoryCategoryIcon
+                        itemId={job.outputItemId}
                         category={outDef.category}
                         color={outDef.accentColor}
                         className="w-4 h-4 shrink-0"
@@ -312,6 +313,7 @@ export const RefineryDeckView: React.FC<RefineryDeckViewProps> = ({
                       style={{ borderColor: `${outDef.accentColor}44` }}
                     >
                       <InventoryCategoryIcon
+                        itemId={recipe.outputItemId}
                         category={outDef.category}
                         color={outDef.accentColor}
                         className="w-4 h-4"
@@ -408,12 +410,19 @@ export const RefineryDeckView: React.FC<RefineryDeckViewProps> = ({
                               : 'border-slate-800 bg-ui-base/70 text-slate-400'
                           }`}
                         >
-                          <span
-                            className="w-1.5 h-1.5 rounded-full"
-                            style={{
-                              backgroundColor: def?.accentColor ?? '#94A3B8',
-                            }}
-                          />
+                          {def ? (
+                            <InventoryCategoryIcon
+                              itemId={inp.itemId}
+                              category={def.category}
+                              color={def.accentColor}
+                              className="w-3.5 h-3.5 shrink-0"
+                            />
+                          ) : (
+                            <span
+                              className="w-1.5 h-1.5 rounded-full"
+                              style={{ backgroundColor: '#94A3B8' }}
+                            />
+                          )}
                           <span>{def?.name ?? inp.itemId}</span>
                           <span
                             className={

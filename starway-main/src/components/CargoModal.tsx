@@ -227,6 +227,7 @@ export const CargoModal: React.FC<CargoModalProps> = ({
                             }}
                           >
                             <InventoryCategoryIcon
+                              itemId={slot.itemId}
                               category={def.category}
                               color={def.accentColor}
                               className="w-4.5 h-4.5"

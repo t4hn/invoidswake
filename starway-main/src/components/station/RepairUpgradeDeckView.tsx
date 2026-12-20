@@ -225,12 +225,19 @@ export const RepairUpgradeDeckView: React.FC<RepairUpgradeDeckViewProps> = ({
                             : 'border-rose-500/45 bg-rose-950/40 text-rose-200'
                         }`}
                       >
-                        <span
-                          className="w-2 h-2 rounded-full"
-                          style={{
-                            backgroundColor: def?.accentColor ?? '#94A3B8',
-                          }}
-                        />
+                        {def ? (
+                          <InventoryCategoryIcon
+                            itemId={cost.itemId}
+                            category={def.category}
+                            color={def.accentColor}
+                            className="w-3.5 h-3.5 shrink-0"
+                          />
+                        ) : (
+                          <span
+                            className="w-2 h-2 rounded-full"
+                            style={{ backgroundColor: '#94A3B8' }}
+                          />
+                        )}
                         {def?.name ?? cost.itemId}: {avail}/{cost.quantity}
                       </span>
                     );
@@ -397,9 +404,10 @@ export const RepairUpgradeDeckView: React.FC<RepairUpgradeDeckViewProps> = ({
                           >
                             {def && (
                               <InventoryCategoryIcon
+                                itemId={cost.itemId}
                                 category={def.category}
                                 color={def.accentColor}
-                                className="w-3 h-3 shrink-0"
+                                className="w-3.5 h-3.5 shrink-0"
                               />
                             )}
                             <span>{def?.name ?? cost.itemId}</span>

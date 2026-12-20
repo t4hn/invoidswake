@@ -33,6 +33,7 @@ import {
   getShipCargoCapacity,
   getShipTotalUnits,
 } from '../../simulation/inventory';
+import { InventoryCategoryIcon } from '../shared/InventoryCategoryIcon';
 import {
   formatRefineryDuration,
   getAvailableStationItemCount,
@@ -897,12 +898,19 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
                                 : 'border-slate-800 bg-ui-base/70 text-slate-400'
                             }`}
                           >
-                            <span
-                              className="w-1.5 h-1.5 rounded-full"
-                              style={{
-                                backgroundColor: def?.accentColor ?? '#94A3B8',
-                              }}
-                            />
+                            {def ? (
+                              <InventoryCategoryIcon
+                                itemId={cost.itemId}
+                                category={def.category}
+                                color={def.accentColor}
+                                className="w-3.5 h-3.5 shrink-0"
+                              />
+                            ) : (
+                              <span
+                                className="w-1.5 h-1.5 rounded-full"
+                                style={{ backgroundColor: '#94A3B8' }}
+                              />
+                            )}
                             <span>{def?.name ?? cost.itemId}</span>
                             <span
                               className={

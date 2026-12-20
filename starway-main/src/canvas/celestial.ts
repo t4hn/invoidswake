@@ -7,6 +7,9 @@ import {
   SalvageBlastEffect,
   SalvagePoiResolution,
   SectorData,
+  SolarFlareEvent,
+  SolarFlarePrecursor,
+  SpectralClass,
   StarData,
   Vec2,
 } from '../types/universe';
@@ -16,7 +19,7 @@ import {
   isHazardousSalvage,
   isSalvagePoiKind,
 } from '../simulation/salvageCatalog';
-import { SeededRng } from '../simulation/prng';
+import { fbm2D, hashStringToSeed, SeededRng } from '../simulation/prng';
 import {
   formatStarClassification,
   getAsteroidTransform,
@@ -1409,6 +1412,960 @@ function drawWhiteDwarf(
   ctx.stroke();
 }
 
+type RgbTriplet = readonly [number, number, number];
+
+export interface MainSequenceStarVisualProfile {
+  spectralClass: SpectralClass;
+  darkCellRgb: RgbTriplet;
+  midRgb: RgbTriplet;
+  hotRgb: RgbTriplet;
+  coreRgb: RgbTriplet;
+  limbRgb: RgbTriplet;
+  rimGlowRgb: RgbTriplet;
+  coronaRgb: RgbTriplet;
+  spikeRgb: RgbTriplet;
+  prominenceRgb: RgbTriplet;
+  prominenceCoreRgb: RgbTriplet;
+  limbDarkeningStrength: number;
+  granulationContrast: number;
+  rotationSpeedA: number;
+  rotationSpeedB: number;
+  prominenceCount: number;
+  prominenceActivity: number;
+  prominenceReachScale: number;
+  coronaScale: number;
+  streamerCount: number;
+  streamerOpacity: number;
+  spikeIntensity: number;
+  spikeLengthScale: number;
+  opticalBloomIntensity: number;
+}
+
+const MAIN_SEQUENCE_STAR_PROFILES: Record<
+  SpectralClass,
+  MainSequenceStarVisualProfile
+> = {
+  O: {
+    spectralClass: 'O',
+    darkCellRgb: [30, 64, 175],
+    midRgb: [96, 165, 250],
+    hotRgb: [191, 219, 254],
+    coreRgb: [255, 255, 255],
+    limbRgb: [29, 78, 216],
+    rimGlowRgb: [147, 197, 253],
+    coronaRgb: [96, 165, 250],
+    spikeRgb: [125, 211, 252],
+    prominenceRgb: [56, 189, 248],
+    prominenceCoreRgb: [240, 249, 255],
+    limbDarkeningStrength: 0.72,
+    granulationContrast: 1.05,
+    rotationSpeedA: 0.046,
+    rotationSpeedB: -0.031,
+    prominenceCount: 5,
+    prominenceActivity: 1.02,
+    prominenceReachScale: 0.34,
+    coronaScale: 4.15,
+    streamerCount: 11,
+    streamerOpacity: 0.42,
+    spikeIntensity: 1.0,
+    spikeLengthScale: 4.85,
+    opticalBloomIntensity: 0.95,
+  },
+  B: {
+    spectralClass: 'B',
+    darkCellRgb: [30, 58, 138],
+    midRgb: [125, 185, 252],
+    hotRgb: [219, 234, 254],
+    coreRgb: [255, 255, 255],
+    limbRgb: [37, 99, 235],
+    rimGlowRgb: [186, 230, 253],
+    coronaRgb: [147, 197, 253],
+    spikeRgb: [165, 216, 255],
+    prominenceRgb: [96, 165, 250],
+    prominenceCoreRgb: [248, 250, 252],
+    limbDarkeningStrength: 0.74,
+    granulationContrast: 0.98,
+    rotationSpeedA: 0.04,
+    rotationSpeedB: -0.027,
+    prominenceCount: 4,
+    prominenceActivity: 0.86,
+    prominenceReachScale: 0.29,
+    coronaScale: 3.85,
+    streamerCount: 10,
+    streamerOpacity: 0.38,
+    spikeIntensity: 0.86,
+    spikeLengthScale: 4.25,
+    opticalBloomIntensity: 0.82,
+  },
+  A: {
+    spectralClass: 'A',
+    darkCellRgb: [100, 116, 139],
+    midRgb: [203, 213, 225],
+    hotRgb: [241, 245, 249],
+    coreRgb: [255, 255, 255],
+    limbRgb: [96, 165, 250],
+    rimGlowRgb: [224, 242, 254],
+    coronaRgb: [186, 230, 253],
+    spikeRgb: [203, 226, 255],
+    prominenceRgb: [147, 197, 253],
+    prominenceCoreRgb: [255, 255, 255],
+    limbDarkeningStrength: 0.76,
+    granulationContrast: 0.9,
+    rotationSpeedA: 0.032,
+    rotationSpeedB: -0.022,
+    prominenceCount: 3,
+    prominenceActivity: 0.56,
+    prominenceReachScale: 0.22,
+    coronaScale: 3.45,
+    streamerCount: 9,
+    streamerOpacity: 0.33,
+    spikeIntensity: 0.64,
+    spikeLengthScale: 3.35,
+    opticalBloomIntensity: 0.62,
+  },
+  F: {
+    spectralClass: 'F',
+    darkCellRgb: [161, 98, 7],
+    midRgb: [253, 224, 71],
+    hotRgb: [254, 249, 195],
+    coreRgb: [255, 255, 250],
+    limbRgb: [217, 119, 6],
+    rimGlowRgb: [254, 240, 138],
+    coronaRgb: [253, 224, 71],
+    spikeRgb: [254, 243, 199],
+    prominenceRgb: [245, 158, 11],
+    prominenceCoreRgb: [255, 251, 235],
+    limbDarkeningStrength: 0.8,
+    granulationContrast: 0.96,
+    rotationSpeedA: 0.03,
+    rotationSpeedB: -0.02,
+    prominenceCount: 3,
+    prominenceActivity: 0.62,
+    prominenceReachScale: 0.23,
+    coronaScale: 3.3,
+    streamerCount: 8,
+    streamerOpacity: 0.31,
+    spikeIntensity: 0.46,
+    spikeLengthScale: 2.75,
+    opticalBloomIntensity: 0.48,
+  },
+  G: {
+    spectralClass: 'G',
+    darkCellRgb: [154, 52, 18],
+    midRgb: [245, 158, 11],
+    hotRgb: [253, 224, 71],
+    coreRgb: [255, 253, 240],
+    limbRgb: [194, 65, 12],
+    rimGlowRgb: [251, 191, 36],
+    coronaRgb: [251, 146, 60],
+    spikeRgb: [254, 215, 170],
+    prominenceRgb: [249, 115, 22],
+    prominenceCoreRgb: [254, 243, 199],
+    limbDarkeningStrength: 0.84,
+    granulationContrast: 1.08,
+    rotationSpeedA: 0.032,
+    rotationSpeedB: -0.021,
+    prominenceCount: 4,
+    prominenceActivity: 0.74,
+    prominenceReachScale: 0.26,
+    coronaScale: 3.35,
+    streamerCount: 8,
+    streamerOpacity: 0.34,
+    spikeIntensity: 0.38,
+    spikeLengthScale: 2.5,
+    opticalBloomIntensity: 0.42,
+  },
+  K: {
+    spectralClass: 'K',
+    darkCellRgb: [124, 45, 18],
+    midRgb: [234, 88, 12],
+    hotRgb: [251, 146, 60],
+    coreRgb: [255, 247, 237],
+    limbRgb: [153, 27, 27],
+    rimGlowRgb: [251, 146, 60],
+    coronaRgb: [234, 88, 12],
+    spikeRgb: [253, 186, 116],
+    prominenceRgb: [239, 68, 68],
+    prominenceCoreRgb: [254, 243, 199],
+    limbDarkeningStrength: 0.88,
+    granulationContrast: 1.22,
+    rotationSpeedA: 0.038,
+    rotationSpeedB: -0.025,
+    prominenceCount: 5,
+    prominenceActivity: 0.96,
+    prominenceReachScale: 0.34,
+    coronaScale: 3.1,
+    streamerCount: 8,
+    streamerOpacity: 0.32,
+    spikeIntensity: 0.24,
+    spikeLengthScale: 2.0,
+    opticalBloomIntensity: 0.28,
+  },
+  M: {
+    spectralClass: 'M',
+    darkCellRgb: [69, 10, 10],
+    midRgb: [185, 28, 28],
+    hotRgb: [248, 113, 113],
+    coreRgb: [254, 226, 226],
+    limbRgb: [127, 29, 29],
+    rimGlowRgb: [239, 68, 68],
+    coronaRgb: [185, 28, 28],
+    spikeRgb: [252, 165, 165],
+    prominenceRgb: [220, 38, 38],
+    prominenceCoreRgb: [253, 224, 71],
+    limbDarkeningStrength: 0.92,
+    granulationContrast: 1.38,
+    rotationSpeedA: 0.044,
+    rotationSpeedB: -0.029,
+    prominenceCount: 6,
+    prominenceActivity: 1.12,
+    prominenceReachScale: 0.39,
+    coronaScale: 2.85,
+    streamerCount: 7,
+    streamerOpacity: 0.28,
+    spikeIntensity: 0.12,
+    spikeLengthScale: 1.55,
+    opticalBloomIntensity: 0.16,
+  },
+};
+
+export function getMainSequenceStarVisualProfile(
+  spectralClass: SpectralClass | null,
+): MainSequenceStarVisualProfile {
+  return MAIN_SEQUENCE_STAR_PROFILES[spectralClass ?? 'G'];
+}
+
+interface BakedStarPhotosphereTextures {
+  baseCanvas: HTMLCanvasElement;
+  upperCanvas: HTMLCanvasElement;
+}
+
+interface CachedStarCoronaGeometry {
+  seedPhase: number;
+  baseRotationOffset: number;
+  upperRotationOffset: number;
+  magneticAxisAngle: number;
+  streamers: {
+    angle: number;
+    lengthScale: number;
+    halfWidthRad: number;
+    alpha: number;
+    swaySpeed: number;
+    swayPhase: number;
+    layer: 0 | 1;
+  }[];
+  prominences: {
+    baseAngle: number;
+    driftSpeed: number;
+    halfSpanRad: number;
+    heightScale: number;
+    pulseSpeed: number;
+    pulsePhase: number;
+    skew: number;
+  }[];
+}
+
+const PHOTOSPHERE_TEX_SIZE = 160;
+const starPhotosphereTextureCache = new Map<
+  SpectralClass,
+  BakedStarPhotosphereTextures
+>();
+const starCoronaGeometryCache = new Map<string, CachedStarCoronaGeometry>();
+
+function rgbStr(rgb: RgbTriplet, alpha: number): string {
+  return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha.toFixed(3)})`;
+}
+
+function lerpRgb(a: RgbTriplet, b: RgbTriplet, t: number): [number, number, number] {
+  const c = Math.max(0, Math.min(1, t));
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * c),
+    Math.round(a[1] + (b[1] - a[1]) * c),
+    Math.round(a[2] + (b[2] - a[2]) * c),
+  ];
+}
+
+/**
+ * Samples a 4-stop incandescent photosphere color ramp for a normalized heat value in [0..1].
+ */
+function samplePhotosphereRamp(
+  profile: MainSequenceStarVisualProfile,
+  heat: number,
+): [number, number, number] {
+  const h = Math.max(0, Math.min(1, heat));
+  if (h < 0.36) {
+    return lerpRgb(profile.darkCellRgb, profile.midRgb, h / 0.36);
+  }
+  if (h < 0.74) {
+    return lerpRgb(profile.midRgb, profile.hotRgb, (h - 0.36) / 0.38);
+  }
+  return lerpRgb(profile.hotRgb, profile.coreRgb, (h - 0.74) / 0.26);
+}
+
+/**
+ * Lazily bakes a pair of small offscreen 2D fBm granulation textures (base + counter-rotating
+ * upper plasma layer) for a given spectral class using prng.ts's deterministic fbm2D.
+ */
+function getBakedStarPhotosphereTextures(
+  profile: MainSequenceStarVisualProfile,
+): BakedStarPhotosphereTextures | null {
+  const existing = starPhotosphereTextureCache.get(profile.spectralClass);
+  if (existing) return existing;
+  if (typeof document === 'undefined') return null;
+
+  const size = PHOTOSPHERE_TEX_SIZE;
+  const half = size * 0.5;
+  const invHalf = 1 / half;
+  const classSeed = hashStringToSeed(`STAR_PHOTO::${profile.spectralClass}`);
+
+  const bakeLayer = (layerIdx: 0 | 1): HTMLCanvasElement => {
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return canvas;
+
+    const img = ctx.createImageData(size, size);
+    const data = img.data;
+    const seedMacro = (classSeed + (layerIdx === 0 ? 101 : 7331)) >>> 0;
+    const seedFine = (classSeed + (layerIdx === 0 ? 3571 : 11927)) >>> 0;
+    const macroFreq = layerIdx === 0 ? 3.2 : 4.4;
+    const fineFreq = layerIdx === 0 ? 7.6 : 9.8;
+    const contrast = profile.granulationContrast;
+
+    for (let y = 0; y < size; y++) {
+      const ny = (y + 0.5 - half) * invHalf;
+      for (let x = 0; x < size; x++) {
+        const nx = (x + 0.5 - half) * invHalf;
+        const dist = Math.hypot(nx, ny);
+        const idx = (y * size + x) * 4;
+        if (dist > 1.03) {
+          data[idx + 3] = 0;
+          continue;
+        }
+
+        // Spherical foreshortening so boiling convection cells wrap naturally near the limb
+        const clampedD = Math.min(0.999, dist);
+        const sphereR =
+          clampedD > 0.0001 ? Math.asin(clampedD) / (Math.PI * 0.5) : 0;
+        const scale = clampedD > 0.0001 ? sphereR / clampedD : 1;
+        const sx = nx * scale;
+        const sy = ny * scale;
+
+        const macro = fbm2D(sx * macroFreq + 4.1, sy * macroFreq - 2.7, seedMacro, 4, 2.05, 0.52);
+        const fineRaw = fbm2D(sx * fineFreq - 1.9, sy * fineFreq + 5.3, seedFine, 3, 2.1, 0.5);
+        // Ridged cellular filament pattern mimics solar convection granules & magnetic plages
+        const ridged = 1 - Math.abs(fineRaw * 2 - 1);
+
+        let heat = macro * 0.58 + ridged * 0.42;
+        heat = 0.5 + (heat - 0.5) * contrast * 1.45;
+        // Slight magnetic sunspot / dark convection troughs on active cool stars
+        if (profile.granulationContrast > 1.15 && macro < 0.34) {
+          heat -= (0.34 - macro) * 0.85;
+        }
+        const clampedHeat = Math.max(0, Math.min(1, heat));
+        const [r, g, b] = samplePhotosphereRamp(profile, clampedHeat);
+
+        // Smooth edge feather at outer disk boundary
+        const edgeFade = dist > 0.96 ? Math.max(0, 1 - (dist - 0.96) / 0.07) : 1;
+        const layerAlpha =
+          layerIdx === 0
+            ? 1
+            : Math.max(0.12, Math.min(0.88, 0.16 + Math.pow(clampedHeat, 1.35) * 0.72));
+
+        data[idx] = r;
+        data[idx + 1] = g;
+        data[idx + 2] = b;
+        data[idx + 3] = Math.round(edgeFade * layerAlpha * 255);
+      }
+    }
+
+    ctx.putImageData(img, 0, 0);
+    return canvas;
+  };
+
+  const baked: BakedStarPhotosphereTextures = {
+    baseCanvas: bakeLayer(0),
+    upperCanvas: bakeLayer(1),
+  };
+  starPhotosphereTextureCache.set(profile.spectralClass, baked);
+  return baked;
+}
+
+function getStarCoronaGeometry(
+  star: StarData,
+  profile: MainSequenceStarVisualProfile,
+): CachedStarCoronaGeometry {
+  const key = `${star.id}::${profile.spectralClass}`;
+  const existing = starCoronaGeometryCache.get(key);
+  if (existing) return existing;
+
+  const seed = hashStringToSeed(`STAR_CORONA::${star.id}`);
+  const rng = new SeededRng(seed);
+  const magneticAxisAngle = rng.range(0, Math.PI * 2);
+
+  const streamers: CachedStarCoronaGeometry['streamers'] = [];
+  for (let i = 0; i < profile.streamerCount; i++) {
+    const baseAngle =
+      (i / profile.streamerCount) * Math.PI * 2 + rng.range(-0.22, 0.22);
+    // Equatorial helmet streamers reach further than polar plumes -> natural anisotropy
+    const eqAlignment = Math.abs(Math.sin(baseAngle - magneticAxisAngle));
+    const anisotropyBoost = 0.72 + eqAlignment * 0.52;
+    streamers.push({
+      angle: baseAngle,
+      lengthScale:
+        profile.coronaScale *
+        anisotropyBoost *
+        rng.range(0.68, 1.14),
+      halfWidthRad: rng.range(0.09, 0.24) * (0.85 + eqAlignment * 0.3),
+      alpha: profile.streamerOpacity * rng.range(0.55, 1.05),
+      swaySpeed: rng.range(0.22, 0.55) * (rng.chance(0.5) ? 1 : -1),
+      swayPhase: rng.range(0, Math.PI * 2),
+      layer: (i % 2) as 0 | 1,
+    });
+  }
+
+  const prominences: CachedStarCoronaGeometry['prominences'] = [];
+  for (let i = 0; i < profile.prominenceCount; i++) {
+    prominences.push({
+      baseAngle:
+        (i / profile.prominenceCount) * Math.PI * 2 + rng.range(-0.32, 0.32),
+      driftSpeed: rng.range(0.008, 0.024) * (rng.chance(0.5) ? 1 : -1),
+      halfSpanRad: rng.range(0.12, 0.23),
+      heightScale: profile.prominenceReachScale * rng.range(0.68, 1.24),
+      pulseSpeed: rng.range(0.45, 1.15),
+      pulsePhase: rng.range(0, Math.PI * 2),
+      skew: rng.range(-0.32, 0.32),
+    });
+  }
+
+  const geom: CachedStarCoronaGeometry = {
+    seedPhase: rng.range(0, Math.PI * 2),
+    baseRotationOffset: rng.range(0, Math.PI * 2),
+    upperRotationOffset: rng.range(0, Math.PI * 2),
+    magneticAxisAngle,
+    streamers,
+    prominences,
+  };
+  starCoronaGeometryCache.set(key, geom);
+  return geom;
+}
+
+/**
+ * Draws a single curved magnetic plasma arch / prominence erupting along the star's rim.
+ */
+function drawCoronalLoopArc(
+  ctx: CanvasRenderingContext2D,
+  r: number,
+  centerAngle: number,
+  halfSpanRad: number,
+  archHeight: number,
+  skew: number,
+  sway: number,
+  outerRgb: RgbTriplet,
+  coreRgb: RgbTriplet,
+  intensity: number,
+  invZoom: number,
+): void {
+  if (intensity <= 0.02 || archHeight <= 1) return;
+
+  const a0 = centerAngle - halfSpanRad;
+  const a1 = centerAngle + halfSpanRad;
+  const anchorR = r * 0.965;
+  const x0 = Math.cos(a0) * anchorR;
+  const y0 = Math.sin(a0) * anchorR;
+  const x1 = Math.cos(a1) * anchorR;
+  const y1 = Math.sin(a1) * anchorR;
+
+  const apexR = r + archHeight * 1.38;
+  const perpX = -Math.sin(centerAngle);
+  const perpY = Math.cos(centerAngle);
+  const c1a = centerAngle - halfSpanRad * (0.58 - skew * 0.25);
+  const c2a = centerAngle + halfSpanRad * (0.58 + skew * 0.25);
+  const cx1 = Math.cos(c1a) * apexR + perpX * sway;
+  const cy1 = Math.sin(c1a) * apexR + perpY * sway;
+  const cx2 = Math.cos(c2a) * apexR - perpX * sway * 0.7;
+  const cy2 = Math.sin(c2a) * apexR - perpY * sway * 0.7;
+
+  ctx.lineCap = 'round';
+
+  // Wide diffuse plasma haze around the magnetic loop
+  ctx.strokeStyle = rgbStr(outerRgb, Math.min(0.32, 0.18 * intensity));
+  ctx.lineWidth = Math.max(r * 0.085, 5.5 * invZoom);
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.bezierCurveTo(cx1, cy1, cx2, cy2, x1, y1);
+  ctx.stroke();
+
+  // Mid glowing plasma arch
+  ctx.strokeStyle = rgbStr(outerRgb, Math.min(0.62, 0.42 * intensity));
+  ctx.lineWidth = Math.max(r * 0.036, 2.4 * invZoom);
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.bezierCurveTo(cx1, cy1, cx2, cy2, x1, y1);
+  ctx.stroke();
+
+  // Secondary offset wispy plasma strand for organic magnetic turbulence
+  ctx.strokeStyle = rgbStr(coreRgb, Math.min(0.45, 0.3 * intensity));
+  ctx.lineWidth = Math.max(r * 0.015, 1.2 * invZoom);
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.bezierCurveTo(
+    cx1 + perpX * r * 0.028,
+    cy1 + perpY * r * 0.028,
+    cx2 - perpX * r * 0.022,
+    cy2 - perpY * r * 0.022,
+    x1,
+    y1,
+  );
+  ctx.stroke();
+
+  // Delicate incandescent core filament
+  ctx.strokeStyle = rgbStr(coreRgb, Math.min(0.82, 0.64 * intensity));
+  ctx.lineWidth = Math.max(r * 0.009, 0.9 * invZoom);
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.bezierCurveTo(cx1, cy1, cx2, cy2, x1, y1);
+  ctx.stroke();
+
+  // Bright magnetic footpoints where the plasma arc erupts from the photosphere
+  const footR = Math.max(r * 0.085, 4.2 * invZoom);
+  for (const [fx, fy] of [
+    [x0, y0],
+    [x1, y1],
+  ] as const) {
+    const fg = ctx.createRadialGradient(fx, fy, 0, fx, fy, footR);
+    fg.addColorStop(0, rgbStr(coreRgb, Math.min(0.85, 0.62 * intensity)));
+    fg.addColorStop(0.42, rgbStr(outerRgb, Math.min(0.55, 0.36 * intensity)));
+    fg.addColorStop(1, rgbStr(outerRgb, 0));
+    ctx.fillStyle = fg;
+    ctx.beginPath();
+    ctx.arc(fx, fy, footR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/**
+ * Draws a tapered optical diffraction spike / lens ray pair passing through the star center.
+ */
+function drawDiffractionSpikePair(
+  ctx: CanvasRenderingContext2D,
+  angle: number,
+  halfLength: number,
+  halfWidth: number,
+  sheathRgb: RgbTriplet,
+  coreRgb: RgbTriplet,
+  alpha: number,
+): void {
+  if (alpha <= 0.01 || halfLength <= 2) return;
+
+  ctx.save();
+  ctx.rotate(angle);
+
+  // Outer spectral-colored optical ray sheath
+  const sheathGrad = ctx.createLinearGradient(-halfLength, 0, halfLength, 0);
+  sheathGrad.addColorStop(0, rgbStr(sheathRgb, 0));
+  sheathGrad.addColorStop(0.28, rgbStr(sheathRgb, alpha * 0.24));
+  sheathGrad.addColorStop(0.5, rgbStr(sheathRgb, alpha * 0.68));
+  sheathGrad.addColorStop(0.72, rgbStr(sheathRgb, alpha * 0.24));
+  sheathGrad.addColorStop(1, rgbStr(sheathRgb, 0));
+  ctx.fillStyle = sheathGrad;
+  ctx.beginPath();
+  ctx.moveTo(-halfLength, 0);
+  ctx.quadraticCurveTo(0, -halfWidth, halfLength, 0);
+  ctx.quadraticCurveTo(0, halfWidth, -halfLength, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Crisp incandescent central needle
+  const coreLen = halfLength * 0.76;
+  const coreW = Math.max(1.2, halfWidth * 0.28);
+  const coreGrad = ctx.createLinearGradient(-coreLen, 0, coreLen, 0);
+  coreGrad.addColorStop(0, rgbStr(coreRgb, 0));
+  coreGrad.addColorStop(0.32, rgbStr(coreRgb, alpha * 0.42));
+  coreGrad.addColorStop(0.5, rgbStr(coreRgb, Math.min(0.95, alpha * 0.92)));
+  coreGrad.addColorStop(0.68, rgbStr(coreRgb, alpha * 0.42));
+  coreGrad.addColorStop(1, rgbStr(coreRgb, 0));
+  ctx.fillStyle = coreGrad;
+  ctx.beginPath();
+  ctx.moveTo(-coreLen, 0);
+  ctx.quadraticCurveTo(0, -coreW, coreLen, 0);
+  ctx.quadraticCurveTo(0, coreW, -coreLen, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
+/**
+ * Renders a main-sequence star with:
+ * 1. Anisotropic radial coronal streamers & spectral-colored optical bloom/diffraction spikes
+ * 2. Baked fBm boiling photosphere (two counter-rotating layers) + real limb darkening
+ * 3. Animated coronal loops & solar prominences (stronger on active M/K/O stars & pre-flare buildup)
+ */
+function drawMainSequenceStar(
+  ctx: CanvasRenderingContext2D,
+  star: StarData,
+  pos: Vec2,
+  worldTime: number,
+  zoom: number,
+  activeFlares: readonly SolarFlareEvent[] | undefined,
+  flarePrecursors: readonly SolarFlarePrecursor[] | undefined,
+): void {
+  const r = star.radius;
+  const invZoom = 1 / Math.max(0.05, zoom);
+  const profile = getMainSequenceStarVisualProfile(star.spectralClass);
+  const geom = getStarCoronaGeometry(star, profile);
+  const breath = 1 + Math.sin(worldTime * 1.35 + geom.seedPhase) * 0.028;
+
+  // Evaluate magnetic agitation from impending flare precursors or active flares on this star
+  let maxPrecursorBuildup = 0;
+  const starPrecursors: SolarFlarePrecursor[] = [];
+  if (flarePrecursors) {
+    for (let p = 0; p < flarePrecursors.length; p++) {
+      const prec = flarePrecursors[p];
+      if (prec.starId === star.id) {
+        starPrecursors.push(prec);
+        if (prec.buildup > maxPrecursorBuildup) {
+          maxPrecursorBuildup = prec.buildup;
+        }
+      }
+    }
+  }
+  let maxActiveFlareIntensity = 0;
+  if (activeFlares) {
+    for (let f = 0; f < activeFlares.length; f++) {
+      const fl = activeFlares[f];
+      if (fl.starId === star.id && fl.intensity > maxActiveFlareIntensity) {
+        maxActiveFlareIntensity = fl.intensity;
+      }
+    }
+  }
+  const flareAgitation = Math.max(
+    maxPrecursorBuildup,
+    maxActiveFlareIntensity * 0.72,
+  );
+
+  ctx.save();
+  ctx.translate(pos.x, pos.y);
+
+  // ---------------------------------------------------------------------------
+  // 1. ANISOTROPIC CORONA & LAYERED RADIAL STREAMERS (behind the photosphere)
+  // ---------------------------------------------------------------------------
+  const outerHaloR = r * profile.coronaScale * breath;
+  ctx.save();
+  // Slightly elliptical base corona aligned with the star's magnetic equator
+  ctx.rotate(geom.magneticAxisAngle + worldTime * 0.008);
+  ctx.scale(1.08, 0.94);
+  const baseCorona = ctx.createRadialGradient(0, 0, r * 0.78, 0, 0, outerHaloR);
+  baseCorona.addColorStop(
+    0,
+    rgbStr(profile.rimGlowRgb, 0.48 + profile.opticalBloomIntensity * 0.16),
+  );
+  baseCorona.addColorStop(
+    0.26,
+    rgbStr(profile.coronaRgb, 0.24 + profile.opticalBloomIntensity * 0.1),
+  );
+  baseCorona.addColorStop(0.62, rgbStr(profile.limbRgb, 0.075));
+  baseCorona.addColorStop(1, 'rgba(5, 8, 17, 0)');
+  ctx.fillStyle = baseCorona;
+  ctx.beginPath();
+  ctx.arc(0, 0, outerHaloR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Layered radial coronal helmet streamers & polar plumes (feathered multi-pass for soft gaseous edges)
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const streamerPasses = [
+    { widthMult: 1.55, lenMult: 1.04, alphaMult: 0.24 },
+    { widthMult: 1.0, lenMult: 1.0, alphaMult: 0.32 },
+    { widthMult: 0.48, lenMult: 0.88, alphaMult: 0.34 },
+  ] as const;
+
+  for (let s = 0; s < geom.streamers.length; s++) {
+    const st = geom.streamers[s];
+    const drift =
+      st.layer === 0 ? worldTime * 0.011 : -worldTime * 0.007;
+    const sway = Math.sin(worldTime * st.swaySpeed + st.swayPhase) * 0.045;
+    const a = st.angle + drift + sway;
+    const lenPulse =
+      1 + Math.sin(worldTime * (0.65 + st.layer * 0.35) + st.swayPhase) * 0.08;
+    const baseReach =
+      r * st.lengthScale * lenPulse * (1 + flareAgitation * 0.12);
+    const baseR = r * 0.92;
+    const stAlpha = st.alpha * (1 + flareAgitation * 0.25);
+
+    for (let pass = 0; pass < streamerPasses.length; pass++) {
+      const sp = streamerPasses[pass];
+      const reach = baseReach * sp.lenMult;
+      const tipX = Math.cos(a + sway * 0.6) * reach;
+      const tipY = Math.sin(a + sway * 0.6) * reach;
+      const halfW = st.halfWidthRad * sp.widthMult;
+      const aL = a - halfW;
+      const aR = a + halfW;
+      const midR = r + (reach - r) * 0.34;
+      const midSpread = halfW * 0.56;
+      const pAlpha = stAlpha * sp.alphaMult;
+
+      const stGrad = ctx.createLinearGradient(
+        Math.cos(a) * baseR,
+        Math.sin(a) * baseR,
+        tipX,
+        tipY,
+      );
+      stGrad.addColorStop(0, rgbStr(profile.rimGlowRgb, Math.min(0.42, pAlpha * 1.15)));
+      stGrad.addColorStop(0.28, rgbStr(profile.coronaRgb, pAlpha * 0.62));
+      stGrad.addColorStop(0.68, rgbStr(profile.limbRgb, pAlpha * 0.18));
+      stGrad.addColorStop(1, rgbStr(profile.limbRgb, 0));
+
+      ctx.fillStyle = stGrad;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(aL) * baseR, Math.sin(aL) * baseR);
+      ctx.quadraticCurveTo(
+        Math.cos(a - midSpread) * midR,
+        Math.sin(a - midSpread) * midR,
+        tipX,
+        tipY,
+      );
+      ctx.quadraticCurveTo(
+        Math.cos(a + midSpread) * midR,
+        Math.sin(a + midSpread) * midR,
+        Math.cos(aR) * baseR,
+        Math.sin(aR) * baseR,
+      );
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  // ---------------------------------------------------------------------------
+  // 2. CORONAL LOOPS & SOLAR PROMINENCES ALONG THE STAR'S RIM
+  // ---------------------------------------------------------------------------
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const activityBoost = 1 + flareAgitation * 0.42;
+
+  for (let p = 0; p < geom.prominences.length; p++) {
+    const prom = geom.prominences[p];
+    const pulse =
+      0.48 + 0.52 * Math.sin(worldTime * prom.pulseSpeed + prom.pulsePhase);
+    const intensity = Math.min(
+      1.15,
+      profile.prominenceActivity * (0.42 + pulse * 0.58) * activityBoost,
+    );
+    const archH =
+      r * prom.heightScale * (0.68 + pulse * 0.45) * (1 + flareAgitation * 0.28);
+    const centerA = prom.baseAngle + worldTime * prom.driftSpeed;
+    const sway =
+      Math.sin(worldTime * (1.8 + prom.pulseSpeed) + prom.pulsePhase) *
+      r *
+      0.045;
+
+    drawCoronalLoopArc(
+      ctx,
+      r,
+      centerA,
+      prom.halfSpanRad,
+      archH,
+      prom.skew,
+      sway,
+      profile.prominenceRgb,
+      profile.prominenceCoreRgb,
+      intensity,
+      invZoom,
+    );
+  }
+
+  // Dedicated intensifying magnetic prominence right before an impending Solar Flare
+  for (let i = 0; i < starPrecursors.length; i++) {
+    const prec = starPrecursors[i];
+    const b = prec.buildup;
+    const crackle = 0.86 + 0.14 * Math.sin(worldTime * (16 + b * 24) + prec.angle * 5);
+    const archH = r * (0.1 + b * 0.54) * crackle;
+    const sway = Math.sin(worldTime * 9.5 + prec.angle * 3) * r * (0.04 + b * 0.08);
+    drawCoronalLoopArc(
+      ctx,
+      r,
+      prec.angle,
+      prec.angularHalfSpan * (0.72 + b * 0.28),
+      archH,
+      0,
+      sway,
+      profile.prominenceRgb,
+      profile.prominenceCoreRgb,
+      (0.45 + b * 0.95) * crackle,
+      invZoom,
+    );
+  }
+  ctx.restore();
+
+  // ---------------------------------------------------------------------------
+  // 3. BOILING PHOTOSPHERE (TWO COUNTER-ROTATING fBm LAYERS) + REAL LIMB DARKENING
+  // ---------------------------------------------------------------------------
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.clip();
+
+  // Base fallback fill
+  ctx.fillStyle = star.color;
+  ctx.fillRect(-r, -r, r * 2, r * 2);
+
+  const baked = getBakedStarPhotosphereTextures(profile);
+  const drawR = r * 1.035;
+  if (baked) {
+    // Layer 0: deep boiling convection photosphere
+    ctx.save();
+    ctx.rotate(geom.baseRotationOffset + worldTime * profile.rotationSpeedA);
+    ctx.drawImage(baked.baseCanvas, -drawR, -drawR, drawR * 2, drawR * 2);
+    ctx.restore();
+
+    // Layer 1: slowly counter-rotating upper plasma filaments & convective eddies
+    ctx.save();
+    ctx.rotate(geom.upperRotationOffset + worldTime * profile.rotationSpeedB);
+    ctx.globalAlpha = 0.62;
+    ctx.drawImage(baked.upperCanvas, -drawR, -drawR, drawR * 2, drawR * 2);
+    ctx.restore();
+  }
+
+  // White-hot incandescent center boost (Eddington center brightness)
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const coreBoostR = r * (0.64 + profile.opticalBloomIntensity * 0.2);
+  const coreBoost = ctx.createRadialGradient(0, 0, 0, 0, 0, coreBoostR);
+  const corePeak = 0.42 + profile.opticalBloomIntensity * 0.34;
+  coreBoost.addColorStop(0, rgbStr(profile.coreRgb, corePeak));
+  coreBoost.addColorStop(0.48, rgbStr(profile.hotRgb, corePeak * 0.44));
+  coreBoost.addColorStop(1, rgbStr(profile.hotRgb, 0));
+  ctx.fillStyle = coreBoost;
+  ctx.beginPath();
+  ctx.arc(0, 0, coreBoostR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Physical limb darkening: white-hot center fading to deep saturated amber/crimson/blue edge
+  const ld = profile.limbDarkeningStrength;
+  const limbGrad = ctx.createRadialGradient(0, 0, r * 0.28, 0, 0, r * 1.01);
+  limbGrad.addColorStop(0, rgbStr(profile.limbRgb, 0));
+  limbGrad.addColorStop(0.52, rgbStr(profile.limbRgb, 0.14 * ld));
+  limbGrad.addColorStop(0.78, rgbStr(profile.limbRgb, 0.52 * ld));
+  limbGrad.addColorStop(0.92, rgbStr(profile.darkCellRgb, 0.82 * ld));
+  limbGrad.addColorStop(1, rgbStr(profile.darkCellRgb, 0.95 * ld));
+  ctx.fillStyle = limbGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 1.01, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore(); // end disk clip
+
+  // Soft luminous chromosphere rim halo (replaces flat white stroke while preserving limb darkening)
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const chromoGrad = ctx.createRadialGradient(0, 0, r * 0.93, 0, 0, r * 1.14);
+  chromoGrad.addColorStop(0, rgbStr(profile.rimGlowRgb, 0));
+  chromoGrad.addColorStop(
+    0.36,
+    rgbStr(profile.rimGlowRgb, 0.34 + flareAgitation * 0.18),
+  );
+  chromoGrad.addColorStop(0.68, rgbStr(profile.coronaRgb, 0.16));
+  chromoGrad.addColorStop(1, rgbStr(profile.coronaRgb, 0));
+  ctx.fillStyle = chromoGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 1.14, 0, Math.PI * 2);
+  ctx.fill();
+
+  // ---------------------------------------------------------------------------
+  // 4. SPECTRAL-COLORED OPTICAL BLOOM & DIFFRACTION SPIKES / LENS RAYS
+  // ---------------------------------------------------------------------------
+  if (profile.opticalBloomIntensity > 0.18) {
+    const bloomR = r * (1.75 + profile.opticalBloomIntensity * 1.35) * breath;
+    const bloomGrad = ctx.createRadialGradient(0, 0, r * 0.15, 0, 0, bloomR);
+    bloomGrad.addColorStop(
+      0,
+      rgbStr(profile.coreRgb, 0.22 * profile.opticalBloomIntensity),
+    );
+    bloomGrad.addColorStop(
+      0.38,
+      rgbStr(profile.spikeRgb, 0.18 * profile.opticalBloomIntensity),
+    );
+    bloomGrad.addColorStop(1, rgbStr(profile.spikeRgb, 0));
+    ctx.fillStyle = bloomGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, bloomR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  if (profile.spikeIntensity > 0.08) {
+    const spikePulse = 1 + Math.sin(worldTime * 2.1 + geom.seedPhase) * 0.04;
+    const primaryLen = r * profile.spikeLengthScale * spikePulse;
+    const primaryW = Math.max(r * 0.075, 4.5 * invZoom);
+    const primaryAlpha = profile.spikeIntensity * 0.72;
+
+    // Horizontal & vertical primary astronomical diffraction cross
+    drawDiffractionSpikePair(
+      ctx,
+      0,
+      primaryLen * 1.12,
+      primaryW * 1.08,
+      profile.spikeRgb,
+      profile.coreRgb,
+      primaryAlpha,
+    );
+    drawDiffractionSpikePair(
+      ctx,
+      Math.PI * 0.5,
+      primaryLen * 0.92,
+      primaryW * 0.92,
+      profile.spikeRgb,
+      profile.coreRgb,
+      primaryAlpha * 0.88,
+    );
+
+    // Secondary diagonal lens rays on hotter stars (O, B, A, F)
+    if (profile.spikeIntensity >= 0.42) {
+      const diagLen = primaryLen * 0.58;
+      const diagW = primaryW * 0.62;
+      const diagAlpha = primaryAlpha * 0.52;
+      drawDiffractionSpikePair(
+        ctx,
+        Math.PI * 0.25,
+        diagLen,
+        diagW,
+        profile.coronaRgb,
+        profile.coreRgb,
+        diagAlpha,
+      );
+      drawDiffractionSpikePair(
+        ctx,
+        -Math.PI * 0.25,
+        diagLen,
+        diagW,
+        profile.coronaRgb,
+        profile.coreRgb,
+        diagAlpha,
+      );
+    }
+
+    // Subtle blinding chromatic lens halo ring on O/B supergiants
+    if (profile.spikeIntensity >= 0.8) {
+      const ringR = r * (1.85 + (profile.spikeIntensity - 0.8) * 1.1) * breath;
+      ctx.strokeStyle = rgbStr(
+        profile.spikeRgb,
+        0.16 * profile.opticalBloomIntensity,
+      );
+      ctx.lineWidth = Math.max(r * 0.035, 2.2 * invZoom);
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+  ctx.restore();
+}
+
 export function drawStars(
   ctx: CanvasRenderingContext2D,
   stars: StarData[],
@@ -1420,58 +2377,39 @@ export function drawStars(
   cssHeight: number,
   topEdgeSafeY: number,
   showEdgeAvoidance: boolean,
+  activeFlares?: readonly SolarFlareEvent[],
+  flarePrecursors?: readonly SolarFlarePrecursor[],
 ): void {
+  const cullHalfW = cssWidth / (2 * Math.max(0.05, zoom));
+  const cullHalfH = cssHeight / (2 * Math.max(0.05, zoom));
+
   for (let i = 0; i < stars.length; i++) {
     const star = stars[i];
     const pos = getStarPosition(star, worldTime);
+    const cullPad =
+      star.objectKind === 'NEUTRON_STAR' ? 3600 : star.radius * 6.5;
 
-    if (star.objectKind === 'BLACK_HOLE') {
-      drawBlackHole(ctx, star, pos, worldTime, zoom);
-    } else if (star.objectKind === 'NEUTRON_STAR') {
-      drawNeutronStar(ctx, star, pos, worldTime, zoom);
-    } else if (star.objectKind === 'WHITE_DWARF') {
-      drawWhiteDwarf(ctx, star, pos, worldTime, zoom);
-    } else {
-      const pulse = 1 + Math.sin(worldTime * 1.9 + i * 2.1) * 0.035;
-      const coronaR = star.radius * 3.4 * pulse;
-
-      const outerGlow = ctx.createRadialGradient(
-        pos.x,
-        pos.y,
-        star.radius * 0.6,
-        pos.x,
-        pos.y,
-        coronaR,
-      );
-      outerGlow.addColorStop(0, star.glowColor);
-      outerGlow.addColorStop(0.35, star.glowColor.replace(/[\d.]+\)$/, '0.18)'));
-      outerGlow.addColorStop(1, 'rgba(5, 8, 17, 0)');
-
-      ctx.fillStyle = outerGlow;
-      ctx.beginPath();
-      ctx.arc(pos.x, pos.y, coronaR, 0, Math.PI * 2);
-      ctx.fill();
-
-      const bodyGrad = ctx.createRadialGradient(
-        pos.x,
-        pos.y,
-        star.radius * 0.1,
-        pos.x,
-        pos.y,
-        star.radius,
-      );
-      bodyGrad.addColorStop(0, star.coreColor);
-      bodyGrad.addColorStop(0.72, star.color);
-      bodyGrad.addColorStop(1, star.color);
-
-      ctx.fillStyle = bodyGrad;
-      ctx.beginPath();
-      ctx.arc(pos.x, pos.y, star.radius, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-      ctx.lineWidth = 1.5 / zoom;
-      ctx.stroke();
+    if (
+      Math.abs(pos.x - camX) <= cullHalfW + cullPad &&
+      Math.abs(pos.y - camY) <= cullHalfH + cullPad
+    ) {
+      if (star.objectKind === 'BLACK_HOLE') {
+        drawBlackHole(ctx, star, pos, worldTime, zoom);
+      } else if (star.objectKind === 'NEUTRON_STAR') {
+        drawNeutronStar(ctx, star, pos, worldTime, zoom);
+      } else if (star.objectKind === 'WHITE_DWARF') {
+        drawWhiteDwarf(ctx, star, pos, worldTime, zoom);
+      } else {
+        drawMainSequenceStar(
+          ctx,
+          star,
+          pos,
+          worldTime,
+          zoom,
+          activeFlares,
+          flarePrecursors,
+        );
+      }
     }
 
     // Project label screen coordinates to avoid colliding with top North edge indicator

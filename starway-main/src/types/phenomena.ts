@@ -84,6 +84,16 @@ export interface SolarFlareEvent {
   coreColor: string;
 }
 
+export interface SolarFlarePrecursor {
+  starId: string;
+  /** Upcoming coronal eruption center angle (radians), matching the impending SolarFlareEvent. */
+  angle: number;
+  /** Angular half-span of the upcoming eruption loop (radians). */
+  angularHalfSpan: number;
+  /** Normalized [0..1] pre-eruption magnetic buildup intensity (0 = quiet, 1 = eruption imminent). */
+  buildup: number;
+}
+
 export interface EmPulseWave {
   id: string;
   sourceId: string;

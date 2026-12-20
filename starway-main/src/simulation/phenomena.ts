@@ -8,6 +8,7 @@ import {
   SectorPhenomenonData,
   ShipState,
   SolarFlareEvent,
+  SolarFlarePrecursor,
   UniverseState,
   Vec2,
 } from '../types/universe';
@@ -193,6 +194,72 @@ export function evaluateSolarFlares(
   }
 
   return flares;
+}
+
+/**
+ * Evaluates deterministic pre-eruption magnetic buildup windows immediately preceding
+ * upcoming Solar Flares so coronal loops & prominences intensify and swell at the
+ * exact impending eruption site before the flare bursts outward.
+ */
+export function evaluateSolarFlarePrecursors(
+  sector: SectorData,
+  worldTime: number,
+  buildupWindowSec: number = 3.5,
+): SolarFlarePrecursor[] {
+  if (sector.stars.length === 0 || buildupWindowSec <= 0) return [];
+  const precursors: SolarFlarePrecursor[] = [];
+  const isForge = sector.archetype === 'FORGE_SYSTEM';
+
+  for (const star of sector.stars) {
+    if (star.objectKind !== 'MAIN_SEQUENCE') continue;
+    const cls = star.spectralClass;
+    if (!isForge && cls !== 'M' && cls !== 'K' && cls !== 'B') continue;
+
+    const starSeed = hashStringToSeed(`${sector.key}::FLARE::${star.id}`);
+    const channelCount = isForge ? 4 : 2;
+
+    for (let ch = 0; ch < channelCount; ch++) {
+      const cyclePeriod = isForge
+        ? 6.4 + hashUnitFloat(starSeed, ch * 17 + 1) * 4.2
+        : 11.5 + hashUnitFloat(starSeed, ch * 17 + 1) * 6.5;
+      const phaseOffset = hashUnitFloat(starSeed, ch * 17 + 2) * cyclePeriod;
+      const activeDuration = isForge
+        ? 4.6 + hashUnitFloat(starSeed, ch * 17 + 3) * 2.4
+        : 4.6 + hashUnitFloat(starSeed, ch * 17 + 3) * 2.2;
+
+      const t = worldTime + phaseOffset;
+      const cycleIndex = Math.floor(t / cyclePeriod);
+      const localT = t - cycleIndex * cyclePeriod;
+      if (localT <= activeDuration) continue;
+
+      const timeUntilNext = cyclePeriod - localT;
+      const effectiveWindow = Math.min(
+        buildupWindowSec,
+        Math.max(0.5, cyclePeriod - activeDuration),
+      );
+      if (timeUntilNext > effectiveWindow) continue;
+
+      const raw = Math.max(0, Math.min(1, 1 - timeUntilNext / effectiveWindow));
+      const buildup = raw * raw * (3 - 2 * raw);
+      if (buildup < 0.02) continue;
+
+      const nextCycleIndex = cycleIndex + 1;
+      const angle =
+        hashUnitFloat(starSeed, nextCycleIndex * 31 + ch * 13 + 7) * Math.PI * 2;
+      const angularHalfSpan =
+        (isForge ? 0.28 : 0.24) +
+        hashUnitFloat(starSeed, nextCycleIndex * 31 + ch * 13 + 9) * 0.2;
+
+      precursors.push({
+        starId: star.id,
+        angle,
+        angularHalfSpan,
+        buildup,
+      });
+    }
+  }
+
+  return precursors;
 }
 
 /**

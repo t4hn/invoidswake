@@ -1,5 +1,6 @@
 import { PlanetData, SectorData, UniverseState, Vec2 } from '../types/universe';
 import { getCurrentSector } from '../simulation/engine';
+import { evaluateSolarFlarePrecursors } from '../simulation/phenomena';
 import {
   formatSalvagePoiShortLabel,
   getSalvagePoiStatus,
@@ -367,6 +368,7 @@ export function renderUniverse(
     ctx.restore();
   }
 
+  const flarePrecursors = evaluateSolarFlarePrecursors(sector, state.worldTime);
   drawStars(
     ctx,
     sector.stars,
@@ -378,6 +380,8 @@ export function renderUniverse(
     cssHeight,
     topEdgeSafeY,
     showFlightLabels,
+    state.phenomenaState.solarFlares,
+    flarePrecursors,
   );
 
   // Dynamic Solar Flares & Coronal Mass Ejections along active M, K, and B stars

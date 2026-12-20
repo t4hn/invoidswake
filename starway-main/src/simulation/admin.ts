@@ -35,6 +35,7 @@ import {
   applySectorDiscovery,
   ensureSectorCached,
   getCurrentSector,
+  pruneSectorCache,
 } from './sectorCache';
 import {
   createOwnedShipFromHull,
@@ -398,9 +399,18 @@ export function adminTeleportToSector(
     r,
     state.galaxyConfig,
   );
+  const prunedSectors = pruneSectorCache(nextSectors, {
+    currentGridX: q,
+    currentGridY: r,
+    homeBase: state.homeBase,
+    claimedTerritories: state.claimedTerritories,
+    bookmarks: state.bookmarks,
+    bioSightings: state.bioSightings,
+    phenomenonSightings: state.phenomenonSightings,
+  });
 
   const targetSector = ensureSectorCached(
-    nextSectors,
+    prunedSectors,
     state.globalSeed,
     q,
     r,
@@ -430,7 +440,7 @@ export function adminTeleportToSector(
     ...state,
     currentGridX: q,
     currentGridY: r,
-    sectors: nextSectors,
+    sectors: prunedSectors,
     discovery: nextDiscovery,
     ecology: nextEcology,
     phenomenaState: nextPhenomena,

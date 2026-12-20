@@ -1,0 +1,20 @@
+import bridgeIconSrc from './deck-icons/bridge.webp';
+import crewQuartersIconSrc from './deck-icons/crew-quarters.webp';
+import observatoryIconSrc from './deck-icons/observatory.webp';
+import powerCoreIconSrc from './deck-icons/power-core.webp';
+import refineryIconSrc from './deck-icons/refinery.webp';
+import repairUpgradeIconSrc from './deck-icons/repair-upgrade.webp';
+import shipyardIconSrc from './deck-icons/shipyard.webp';
+import storageIconSrc from './deck-icons/storage.webp';
+import { StationDeckLevelId } from '../types/universe';
+
+export const STATION_DECK_ICONS: Readonly<Record<StationDeckLevelId, string>> = {
+  BRIDGE: bridgeIconSrc,
+  SHIPYARD: shipyardIconSrc,
+  REPAIR_UPGRADE: repairUpgradeIconSrc,
+  REFINERY: refineryIconSrc,
+  OBSERVATORY: observatoryIconSrc,
+  POWER_CORE: powerCoreIconSrc,
+  CREW_QUARTERS: crewQuartersIconSrc,
+  STORAGE: storageIconSrc,
+};

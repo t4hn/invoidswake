@@ -1,4 +1,5 @@
 import { hexDistance } from '../../simulation/hexMath';
+import { getOrGenerateSectorByKey } from '../../simulation/sectorCache';
 import {
   formatArchetypeLabel,
   formatBioSpeciesName,
@@ -67,7 +68,8 @@ export function deriveNotableDiscoveries(
 ): NotableDiscovery[] {
   const items: NotableDiscovery[] = [];
   for (const [key, disc] of Object.entries(state.discovery)) {
-    const sector = state.sectors[key];
+    if (disc === 'UNEXPLORED') continue;
+    const sector = getOrGenerateSectorByKey(state, key);
     if (!sector) continue;
 
     if (disc === 'VISITED') {

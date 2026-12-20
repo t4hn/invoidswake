@@ -1,6 +1,7 @@
 import { UniverseState } from "../../types/universe";
 import {
   getDiscoveryState,
+  getOrGenerateSector,
   isSectorClaimed,
   resolveStationPrimaryColor,
 } from "../../simulation/engine";
@@ -122,7 +123,10 @@ export function renderSectorChartCanvas({
 
         const key = sectorKey(q, r);
         const disc = getDiscoveryState(state.discovery, q, r);
-        const sector = state.sectors[key];
+        const sector =
+          disc !== 'UNEXPLORED'
+            ? getOrGenerateSector(state, q, r)
+            : state.sectors[key];
         const isCurrent = q === state.currentGridX && r === state.currentGridY;
         const isSelected = q === selectedCoords.x && r === selectedCoords.y;
         const isBookmarked = Boolean(state.bookmarks[key]);

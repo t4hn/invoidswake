@@ -24,6 +24,7 @@ import {
 } from './leads';
 import { sectorKey } from './orbitalMath';
 import { hashStringToSeed, SeededRng } from './prng';
+import { pruneSectorCache } from './sectorCache';
 import {
   deductStationResources,
   getAvailableStationItemCount,
@@ -1140,11 +1141,21 @@ export function runObservatorySweep(
     decodedLeadTitle,
   };
 
+  const prunedSectors = pruneSectorCache(nextSectors, {
+    currentGridX: state.currentGridX,
+    currentGridY: state.currentGridY,
+    homeBase: state.homeBase,
+    claimedTerritories: state.claimedTerritories,
+    bookmarks: state.bookmarks,
+    bioSightings: state.bioSightings,
+    phenomenonSightings: state.phenomenonSightings,
+  });
+
   const nextState: UniverseState = {
     ...state,
     credits: Math.max(0, state.credits - mods.observatorySweepCreditCost),
     discovery: nextDiscovery,
-    sectors: nextSectors,
+    sectors: prunedSectors,
     salvageLeads: nextSalvageLeads,
     eventCounter: nextEventCounter,
     observatoryState: {

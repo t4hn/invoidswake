@@ -27,6 +27,10 @@ import {
   getPlanetRingletSystem,
 } from './planetTextures';
 import {
+  getAsteroidSprite,
+  preloadAllAsteroidSprites,
+} from '../assets/asteroidSprites';
+import {
   formatStarClassification,
   getAsteroidTransform,
   getMoonPosition,
@@ -39,6 +43,9 @@ interface CachedBeltRock {
   radius: number;
   size: number;
   alpha: number;
+  rotation: number;
+  spinSpeed: number;
+  variant: number;
 }
 
 interface CachedComet {
@@ -683,6 +690,9 @@ function getBeltRocks(belt: AsteroidBeltData): CachedBeltRock[] {
       radius: rng.range(belt.innerRadius, belt.outerRadius),
       size: rng.range(3.0, 8.5),
       alpha: rng.range(0.24, 0.58),
+      rotation: rng.range(0, Math.PI * 2),
+      spinSpeed: rng.range(-0.45, 0.45),
+      variant: rng.int(0, 1024),
     });
   }
   beltRockCache.set(belt.seed, rocks);
@@ -939,6 +949,10 @@ export function drawAsteroidBelts(
   const cullHalfW = cssWidth / (2 * zoom) + 120;
   const cullHalfH = cssHeight / (2 * zoom) + 120;
 
+  if (belts.length > 0) {
+    preloadAllAsteroidSprites();
+  }
+
   for (const belt of belts) {
     const beltScanned = scannedBodyIds.includes(belt.id);
     const midR = (belt.innerRadius + belt.outerRadius) * 0.5;
@@ -950,7 +964,7 @@ export function drawAsteroidBelts(
     ctx.stroke();
     ctx.restore();
 
-    // Fine background belt dust pebbles
+    // Fine background belt dust pebbles (tumbling asteroid sprite stamps with vector fallback)
     const rocks = getBeltRocks(belt);
     ctx.fillStyle = belt.color;
     for (let i = 0; i < rocks.length; i++) {
@@ -961,9 +975,30 @@ export function drawAsteroidBelts(
       if (Math.abs(rx - camX) > cullHalfW || Math.abs(ry - camY) > cullHalfH) {
         continue;
       }
-      ctx.globalAlpha = rock.alpha;
-      const s = Math.max(rock.size, 1.4 / zoom);
-      ctx.fillRect(rx - s * 0.5, ry - s * 0.5, s, s * 0.78);
+      const pebbleSprite = getAsteroidSprite(rock.variant, belt.color, false);
+      if (pebbleSprite) {
+        const s = Math.max(rock.size * 1.55, 2.4 / zoom);
+        const pw =
+          pebbleSprite.aspectRatio >= 1 ? s : s * pebbleSprite.aspectRatio;
+        const ph =
+          pebbleSprite.aspectRatio >= 1 ? s * pebbleSprite.heightToWidth : s;
+        ctx.save();
+        ctx.globalAlpha = Math.min(0.76, rock.alpha * 1.25);
+        ctx.translate(rx, ry);
+        ctx.rotate(rock.rotation + worldTime * rock.spinSpeed);
+        ctx.drawImage(
+          pebbleSprite.pebbleCanvas,
+          -pw * 0.5,
+          -ph * 0.5,
+          pw,
+          ph,
+        );
+        ctx.restore();
+      } else {
+        ctx.globalAlpha = rock.alpha;
+        const s = Math.max(rock.size, 1.4 / zoom);
+        ctx.fillRect(rx - s * 0.5, ry - s * 0.5, s, s * 0.78);
+      }
     }
     ctx.globalAlpha = 1;
 
@@ -978,7 +1013,6 @@ export function drawAsteroidBelts(
         continue;
       }
 
-      const poly = getAsteroidPolygon(ast.shapeSeed);
       const r = ast.radius;
       const toStar = Math.atan2(
         primaryStarPos.y - tr.y,
@@ -990,179 +1024,380 @@ export function drawAsteroidBelts(
       );
       const hasActiveOre = Boolean(ast.isMineralNode) && !isDepleted;
       const veinColor = ast.veinColor ?? '#FBBF24';
+      const sprite = getAsteroidSprite(ast.shapeSeed, ast.color, isDepleted);
 
       ctx.save();
       ctx.translate(tr.x, tr.y);
 
-      // Faceted rock polygon
-      ctx.save();
-      ctx.rotate(tr.rotation);
-      ctx.beginPath();
-      for (let v = 0; v < poly.length; v++) {
-        const px = poly[v].x * r;
-        const py = poly[v].y * r;
-        if (v === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-
-      // Base mineral fill + directional starlight gradient
-      const lx = Math.cos(toStar - tr.rotation) * r * 0.52;
-      const ly = Math.sin(toStar - tr.rotation) * r * 0.52;
-      const rockGrad = ctx.createRadialGradient(lx, ly, r * 0.12, 0, 0, r * 1.15);
-      if (isDepleted) {
-        rockGrad.addColorStop(0, '#64748B');
-        rockGrad.addColorStop(0.45, '#334155');
-        rockGrad.addColorStop(1, '#0F172A');
-      } else {
-        rockGrad.addColorStop(0, '#CBD5E1');
-        rockGrad.addColorStop(0.42, ast.color);
-        rockGrad.addColorStop(1, '#1E293B');
-      }
-      ctx.fillStyle = rockGrad;
-      ctx.fill();
-
-      // Crisp illuminated edge outline (accented when mineral-bearing rock in a scanned belt)
-      if (hasActiveOre && beltScanned) {
-        ctx.save();
-        ctx.strokeStyle = veinColor;
-        ctx.globalAlpha = 0.56 + Math.sin(worldTime * 3.4 + ast.shapeSeed) * 0.18;
-        ctx.lineWidth = Math.max(1.55, 1.75 / zoom);
-        ctx.stroke();
-        ctx.restore();
-      } else {
-        ctx.strokeStyle = isDepleted
-          ? 'rgba(148, 163, 184, 0.18)'
-          : 'rgba(226, 232, 240, 0.34)';
-        ctx.lineWidth = Math.max(1.2, 1.35 / zoom);
-        ctx.stroke();
-      }
-
-      // Subtle surface crater facet
-      ctx.fillStyle = isDepleted
-        ? 'rgba(2, 6, 23, 0.48)'
-        : 'rgba(15, 23, 42, 0.36)';
-      ctx.beginPath();
-      ctx.arc(r * 0.18, -r * 0.14, r * 0.24, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Mineral ore-vein fracture glints on active mineable asteroid nodes
-      if (hasActiveOre) {
-        const glintPhase = 0.5 + 0.5 * Math.sin(worldTime * 2.9 + ast.shapeSeed * 0.017);
-        const veinAlpha = beltScanned
-          ? 0.62 + glintPhase * 0.34
-          : 0.34 + glintPhase * 0.32;
-        const flip = (ast.shapeSeed & 1) === 0 ? 1 : -1;
-
-        ctx.save();
-        ctx.beginPath();
-        for (let v = 0; v < poly.length; v++) {
-          const px = poly[v].x * r * 0.9;
-          const py = poly[v].y * r * 0.9;
-          if (v === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-        ctx.clip();
-
-        ctx.strokeStyle = veinColor;
-        ctx.globalAlpha = veinAlpha;
-        ctx.lineWidth = Math.max(1.3, (beltScanned ? 2.0 : 1.55) / zoom);
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(-r * 0.64 * flip, -r * 0.28);
-        ctx.lineTo(-r * 0.1 * flip, -r * 0.02);
-        ctx.lineTo(r * 0.44 * flip, -r * 0.36);
-        ctx.moveTo(-r * 0.1 * flip, -r * 0.02);
-        ctx.lineTo(r * 0.28 * flip, r * 0.48);
-        ctx.stroke();
-
-        // Crisp crystalline specular ore glint facets
-        const sparkleA = beltScanned
-          ? 0.55 + glintPhase * 0.45
-          : 0.26 + glintPhase * 0.52;
-        const crystalR = Math.max(1.7, (beltScanned ? 2.5 : 2.0) / zoom);
-        const nodes: [number, number][] = [
-          [-r * 0.1 * flip, -r * 0.02],
-          [r * 0.34 * flip, -r * 0.26],
-          [r * 0.18 * flip, r * 0.32],
-        ];
-        for (let n = 0; n < nodes.length; n++) {
-          const [nx, ny] = nodes[n];
-          const localGlint =
-            0.45 + 0.55 * Math.sin(worldTime * 4.1 + ast.shapeSeed * 0.03 + n * 2.1);
-          ctx.fillStyle = veinColor;
-          ctx.globalAlpha = sparkleA * localGlint;
+      if (sprite) {
+        // Subtle pulsing mineral aura around scanned ore-bearing asteroids
+        if (hasActiveOre && beltScanned) {
+          const haloPulse =
+            0.22 + Math.sin(worldTime * 3.4 + ast.shapeSeed) * 0.08;
+          const auraGrad = ctx.createRadialGradient(
+            0,
+            0,
+            r * 0.72,
+            0,
+            0,
+            r * 1.32,
+          );
+          auraGrad.addColorStop(0, veinColor);
+          auraGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.save();
+          ctx.globalAlpha = haloPulse;
+          ctx.fillStyle = auraGrad;
           ctx.beginPath();
-          ctx.arc(nx, ny, crystalR * 1.35, 0, Math.PI * 2);
+          ctx.arc(0, 0, r * 1.32, 0, Math.PI * 2);
           ctx.fill();
-
-          ctx.fillStyle = '#FFFFFF';
-          ctx.globalAlpha = sparkleA * localGlint * 0.85;
-          ctx.beginPath();
-          ctx.arc(nx, ny, crystalR * 0.58, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.restore();
         }
-        ctx.restore();
-      } else if (isDepleted) {
-        // Scorched depleted fissure lines
+
+        // Painted top-down asteroid sprite with deterministic mirroring & subtle aspect variety
+        const flipX = (ast.shapeSeed & 2) !== 0 ? -1 : 1;
+        const flipY = (ast.shapeSeed & 4) !== 0 ? -1 : 1;
+        const stretch = 0.91 + ((Math.abs(ast.shapeSeed >> 3) % 100) / 100) * 0.18;
+        const baseSpan = r * 2.18;
+        const drawW =
+          (sprite.aspectRatio >= 1
+            ? baseSpan
+            : baseSpan * sprite.aspectRatio) * stretch;
+        const drawH =
+          (sprite.aspectRatio >= 1
+            ? baseSpan * sprite.heightToWidth
+            : baseSpan) / Math.sqrt(stretch);
+
         ctx.save();
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
-        ctx.lineWidth = Math.max(1.1, 1.3 / zoom);
-        ctx.beginPath();
-        ctx.moveTo(-r * 0.52, -r * 0.18);
-        ctx.lineTo(r * 0.08, r * 0.06);
-        ctx.lineTo(r * 0.42, -r * 0.24);
-        ctx.stroke();
-        ctx.restore();
-      }
+        ctx.rotate(tr.rotation);
 
-      // Bioluminescent mineral veins on Asteroid Swarmer nest rocks
-      if (ast.isBioNest) {
-        const veinPulse = 0.65 + Math.sin(worldTime * 3.1 + ast.shapeSeed) * 0.35;
         ctx.save();
-        ctx.beginPath();
-        for (let v = 0; v < poly.length; v++) {
-          const px = poly[v].x * r * 0.92;
-          const py = poly[v].y * r * 0.92;
-          if (v === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-        ctx.clip();
-
-        ctx.strokeStyle = `rgba(163, 230, 53, ${(0.55 + veinPulse * 0.38).toFixed(3)})`;
-        ctx.lineWidth = Math.max(1.5, 2.2 / zoom);
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(-r * 0.72, -r * 0.22);
-        ctx.lineTo(-r * 0.12, -r * 0.04);
-        ctx.lineTo(r * 0.36, -r * 0.48);
-        ctx.moveTo(-r * 0.12, -r * 0.04);
-        ctx.lineTo(r * 0.22, r * 0.34);
-        ctx.lineTo(r * 0.68, r * 0.18);
-        ctx.moveTo(r * 0.22, r * 0.34);
-        ctx.lineTo(-r * 0.32, r * 0.62);
-        ctx.stroke();
-
-        // Luminous nest core node
-        const coreGrad = ctx.createRadialGradient(
-          -r * 0.08,
-          r * 0.02,
-          0,
-          -r * 0.08,
-          r * 0.02,
-          r * 0.42,
+        ctx.scale(flipX, flipY);
+        ctx.drawImage(
+          sprite.canvas,
+          -drawW * 0.5,
+          -drawH * 0.5,
+          drawW,
+          drawH,
         );
-        coreGrad.addColorStop(0, `rgba(217, 249, 157, ${(0.65 * veinPulse).toFixed(3)})`);
-        coreGrad.addColorStop(1, 'rgba(74, 222, 128, 0)');
-        ctx.fillStyle = coreGrad;
+        ctx.restore();
+
+        // Subtle dynamic starlight highlight & shadow terminator tracking the primary star
+        const starLocal = toStar - tr.rotation;
+        const lx = Math.cos(starLocal) * r * 0.45;
+        const ly = Math.sin(starLocal) * r * 0.45;
+        ctx.save();
         ctx.beginPath();
-        ctx.arc(-r * 0.08, r * 0.02, r * 0.42, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, drawW * 0.43, drawH * 0.43, 0, 0, Math.PI * 2);
+        ctx.clip();
+        const starLight = ctx.createRadialGradient(
+          lx,
+          ly,
+          r * 0.08,
+          -lx * 0.65,
+          -ly * 0.65,
+          r * 1.35,
+        );
+        starLight.addColorStop(
+          0,
+          isDepleted
+            ? 'rgba(203, 213, 225, 0.12)'
+            : 'rgba(255, 250, 235, 0.24)',
+        );
+        starLight.addColorStop(0.55, 'rgba(15, 23, 42, 0)');
+        starLight.addColorStop(1, 'rgba(2, 6, 23, 0.42)');
+        ctx.fillStyle = starLight;
+        ctx.fillRect(-drawW * 0.5, -drawH * 0.5, drawW, drawH);
+        ctx.restore();
+
+        // Mineral ore-vein fracture glints on active mineable asteroid nodes
+        if (hasActiveOre) {
+          const glintPhase =
+            0.5 + 0.5 * Math.sin(worldTime * 2.9 + ast.shapeSeed * 0.017);
+          const veinAlpha = beltScanned
+            ? 0.68 + glintPhase * 0.3
+            : 0.38 + glintPhase * 0.32;
+          const flip = (ast.shapeSeed & 1) === 0 ? 1 : -1;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.ellipse(0, 0, drawW * 0.39, drawH * 0.39, 0, 0, Math.PI * 2);
+          ctx.clip();
+
+          // Soft emissive vein underglow
+          ctx.strokeStyle = veinColor;
+          ctx.globalAlpha = veinAlpha * 0.4;
+          ctx.lineWidth = Math.max(3.2, (beltScanned ? 4.4 : 3.4) / zoom);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.56 * flip, -r * 0.24);
+          ctx.lineTo(-r * 0.08 * flip, -r * 0.02);
+          ctx.lineTo(r * 0.38 * flip, -r * 0.32);
+          ctx.moveTo(-r * 0.08 * flip, -r * 0.02);
+          ctx.lineTo(r * 0.24 * flip, r * 0.42);
+          ctx.stroke();
+
+          // Crisp crystalline vein core
+          ctx.globalAlpha = veinAlpha;
+          ctx.lineWidth = Math.max(1.3, (beltScanned ? 2.0 : 1.55) / zoom);
+          ctx.stroke();
+
+          // Specular crystalline ore glint nodes
+          const sparkleA = beltScanned
+            ? 0.6 + glintPhase * 0.4
+            : 0.3 + glintPhase * 0.5;
+          const crystalR = Math.max(1.7, (beltScanned ? 2.6 : 2.0) / zoom);
+          const nodes: [number, number][] = [
+            [-r * 0.08 * flip, -r * 0.02],
+            [r * 0.3 * flip, -r * 0.23],
+            [r * 0.16 * flip, r * 0.28],
+          ];
+          for (let n = 0; n < nodes.length; n++) {
+            const [nx, ny] = nodes[n];
+            const localGlint =
+              0.45 +
+              0.55 * Math.sin(worldTime * 4.1 + ast.shapeSeed * 0.03 + n * 2.1);
+            ctx.fillStyle = veinColor;
+            ctx.globalAlpha = sparkleA * localGlint;
+            ctx.beginPath();
+            ctx.arc(nx, ny, crystalR * 1.4, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.globalAlpha = sparkleA * localGlint * 0.88;
+            ctx.beginPath();
+            ctx.arc(nx, ny, crystalR * 0.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        } else if (isDepleted) {
+          // Scorched depleted fissure lines
+          ctx.save();
+          ctx.strokeStyle = 'rgba(2, 6, 23, 0.72)';
+          ctx.lineWidth = Math.max(1.1, 1.3 / zoom);
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.46, -r * 0.16);
+          ctx.lineTo(r * 0.06, r * 0.05);
+          ctx.lineTo(r * 0.38, -r * 0.22);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Bioluminescent mineral veins on Asteroid Swarmer nest rocks
+        if (ast.isBioNest) {
+          const veinPulse =
+            0.65 + Math.sin(worldTime * 3.1 + ast.shapeSeed) * 0.35;
+          ctx.save();
+          ctx.beginPath();
+          ctx.ellipse(0, 0, drawW * 0.4, drawH * 0.4, 0, 0, Math.PI * 2);
+          ctx.clip();
+
+          ctx.strokeStyle = `rgba(163, 230, 53, ${(0.58 + veinPulse * 0.38).toFixed(3)})`;
+          ctx.lineWidth = Math.max(1.5, 2.2 / zoom);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.62, -r * 0.18);
+          ctx.lineTo(-r * 0.1, -r * 0.03);
+          ctx.lineTo(r * 0.32, -r * 0.42);
+          ctx.moveTo(-r * 0.1, -r * 0.03);
+          ctx.lineTo(r * 0.2, r * 0.3);
+          ctx.lineTo(r * 0.58, r * 0.16);
+          ctx.moveTo(r * 0.2, r * 0.3);
+          ctx.lineTo(-r * 0.28, r * 0.54);
+          ctx.stroke();
+
+          const coreGrad = ctx.createRadialGradient(
+            -r * 0.06,
+            r * 0.02,
+            0,
+            -r * 0.06,
+            r * 0.02,
+            r * 0.42,
+          );
+          coreGrad.addColorStop(
+            0,
+            `rgba(217, 249, 157, ${(0.68 * veinPulse).toFixed(3)})`,
+          );
+          coreGrad.addColorStop(1, 'rgba(74, 222, 128, 0)');
+          ctx.fillStyle = coreGrad;
+          ctx.beginPath();
+          ctx.arc(-r * 0.06, r * 0.02, r * 0.42, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+      } else {
+        const poly = getAsteroidPolygon(ast.shapeSeed);
+
+        // Faceted rock polygon fallback while sprites load
+        ctx.save();
+        ctx.rotate(tr.rotation);
+        ctx.beginPath();
+        for (let v = 0; v < poly.length; v++) {
+          const px = poly[v].x * r;
+          const py = poly[v].y * r;
+          if (v === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+
+        // Base mineral fill + directional starlight gradient
+        const lx = Math.cos(toStar - tr.rotation) * r * 0.52;
+        const ly = Math.sin(toStar - tr.rotation) * r * 0.52;
+        const rockGrad = ctx.createRadialGradient(lx, ly, r * 0.12, 0, 0, r * 1.15);
+        if (isDepleted) {
+          rockGrad.addColorStop(0, '#64748B');
+          rockGrad.addColorStop(0.45, '#334155');
+          rockGrad.addColorStop(1, '#0F172A');
+        } else {
+          rockGrad.addColorStop(0, '#CBD5E1');
+          rockGrad.addColorStop(0.42, ast.color);
+          rockGrad.addColorStop(1, '#1E293B');
+        }
+        ctx.fillStyle = rockGrad;
         ctx.fill();
+
+        // Crisp illuminated edge outline (accented when mineral-bearing rock in a scanned belt)
+        if (hasActiveOre && beltScanned) {
+          ctx.save();
+          ctx.strokeStyle = veinColor;
+          ctx.globalAlpha = 0.56 + Math.sin(worldTime * 3.4 + ast.shapeSeed) * 0.18;
+          ctx.lineWidth = Math.max(1.55, 1.75 / zoom);
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          ctx.strokeStyle = isDepleted
+            ? 'rgba(148, 163, 184, 0.18)'
+            : 'rgba(226, 232, 240, 0.34)';
+          ctx.lineWidth = Math.max(1.2, 1.35 / zoom);
+          ctx.stroke();
+        }
+
+        // Subtle surface crater facet
+        ctx.fillStyle = isDepleted
+          ? 'rgba(2, 6, 23, 0.48)'
+          : 'rgba(15, 23, 42, 0.36)';
+        ctx.beginPath();
+        ctx.arc(r * 0.18, -r * 0.14, r * 0.24, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Mineral ore-vein fracture glints on active mineable asteroid nodes
+        if (hasActiveOre) {
+          const glintPhase = 0.5 + 0.5 * Math.sin(worldTime * 2.9 + ast.shapeSeed * 0.017);
+          const veinAlpha = beltScanned
+            ? 0.62 + glintPhase * 0.34
+            : 0.34 + glintPhase * 0.32;
+          const flip = (ast.shapeSeed & 1) === 0 ? 1 : -1;
+
+          ctx.save();
+          ctx.beginPath();
+          for (let v = 0; v < poly.length; v++) {
+            const px = poly[v].x * r * 0.9;
+            const py = poly[v].y * r * 0.9;
+            if (v === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.clip();
+
+          ctx.strokeStyle = veinColor;
+          ctx.globalAlpha = veinAlpha;
+          ctx.lineWidth = Math.max(1.3, (beltScanned ? 2.0 : 1.55) / zoom);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.64 * flip, -r * 0.28);
+          ctx.lineTo(-r * 0.1 * flip, -r * 0.02);
+          ctx.lineTo(r * 0.44 * flip, -r * 0.36);
+          ctx.moveTo(-r * 0.1 * flip, -r * 0.02);
+          ctx.lineTo(r * 0.28 * flip, r * 0.48);
+          ctx.stroke();
+
+          // Crisp crystalline specular ore glint facets
+          const sparkleA = beltScanned
+            ? 0.55 + glintPhase * 0.45
+            : 0.26 + glintPhase * 0.52;
+          const crystalR = Math.max(1.7, (beltScanned ? 2.5 : 2.0) / zoom);
+          const nodes: [number, number][] = [
+            [-r * 0.1 * flip, -r * 0.02],
+            [r * 0.34 * flip, -r * 0.26],
+            [r * 0.18 * flip, r * 0.32],
+          ];
+          for (let n = 0; n < nodes.length; n++) {
+            const [nx, ny] = nodes[n];
+            const localGlint =
+              0.45 + 0.55 * Math.sin(worldTime * 4.1 + ast.shapeSeed * 0.03 + n * 2.1);
+            ctx.fillStyle = veinColor;
+            ctx.globalAlpha = sparkleA * localGlint;
+            ctx.beginPath();
+            ctx.arc(nx, ny, crystalR * 1.35, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.globalAlpha = sparkleA * localGlint * 0.85;
+            ctx.beginPath();
+            ctx.arc(nx, ny, crystalR * 0.58, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        } else if (isDepleted) {
+          // Scorched depleted fissure lines
+          ctx.save();
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+          ctx.lineWidth = Math.max(1.1, 1.3 / zoom);
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.52, -r * 0.18);
+          ctx.lineTo(r * 0.08, r * 0.06);
+          ctx.lineTo(r * 0.42, -r * 0.24);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Bioluminescent mineral veins on Asteroid Swarmer nest rocks
+        if (ast.isBioNest) {
+          const veinPulse = 0.65 + Math.sin(worldTime * 3.1 + ast.shapeSeed) * 0.35;
+          ctx.save();
+          ctx.beginPath();
+          for (let v = 0; v < poly.length; v++) {
+            const px = poly[v].x * r * 0.92;
+            const py = poly[v].y * r * 0.92;
+            if (v === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.clip();
+
+          ctx.strokeStyle = `rgba(163, 230, 53, ${(0.55 + veinPulse * 0.38).toFixed(3)})`;
+          ctx.lineWidth = Math.max(1.5, 2.2 / zoom);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.72, -r * 0.22);
+          ctx.lineTo(-r * 0.12, -r * 0.04);
+          ctx.lineTo(r * 0.36, -r * 0.48);
+          ctx.moveTo(-r * 0.12, -r * 0.04);
+          ctx.lineTo(r * 0.22, r * 0.34);
+          ctx.lineTo(r * 0.68, r * 0.18);
+          ctx.moveTo(r * 0.22, r * 0.34);
+          ctx.lineTo(-r * 0.32, r * 0.62);
+          ctx.stroke();
+
+          // Luminous nest core node
+          const coreGrad = ctx.createRadialGradient(
+            -r * 0.08,
+            r * 0.02,
+            0,
+            -r * 0.08,
+            r * 0.02,
+            r * 0.42,
+          );
+          coreGrad.addColorStop(0, `rgba(217, 249, 157, ${(0.65 * veinPulse).toFixed(3)})`);
+          coreGrad.addColorStop(1, 'rgba(74, 222, 128, 0)');
+          ctx.fillStyle = coreGrad;
+          ctx.beginPath();
+          ctx.arc(-r * 0.08, r * 0.02, r * 0.42, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
         ctx.restore();
       }
-      ctx.restore();
 
       ctx.restore();
     }

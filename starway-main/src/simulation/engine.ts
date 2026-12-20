@@ -82,6 +82,7 @@ import {
   applySectorDiscovery,
   ensureSectorCached,
   getCurrentSector,
+  pruneSectorCache,
 } from './sectorCache';
 import {
   createIdleScoopState,
@@ -139,6 +140,10 @@ export {
   ensureSectorCached,
   getCurrentSector,
   getDiscoveryState,
+  getOrGenerateSector,
+  getOrGenerateSectorByKey,
+  MAX_CACHED_SECTORS,
+  pruneSectorCache,
 } from './sectorCache';
 export {
   boardHangarShip,
@@ -1659,7 +1664,15 @@ export function updateSimulation(
         state.galaxyConfig,
       );
     discovery = nextDiscovery;
-    sectors = nextSectors;
+    sectors = pruneSectorCache(nextSectors, {
+      currentGridX,
+      currentGridY,
+      homeBase: state.homeBase,
+      claimedTerritories: state.claimedTerritories,
+      bookmarks: state.bookmarks,
+      bioSightings,
+      phenomenonSightings,
+    });
 
     const enteredKey = sectorKey(currentGridX, currentGridY);
     const persistedSightings = bioSightings[enteredKey];

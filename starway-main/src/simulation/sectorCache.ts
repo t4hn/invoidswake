@@ -7,6 +7,32 @@ import {
 import { getHexNeighbors } from './hexMath';
 import { generateSector, sectorKey } from './worldGen';
 
+/**
+ * Maximum number of unpinned SectorData geometries retained inside `UniverseState.sectors`.
+ * Pinned sectors (active sector + 6 neighbors, home base, claimed territories, bookmarks,
+ * and sectors with sightings) are always preserved; older unpinned sectors are evicted
+ * in LRU order and regenerated deterministically on demand.
+ */
+export const MAX_CACHED_SECTORS = 64;
+
+/**
+ * Bounded read-through LRU cache used by Star Chart panning/inspection when rendering
+ * discovered sectors that were evicted from `UniverseState.sectors`.
+ */
+const MAX_READ_THROUGH_SECTORS = 128;
+const readThroughSectorCache = new Map<string, SectorData>();
+
+export interface PruneSectorCacheOptions {
+  currentGridX: number;
+  currentGridY: number;
+  homeBase?: { q: number; r: number } | null;
+  claimedTerritories?: Record<string, unknown>;
+  bookmarks?: Record<string, unknown>;
+  bioSightings?: Record<string, readonly unknown[]>;
+  phenomenonSightings?: Record<string, readonly unknown[]>;
+  maxEntries?: number;
+}
+
 export function getDiscoveryState(
   discovery: Record<string, DiscoveryState>,
   gridX: number,
@@ -16,7 +42,8 @@ export function getDiscoveryState(
 }
 
 /**
- * Ensures a sector is generated and cached in `sectors` (lazy on-demand generation).
+ * Ensures a sector is generated and cached in `sectors` (lazy on-demand generation),
+ * refreshing its LRU position in object key order.
  */
 export function ensureSectorCached(
   sectors: Record<string, SectorData>,
@@ -27,10 +54,78 @@ export function ensureSectorCached(
 ): SectorData {
   const key = sectorKey(gridX, gridY);
   const existing = sectors[key];
-  if (existing) return existing;
+  if (existing) {
+    // Refresh LRU order (delete + re-insert moves non-integer string key to tail)
+    delete sectors[key];
+    sectors[key] = existing;
+    return existing;
+  }
   const generated = generateSector(globalSeed, gridX, gridY, galaxyConfig);
   sectors[key] = generated;
   return generated;
+}
+
+/**
+ * Prunes `sectors` in LRU order (oldest insertion first) down to `maxEntries`,
+ * while preserving pinned sectors (active sector + its 6 neighbors, home base,
+ * claimed territories, bookmarks, and sectors with recorded sightings).
+ * Returns the original object reference if no eviction is required.
+ */
+export function pruneSectorCache(
+  sectors: Record<string, SectorData>,
+  options: PruneSectorCacheOptions,
+): Record<string, SectorData> {
+  const maxEntries = Math.max(7, options.maxEntries ?? MAX_CACHED_SECTORS);
+  const keys = Object.keys(sectors);
+  if (keys.length <= maxEntries) {
+    return sectors;
+  }
+
+  const pinned = new Set<string>();
+  pinned.add(sectorKey(options.currentGridX, options.currentGridY));
+  for (const neighbor of getHexNeighbors(
+    options.currentGridX,
+    options.currentGridY,
+  )) {
+    pinned.add(sectorKey(neighbor.q, neighbor.r));
+  }
+  if (options.homeBase) {
+    pinned.add(sectorKey(options.homeBase.q, options.homeBase.r));
+  }
+  if (options.claimedTerritories) {
+    for (const k of Object.keys(options.claimedTerritories)) {
+      pinned.add(k);
+    }
+  }
+  if (options.bookmarks) {
+    for (const k of Object.keys(options.bookmarks)) {
+      pinned.add(k);
+    }
+  }
+  if (options.bioSightings) {
+    for (const [k, list] of Object.entries(options.bioSightings)) {
+      if (list && list.length > 0) pinned.add(k);
+    }
+  }
+  if (options.phenomenonSightings) {
+    for (const [k, list] of Object.entries(options.phenomenonSightings)) {
+      if (list && list.length > 0) pinned.add(k);
+    }
+  }
+
+  let excess = keys.length - maxEntries;
+  let pruned: Record<string, SectorData> | null = null;
+  for (const key of keys) {
+    if (excess <= 0) break;
+    if (pinned.has(key)) continue;
+    if (!pruned) {
+      pruned = { ...sectors };
+    }
+    delete pruned[key];
+    excess -= 1;
+  }
+
+  return pruned ?? sectors;
 }
 
 /**
@@ -72,14 +167,78 @@ export function applySectorDiscovery(
   return { nextDiscovery, nextSectors, newlyDiscovered };
 }
 
-export function getCurrentSector(state: UniverseState): SectorData {
-  const key = sectorKey(state.currentGridX, state.currentGridY);
+function getReadThroughCacheKey(
+  globalSeed: string,
+  galaxyConfig: GalaxyConfig | undefined,
+  key: string,
+): string {
+  const cfg = galaxyConfig
+    ? `${galaxyConfig.starDensity}:${galaxyConfig.nebulaCoverage}:${galaxyConfig.exoticFrequency}:${galaxyConfig.phenomenaRarity}:${galaxyConfig.lifeRarity}:${galaxyConfig.planetAbundance}`
+    : 'default';
+  return `${globalSeed}|${cfg}|${key}`;
+}
+
+/**
+ * Returns a sector from `state.sectors`, falling back to a bounded read-through LRU cache
+ * and deterministic regeneration (with persisted sightings re-hydrated) on cache miss.
+ */
+export function getOrGenerateSector(
+  state: UniverseState,
+  gridX: number,
+  gridY: number,
+): SectorData {
+  const key = sectorKey(gridX, gridY);
   const cached = state.sectors[key];
   if (cached) return cached;
-  return generateSector(
-    state.globalSeed,
-    state.currentGridX,
-    state.currentGridY,
-    state.galaxyConfig,
-  );
+
+  const rtKey = getReadThroughCacheKey(state.globalSeed, state.galaxyConfig, key);
+  let sector = readThroughSectorCache.get(rtKey);
+  if (sector) {
+    readThroughSectorCache.delete(rtKey);
+    readThroughSectorCache.set(rtKey, sector);
+  } else {
+    sector = generateSector(state.globalSeed, gridX, gridY, state.galaxyConfig);
+    readThroughSectorCache.set(rtKey, sector);
+    if (readThroughSectorCache.size > MAX_READ_THROUGH_SECTORS) {
+      const oldestKey = readThroughSectorCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        readThroughSectorCache.delete(oldestKey);
+      }
+    }
+  }
+
+  const bio = state.bioSightings[key];
+  const phen = state.phenomenonSightings[key];
+  if (
+    (bio && bio.length > 0 && sector.sightedSpecies.length === 0) ||
+    (phen && phen.length > 0 && sector.sightedPhenomena.length === 0)
+  ) {
+    return {
+      ...sector,
+      sightedSpecies: bio && bio.length > 0 ? bio : sector.sightedSpecies,
+      sightedPhenomena: phen && phen.length > 0 ? phen : sector.sightedPhenomena,
+    };
+  }
+  return sector;
+}
+
+/**
+ * Key-based variant of `getOrGenerateSector` for `"q,r"` keys.
+ */
+export function getOrGenerateSectorByKey(
+  state: UniverseState,
+  key: string,
+): SectorData | null {
+  const cached = state.sectors[key];
+  if (cached) return cached;
+  const parts = key.split(',');
+  if (parts.length !== 2) return null;
+  const q = Number(parts[0]);
+  const r = Number(parts[1]);
+  if (!Number.isInteger(q) || !Number.isInteger(r)) return null;
+  return getOrGenerateSector(state, q, r);
+}
+
+export function getCurrentSector(state: UniverseState): SectorData {
+  return getOrGenerateSector(state, state.currentGridX, state.currentGridY);
 }

@@ -1,16 +1,5 @@
 import React from 'react';
-import {
-  Activity,
-  Anchor,
-  BookOpen,
-  Coins,
-  Map as MapIcon,
-  Orbit,
-  Package,
-  Radar,
-  Radio,
-  Sliders,
-} from 'lucide-react';
+import { Anchor, Coins } from 'lucide-react';
 import { SectorData, UniverseState } from '../../types/universe';
 import { formatCredits } from '../../simulation/contracts';
 import { getShipCargoCapacity } from '../../simulation/inventory';
@@ -18,6 +7,7 @@ import { getLogbookProgressStats } from '../../simulation/logbook';
 import { getActiveOwnedShip } from '../../simulation/ships';
 import { formatRegionLabel } from '../../simulation/worldGen';
 import { formatSignedCoord } from './DrawerShared';
+import { ShipOsAppIcon } from './ShipOsAppIcon';
 
 export interface DrawerHomeViewProps {
   state: UniverseState;
@@ -132,8 +122,8 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
           onClick={onOpenStarChart}
           className="group flex flex-col items-center gap-2 focus-visible:outline-none cursor-pointer"
         >
-          <div className="w-full aspect-square rounded-2xl border border-sky-500/40 bg-ui-accent-bg group-hover:bg-ui-accent-hover group-active:scale-95 transition-all duration-150 flex items-center justify-center group-focus-visible:ring-2 group-focus-visible:ring-sky-400">
-            <MapIcon className="w-6 h-6 text-sky-300" />
+          <div className="relative w-full aspect-square rounded-2xl border border-sky-500/45 bg-[#07101E] overflow-hidden group-hover:border-sky-400/80 group-hover:scale-[1.03] group-active:scale-95 transition-all duration-150 shadow-md group-focus-visible:ring-2 group-focus-visible:ring-sky-400">
+            <ShipOsAppIcon appId="STAR_CHART" />
           </div>
           <span className="font-display text-[11px] sm:text-xs font-medium text-slate-200 text-center leading-tight whitespace-nowrap">
             Star Chart
@@ -145,8 +135,8 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
           onClick={onOpenSystemMap}
           className="group flex flex-col items-center gap-2 focus-visible:outline-none cursor-pointer"
         >
-          <div className="w-full aspect-square rounded-2xl border border-cyan-500/40 bg-[#0B2235] group-hover:bg-[#10304A] group-active:scale-95 transition-all duration-150 flex items-center justify-center group-focus-visible:ring-2 group-focus-visible:ring-cyan-400">
-            <Orbit className="w-6 h-6 text-cyan-300" />
+          <div className="relative w-full aspect-square rounded-2xl border border-cyan-500/45 bg-[#07101E] overflow-hidden group-hover:border-cyan-400/80 group-hover:scale-[1.03] group-active:scale-95 transition-all duration-150 shadow-md group-focus-visible:ring-2 group-focus-visible:ring-cyan-400">
+            <ShipOsAppIcon appId="SYSTEM_MAP" />
           </div>
           <span className="font-display text-[11px] sm:text-xs font-medium text-slate-200 text-center leading-tight whitespace-nowrap">
             System Map
@@ -158,8 +148,8 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
           onClick={onOpenTelemetry}
           className="group flex flex-col items-center gap-2 focus-visible:outline-none cursor-pointer"
         >
-          <div className="w-full aspect-square rounded-2xl border border-emerald-500/35 bg-[#0C212A] group-hover:bg-[#112D38] group-active:scale-95 transition-all duration-150 flex items-center justify-center group-focus-visible:ring-2 group-focus-visible:ring-sky-400">
-            <Activity className="w-6 h-6 text-emerald-300" />
+          <div className="relative w-full aspect-square rounded-2xl border border-emerald-500/40 bg-[#07101E] overflow-hidden group-hover:border-emerald-400/80 group-hover:scale-[1.03] group-active:scale-95 transition-all duration-150 shadow-md group-focus-visible:ring-2 group-focus-visible:ring-emerald-400">
+            <ShipOsAppIcon appId="TELEMETRY" />
           </div>
           <span className="font-display text-[11px] sm:text-xs font-medium text-slate-200 text-center leading-tight whitespace-nowrap">
             Telemetry
@@ -171,8 +161,8 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
           onClick={onOpenOptions}
           className="group flex flex-col items-center gap-2 focus-visible:outline-none cursor-pointer"
         >
-          <div className="w-full aspect-square rounded-2xl border border-slate-700/80 bg-ui-control group-hover:bg-ui-hover group-active:scale-95 transition-all duration-150 flex items-center justify-center group-focus-visible:ring-2 group-focus-visible:ring-sky-400">
-            <Sliders className="w-6 h-6 text-slate-200" />
+          <div className="relative w-full aspect-square rounded-2xl border border-slate-700/85 bg-[#07101E] overflow-hidden group-hover:border-sky-400/70 group-hover:scale-[1.03] group-active:scale-95 transition-all duration-150 shadow-md group-focus-visible:ring-2 group-focus-visible:ring-sky-400">
+            <ShipOsAppIcon appId="OPTIONS" />
           </div>
           <span className="font-display text-[11px] sm:text-xs font-medium text-slate-200 text-center leading-tight whitespace-nowrap">
             Options
@@ -184,10 +174,10 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
           onClick={onOpenScanner}
           className="group flex flex-col items-center gap-2 focus-visible:outline-none cursor-pointer"
         >
-          <div className="relative w-full aspect-square rounded-2xl border border-cyan-500/45 bg-[#092130] group-hover:bg-[#0D2E42] group-active:scale-95 transition-all duration-150 flex items-center justify-center group-focus-visible:ring-2 group-focus-visible:ring-cyan-400">
-            <Radar className="w-6 h-6 text-cyan-300" />
+          <div className="relative w-full aspect-square rounded-2xl border border-cyan-500/45 bg-[#07101E] overflow-hidden group-hover:border-cyan-400/80 group-hover:scale-[1.03] group-active:scale-95 transition-all duration-150 shadow-md group-focus-visible:ring-2 group-focus-visible:ring-cyan-400">
+            <ShipOsAppIcon appId="SCANNER" />
             {unscannedInRangeCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-md bg-cyan-400 text-[#050A14] font-mono text-[10px] font-semibold flex items-center justify-center tabular-nums">
+              <span className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-md bg-cyan-400 text-[#050A14] font-mono text-[10px] font-semibold flex items-center justify-center tabular-nums shadow">
                 {unscannedInRangeCount}
               </span>
             )}
@@ -202,9 +192,9 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
           onClick={onOpenLogbook}
           className="group flex flex-col items-center gap-2 focus-visible:outline-none cursor-pointer"
         >
-          <div className="relative w-full aspect-square rounded-2xl border border-amber-500/40 bg-[#211A0C] group-hover:bg-[#2E2411] group-active:scale-95 transition-all duration-150 flex flex-col items-center justify-center gap-0.5 group-focus-visible:ring-2 group-focus-visible:ring-amber-400">
-            <BookOpen className="w-5 h-5 text-amber-300" />
-            <span className="font-mono text-[9.5px] text-amber-200/80 tabular-nums">
+          <div className="relative w-full aspect-square rounded-2xl border border-amber-500/45 bg-[#07101E] overflow-hidden group-hover:border-amber-400/80 group-hover:scale-[1.03] group-active:scale-95 transition-all duration-150 shadow-md group-focus-visible:ring-2 group-focus-visible:ring-amber-400">
+            <ShipOsAppIcon appId="LOGBOOK" />
+            <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-[1px] rounded bg-[#050C17]/85 border border-amber-500/35 font-mono text-[9px] text-amber-200 tabular-nums leading-tight">
               {logbookStats.discoveredCount}/{logbookStats.totalCount}
             </span>
           </div>
@@ -218,9 +208,9 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
           onClick={onOpenCargo}
           className="group flex flex-col items-center gap-2 focus-visible:outline-none cursor-pointer"
         >
-          <div className="relative w-full aspect-square rounded-2xl border border-orange-500/40 bg-[#23160D] group-hover:bg-[#311F13] group-active:scale-95 transition-all duration-150 flex flex-col items-center justify-center gap-0.5 group-focus-visible:ring-2 group-focus-visible:ring-orange-400">
-            <Package className="w-5 h-5 text-orange-300" />
-            <span className="font-mono text-[9.5px] text-orange-200/85 tabular-nums">
+          <div className="relative w-full aspect-square rounded-2xl border border-orange-500/45 bg-[#07101E] overflow-hidden group-hover:border-orange-400/80 group-hover:scale-[1.03] group-active:scale-95 transition-all duration-150 shadow-md group-focus-visible:ring-2 group-focus-visible:ring-orange-400">
+            <ShipOsAppIcon appId="CARGO" />
+            <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-[1px] rounded bg-[#050C17]/85 border border-orange-500/35 font-mono text-[9px] text-orange-200 tabular-nums leading-tight">
               {usedCargoSlots}/{maxCargoSlots}
             </span>
           </div>
@@ -234,13 +224,13 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
           onClick={onOpenComms}
           className="group flex flex-col items-center gap-2 focus-visible:outline-none cursor-pointer"
         >
-          <div className="relative w-full aspect-square rounded-2xl border border-purple-500/45 bg-[#1B122B] group-hover:bg-[#26193C] group-active:scale-95 transition-all duration-150 flex flex-col items-center justify-center gap-0.5 group-focus-visible:ring-2 group-focus-visible:ring-purple-400">
-            <Radio className="w-5 h-5 text-purple-300" />
-            <span className="font-mono text-[9.5px] text-purple-200/85 tabular-nums">
+          <div className="relative w-full aspect-square rounded-2xl border border-purple-500/45 bg-[#07101E] overflow-hidden group-hover:border-purple-400/80 group-hover:scale-[1.03] group-active:scale-95 transition-all duration-150 shadow-md group-focus-visible:ring-2 group-focus-visible:ring-purple-400">
+            <ShipOsAppIcon appId="COMMS" />
+            <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-[1px] rounded bg-[#050C17]/85 border border-purple-500/35 font-mono text-[9px] text-purple-200 tabular-nums leading-tight">
               {state.activeContracts.length}/3
             </span>
             {commsBadgeCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-md bg-emerald-400 text-[#050A14] font-mono text-[10px] font-semibold flex items-center justify-center tabular-nums">
+              <span className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-md bg-emerald-400 text-[#050A14] font-mono text-[10px] font-semibold flex items-center justify-center tabular-nums shadow">
                 {commsBadgeCount}
               </span>
             )}

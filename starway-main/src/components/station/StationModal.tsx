@@ -4,14 +4,9 @@ import {
   ChevronLeft,
   Coins,
   Compass,
-  Flame,
   Package,
-  Radar,
-  Rocket,
-  Users,
   Wrench,
   X,
-  Zap,
 } from 'lucide-react';
 import {
   CrewAssignableDeckId,
@@ -48,6 +43,7 @@ import {
   RepairUpgradeFeedback,
 } from './RepairUpgradeDeckView';
 import { ShipyardDeckView, ShipyardFeedback } from './ShipyardDeckView';
+import { StationDeckIcon } from './StationDeckIcon';
 import { StationDeckId, StationHubView } from './StationHubView';
 import {
   StorageDeckView,
@@ -123,48 +119,39 @@ const DECK_META: Record<
   {
     label: string;
     shortLabel: string;
-    icon: React.ComponentType<{ className?: string }>;
   }
 > = {
   BRIDGE: {
     label: 'Command Bridge',
     shortLabel: 'Bridge',
-    icon: Compass,
   },
   SHIPYARD: {
     label: 'Shipyard Hangar',
     shortLabel: 'Shipyard',
-    icon: Rocket,
   },
   REPAIR_UPGRADE: {
     label: 'Repair & Upgrade Bay',
     shortLabel: 'Repair / Mod',
-    icon: Wrench,
   },
   REFINERY: {
     label: 'Refinery & Processing',
     shortLabel: 'Refinery',
-    icon: Flame,
   },
   OBSERVATORY: {
     label: 'Subspace Observatory',
     shortLabel: 'Observatory',
-    icon: Radar,
   },
   POWER_CORE: {
     label: 'Power Core & Grid',
     shortLabel: 'Power Grid',
-    icon: Zap,
   },
   CREW_QUARTERS: {
     label: 'Crew Quarters',
     shortLabel: 'Crew',
-    icon: Users,
   },
   STORAGE: {
     label: 'Storage Bays',
     shortLabel: 'Storage',
-    icon: Package,
   },
 };
 
@@ -356,7 +343,6 @@ export const StationModal: React.FC<StationModalProps> = ({
           >
             {unlockedDeckOrder.map((deckId) => {
               const meta = DECK_META[deckId];
-              const Icon = meta.icon;
               const isCurrent = effectiveActiveDeck === deckId;
               return (
                 <button
@@ -369,7 +355,10 @@ export const StationModal: React.FC<StationModalProps> = ({
                       : 'border-slate-800 bg-ui-card/70 text-slate-400 hover:text-slate-200 hover:border-slate-700'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
+                  <StationDeckIcon
+                    deckId={deckId}
+                    className="w-4 h-4 rounded-sm object-cover shrink-0"
+                  />
                   <span>{meta.shortLabel}</span>
                 </button>
               );

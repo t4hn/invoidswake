@@ -6,7 +6,7 @@ import {
   Navigation,
   X,
 } from 'lucide-react';
-import { getDiscoveryState } from '../simulation/engine';
+import { getDiscoveryState, getOrGenerateSector } from '../simulation/engine';
 import { sectorKey } from '../simulation/worldGen';
 import { UniverseState } from '../types/universe';
 import { SectorBookmarksTab } from './sectorChart/SectorBookmarksTab';
@@ -252,7 +252,10 @@ export const SectorChartModal: React.FC<SectorChartModalProps> = ({
     selectedCoords.x,
     selectedCoords.y,
   );
-  const selectedSector = state.sectors[selKey];
+  const selectedSector =
+    selectedDiscovery !== 'UNEXPLORED'
+      ? getOrGenerateSector(state, selectedCoords.x, selectedCoords.y)
+      : state.sectors[selKey];
   const selectedLead =
     state.salvageLeads.find(
       (l) => !l.resolved && l.targetSectorKey === selKey,

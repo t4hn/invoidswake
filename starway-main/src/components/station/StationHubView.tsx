@@ -78,6 +78,7 @@ import {
   DeckVisualBackdrop,
   DeckVisualSignals,
 } from './DeckVisualBackdrop';
+import { StationDeckIcon } from './StationDeckIcon';
 
 export type StationDeckId = 'HUB' | StationDeckLevelId;
 
@@ -168,7 +169,7 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
 
   const [expandedUpgradeDeckId, setExpandedUpgradeDeckId] =
     useState<StationDeckLevelId | null>(null);
-  const [paintStudioOpen, setPaintStudioOpen] = useState(false);
+  const [editMode, setEditMode] = useState(false);
   const primaryStationColor = resolveStationPrimaryColor(state);
   const hasCustomColors =
     Boolean(state.stationColors?.primaryColor) ||
@@ -768,29 +769,35 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
             {orderedIds.length} Decks Online
           </div>
           <p className="text-xs text-slate-300 mt-0.5">
-            Enter operational decks, upgrade them to Mk III, drag to customize
-            your tower order, or construct new decks below.
+            {editMode
+              ? 'Drag decks or use arrows to reorder your tower, and customize station trim & deck colors below.'
+              : 'Enter operational decks, upgrade them to Mk III, or construct new decks below.'}
           </p>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
-            onClick={() => setPaintStudioOpen((prev) => !prev)}
+            onClick={() => {
+              setEditMode((prev) => !prev);
+              setDraggingDeckId(null);
+              setDropIndicator(null);
+            }}
+            aria-pressed={editMode}
             className={`px-2.5 py-1 rounded-lg border font-mono text-[10px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-              paintStudioOpen
+              editMode
                 ? 'border-sky-400/70 bg-sky-950/60 text-sky-100'
                 : 'border-slate-700/85 bg-ui-card hover:bg-ui-hover text-slate-300 hover:text-slate-100'
             }`}
           >
             <Palette className="w-3 h-3" />
-            <span>Station Colors</span>
+            <span>{editMode ? 'Done Editing' : 'Edit Layout / Paint'}</span>
             <span
               className="w-2.5 h-2.5 rounded-full border border-white/30"
               style={{ backgroundColor: primaryStationColor }}
             />
           </button>
-          {isCustomOrder && (
+          {editMode && isCustomOrder && (
             <button
               type="button"
               onClick={() => onChangeDeckOrder([...DEFAULT_STATION_DECK_ORDER])}
@@ -808,8 +815,8 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
         </div>
       </div>
 
-      {/* Expandable Station Livery & Per-Deck Color Customizer */}
-      {paintStudioOpen && (
+      {/* Expandable Station Livery & Per-Deck Color Customizer (Edit Mode only) */}
+      {editMode && (
         <div className="rounded-2xl border border-slate-700/85 bg-ui-card/90 p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -967,7 +974,6 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
 
         {unlockedIds.map((deckId, idx) => {
           const deck = deckDescriptors[deckId];
-          const Icon = deck.icon;
           const deckCode = formatStationDeckCode(idx);
           const isLockedTop = deckId === LOCKED_TOP_STATION_DECK;
           const level = getStationDeckLevel(state, deckId);
@@ -1005,11 +1011,15 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
               ref={(el) => {
                 rowRefs.current[deck.id] = el;
               }}
-              draggable={!isLockedTop}
-              onDragStart={(e) => handleDragStart(e, deck.id)}
-              onDragOver={(e) => handleDragOver(e, deck.id)}
-              onDrop={(e) => handleDrop(e, deck.id)}
-              onDragEnd={handleDragEnd}
+              draggable={editMode && !isLockedTop}
+              onDragStart={
+                editMode ? (e) => handleDragStart(e, deck.id) : undefined
+              }
+              onDragOver={
+                editMode ? (e) => handleDragOver(e, deck.id) : undefined
+              }
+              onDrop={editMode ? (e) => handleDrop(e, deck.id) : undefined}
+              onDragEnd={editMode ? handleDragEnd : undefined}
               className="relative"
             >
               {showDropBefore && (
@@ -1069,42 +1079,45 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
                   signals={deckVisualSignals}
                 />
                 <div className="relative z-10 flex items-start gap-2.5 sm:gap-3.5">
-                  {/* Left Drag Handle or Locked Anchor */}
-                  {isLockedTop ? (
-                    <div
-                      title="Command Bridge is locked to Deck 01"
-                      className="w-6 h-11 sm:h-12 flex items-center justify-center text-sky-400/75 shrink-0 select-none"
-                    >
-                      <Lock className="w-3.5 h-3.5" />
-                    </div>
-                  ) : (
-                    <div
-                      role="presentation"
-                      title="Drag to reorder deck"
-                      onClick={(e) => e.stopPropagation()}
-                      onPointerDown={(e) => handleGripPointerDown(e, deck.id)}
-                      onPointerMove={handleGripPointerMove}
-                      onPointerUp={handleGripPointerEnd}
-                      onPointerCancel={handleGripPointerEnd}
-                      className="w-6 h-11 sm:h-12 -ml-1 flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-200 hover:bg-slate-800/60 cursor-grab active:cursor-grabbing touch-none shrink-0 transition-colors"
-                    >
-                      <GripVertical className="w-4 h-4" />
-                    </div>
-                  )}
+                  {/* Left Drag Handle or Locked Anchor (Edit Mode only) */}
+                  {editMode &&
+                    (isLockedTop ? (
+                      <div
+                        title="Command Bridge is locked to Deck 01"
+                        className="w-6 h-11 sm:h-12 flex items-center justify-center text-sky-400/75 shrink-0 select-none"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                      </div>
+                    ) : (
+                      <div
+                        role="presentation"
+                        title="Drag to reorder deck"
+                        onClick={(e) => e.stopPropagation()}
+                        onPointerDown={(e) => handleGripPointerDown(e, deck.id)}
+                        onPointerMove={handleGripPointerMove}
+                        onPointerUp={handleGripPointerEnd}
+                        onPointerCancel={handleGripPointerEnd}
+                        className="w-6 h-11 sm:h-12 -ml-1 flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-200 hover:bg-slate-800/60 cursor-grab active:cursor-grabbing touch-none shrink-0 transition-colors"
+                      >
+                        <GripVertical className="w-4 h-4" />
+                      </div>
+                    ))}
 
                   <div
-                    className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl border shrink-0 flex items-center justify-center transition-transform duration-150 group-hover:scale-105 ${deck.iconBg}`}
+                    className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl border overflow-hidden shrink-0 flex items-center justify-center transition-transform duration-150 group-hover:scale-105 shadow-md ${deck.iconBg}`}
                     style={
                       customDeckColor
                         ? {
-                            borderColor: `${customDeckColor}70`,
-                            backgroundColor: `${customDeckColor}22`,
-                            color: customDeckColor,
+                            borderColor: `${customDeckColor}85`,
+                            boxShadow: `0 0 12px ${customDeckColor}35`,
                           }
                         : undefined
                     }
                   >
-                    <Icon className="w-5 h-5 sm:w-6 sm:h-6" />
+                    <StationDeckIcon
+                      deckId={deck.id}
+                      className="w-full h-full object-cover"
+                    />
                   </div>
 
                   <div className="min-w-0 flex-1">
@@ -1141,7 +1154,7 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
                             )}
                           </span>
                         </span>
-                        {isLockedTop && (
+                        {editMode && isLockedTop && (
                           <span className="px-1.5 py-0.5 rounded border border-sky-500/35 bg-sky-950/50 font-mono text-[9px] uppercase tracking-wider text-sky-300/90">
                             Locked Top
                           </span>
@@ -1149,7 +1162,7 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">
-                        {!isLockedTop && (
+                        {editMode && !isLockedTop && (
                           <div
                             className="flex items-center gap-0.5 mr-0.5"
                             onClick={(e) => e.stopPropagation()}
@@ -1366,7 +1379,6 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
             {lockedIds.map((deckId) => {
               const deck = deckDescriptors[deckId];
               const def = STATION_DECK_CATALOG[deckId];
-              const Icon = deck.icon;
               const activeJob = getActiveStationBuildJob(state, deckId);
               const buildEval = evaluateDeckBuildOrUpgrade(state, deckId);
               const tier1 = def.tiers[0];
@@ -1409,8 +1421,11 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
                       signals={deckVisualSignals}
                     />
                     <div className="relative z-10 flex items-start gap-3">
-                      <div className="w-11 h-11 rounded-xl border border-slate-700/80 bg-ui-inset text-slate-400 flex items-center justify-center shrink-0">
-                        <Icon className="w-5 h-5" />
+                      <div className="w-11 h-11 rounded-xl border border-slate-700/80 bg-[#07101E] overflow-hidden flex items-center justify-center shrink-0">
+                        <StationDeckIcon
+                          deckId={deckId}
+                          className="w-full h-full object-cover opacity-65 saturate-50"
+                        />
                       </div>
 
                       <div className="min-w-0 flex-1 space-y-2">

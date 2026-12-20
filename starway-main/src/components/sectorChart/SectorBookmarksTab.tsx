@@ -1,6 +1,10 @@
 import React from 'react';
 import { Bookmark, Home, Sparkles, X } from 'lucide-react';
-import { getDiscoveryState } from '../../simulation/engine';
+import {
+  getDiscoveryState,
+  getOrGenerateSector,
+  getOrGenerateSectorByKey,
+} from '../../simulation/engine';
 import { formatSectorKindLabel, sectorKey } from '../../simulation/worldGen';
 import { SectorBookmark, UniverseState } from '../../types/universe';
 import { NotableDiscovery } from './sectorChartTypes';
@@ -53,8 +57,8 @@ export const SectorBookmarksTab: React.FC<SectorBookmarksTabProps> = ({
               {state.homeBase.stationName}
             </div>
             <div className="font-mono text-[10.5px] text-slate-400 mt-0.5 truncate">
-              {state.sectors[sectorKey(state.homeBase.q, state.homeBase.r)]
-                ?.name ?? `Sector (${state.homeBase.q}, ${state.homeBase.r})`}
+              {getOrGenerateSector(state, state.homeBase.q, state.homeBase.r)
+                .name}
             </div>
           </button>
         </div>
@@ -79,7 +83,7 @@ export const SectorBookmarksTab: React.FC<SectorBookmarksTabProps> = ({
         ) : (
           <div className="space-y-1.5">
             {pinnedBookmarks.map((bm) => {
-              const sector = state.sectors[bm.sectorKey];
+              const sector = getOrGenerateSectorByKey(state, bm.sectorKey);
               const disc = getDiscoveryState(
                 state.discovery,
                 bm.gridX,

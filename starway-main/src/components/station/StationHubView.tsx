@@ -73,6 +73,10 @@ import {
   getMaxPossibleUpgradeTiers,
   getTotalInstalledUpgradeTiers,
 } from '../../simulation/upgrades';
+import {
+  DeckVisualBackdrop,
+  DeckVisualSignals,
+} from './DeckVisualBackdrop';
 
 export type StationDeckId = 'HUB' | StationDeckLevelId;
 
@@ -234,6 +238,21 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
     (l) => !l.resolved,
   ).length;
   const obsCooldown = getObservatoryCooldownRemaining(state);
+
+  const deckVisualSignals: DeckVisualSignals = {
+    refineryActive: activeRefineryJobsCount > 0,
+    observatoryRecharging: obsCooldown > 0.25,
+    powerLoadRatio:
+      stationMods.powerBudget > 0
+        ? stationMods.powerAllocated / stationMods.powerBudget
+        : 0,
+    crewCount: state.crewRoster.recruits.length,
+    crewCapacity: stationMods.crewBerthCapacity,
+    needsHullRepair: repairQuote.missingHull > 0,
+    shipyardBuilding: activeShipyardJobsCount > 0,
+    bridgeContractsReady: readyContractsCount > 0,
+    bridgeHasLeads: unresolvedLeadsCount > 0,
+  };
 
   const deckDescriptors: Record<StationDeckLevelId, DeckCardDescriptor> = {
     BRIDGE: {
@@ -1016,10 +1035,12 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
                     onSelectDeck(deck.id);
                   }
                 }}
-                className={`group relative w-full text-left rounded-2xl border p-3.5 sm:p-4.5 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                className={`group relative overflow-hidden w-full text-left rounded-2xl border p-3.5 sm:p-4.5 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
                   isDragging
                     ? 'opacity-55 scale-[0.99] border-sky-400/75 border-dashed bg-ui-band/90 cursor-grabbing'
-                    : `${deck.accentBorder} ${deck.accentBg} cursor-pointer`
+                    : activeJob
+                      ? 'border-amber-400/65 hover:border-amber-300/85 bg-ui-card/85 hover:bg-ui-band/90 cursor-pointer'
+                      : `${deck.accentBorder} ${deck.accentBg} cursor-pointer`
                 }`}
                 style={
                   !isDragging && customDeckColor
@@ -1030,7 +1051,13 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
                     : undefined
                 }
               >
-                <div className="flex items-start gap-2.5 sm:gap-3.5">
+                <DeckVisualBackdrop
+                  deckId={deck.id}
+                  isUpgrading={Boolean(activeJob)}
+                  customDeckColor={customDeckColor}
+                  signals={deckVisualSignals}
+                />
+                <div className="relative z-10 flex items-start gap-2.5 sm:gap-3.5">
                   {/* Left Drag Handle or Locked Anchor */}
                   {isLockedTop ? (
                     <div
@@ -1356,15 +1383,21 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
                   />
 
                   <div
-                    className={`rounded-2xl border border-dashed p-3.5 sm:p-4 transition-colors ${
+                    className={`relative overflow-hidden rounded-2xl border border-dashed p-3.5 sm:p-4 transition-colors ${
                       activeJob
-                        ? 'border-amber-500/55 bg-amber-950/15'
+                        ? 'border-amber-400/65 bg-amber-950/20'
                         : buildEval.allowed
                           ? 'border-emerald-500/45 bg-ui-card/70'
                           : 'border-slate-700/80 bg-ui-inset/50'
                     }`}
                   >
-                    <div className="flex items-start gap-3">
+                    <DeckVisualBackdrop
+                      deckId={deckId}
+                      isBlueprint
+                      isUpgrading={Boolean(activeJob)}
+                      signals={deckVisualSignals}
+                    />
+                    <div className="relative z-10 flex items-start gap-3">
                       <div className="w-11 h-11 rounded-xl border border-slate-700/80 bg-ui-inset text-slate-400 flex items-center justify-center shrink-0">
                         <Icon className="w-5 h-5" />
                       </div>

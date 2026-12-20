@@ -1,0 +1,24 @@
+import bridgeDeckSrc from './decks/bridge.jpg';
+import crewQuartersDeckSrc from './decks/crew-quarters.jpg';
+import powerCoreDeckSrc from './decks/power-core.jpg';
+import refineryDeckSrc from './decks/refinery.jpg';
+import repairUpgradeDeckSrc from './decks/repair-upgrade.jpg';
+import storageDeckSrc from './decks/storage.jpg';
+import { StationDeckLevelId } from '../types/universe';
+
+/**
+ * Side-view "Tiny Tower"-style architectural cross-section backdrops for station decks.
+ * Decks with `null` render a matching bespoke architectural cutaway SVG in DeckVisualBackdrop.
+ */
+export const DECK_BACKDROP_IMAGES: Readonly<
+  Record<StationDeckLevelId, string | null>
+> = {
+  BRIDGE: bridgeDeckSrc,
+  STORAGE: storageDeckSrc,
+  REPAIR_UPGRADE: repairUpgradeDeckSrc,
+  REFINERY: refineryDeckSrc,
+  SHIPYARD: null,
+  OBSERVATORY: null,
+  POWER_CORE: powerCoreDeckSrc,
+  CREW_QUARTERS: crewQuartersDeckSrc,
+};

@@ -9,6 +9,7 @@ import { preloadAllShipSprites } from './assets/shipSprites';
 if (typeof window !== 'undefined') {
   preloadAllShipSprites();
 }
+import type { DrawerView } from './components/AppDrawer';
 import { FlightHudOverlays } from './components/FlightHudOverlays';
 import { MinimapRadar } from './components/MinimapRadar';
 import type { OutpostTab } from './components/ShipyardModal';
@@ -161,6 +162,7 @@ export default function App() {
 
   const [screen, setScreen] = useState<GameScreen>('TITLE_MENU');
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
+  const [drawerInitialView, setDrawerInitialView] = useState<DrawerView>('HOME');
   const [shipyardOpen, setShipyardOpen] = useState<boolean>(false);
   const [outpostInitialTab, setOutpostInitialTab] = useState<OutpostTab>('HUB');
   const [scannerOpen, setScannerOpen] = useState<boolean>(false);
@@ -362,7 +364,6 @@ export default function App() {
     handleClaimTerritory,
     handleRenameClaimedTerritory,
     handleRenameHomeBase,
-    handleUndock,
     handleBoardShip,
     handleRepairShip,
     handleInstallUpgrade,
@@ -506,9 +507,47 @@ export default function App() {
   const handleOpenDrawer = useCallback(() => {
     spaceAudio.playUiTick();
     closeAllOverlays();
+    setDrawerInitialView('HOME');
     setOverlaySnapshot(universeRef.current);
     setDrawerOpen(true);
   }, [closeAllOverlays]);
+
+  const handleClickTrackedContract = useCallback(() => {
+    const current = universeRef.current;
+    const isCompleted = cockpit.trackedContract?.completed ?? false;
+    if (isCompleted && current.ship.isDocked) {
+      spaceAudio.playUiTick();
+      closeAllOverlays();
+      setOutpostInitialTab('BRIDGE');
+      clearStationFeedback();
+      setOverlaySnapshot(current);
+      setShipyardOpen(true);
+      return;
+    }
+    if (
+      isCompleted &&
+      current.homeBase &&
+      (current.homeBase.q !== current.currentGridX ||
+        current.homeBase.r !== current.currentGridY)
+    ) {
+      handlePlotRoute(
+        current.homeBase.q,
+        current.homeBase.r,
+        current.homeBase.stationName,
+      );
+      return;
+    }
+    spaceAudio.playUiTick();
+    closeAllOverlays();
+    setDrawerInitialView('COMMS');
+    setOverlaySnapshot(current);
+    setDrawerOpen(true);
+  }, [
+    cockpit.trackedContract?.completed,
+    closeAllOverlays,
+    clearStationFeedback,
+    handlePlotRoute,
+  ]);
 
   const handleCloseDrawer = useCallback(() => {
     spaceAudio.playUiTick();
@@ -583,21 +622,6 @@ export default function App() {
     setOverlaySnapshot(universeRef.current);
     setLogbookOpen(true);
   }, []);
-
-  const handleOfflineSubsystemTap = useCallback(
-    (subsystemName: string) => {
-      spaceAudio.playUiTick();
-      showToast(
-        {
-          title: 'Subsystem offline — module not installed',
-          subtitle: `${subsystemName} hardware slot empty`,
-          tone: 'neutral',
-        },
-        2100,
-      );
-    },
-    [showToast],
-  );
 
   // Save import & New Galaxy lifecycle
   const handleImportSave = useCallback(
@@ -1197,6 +1221,10 @@ export default function App() {
             toastVisible={toastVisible}
             onOpenShipyard={handleOpenShipyard}
             onClearRoute={handleClearRoute}
+            onOpenStarChart={handleOpenStarChartFromDrawer}
+            onClickTrackedContract={handleClickTrackedContract}
+            onOpenCargo={handleOpenCargoFromDrawer}
+            onTriggerScan={handleTriggerScan}
           />
 
           {/* Mobile-First Cockpit Touch Controls & Keyboard Bridge */}
@@ -1224,6 +1252,7 @@ export default function App() {
             {drawerOpen && (
               <AppDrawer
                 isOpen={drawerOpen}
+                initialView={drawerInitialView}
                 suppressEscape={galaxyModalOpen}
                 state={overlaySnapshot}
                 joystickSide={joystickSide}
@@ -1247,7 +1276,6 @@ export default function App() {
                 onSetWaypoint={handleSetWaypoint}
                 onClaimTerritory={handleClaimTerritory}
                 onRenameHomeBase={handleRenameHomeBase}
-                onUndock={handleUndock}
                 onChangeJoystickSide={handleChangeJoystickSide}
                 onChangeUiTheme={handleChangeUiTheme}
                 onToggleMinimap={handleToggleMinimap}
@@ -1260,18 +1288,11 @@ export default function App() {
                 onExportSave={handleExportSave}
                 onImportSave={handleImportSave}
                 onOpenNewGalaxyModal={handleOpenNewGalaxyModal}
-                onDebugSpawnBioNearShip={handleDebugSpawnBioNearShip}
-                onDebugSpawnPhenomenaNearShip={
-                  handleDebugSpawnPhenomenaNearShip
-                }
-                onDebugLoadSampleCargo={handleDebugLoadSampleCargo}
-                onToggleAdminTestCruiser={handleToggleAdminTestCruiser}
                 onOpenAdminConsole={handleOpenAdminConsole}
                 onTogglePinContract={handleTogglePinContract}
                 onAbandonContract={handleAbandonContract}
                 onPlotRoute={handlePlotRoute}
                 onDismissSalvageLead={handleDismissSalvageLead}
-                onOfflineSubsystemTap={handleOfflineSubsystemTap}
               />
             )}
 
@@ -1366,7 +1387,6 @@ export default function App() {
                 onTransferShipToWarehouse={handleTransferShipToWarehouse}
                 onOffloadAllToWarehouse={handleOffloadAllToWarehouse}
                 onTransferWarehouseToShip={handleTransferWarehouseToShip}
-                onUndock={handleUndock}
               />
             )}
 

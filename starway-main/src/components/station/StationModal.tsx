@@ -116,7 +116,6 @@ export interface StationModalProps {
     itemId: string,
     quantity: number | 'ALL',
   ) => void;
-  onUndock: () => void;
 }
 
 const DECK_META: Record<
@@ -212,7 +211,6 @@ export const StationModal: React.FC<StationModalProps> = ({
   onTransferShipToWarehouse,
   onOffloadAllToWarehouse,
   onTransferWarehouseToShip,
-  onUndock,
 }) => {
   const [activeDeck, setActiveDeck] = useState<StationDeckId>(initialTab);
 
@@ -339,18 +337,6 @@ export const StationModal: React.FC<StationModalProps> = ({
               <Coins className="w-3.5 h-3.5 text-amber-300" />
               <span>{formatCredits(state.credits)}</span>
             </div>
-            {isDocked && (
-              <button
-                type="button"
-                onClick={() => {
-                  onUndock();
-                  onClose();
-                }}
-                className="px-3 py-1.5 rounded-xl border border-amber-500/45 bg-amber-950/45 hover:bg-amber-900/60 text-amber-200 font-mono text-[10.5px] uppercase tracking-wider cursor-pointer transition-colors"
-              >
-                Undock
-              </button>
-            )}
             <button
               type="button"
               onClick={onClose}

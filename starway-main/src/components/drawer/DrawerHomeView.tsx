@@ -17,13 +17,12 @@ import { getShipCargoCapacity } from '../../simulation/inventory';
 import { getLogbookProgressStats } from '../../simulation/logbook';
 import { getActiveOwnedShip } from '../../simulation/ships';
 import { formatRegionLabel } from '../../simulation/worldGen';
-import { formatSignedCoord, OFFLINE_TILES } from './DrawerShared';
+import { formatSignedCoord } from './DrawerShared';
 
 export interface DrawerHomeViewProps {
   state: UniverseState;
   sector: SectorData;
   unscannedInRangeCount: number;
-  onUndock: () => void;
   onOpenStarChart: () => void;
   onOpenSystemMap: () => void;
   onOpenTelemetry: () => void;
@@ -32,14 +31,12 @@ export interface DrawerHomeViewProps {
   onOpenLogbook: () => void;
   onOpenCargo: () => void;
   onOpenComms: () => void;
-  onOfflineSubsystemTap: (subsystemName: string) => void;
 }
 
 export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
   state,
   sector,
   unscannedInRangeCount,
-  onUndock,
   onOpenStarChart,
   onOpenSystemMap,
   onOpenTelemetry,
@@ -48,7 +45,6 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
   onOpenLogbook,
   onOpenCargo,
   onOpenComms,
-  onOfflineSubsystemTap,
 }) => {
   const activeOwnedShip = getActiveOwnedShip(
     state.hangarShips,
@@ -72,27 +68,18 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
   return (
     <>
       {state.ship.isDocked && state.ship.dockedStationName && (
-        <div className="rounded-xl border border-emerald-500/45 bg-emerald-950/35 px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg border border-emerald-400/45 bg-emerald-500/15 flex items-center justify-center shrink-0">
-              <Anchor className="w-4 h-4 text-emerald-300" />
+        <div className="rounded-xl border border-emerald-500/45 bg-emerald-950/35 px-4 py-3 flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg border border-emerald-400/45 bg-emerald-500/15 flex items-center justify-center shrink-0">
+            <Anchor className="w-4 h-4 text-emerald-300" />
+          </div>
+          <div className="min-w-0">
+            <div className="font-mono text-[10px] tracking-wider text-emerald-300 uppercase">
+              Docked · Station-Keeping Active
             </div>
-            <div className="min-w-0">
-              <div className="font-mono text-[10px] tracking-wider text-emerald-300 uppercase">
-                Docked · Station-Keeping Active
-              </div>
-              <div className="font-display text-sm font-semibold text-emerald-50 truncate">
-                {state.ship.dockedStationName}
-              </div>
+            <div className="font-display text-sm font-semibold text-emerald-50 truncate">
+              {state.ship.dockedStationName}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onUndock}
-            className="h-8 px-3 rounded-lg border border-emerald-400/45 bg-emerald-900/40 hover:bg-emerald-800/55 text-emerald-100 font-display text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
-          >
-            Undock
-          </button>
         </div>
       )}
 
@@ -262,28 +249,6 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
             Comms
           </span>
         </button>
-
-        {OFFLINE_TILES.map((tile) => {
-          const Icon = tile.icon;
-          return (
-            <button
-              key={tile.id}
-              type="button"
-              onClick={() => onOfflineSubsystemTap(tile.label)}
-              className="group flex flex-col items-center gap-1.5 opacity-55 hover:opacity-75 transition-opacity focus-visible:outline-none cursor-pointer"
-            >
-              <div className="relative w-full aspect-square rounded-2xl border border-slate-800/90 bg-ui-card group-active:scale-95 transition-transform duration-150 flex flex-col items-center justify-center gap-1 group-focus-visible:ring-2 group-focus-visible:ring-slate-500">
-                <Icon className="w-5 h-5 text-slate-400" />
-                <span className="font-mono text-[8px] tracking-wider text-slate-500">
-                  OFFLINE
-                </span>
-              </div>
-              <span className="font-display text-[11px] sm:text-xs font-medium text-slate-400 text-center leading-tight whitespace-nowrap">
-                {tile.label}
-              </span>
-            </button>
-          );
-        })}
       </div>
     </>
   );

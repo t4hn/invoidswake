@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Crosshair, Home, Pencil, X } from 'lucide-react';
+import { Check, Crosshair, Home, Orbit, Pencil, X } from 'lucide-react';
 import {
   NavigationWaypoint,
   SectorData,
@@ -12,7 +12,6 @@ import {
   getClaimedTerritoryAt,
 } from '../../simulation/engine';
 import {
-  detectGalaxyPreset,
   formatArchetypeLabel,
   formatBioSpeciesHabitat,
   formatBioSpeciesName,
@@ -28,7 +27,9 @@ import {
   getPhenomenonAccentColor,
   getSectorOutpost,
 } from '../../simulation/worldGen';
-import { formatSignedCoord, GalaxyModifierBadges } from './DrawerShared';
+import { formatSignedCoord } from './DrawerShared';
+
+type TelemetryTab = 'OVERVIEW' | 'WAYPOINTS';
 
 export interface DrawerTelemetryViewProps {
   state: UniverseState;
@@ -36,6 +37,7 @@ export interface DrawerTelemetryViewProps {
   onSetWaypoint: (waypoint: NavigationWaypoint | null) => void;
   onClaimTerritory: (gridX: number, gridY: number, outpostName?: string) => void;
   onRenameHomeBase: (stationName: string) => void;
+  onOpenSystemMap: () => void;
 }
 
 export const DrawerTelemetryView: React.FC<DrawerTelemetryViewProps> = ({
@@ -44,12 +46,13 @@ export const DrawerTelemetryView: React.FC<DrawerTelemetryViewProps> = ({
   onSetWaypoint,
   onClaimTerritory,
   onRenameHomeBase,
+  onOpenSystemMap,
 }) => {
+  const [activeTab, setActiveTab] = useState<TelemetryTab>('OVERVIEW');
   const [confirmingRelocate, setConfirmingRelocate] = useState(false);
   const [editingStationName, setEditingStationName] = useState(false);
   const [stationNameDraft, setStationNameDraft] = useState('');
 
-  const activePreset = detectGalaxyPreset(state.galaxyConfig);
   const sectorOutpost = getSectorOutpost(sector, state.homeBase);
   const isCurrentHomeSystem = Boolean(
     state.homeBase &&
@@ -57,6 +60,11 @@ export const DrawerTelemetryView: React.FC<DrawerTelemetryViewProps> = ({
       state.homeBase.r === sector.gridY,
   );
   const totalMoons = sector.planets.reduce((sum, p) => sum + p.moons.length, 0);
+  const waypointBodyCount =
+    sector.stars.length +
+    sector.planets.length +
+    totalMoons +
+    sector.pois.length;
 
   const toggleWaypoint = (
     targetKind: WaypointTargetKind,
@@ -117,18 +125,66 @@ export const DrawerTelemetryView: React.FC<DrawerTelemetryViewProps> = ({
           </div>
         </div>
 
-        {state.activeWaypoint && (
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={() => onSetWaypoint(null)}
-            className="px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-950/70 font-mono text-[11px] whitespace-nowrap shrink-0 cursor-pointer"
+            onClick={onOpenSystemMap}
+            className="px-2.5 py-1.5 rounded-lg border border-cyan-500/40 bg-cyan-950/35 hover:bg-cyan-950/65 text-cyan-200 font-mono text-[11px] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
           >
-            Clear WP
+            <Orbit className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+            System Map
           </button>
-        )}
+          {state.activeWaypoint && (
+            <button
+              type="button"
+              onClick={() => onSetWaypoint(null)}
+              className="px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-950/70 font-mono text-[11px] whitespace-nowrap cursor-pointer transition-colors"
+            >
+              Clear WP
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="rounded-xl border border-slate-800/90 bg-ui-band/80 p-3.5 space-y-2.5">
+      <div
+        role="tablist"
+        aria-label="Telemetry views"
+        className="grid grid-cols-2 gap-1.5 p-1 rounded-xl border border-slate-800/90 bg-ui-inset/90"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'OVERVIEW'}
+          onClick={() => setActiveTab('OVERVIEW')}
+          className={`h-9 px-3 rounded-lg font-display text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+            activeTab === 'OVERVIEW'
+              ? 'bg-ui-accent-bg border border-sky-400/55 text-sky-100 shadow-sm'
+              : 'border border-transparent text-slate-400 hover:text-slate-200 hover:bg-ui-control/60'
+          }`}
+        >
+          Sector Overview
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'WAYPOINTS'}
+          onClick={() => setActiveTab('WAYPOINTS')}
+          className={`h-9 px-3 rounded-lg font-display text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+            activeTab === 'WAYPOINTS'
+              ? 'bg-ui-accent-bg border border-sky-400/55 text-sky-100 shadow-sm'
+              : 'border border-transparent text-slate-400 hover:text-slate-200 hover:bg-ui-control/60'
+          }`}
+        >
+          <span>Bodies &amp; Waypoints</span>
+          <span className="px-1.5 py-0.5 rounded bg-slate-900/70 font-mono text-[10px] tabular-nums">
+            {waypointBodyCount}
+          </span>
+        </button>
+      </div>
+
+      {activeTab === 'OVERVIEW' && (
+        <div className="space-y-4">
+          <div className="rounded-xl border border-slate-800/90 bg-ui-band/80 p-3.5 space-y-2.5">
         {isCurrentHomeSystem && state.homeBase ? (
           <>
             <div className="flex items-center justify-between gap-2">
@@ -520,9 +576,19 @@ export const DrawerTelemetryView: React.FC<DrawerTelemetryViewProps> = ({
           </div>
         </div>
       )}
+        </div>
+      )}
 
-      {sector.stars.length > 0 && (
-        <div className="pt-3 border-t border-slate-800/80">
+      {activeTab === 'WAYPOINTS' && (
+        <div className="space-y-4">
+          {waypointBodyCount === 0 && (
+            <div className="rounded-xl border border-slate-800/85 bg-ui-band/70 p-5 text-center font-mono text-xs text-slate-400">
+              No charted celestial bodies or landmarks in this sector.
+            </div>
+          )}
+
+          {sector.stars.length > 0 && (
+            <div>
           <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
             <span>Stellar Bodies</span>
             <span className="font-mono text-[10px]">Tap to set waypoint</span>
@@ -709,16 +775,8 @@ export const DrawerTelemetryView: React.FC<DrawerTelemetryViewProps> = ({
           </div>
         </div>
       )}
-
-      <div className="pt-3 border-t border-slate-800/80 space-y-2">
-        <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="text-slate-500">Galaxy Modifiers</span>
-          <span className="font-mono text-[11px] text-slate-300 tabular-nums truncate">
-            {activePreset ? activePreset.label : 'Custom'} · {state.globalSeed}
-          </span>
         </div>
-        <GalaxyModifierBadges config={state.galaxyConfig} />
-      </div>
+      )}
     </div>
   );
 };

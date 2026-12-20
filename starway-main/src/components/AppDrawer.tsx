@@ -16,10 +16,11 @@ import { DrawerTelemetryView } from './drawer/DrawerTelemetryView';
 
 export type { JoystickSide, RadarFilterKey };
 
-type DrawerView = 'HOME' | 'TELEMETRY' | 'OPTIONS' | 'COMMS';
+export type DrawerView = 'HOME' | 'TELEMETRY' | 'OPTIONS' | 'COMMS';
 
 export interface AppDrawerProps {
   isOpen: boolean;
+  initialView?: DrawerView;
   suppressEscape?: boolean;
   state: UniverseState;
   joystickSide: JoystickSide;
@@ -41,7 +42,6 @@ export interface AppDrawerProps {
   onSetWaypoint: (waypoint: NavigationWaypoint | null) => void;
   onClaimTerritory: (gridX: number, gridY: number, outpostName?: string) => void;
   onRenameHomeBase: (stationName: string) => void;
-  onUndock: () => void;
   onChangeJoystickSide: (side: JoystickSide) => void;
   onChangeUiTheme: (themeId: UiThemeId) => void;
   onToggleMinimap: () => void;
@@ -54,20 +54,16 @@ export interface AppDrawerProps {
   onExportSave: () => void;
   onImportSave: (jsonText: string) => { ok: boolean; error?: string };
   onOpenNewGalaxyModal: () => void;
-  onDebugSpawnBioNearShip: () => void;
-  onDebugSpawnPhenomenaNearShip: () => void;
-  onDebugLoadSampleCargo: () => void;
-  onToggleAdminTestCruiser: () => void;
   onOpenAdminConsole: () => void;
   onTogglePinContract: (contractId: string) => void;
   onAbandonContract: (contractId: string) => void;
   onPlotRoute: (gridX: number, gridY: number, label?: string) => void;
   onDismissSalvageLead: (leadId: string) => void;
-  onOfflineSubsystemTap: (subsystemName: string) => void;
 }
 
 export const AppDrawer: React.FC<AppDrawerProps> = ({
   isOpen,
+  initialView = 'HOME',
   suppressEscape = false,
   state,
   joystickSide,
@@ -89,7 +85,6 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
   onSetWaypoint,
   onClaimTerritory,
   onRenameHomeBase,
-  onUndock,
   onChangeJoystickSide,
   onChangeUiTheme,
   onToggleMinimap,
@@ -102,24 +97,22 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
   onExportSave,
   onImportSave,
   onOpenNewGalaxyModal,
-  onDebugSpawnBioNearShip,
-  onDebugSpawnPhenomenaNearShip,
-  onDebugLoadSampleCargo,
-  onToggleAdminTestCruiser,
   onOpenAdminConsole,
   onTogglePinContract,
   onAbandonContract,
   onPlotRoute,
   onDismissSalvageLead,
-  onOfflineSubsystemTap,
 }) => {
-  const [view, setView] = useState<DrawerView>('HOME');
+  const [view, setView] = useState<DrawerView>(initialView);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const receivedPointerDownWhileOpenRef = useRef<boolean>(false);
 
   useEffect(() => {
     receivedPointerDownWhileOpenRef.current = false;
-  }, [isOpen]);
+    if (isOpen) {
+      setView(initialView);
+    }
+  }, [isOpen, initialView]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -258,7 +251,6 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
                 state={state}
                 sector={sector}
                 unscannedInRangeCount={unscannedInRangeCount}
-                onUndock={onUndock}
                 onOpenStarChart={onOpenStarChart}
                 onOpenSystemMap={onOpenSystemMap}
                 onOpenTelemetry={() => setView('TELEMETRY')}
@@ -267,7 +259,6 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
                 onOpenLogbook={onOpenLogbook}
                 onOpenCargo={onOpenCargo}
                 onOpenComms={() => setView('COMMS')}
-                onOfflineSubsystemTap={onOfflineSubsystemTap}
               />
             )}
 
@@ -289,6 +280,7 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
                 onSetWaypoint={onSetWaypoint}
                 onClaimTerritory={onClaimTerritory}
                 onRenameHomeBase={onRenameHomeBase}
+                onOpenSystemMap={onOpenSystemMap}
               />
             )}
 
@@ -317,10 +309,6 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
                 onExportSave={onExportSave}
                 onImportSave={onImportSave}
                 onOpenNewGalaxyModal={onOpenNewGalaxyModal}
-                onDebugSpawnBioNearShip={onDebugSpawnBioNearShip}
-                onDebugSpawnPhenomenaNearShip={onDebugSpawnPhenomenaNearShip}
-                onDebugLoadSampleCargo={onDebugLoadSampleCargo}
-                onToggleAdminTestCruiser={onToggleAdminTestCruiser}
                 onOpenAdminConsole={onOpenAdminConsole}
               />
             )}

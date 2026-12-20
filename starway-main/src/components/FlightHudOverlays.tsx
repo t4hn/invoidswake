@@ -50,6 +50,10 @@ export interface FlightHudOverlaysProps {
   toastVisible: boolean;
   onOpenShipyard: () => void;
   onClearRoute: () => void;
+  onOpenStarChart: () => void;
+  onClickTrackedContract: () => void;
+  onOpenCargo: () => void;
+  onTriggerScan: () => void;
 }
 
 export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
@@ -63,7 +67,148 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
     toastVisible,
     onOpenShipyard,
     onClearRoute,
+    onOpenStarChart,
+    onClickTrackedContract,
+    onOpenCargo,
+    onTriggerScan,
   }) => {
+    const showFallbackHealth =
+      !radarEnabled &&
+      (cockpit.activeHazardCause !== null ||
+        cockpit.shieldHitFlash > 0.05 ||
+        cockpit.hullHitFlash > 0.05);
+
+    const topCenterAlertCount =
+      !anyOverlayOpen && !cockpit.isDestroyed
+        ? (showFallbackHealth ? 1 : 0) +
+          (cockpit.activeHazardCause ? 1 : 0) +
+          (cockpit.activeSalvageFuse ? 1 : 0)
+        : 0;
+
+    const toastTopClass =
+      topCenterAlertCount >= 2
+        ? 'top-[132px]'
+        : topCenterAlertCount === 1
+          ? 'top-[104px]'
+          : 'top-[74px]';
+
+    const renderContextualStatusPill = () => {
+      if (cockpit.thermalHeat > 0.32) {
+        return (
+          <div className="px-2.5 py-1 rounded-md border border-orange-500/60 bg-[#210D06]/85 font-mono text-[10px] sm:text-[11px] text-orange-300 tracking-wide flex items-center gap-1.5 whitespace-nowrap animate-pulse shadow-md">
+            <Flame className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+            CORONA HEAT {Math.round(cockpit.thermalHeat * 100)}%
+          </div>
+        );
+      }
+
+      if (
+        cockpit.miningExtractionStatus === 'CARGO_FULL' ||
+        cockpit.scoopCargoFull
+      ) {
+        return (
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onOpenCargo}
+            aria-label={`Cargo hold full (${cockpit.cargoUsedSlots}/${cockpit.cargoMaxSlots}). Open Cargo Hold`}
+            className="pointer-events-auto px-2.5 py-1 rounded-md border border-rose-400/65 bg-[#230B14]/88 hover:bg-[#33101D]/95 font-mono text-[10px] sm:text-[11px] text-rose-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap tabular-nums shadow-md transition-colors cursor-pointer"
+          >
+            <Package className="w-3.5 h-3.5 text-rose-300 shrink-0" />
+            CARGO FULL · {cockpit.cargoUsedSlots}/{cockpit.cargoMaxSlots}
+          </button>
+        );
+      }
+
+      if (cockpit.scoopActive && !cockpit.scoopCargoFull) {
+        return (
+          <div
+            className={`px-2.5 py-1 rounded-md font-mono text-[10px] sm:text-[11px] tracking-wide flex items-center gap-1.5 whitespace-nowrap tabular-nums shadow-md ${
+              cockpit.scoopMode === 'ORBITAL_PROBE'
+                ? 'border border-amber-400/55 bg-[#1F1507]/88 text-amber-200'
+                : cockpit.scoopMode === 'SALVAGE_TETHER'
+                  ? 'border border-amber-400/65 bg-[#1E1308]/90 text-amber-100'
+                  : 'border border-cyan-400/55 bg-[#061824]/88 text-cyan-200'
+            }`}
+          >
+            {cockpit.scoopMode === 'ORBITAL_PROBE' ? (
+              <Cpu className="w-3.5 h-3.5 text-amber-300 shrink-0 animate-pulse" />
+            ) : cockpit.scoopMode === 'SALVAGE_TETHER' ? (
+              <Package className="w-3.5 h-3.5 text-amber-300 shrink-0 animate-pulse" />
+            ) : (
+              <Sparkles className="w-3.5 h-3.5 text-cyan-300 shrink-0 animate-pulse" />
+            )}
+            {cockpit.scoopMode === 'ORBITAL_PROBE'
+              ? 'ORBITAL PROBES'
+              : cockpit.scoopMode === 'SALVAGE_TETHER'
+                ? 'SALVAGE TETHER'
+                : cockpit.scoopMode === 'EXOTIC_SKIM'
+                  ? 'EXOTIC SKIM'
+                  : cockpit.scoopMode === 'BIO_SAMPLE'
+                    ? 'BIO SAMPLE'
+                    : cockpit.scoopMode === 'COMET_SCOOP'
+                      ? 'COMET SCOOP'
+                      : 'GAS SCOOP'}{' '}
+            {Math.round(cockpit.scoopProgress * 100)}% ·{' '}
+            {cockpit.scoopSourceName}
+          </div>
+        );
+      }
+
+      if (
+        !cockpit.isDocked &&
+        !cockpit.scoopActive &&
+        cockpit.scoopScanRequired &&
+        cockpit.scoopSourceName
+      ) {
+        return (
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onTriggerScan}
+            aria-label={`Trigger sensor pulse to deploy probes at ${cockpit.scoopSourceName}`}
+            className="pointer-events-auto px-2.5 py-1 rounded-md border border-sky-400/45 bg-[#071828]/85 hover:bg-[#0C263E]/92 font-mono text-[10px] sm:text-[11px] text-sky-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap shadow-md transition-colors cursor-pointer"
+          >
+            <Radar className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+            SCAN TO DEPLOY PROBES · {cockpit.scoopSourceName}
+          </button>
+        );
+      }
+
+      if (cockpit.flareShimmerIntensity > 0.25) {
+        return (
+          <div className="px-2.5 py-1 rounded-md border border-amber-500/60 bg-[#211206]/85 font-mono text-[10px] sm:text-[11px] text-amber-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap animate-pulse shadow-md">
+            <Flame className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            SOLAR FLARE SHIMMER
+          </div>
+        );
+      }
+
+      if (cockpit.emInterferenceActive && !radarEnabled) {
+        return (
+          <div className="px-2.5 py-1 rounded-md border border-violet-400/65 bg-[#120924]/88 font-mono text-[10px] sm:text-[11px] text-violet-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap animate-pulse shadow-md">
+            <Zap className="w-3.5 h-3.5 text-violet-300 shrink-0" />
+            EM INTERFERENCE
+          </div>
+        );
+      }
+
+      if (
+        showOrbitSyncIndicator &&
+        !cockpit.isDocked &&
+        cockpit.orbitSyncPlanetName
+      ) {
+        return (
+          <div className="px-2.5 py-1 rounded-md border border-emerald-500/40 bg-[#06151C]/80 font-mono text-[10px] sm:text-[11px] text-emerald-300 tracking-wide flex items-center gap-1.5 whitespace-nowrap">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+            ORBIT SYNC: {cockpit.orbitSyncPlanetName}
+          </div>
+        );
+      }
+
+      return null;
+    };
+
     return (
       <>
         {/* Direct In-World Tappable Frontier Outpost Target When Docked */}
@@ -85,53 +230,50 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
         {/* Minimal Fallback Health Bar (if Minimap Radar is disabled AND taking damage) + Live Hazard Pill */}
         {!anyOverlayOpen && !cockpit.isDestroyed && (
           <div className="fixed top-[max(0.85rem,env(safe-area-inset-top,14px))] left-1/2 -translate-x-1/2 z-25 pointer-events-none flex flex-col items-center gap-1.5">
-            {!radarEnabled &&
-              (cockpit.activeHazardCause !== null ||
-                cockpit.shieldHitFlash > 0.05 ||
-                cockpit.hullHitFlash > 0.05) && (
-                <div className="w-[144px] sm:w-[172px] px-2 py-1.5 rounded-full border border-slate-700/70 bg-[#060E17]/80 backdrop-blur-md shadow-lg space-y-1">
-                  <div className="h-1.5 rounded-full bg-slate-900/90 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-[width] duration-100"
-                      style={{
-                        width: `${Math.max(
-                          0,
-                          Math.min(
-                            100,
-                            cockpit.maxShield > 0
-                              ? (cockpit.shield / cockpit.maxShield) * 100
-                              : 0,
-                          ),
-                        )}%`,
-                      }}
-                    />
-                  </div>
-                  <div className="h-1.5 rounded-full bg-slate-900/90 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-[width] duration-100 ${
-                        cockpit.maxHull > 0 &&
-                        cockpit.hull / cockpit.maxHull <= 0.3
-                          ? 'bg-gradient-to-r from-rose-600 to-rose-400'
-                          : cockpit.maxHull > 0 &&
-                              cockpit.hull / cockpit.maxHull <= 0.6
-                            ? 'bg-gradient-to-r from-amber-500 to-amber-300'
-                            : 'bg-gradient-to-r from-emerald-500 to-emerald-300'
-                      }`}
-                      style={{
-                        width: `${Math.max(
-                          0,
-                          Math.min(
-                            100,
-                            cockpit.maxHull > 0
-                              ? (cockpit.hull / cockpit.maxHull) * 100
-                              : 0,
-                          ),
-                        )}%`,
-                      }}
-                    />
-                  </div>
+            {showFallbackHealth && (
+              <div className="w-[144px] sm:w-[172px] px-2 py-1.5 rounded-full border border-slate-700/70 bg-[#060E17]/80 backdrop-blur-md shadow-lg space-y-1">
+                <div className="h-1.5 rounded-full bg-slate-900/90 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-[width] duration-100"
+                    style={{
+                      width: `${Math.max(
+                        0,
+                        Math.min(
+                          100,
+                          cockpit.maxShield > 0
+                            ? (cockpit.shield / cockpit.maxShield) * 100
+                            : 0,
+                        ),
+                      )}%`,
+                    }}
+                  />
                 </div>
-              )}
+                <div className="h-1.5 rounded-full bg-slate-900/90 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-[width] duration-100 ${
+                      cockpit.maxHull > 0 &&
+                      cockpit.hull / cockpit.maxHull <= 0.3
+                        ? 'bg-gradient-to-r from-rose-600 to-rose-400'
+                        : cockpit.maxHull > 0 &&
+                            cockpit.hull / cockpit.maxHull <= 0.6
+                          ? 'bg-gradient-to-r from-amber-500 to-amber-300'
+                          : 'bg-gradient-to-r from-emerald-500 to-emerald-300'
+                    }`}
+                    style={{
+                      width: `${Math.max(
+                        0,
+                        Math.min(
+                          100,
+                          cockpit.maxHull > 0
+                            ? (cockpit.hull / cockpit.maxHull) * 100
+                            : 0,
+                        ),
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
 
             {cockpit.activeHazardCause && (
               <div className="px-2.5 py-0.5 rounded-md border border-rose-500/60 bg-rose-950/80 font-mono text-[10px] font-semibold text-rose-200 tracking-wider uppercase animate-pulse shadow-md">
@@ -170,24 +312,35 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
           </div>
         )}
 
-        {/* Top-Right Flight Status Indicators */}
+        {/* Top-Right Flight Status Indicators (max 2 persistent nav/goal pills + 1 prioritized contextual slot) */}
         {!anyOverlayOpen && (
           <div className="fixed top-[max(4.15rem,calc(env(safe-area-inset-top,14px)+54px))] right-3.5 sm:right-5 z-25 pointer-events-none flex flex-col items-end gap-1.5">
             {cockpit.routeGuidance && (
-              <div className="pointer-events-auto px-2.5 py-1 rounded-md border border-emerald-400/55 bg-[#051B16]/88 font-mono text-[10px] sm:text-[11px] text-emerald-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap tabular-nums shadow-md">
-                <Navigation className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span className="truncate max-w-[140px] sm:max-w-[180px]">
-                  {cockpit.routeGuidance.targetLabel}
-                </span>
-                <span className="text-emerald-400/80">·</span>
-                <span className="font-semibold text-emerald-300">
-                  {cockpit.routeGuidance.nextDir} ({cockpit.routeGuidance.hopsRemaining})
-                </span>
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                className="pointer-events-auto rounded-md border border-emerald-400/55 bg-[#051B16]/88 hover:bg-[#072821]/95 font-mono text-[10px] sm:text-[11px] text-emerald-200 tracking-wide flex items-center whitespace-nowrap tabular-nums shadow-md transition-colors"
+              >
+                <button
+                  type="button"
+                  onClick={onOpenStarChart}
+                  aria-label={`Open Star Chart for route to ${cockpit.routeGuidance.targetLabel}`}
+                  className="pl-2.5 pr-1.5 py-1 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Navigation className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span className="truncate max-w-[140px] sm:max-w-[180px]">
+                    {cockpit.routeGuidance.targetLabel}
+                  </span>
+                  <span className="text-emerald-400/80">·</span>
+                  <span className="font-semibold text-emerald-300">
+                    {cockpit.routeGuidance.nextDir} (
+                    {cockpit.routeGuidance.hopsRemaining})
+                  </span>
+                </button>
                 <button
                   type="button"
                   onClick={onClearRoute}
                   aria-label="Clear plotted galactic route"
-                  className="ml-0.5 p-0.5 rounded hover:bg-emerald-500/20 text-emerald-300/80 hover:text-emerald-100 cursor-pointer"
+                  className="mr-1 p-1 rounded hover:bg-emerald-500/20 text-emerald-300/80 hover:text-emerald-100 cursor-pointer"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -195,11 +348,19 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
             )}
 
             {cockpit.trackedContract && (
-              <div
-                className={`px-2.5 py-1 rounded-md font-mono text-[10px] sm:text-[11px] tracking-wide flex items-center gap-1.5 whitespace-nowrap tabular-nums shadow-md ${
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={onClickTrackedContract}
+                aria-label={
                   cockpit.trackedContract.completed
-                    ? 'border border-emerald-400/60 bg-[#051F17]/90 text-emerald-200'
-                    : 'border border-sky-400/45 bg-[#071626]/85 text-sky-200'
+                    ? `Completed contract ${cockpit.trackedContract.title}. Open Bridge or plot route home`
+                    : `Tracked contract ${cockpit.trackedContract.title}. Open Subspace Comms`
+                }
+                className={`pointer-events-auto px-2.5 py-1 rounded-md font-mono text-[10px] sm:text-[11px] tracking-wide flex items-center gap-1.5 whitespace-nowrap tabular-nums shadow-md transition-colors cursor-pointer ${
+                  cockpit.trackedContract.completed
+                    ? 'border border-emerald-400/60 bg-[#051F17]/90 hover:bg-[#082E22]/95 text-emerald-200'
+                    : 'border border-sky-400/45 bg-[#071626]/85 hover:bg-[#0B223A]/95 text-sky-200'
                 }`}
               >
                 {cockpit.trackedContract.completed ? (
@@ -222,95 +383,17 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
                     ? 'CLAIM AT BRIDGE'
                     : `${cockpit.trackedContract.progress}/${cockpit.trackedContract.target}`}
                 </span>
-              </div>
+              </button>
             )}
 
-            {showOrbitSyncIndicator &&
-              !cockpit.isDocked &&
-              cockpit.orbitSyncPlanetName && (
-                <div className="px-2.5 py-1 rounded-md border border-emerald-500/40 bg-[#06151C]/80 font-mono text-[10px] sm:text-[11px] text-emerald-300 tracking-wide flex items-center gap-1.5 whitespace-nowrap">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                  ORBIT SYNC: {cockpit.orbitSyncPlanetName}
-                </div>
-              )}
-
-            {cockpit.emInterferenceActive && !radarEnabled && (
-              <div className="px-2.5 py-1 rounded-md border border-violet-400/65 bg-[#120924]/88 font-mono text-[10px] sm:text-[11px] text-violet-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap animate-pulse">
-                <Zap className="w-3.5 h-3.5 text-violet-300 shrink-0" />
-                EM INTERFERENCE
-              </div>
-            )}
-
-            {cockpit.scoopActive && !cockpit.scoopCargoFull && (
-              <div
-                className={`px-2.5 py-1 rounded-md font-mono text-[10px] sm:text-[11px] tracking-wide flex items-center gap-1.5 whitespace-nowrap tabular-nums ${
-                  cockpit.scoopMode === 'ORBITAL_PROBE'
-                    ? 'border border-amber-400/55 bg-[#1F1507]/88 text-amber-200'
-                    : cockpit.scoopMode === 'SALVAGE_TETHER'
-                      ? 'border border-amber-400/65 bg-[#1E1308]/90 text-amber-100'
-                      : 'border border-cyan-400/55 bg-[#061824]/88 text-cyan-200'
-                }`}
-              >
-                {cockpit.scoopMode === 'ORBITAL_PROBE' ? (
-                  <Cpu className="w-3.5 h-3.5 text-amber-300 shrink-0 animate-pulse" />
-                ) : cockpit.scoopMode === 'SALVAGE_TETHER' ? (
-                  <Package className="w-3.5 h-3.5 text-amber-300 shrink-0 animate-pulse" />
-                ) : (
-                  <Sparkles className="w-3.5 h-3.5 text-cyan-300 shrink-0 animate-pulse" />
-                )}
-                {cockpit.scoopMode === 'ORBITAL_PROBE'
-                  ? 'ORBITAL PROBES'
-                  : cockpit.scoopMode === 'SALVAGE_TETHER'
-                    ? 'SALVAGE TETHER'
-                    : cockpit.scoopMode === 'EXOTIC_SKIM'
-                      ? 'EXOTIC SKIM'
-                      : cockpit.scoopMode === 'BIO_SAMPLE'
-                        ? 'BIO SAMPLE'
-                        : cockpit.scoopMode === 'COMET_SCOOP'
-                          ? 'COMET SCOOP'
-                          : 'GAS SCOOP'}{' '}
-                {Math.round(cockpit.scoopProgress * 100)}% ·{' '}
-                {cockpit.scoopSourceName}
-              </div>
-            )}
-
-            {!cockpit.isDocked &&
-              !cockpit.scoopActive &&
-              cockpit.scoopScanRequired &&
-              cockpit.scoopSourceName && (
-                <div className="px-2.5 py-1 rounded-md border border-sky-400/45 bg-[#071828]/85 font-mono text-[10px] sm:text-[11px] text-sky-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap">
-                  <Radar className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-                  SCAN TO DEPLOY PROBES · {cockpit.scoopSourceName}
-                </div>
-              )}
-
-            {(cockpit.miningExtractionStatus === 'CARGO_FULL' ||
-              cockpit.scoopCargoFull) && (
-              <div className="px-2.5 py-1 rounded-md border border-rose-400/65 bg-[#230B14]/88 font-mono text-[10px] sm:text-[11px] text-rose-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap tabular-nums">
-                <Package className="w-3.5 h-3.5 text-rose-300 shrink-0" />
-                CARGO HOLD FULL · {cockpit.cargoUsedSlots}/
-                {cockpit.cargoMaxSlots}
-              </div>
-            )}
-
-            {cockpit.thermalHeat > 0.32 ? (
-              <div className="px-2.5 py-1 rounded-md border border-orange-500/60 bg-[#210D06]/85 font-mono text-[10px] sm:text-[11px] text-orange-300 tracking-wide flex items-center gap-1.5 whitespace-nowrap animate-pulse">
-                <Flame className="w-3.5 h-3.5 text-orange-400 shrink-0" />
-                CORONA HEAT {Math.round(cockpit.thermalHeat * 100)}%
-              </div>
-            ) : cockpit.flareShimmerIntensity > 0.25 ? (
-              <div className="px-2.5 py-1 rounded-md border border-amber-500/60 bg-[#211206]/85 font-mono text-[10px] sm:text-[11px] text-amber-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap animate-pulse">
-                <Flame className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                SOLAR FLARE SHIMMER
-              </div>
-            ) : null}
+            {renderContextualStatusPill()}
           </div>
         )}
 
-        {/* Transient Toast */}
+        {/* Transient Toast (dynamically offset below top-center alerts to prevent overlap) */}
         <div
           aria-live="polite"
-          className={`fixed top-[74px] left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all duration-200 ${
+          className={`fixed ${toastTopClass} left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all duration-200 ${
             toastVisible && toast
               ? 'opacity-100 translate-y-0'
               : 'opacity-0 -translate-y-2'

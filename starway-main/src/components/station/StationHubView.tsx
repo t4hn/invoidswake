@@ -12,6 +12,7 @@ import {
   Lock,
   Package,
   Palette,
+  Plus,
   Radar,
   Rocket,
   RotateCcw,
@@ -165,10 +166,26 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
     () => orderedIds.filter((id) => !isStationDeckUnlocked(state, id)),
     [orderedIds, state],
   );
+  const constructingLockedIds = useMemo(
+    () => lockedIds.filter((id) => Boolean(getActiveStationBuildJob(state, id))),
+    [lockedIds, state],
+  );
+  const purchasableLockedIds = useMemo(
+    () => lockedIds.filter((id) => !getActiveStationBuildJob(state, id)),
+    [lockedIds, state],
+  );
+  const affordableNewDeckCount = useMemo(
+    () =>
+      purchasableLockedIds.filter(
+        (id) => evaluateDeckBuildOrUpgrade(state, id).allowed,
+      ).length,
+    [purchasableLockedIds, state],
+  );
   const isCustomOrder = !isDefaultStationDeckOrder(orderedIds);
 
   const [expandedUpgradeDeckId, setExpandedUpgradeDeckId] =
     useState<StationDeckLevelId | null>(null);
+  const [buildMenuOpen, setBuildMenuOpen] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const primaryStationColor = resolveStationPrimaryColor(state);
   const hasCustomColors =
@@ -1056,7 +1073,7 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
                     onSelectDeck(deck.id);
                   }
                 }}
-                className={`group relative overflow-hidden w-full text-left rounded-2xl border p-3.5 sm:p-4.5 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                className={`group relative overflow-hidden w-full min-h-[88px] sm:min-h-[96px] text-left rounded-2xl border p-3.5 sm:p-4 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
                   isDragging
                     ? 'opacity-55 scale-[0.99] border-sky-400/75 border-dashed bg-ui-band/90 cursor-grabbing'
                     : activeJob
@@ -1199,14 +1216,7 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="font-mono text-[10.5px] uppercase tracking-wider text-slate-400 mt-0.5">
-                      {deck.subtitle}
-                    </div>
-                    <p className="text-xs text-slate-300/85 mt-1.5 leading-relaxed">
-                      {deck.description}
-                    </p>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 mt-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mt-2.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         {deck.badges.map((badge, badgeIdx) => (
                           <span
@@ -1357,74 +1367,193 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
         })}
       </div>
 
-      {/* Locked / Constructible Deck Blueprints */}
-      {lockedIds.length > 0 && (
-        <div className="space-y-3 pt-1">
-          <div className="flex items-center justify-between gap-2 px-1">
-            <div className="font-mono text-[10.5px] uppercase tracking-[0.18em] text-slate-400 inline-flex items-center gap-1.5">
-              <Hammer className="w-3.5 h-3.5 text-amber-300" />
-              Available Construction Blueprints ({lockedIds.length})
-            </div>
-            <span className="font-mono text-[10px] text-slate-500">
-              Construct to add floors to your tower
-            </span>
-          </div>
+      {/* Floors Currently Under Initial Construction (shown directly in the tower) */}
+      {constructingLockedIds.length > 0 && (
+        <div className="relative pl-5 sm:pl-7 space-y-3">
+          <div
+            aria-hidden="true"
+            className="absolute left-2 sm:left-3 top-0 bottom-4 w-px border-l border-dashed border-amber-500/45"
+          />
 
-          <div className="relative pl-5 sm:pl-7 space-y-3">
-            <div
-              aria-hidden="true"
-              className="absolute left-2 sm:left-3 top-2 bottom-4 w-px border-l border-dashed border-slate-700/80"
-            />
+          {constructingLockedIds.map((deckId) => {
+            const deck = deckDescriptors[deckId];
+            const activeJob = getActiveStationBuildJob(state, deckId)!;
+            const jobPct = Math.max(
+              0,
+              Math.min(
+                100,
+                (activeJob.elapsedSeconds /
+                  Math.max(1, activeJob.totalDurationSeconds)) *
+                  100,
+              ),
+            );
 
-            {lockedIds.map((deckId) => {
-              const deck = deckDescriptors[deckId];
-              const def = STATION_DECK_CATALOG[deckId];
-              const activeJob = getActiveStationBuildJob(state, deckId);
-              const buildEval = evaluateDeckBuildOrUpgrade(state, deckId);
-              const tier1 = def.tiers[0];
-              const jobPct = activeJob
-                ? Math.max(
-                    0,
-                    Math.min(
-                      100,
-                      (activeJob.elapsedSeconds /
-                        Math.max(1, activeJob.totalDurationSeconds)) *
-                        100,
-                    ),
-                  )
-                : 0;
+            return (
+              <div key={deckId} className="relative">
+                <span
+                  aria-hidden="true"
+                  className="absolute -left-[18px] sm:-left-[22px] top-7 w-2.5 h-2.5 rounded-full border border-amber-300 bg-amber-400 animate-pulse"
+                />
 
-              return (
-                <div key={deckId} className="relative">
-                  <span
-                    aria-hidden="true"
-                    className={`absolute -left-[18px] sm:-left-[22px] top-7 w-2.5 h-2.5 rounded-full border ${
-                      activeJob
-                        ? 'border-amber-300 bg-amber-400 animate-pulse'
-                        : 'border-slate-700 bg-ui-base'
-                    }`}
+                <div className="relative overflow-hidden rounded-2xl border border-dashed border-amber-400/65 bg-amber-950/20 p-3.5 sm:p-4">
+                  <DeckVisualBackdrop
+                    deckId={deckId}
+                    isBlueprint
+                    isUpgrading
+                    signals={deckVisualSignals}
                   />
+                  <div className="relative z-10 flex items-start gap-3">
+                    <div className="w-11 h-11 rounded-xl border border-amber-500/45 bg-[#07101E] overflow-hidden flex items-center justify-center shrink-0">
+                      <StationDeckIcon
+                        deckId={deckId}
+                        className="w-full h-full object-cover opacity-75"
+                      />
+                    </div>
 
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                        <span className="text-amber-200 inline-flex items-center gap-1.5 font-semibold">
+                          <Hammer className="w-3.5 h-3.5 animate-pulse" />
+                          Constructing {deck.title}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-amber-100 tabular-nums">
+                            {formatRefineryDuration(
+                              getStationBuildJobRemainingSeconds(activeJob),
+                            )}{' '}
+                            left
+                          </span>
+                          {state.ship.isDocked && onCancelStationBuildJob && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onCancelStationBuildJob(activeJob.id)
+                              }
+                              className="px-1.5 py-0.5 rounded border border-rose-500/45 bg-rose-950/50 hover:bg-rose-900/60 text-rose-200 text-[9.5px] uppercase cursor-pointer inline-flex items-center gap-0.5"
+                            >
+                              <X className="w-3 h-3" />
+                              Cancel
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-slate-900/90 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-150"
+                          style={{ width: `${jobPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Build New Deck Trigger Button (hides unbuilt blueprints until opened) */}
+      {purchasableLockedIds.length > 0 && (
+        <div className="pl-5 sm:pl-7 pt-1">
+          <button
+            type="button"
+            onClick={() => setBuildMenuOpen(true)}
+            className={`w-full h-12 px-4 rounded-2xl border border-dashed font-display text-sm font-semibold flex items-center justify-between gap-3 transition-all cursor-pointer ${
+              affordableNewDeckCount > 0
+                ? 'border-emerald-400/60 bg-emerald-950/25 hover:bg-emerald-900/35 text-emerald-100'
+                : 'border-slate-700/85 bg-ui-card/60 hover:bg-ui-hover/70 text-slate-200'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2">
+              <span
+                className={`w-7 h-7 rounded-lg border flex items-center justify-center ${
+                  affordableNewDeckCount > 0
+                    ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-300'
+                    : 'border-slate-700 bg-ui-inset text-slate-300'
+                }`}
+              >
+                <Plus className="w-4 h-4" />
+              </span>
+              Build New Deck
+            </span>
+            <span className="inline-flex items-center gap-2 font-mono text-[10.5px]">
+              {affordableNewDeckCount > 0 && (
+                <span className="px-2 py-0.5 rounded-md border border-emerald-400/50 bg-emerald-500/20 text-emerald-200">
+                  {affordableNewDeckCount} Ready
+                </span>
+              )}
+              <span className="text-slate-400">
+                {purchasableLockedIds.length} Available
+              </span>
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Deck Construction Catalog Modal */}
+      {buildMenuOpen && purchasableLockedIds.length > 0 && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/75 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Build New Station Deck"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setBuildMenuOpen(false);
+          }}
+        >
+          <div className="w-full max-w-2xl max-h-[85vh] rounded-2xl border border-slate-700/85 bg-ui-base shadow-2xl flex flex-col overflow-hidden">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-800/90 bg-ui-header/95 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg border border-amber-500/40 bg-amber-950/50 text-amber-300 flex items-center justify-center">
+                  <Hammer className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="font-display text-sm sm:text-base font-semibold text-slate-100">
+                    Build New Station Deck
+                  </div>
+                  <div className="font-mono text-[10.5px] text-slate-400">
+                    Wallet: {formatCredits(state.credits)} ·{' '}
+                    {purchasableLockedIds.length} Blueprint
+                    {purchasableLockedIds.length === 1 ? '' : 's'} Remaining
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBuildMenuOpen(false)}
+                aria-label="Close deck construction menu"
+                className="w-9 h-9 rounded-xl border border-slate-700/80 bg-ui-card hover:bg-ui-hover text-slate-300 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 overflow-y-auto space-y-3">
+              {purchasableLockedIds.map((deckId) => {
+                const deck = deckDescriptors[deckId];
+                const def = STATION_DECK_CATALOG[deckId];
+                const buildEval = evaluateDeckBuildOrUpgrade(state, deckId);
+                const tier1 = def.tiers[0];
+
+                return (
                   <div
-                    className={`relative overflow-hidden rounded-2xl border border-dashed p-3.5 sm:p-4 transition-colors ${
-                      activeJob
-                        ? 'border-amber-400/65 bg-amber-950/20'
-                        : buildEval.allowed
-                          ? 'border-emerald-500/45 bg-ui-card/70'
-                          : 'border-slate-700/80 bg-ui-inset/50'
+                    key={deckId}
+                    className={`relative overflow-hidden rounded-2xl border p-3.5 sm:p-4 transition-colors ${
+                      buildEval.allowed
+                        ? 'border-emerald-500/45 bg-ui-card/85'
+                        : 'border-slate-700/80 bg-ui-inset/70'
                     }`}
                   >
                     <DeckVisualBackdrop
                       deckId={deckId}
                       isBlueprint
-                      isUpgrading={Boolean(activeJob)}
                       signals={deckVisualSignals}
                     />
                     <div className="relative z-10 flex items-start gap-3">
                       <div className="w-11 h-11 rounded-xl border border-slate-700/80 bg-[#07101E] overflow-hidden flex items-center justify-center shrink-0">
                         <StationDeckIcon
                           deckId={deckId}
-                          className="w-full h-full object-cover opacity-65 saturate-50"
+                          className="w-full h-full object-cover"
                         />
                       </div>
 
@@ -1432,12 +1561,12 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div>
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-slate-400">
-                                Blueprint · Mk I
-                              </span>
                               <h4 className="font-display text-base font-semibold text-slate-100">
                                 {deck.title}
                               </h4>
+                              <span className="font-mono text-[9.5px] uppercase tracking-wider px-1.5 py-0.5 rounded border border-slate-700 bg-ui-inset text-slate-300">
+                                Mk I
+                              </span>
                               {buildEval.missingPrerequisites.length > 0 && (
                                 <span className="px-1.5 py-0.5 rounded border border-amber-500/40 bg-amber-950/45 font-mono text-[9.5px] text-amber-200 inline-flex items-center gap-1">
                                   <Lock className="w-2.5 h-2.5" />
@@ -1451,90 +1580,48 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
                                 </span>
                               )}
                             </div>
-                            <p className="text-xs text-slate-300/80 mt-0.5">
+                            <p className="text-xs text-slate-300/85 mt-0.5">
                               {tier1.effectSummary}
                             </p>
                           </div>
 
-                          {!activeJob && (
-                            <span className="font-mono text-[10px] text-slate-400 inline-flex items-center gap-1 tabular-nums shrink-0">
-                              <Timer className="w-3 h-3" />
-                              {formatRefineryDuration(
-                                tier1.buildDurationSeconds,
-                              )}
-                            </span>
-                          )}
+                          <span className="font-mono text-[10px] text-slate-400 inline-flex items-center gap-1 tabular-nums shrink-0">
+                            <Timer className="w-3 h-3" />
+                            {formatRefineryDuration(tier1.buildDurationSeconds)}
+                          </span>
                         </div>
 
-                        {activeJob ? (
-                          <div className="rounded-xl border border-amber-500/45 bg-amber-950/35 px-3 py-2.5">
-                            <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
-                              <span className="text-amber-200 inline-flex items-center gap-1.5">
-                                <Hammer className="w-3.5 h-3.5 animate-pulse" />
-                                Constructing {deck.title}
-                              </span>
-                              <div className="flex items-center gap-2">
-                                <span className="text-amber-100 tabular-nums">
-                                  {formatRefineryDuration(
-                                    getStationBuildJobRemainingSeconds(
-                                      activeJob,
-                                    ),
-                                  )}{' '}
-                                  left
-                                </span>
-                                {state.ship.isDocked &&
-                                  onCancelStationBuildJob && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        onCancelStationBuildJob(activeJob.id)
-                                      }
-                                      className="px-1.5 py-0.5 rounded border border-rose-500/45 bg-rose-950/50 hover:bg-rose-900/60 text-rose-200 text-[9.5px] uppercase cursor-pointer inline-flex items-center gap-0.5"
-                                    >
-                                      <X className="w-3 h-3" />
-                                      Cancel
-                                    </button>
-                                  )}
-                              </div>
-                            </div>
-                            <div className="mt-2 h-1.5 w-full rounded-full bg-slate-900/90 overflow-hidden">
-                              <div
-                                className="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-150"
-                                style={{ width: `${jobPct}%` }}
-                              />
-                            </div>
-                          </div>
-                        ) : (
-                          <>
-                            {renderCostPills(tier1.credits, tier1.materials)}
-                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                              <span className="text-[11px] text-slate-400">
-                                {buildEval.allowed
-                                  ? 'Materials & Credits ready.'
-                                  : buildEval.reason}
-                              </span>
-                              <button
-                                type="button"
-                                disabled={!buildEval.allowed}
-                                onClick={() => onBuildOrUpgradeDeck?.(deckId)}
-                                className={`px-3 py-1.5 rounded-lg border font-mono text-[10.5px] uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors ${
-                                  buildEval.allowed
-                                    ? 'border-emerald-400/65 bg-emerald-600/25 hover:bg-emerald-500/35 text-emerald-100 cursor-pointer'
-                                    : 'border-slate-800 bg-ui-base/50 text-slate-500 cursor-not-allowed'
-                                }`}
-                              >
-                                <Hammer className="w-3.5 h-3.5" />
-                                Construct Deck
-                              </button>
-                            </div>
-                          </>
-                        )}
+                        {renderCostPills(tier1.credits, tier1.materials)}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <span className="text-[11px] text-slate-400">
+                            {buildEval.allowed
+                              ? 'Materials & Credits ready.'
+                              : buildEval.reason}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={!buildEval.allowed}
+                            onClick={() => {
+                              onBuildOrUpgradeDeck?.(deckId);
+                              setBuildMenuOpen(false);
+                            }}
+                            className={`px-3 py-1.5 rounded-lg border font-mono text-[10.5px] uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors ${
+                              buildEval.allowed
+                                ? 'border-emerald-400/65 bg-emerald-600/25 hover:bg-emerald-500/35 text-emerald-100 cursor-pointer'
+                                : 'border-slate-800 bg-ui-base/50 text-slate-500 cursor-not-allowed'
+                            }`}
+                          >
+                            <Hammer className="w-3.5 h-3.5" />
+                            Construct Deck
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </div>
       )}

@@ -7,6 +7,7 @@ export const GALAXY_MODIFIER_BOUNDS = {
   phenomenaRarity: { min: 0.0, max: 3.0, step: 0.1, default: 1.0 },
   lifeRarity: { min: 0.0, max: 3.0, step: 0.1, default: 1.0 },
   planetAbundance: { min: 0.4, max: 1.8, step: 0.05, default: 1.0 },
+  salvageFrequency: { min: 0.0, max: 2.5, step: 0.05, default: 1.0 },
 } as const;
 
 export type GalaxyModifierKey = keyof typeof GALAXY_MODIFIER_BOUNDS;
@@ -30,6 +31,7 @@ export const GALAXY_PRESETS: readonly GalaxyPreset[] = [
       phenomenaRarity: 1.0,
       lifeRarity: 1.0,
       planetAbundance: 1.0,
+      salvageFrequency: 1.0,
     },
   },
   {
@@ -43,6 +45,7 @@ export const GALAXY_PRESETS: readonly GalaxyPreset[] = [
       phenomenaRarity: 1.3,
       lifeRarity: 2.6,
       planetAbundance: 1.45,
+      salvageFrequency: 0.85,
     },
   },
   {
@@ -56,6 +59,7 @@ export const GALAXY_PRESETS: readonly GalaxyPreset[] = [
       phenomenaRarity: 1.9,
       lifeRarity: 0.6,
       planetAbundance: 0.6,
+      salvageFrequency: 1.65,
     },
   },
 ];
@@ -80,6 +84,7 @@ export function createDefaultGalaxyConfig(seed: string): GalaxyConfig {
     phenomenaRarity: GALAXY_MODIFIER_BOUNDS.phenomenaRarity.default,
     lifeRarity: GALAXY_MODIFIER_BOUNDS.lifeRarity.default,
     planetAbundance: GALAXY_MODIFIER_BOUNDS.planetAbundance.default,
+    salvageFrequency: GALAXY_MODIFIER_BOUNDS.salvageFrequency.default,
   };
 }
 
@@ -130,6 +135,12 @@ export function sanitizeGalaxyConfig(
       GALAXY_MODIFIER_BOUNDS.planetAbundance.max,
       GALAXY_MODIFIER_BOUNDS.planetAbundance.default,
     ),
+    salvageFrequency: clampModifier(
+      input?.salvageFrequency,
+      GALAXY_MODIFIER_BOUNDS.salvageFrequency.min,
+      GALAXY_MODIFIER_BOUNDS.salvageFrequency.max,
+      GALAXY_MODIFIER_BOUNDS.salvageFrequency.default,
+    ),
   };
 }
 
@@ -142,6 +153,7 @@ export function detectGalaxyPreset(
     | 'phenomenaRarity'
     | 'lifeRarity'
     | 'planetAbundance'
+    | 'salvageFrequency'
   >,
 ): GalaxyPreset | null {
   for (const preset of GALAXY_PRESETS) {
@@ -152,7 +164,8 @@ export function detectGalaxyPreset(
       Math.abs(config.exoticFrequency - m.exoticFrequency) < 0.005 &&
       Math.abs(config.phenomenaRarity - m.phenomenaRarity) < 0.005 &&
       Math.abs(config.lifeRarity - m.lifeRarity) < 0.005 &&
-      Math.abs(config.planetAbundance - m.planetAbundance) < 0.005
+      Math.abs(config.planetAbundance - m.planetAbundance) < 0.005 &&
+      Math.abs(config.salvageFrequency - m.salvageFrequency) < 0.005
     ) {
       return preset;
     }
@@ -209,6 +222,14 @@ export function formatPlanetAbundanceLabel(value: number): string {
   return 'Abundant';
 }
 
+export function formatSalvageFrequencyLabel(value: number): string {
+  if (value <= 0.001) return 'None';
+  if (value <= 0.55) return 'Rare';
+  if (value <= 1.2) return 'Normal';
+  if (value <= 1.85) return 'High';
+  return 'Abundant';
+}
+
 export function formatModifierValueLabel(
   key: GalaxyModifierKey,
   value: number,
@@ -226,6 +247,8 @@ export function formatModifierValueLabel(
       return formatLifeRarityLabel(value);
     case 'planetAbundance':
       return formatPlanetAbundanceLabel(value);
+    case 'salvageFrequency':
+      return formatSalvageFrequencyLabel(value);
   }
 }
 

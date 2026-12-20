@@ -334,14 +334,18 @@ function getShipNoseOffset(hullType: ShipHullType): number {
     case 'VANGUARD_DART':
       return 25;
     case 'ATLAS_FREIGHTER':
-      return 24.5;
+      return 32;
+    case 'MERIDIAN_CORVETTE':
+      return 43;
     case 'AEGIS_CARTOGRAPHER':
-      return 23;
+      return 27;
+    case 'TITAN_HAULER':
+      return 52;
     case 'HEAVY_CRUISER':
       return 42;
     case 'HELIOS_SURVEYOR':
     default:
-      return 23.5;
+      return 25;
   }
 }
 

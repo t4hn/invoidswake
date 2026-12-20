@@ -60,6 +60,7 @@ describe('worldGen', () => {
         phenomenaRarity: 10,
         lifeRarity: -1,
         planetAbundance: 0.01,
+        salvageFrequency: 10,
       },
       'FALLBACK-100A',
     );
@@ -71,11 +72,51 @@ describe('worldGen', () => {
     expect(sanitized.phenomenaRarity).toBe(3.0);
     expect(sanitized.lifeRarity).toBe(0.0);
     expect(sanitized.planetAbundance).toBe(0.4);
+    expect(sanitized.salvageFrequency).toBe(2.5);
 
     for (const preset of GALAXY_PRESETS) {
       const cfg = { seed: 'TEST-101A', ...preset.modifiers };
       expect(detectGalaxyPreset(cfg)?.id).toBe(preset.id);
     }
+  });
+
+  it('respects salvageFrequency=0, nebulaCoverage=0, and exoticFrequency=0 overrides deterministically', () => {
+    const cleanCfg = {
+      ...createDefaultGalaxyConfig('MODIFIER-EDGE-01'),
+      salvageFrequency: 0,
+      nebulaCoverage: 0,
+      exoticFrequency: 0,
+    };
+    const highSalvageCfg = {
+      ...createDefaultGalaxyConfig('MODIFIER-EDGE-01'),
+      salvageFrequency: 2.2,
+    };
+
+    let highSalvageCount = 0;
+    for (let q = 10; q < 22; q++) {
+      for (let r = 10; r < 22; r++) {
+        const cleanSec = generateSector('MODIFIER-EDGE-01', q, r, cleanCfg);
+        expect(cleanSec.archetype).not.toBe('SHIP_GRAVEYARD');
+        expect(cleanSec.archetype).not.toBe('BIO_SANCTUARY');
+        expect(cleanSec.archetype).not.toBe('RELIC_ANOMALY');
+        expect(cleanSec.kind).not.toBe('EXOTIC_SYSTEM');
+        expect(cleanSec.kind).not.toBe('BINARY_STAR');
+        expect(cleanSec.kind).not.toBe('TRINARY_STAR');
+        expect(cleanSec.nebula.isNebula).toBe(false);
+        expect(cleanSec.pois.some((p) => p.kind === 'DENSE_NEBULA_POCKET')).toBe(
+          false,
+        );
+        expect(cleanSec.pois.some((p) => isSalvagePoiKind(p.kind))).toBe(false);
+        if (cleanSec.regionKind !== 'STAR_CLUSTER') {
+          expect(cleanSec.tags).not.toContain('STAR_CLUSTER');
+        }
+
+        const richSec = generateSector('MODIFIER-EDGE-01', q, r, highSalvageCfg);
+        highSalvageCount += richSec.pois.filter((p) => isSalvagePoiKind(p.kind)).length;
+      }
+    }
+
+    expect(highSalvageCount).toBeGreaterThan(80);
   });
 
   it('computes finite orbital positions for stars, planets, moons, and home outpost', () => {
@@ -125,7 +166,7 @@ describe('worldGen', () => {
       }
     }
 
-    it('keeps starter sector FRONTIER_STANDARD and distributes Frontier systems to ~30-45% of star systems', () => {
+    it('keeps starter sector FRONTIER_STANDARD and distributes Frontier systems to ~45-60% of star systems', () => {
       const starter = generateSector(
         'ARCHETYPE-SEED-77',
         START_GRID_X,
@@ -162,8 +203,8 @@ describe('worldGen', () => {
       }
 
       const frontierShareOfStarSystems = frontierStarSystems / starSystems;
-      expect(frontierShareOfStarSystems).toBeGreaterThan(0.28);
-      expect(frontierShareOfStarSystems).toBeLessThan(0.46);
+      expect(frontierShareOfStarSystems).toBeGreaterThan(0.42);
+      expect(frontierShareOfStarSystems).toBeLessThan(0.62);
     });
 
     it('generates BELT_CLUSTER with 2-3 dense overlapping belts, few rocky planets, and high mineral-node ratio', () => {

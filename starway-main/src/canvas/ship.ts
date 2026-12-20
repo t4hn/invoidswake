@@ -42,10 +42,20 @@ const HULL_NAV_STROBES: Readonly<Record<ShipHullType, NavStrobeLayout>> = {
     starboard: { x: 25.5, y: 11.5 },
     stern: { x: -28.0, y: 0 },
   },
+  MERIDIAN_CORVETTE: {
+    port: { x: -12.0, y: -18.5 },
+    starboard: { x: -12.0, y: 18.5 },
+    stern: { x: -41.0, y: 0 },
+  },
   AEGIS_CARTOGRAPHER: {
     port: { x: -6.2, y: -26.8 },
     starboard: { x: -6.2, y: 26.8 },
     stern: { x: -24.5, y: 0 },
+  },
+  TITAN_HAULER: {
+    port: { x: 34.0, y: -18.5 },
+    starboard: { x: 34.0, y: 18.5 },
+    stern: { x: -51.0, y: 0 },
   },
   HEAVY_CRUISER: {
     port: { x: 1.5, y: -24.8 },
@@ -439,6 +449,40 @@ export function drawShipHullMiniSilhouette(
     ctx.lineTo(5.6, 2.4);
     ctx.lineTo(4.0, 1.8);
     ctx.lineTo(4.0, -1.8);
+  } else if (hullType === 'MERIDIAN_CORVETTE') {
+    // Elongated multi-crew expedition corvette silhouette
+    ctx.moveTo(6.8, -1.6);
+    ctx.lineTo(4.0, -2.8);
+    ctx.lineTo(0.2, -3.0);
+    ctx.lineTo(-1.2, -4.4);
+    ctx.lineTo(-3.8, -4.4);
+    ctx.lineTo(-5.0, -3.0);
+    ctx.lineTo(-6.6, -2.8);
+    ctx.lineTo(-6.6, 2.8);
+    ctx.lineTo(-5.0, 3.0);
+    ctx.lineTo(-3.8, 4.4);
+    ctx.lineTo(-1.2, 4.4);
+    ctx.lineTo(0.2, 3.0);
+    ctx.lineTo(4.0, 2.8);
+    ctx.lineTo(6.8, 1.6);
+    ctx.lineTo(5.6, 0.8);
+    ctx.lineTo(5.6, -0.8);
+  } else if (hullType === 'TITAN_HAULER') {
+    // Long elongated twin-prow super-heavy bulk freighter silhouette
+    ctx.moveTo(7.4, -1.8);
+    ctx.lineTo(7.4, -3.4);
+    ctx.lineTo(4.8, -4.4);
+    ctx.lineTo(-4.6, -4.4);
+    ctx.lineTo(-5.6, -3.6);
+    ctx.lineTo(-7.2, -3.8);
+    ctx.lineTo(-7.2, 3.8);
+    ctx.lineTo(-5.6, 3.6);
+    ctx.lineTo(-4.6, 4.4);
+    ctx.lineTo(4.8, 4.4);
+    ctx.lineTo(7.4, 3.4);
+    ctx.lineTo(7.4, 1.8);
+    ctx.lineTo(5.2, 1.2);
+    ctx.lineTo(5.2, -1.2);
   } else if (hullType === 'AEGIS_CARTOGRAPHER') {
     // Broad multi-wing deep-space survey hull
     ctx.moveTo(5.6, 0);
@@ -789,6 +833,64 @@ function drawHullVectorGeometry(
     ctx.arc(22.6, -11.2, 1.7, 0, Math.PI * 2);
     ctx.arc(22.6, 11.2, 1.7, 0, Math.PI * 2);
     ctx.fill();
+    return;
+  }
+
+  if (spec.hullType === 'MERIDIAN_CORVETTE') {
+    // Elongated multi-crew expedition corvette vector fallback while sprite decodes
+    ctx.fillStyle = '#CBD5E1';
+    ctx.beginPath();
+    ctx.moveTo(42, -10);
+    ctx.lineTo(24, -14);
+    ctx.lineTo(0, -14);
+    ctx.lineTo(-8, -19);
+    ctx.lineTo(-22, -19);
+    ctx.lineTo(-28, -12);
+    ctx.lineTo(-42, -12);
+    ctx.lineTo(-42, 12);
+    ctx.lineTo(-28, 12);
+    ctx.lineTo(-22, 19);
+    ctx.lineTo(-8, 19);
+    ctx.lineTo(0, 14);
+    ctx.lineTo(24, 14);
+    ctx.lineTo(42, 10);
+    ctx.lineTo(34, 4);
+    ctx.lineTo(34, -4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+    ctx.fillStyle = spec.accentColor;
+    ctx.fillRect(-14, -7, 14, 14);
+    return;
+  }
+
+  if (spec.hullType === 'TITAN_HAULER') {
+    // Elongated super-heavy freighter vector fallback while sprite decodes
+    ctx.fillStyle = '#CBD5E1';
+    ctx.beginPath();
+    ctx.moveTo(52, -10);
+    ctx.lineTo(52, -18);
+    ctx.lineTo(34, -22);
+    ctx.lineTo(-32, -22);
+    ctx.lineTo(-40, -17);
+    ctx.lineTo(-52, -19);
+    ctx.lineTo(-52, 19);
+    ctx.lineTo(-40, 17);
+    ctx.lineTo(-32, 22);
+    ctx.lineTo(34, 22);
+    ctx.lineTo(52, 18);
+    ctx.lineTo(52, 10);
+    ctx.lineTo(38, 7);
+    ctx.lineTo(38, -7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = spec.accentColor;
+    ctx.fillRect(-26, -15, 56, 30);
     return;
   }
 
@@ -1303,11 +1405,15 @@ export function drawExhaustAndShip(
     const isHeavyCruiser = activeSpec.hullType === 'HEAVY_CRUISER';
     const bowRadius = isHeavyCruiser
       ? 46
-      : activeSpec.hullType === 'ATLAS_FREIGHTER'
-        ? 34
-        : activeSpec.hullType === 'AEGIS_CARTOGRAPHER'
-          ? 32
-          : 28;
+      : activeSpec.hullType === 'TITAN_HAULER'
+        ? 56
+        : activeSpec.hullType === 'MERIDIAN_CORVETTE'
+          ? 46
+          : activeSpec.hullType === 'ATLAS_FREIGHTER'
+            ? 34
+            : activeSpec.hullType === 'AEGIS_CARTOGRAPHER'
+              ? 32
+              : 28;
     const primaryRgb = isHeavyCruiser ? '74, 222, 128' : '125, 211, 252';
     const coreRgb = isHeavyCruiser ? '220, 252, 231' : '224, 242, 254';
     const arcHalfSpan = 0.78 - hyperRatio * 0.14;

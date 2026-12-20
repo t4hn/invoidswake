@@ -389,12 +389,14 @@ export const DrawerTelemetryView: React.FC<DrawerTelemetryViewProps> = ({
         </div>
       </div>
 
-      <div className="pt-3 border-t border-slate-800/80">
-        <div className="text-xs text-slate-500 mb-1">Sector Tags</div>
-        <div className="text-sm text-slate-200">
-          {sector.tags.map((tag) => formatTagLabel(tag)).join(' · ')}
+      {sector.tags.length > 0 && (
+        <div className="pt-3 border-t border-slate-800/80">
+          <div className="text-xs text-slate-500 mb-1">Sector Tags</div>
+          <div className="text-sm text-slate-200">
+            {sector.tags.map((tag) => formatTagLabel(tag)).join(' · ')}
+          </div>
         </div>
-      </div>
+      )}
 
       {sector.sightedPhenomena.length > 0 && (
         <div className="pt-3 border-t border-slate-800/80">

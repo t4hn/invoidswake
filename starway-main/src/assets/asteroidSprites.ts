@@ -1,4 +1,8 @@
 import asteroidBasaltSrc from './asteroids/asteroid-basalt.webp';
+import asteroidCarbonSrc from './asteroids/asteroid-carbon.webp';
+import asteroidChondriteSrc from './asteroids/asteroid-chondrite.webp';
+import asteroidIcySrc from './asteroids/asteroid-icy.webp';
+import asteroidIronSrc from './asteroids/asteroid-iron.webp';
 import asteroidSilicateSrc from './asteroids/asteroid-silicate.webp';
 
 export interface ProcessedAsteroidSprite {
@@ -20,6 +24,10 @@ export interface ProcessedAsteroidSprite {
 export const ASTEROID_SPRITE_SOURCES: readonly string[] = [
   asteroidSilicateSrc,
   asteroidBasaltSrc,
+  asteroidIronSrc,
+  asteroidCarbonSrc,
+  asteroidChondriteSrc,
+  asteroidIcySrc,
 ];
 
 const MAX_TINT_CACHE_ENTRIES = 64;

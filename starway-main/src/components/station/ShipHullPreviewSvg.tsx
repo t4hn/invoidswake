@@ -346,6 +346,32 @@ export const ShipHullPreviewSvg: React.FC<{
             </>
           )}
 
+          {hullType === 'MERIDIAN_CORVETTE' && (
+            <>
+              <polygon
+                points="24,-5 14,-8 0,-8 -6,-12 -14,-12 -18,-7 -24,-7 -24,7 -18,7 -14,12 -6,12 0,8 14,8 24,5 19,2 19,-2"
+                fill="#E2E8F0"
+                stroke="#0F172A"
+                strokeWidth="1.1"
+              />
+              <rect x="-8" y="-4" width="8" height="8" fill={accentColor} />
+            </>
+          )}
+
+          {hullType === 'TITAN_HAULER' && (
+            <>
+              <polygon
+                points="26,-5 26,-9 18,-11 -16,-11 -20,-8 -26,-9 -26,9 -20,8 -16,11 18,11 26,9 26,5 19,3 19,-3"
+                fill="#CBD5E1"
+                stroke="#0F172A"
+                strokeWidth="1.15"
+              />
+              <rect x="-12" y="-7" width="26" height="14" fill="#334155" />
+              <rect x="-10" y="-5" width="22" height="3" fill={accentColor} />
+              <rect x="-10" y="2" width="22" height="3" fill={accentColor} />
+            </>
+          )}
+
           {hullType === 'AEGIS_CARTOGRAPHER' && (
             <>
               <polygon

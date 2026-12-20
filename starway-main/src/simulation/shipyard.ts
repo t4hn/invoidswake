@@ -98,6 +98,22 @@ export const SHIPYARD_BLUEPRINTS: readonly ShipBlueprintSpec[] = [
     traitBadge: '16 Cargo Slots · +15% Mining Speed',
   },
   {
+    hullType: 'MERIDIAN_CORVETTE',
+    tier: 'MID',
+    tierLabel: 'Tier II · Multi-Crew Corvette',
+    buildDurationSeconds: 50,
+    costs: [
+      { itemId: 'structural_plating', quantity: 10 },
+      { itemId: 'reinforced_alloy', quantity: 8 },
+      { itemId: 'avionics_core', quantity: 4 },
+      { itemId: 'cryo_coolant', quantity: 5 },
+      { itemId: 'flux_cell', quantity: 3 },
+    ],
+    summary:
+      'Larger multi-crew expedition corvette with an armored command bridge, crew habitat deck, 12 cargo slots, and extended mining & sensor reach.',
+    traitBadge: '1.32× Sensors · +12% Beam Range',
+  },
+  {
     hullType: 'AEGIS_CARTOGRAPHER',
     tier: 'LATE',
     tierLabel: 'Tier III · Deep Explorer',
@@ -112,6 +128,22 @@ export const SHIPYARD_BLUEPRINTS: readonly ShipBlueprintSpec[] = [
     summary:
       'Long-range multi-wing survey flagship built for fast 14,000 u hex crossings and sweeping deep-space anomalies.',
     traitBadge: '1.45× Sensor & Radar Reach',
+  },
+  {
+    hullType: 'TITAN_HAULER',
+    tier: 'LATE',
+    tierLabel: 'Tier III · Super-Heavy Freighter',
+    buildDurationSeconds: 75,
+    costs: [
+      { itemId: 'structural_plating', quantity: 16 },
+      { itemId: 'reinforced_alloy', quantity: 14 },
+      { itemId: 'avionics_core', quantity: 5 },
+      { itemId: 'flux_cell', quantity: 5 },
+      { itemId: 'quantum_matrix', quantity: 2 },
+    ],
+    summary:
+      'Massive elongated multi-crew bulk freighter with a 10-container twin spine, aft bridge tower, 24 cargo slots, and peak strip-mining throughput.',
+    traitBadge: '24 Cargo Slots · +25% Mining Speed',
   },
 ];
 

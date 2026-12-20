@@ -185,4 +185,6 @@ export interface GalaxyConfig {
   lifeRarity: number;
   /** Scales average planet count per system (0.4 to 1.8, default 1.0). */
   planetAbundance: number;
+  /** Scales ship graveyards, derelict wrecks, survey probes, and signal caches (0.0 disables salvage; 2.5 is abundant, default 1.0). */
+  salvageFrequency: number;
 }

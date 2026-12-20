@@ -131,7 +131,9 @@ describe('Earned Ship Progression, Timed Shipyard Construction & Atlas Freighter
     expect(SHIPYARD_BLUEPRINTS.map((bp) => bp.hullType)).toEqual([
       'VANGUARD_DART',
       'ATLAS_FREIGHTER',
+      'MERIDIAN_CORVETTE',
       'AEGIS_CARTOGRAPHER',
+      'TITAN_HAULER',
     ]);
     expect(canQueueShipConstruction(base, 'VANGUARD_DART')).toBe(false);
     expect(countBuildableShipBlueprints(base)).toBe(0);

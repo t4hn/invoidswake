@@ -124,10 +124,14 @@ export function getHullEnginePitchScale(hullType: ShipHullType): number {
       return 1.0;
     case 'AEGIS_CARTOGRAPHER':
       return 0.88;
+    case 'MERIDIAN_CORVETTE':
+      return 0.82;
     case 'ATLAS_FREIGHTER':
       return 0.76;
     case 'HEAVY_CRUISER':
       return 0.72;
+    case 'TITAN_HAULER':
+      return 0.68;
   }
 }
 

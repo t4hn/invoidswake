@@ -58,7 +58,9 @@ export type ShipHullType =
   | 'VANGUARD_DART'
   | 'HELIOS_SURVEYOR'
   | 'ATLAS_FREIGHTER'
+  | 'MERIDIAN_CORVETTE'
   | 'AEGIS_CARTOGRAPHER'
+  | 'TITAN_HAULER'
   | 'HEAVY_CRUISER';
 
 export type ShipLiveryId =

@@ -60,6 +60,11 @@ const SLIDER_SPECS: readonly SliderSpec[] = [
     label: 'Planetary Richness',
     description: 'Average number of planets orbiting each star system',
   },
+  {
+    key: 'salvageFrequency',
+    label: 'Derelicts & Salvage',
+    description: 'Ship graveyards, drifting wrecks, probes & signal caches (0 disables)',
+  },
 ];
 
 function getValueToneClass(key: GalaxyModifierKey, value: number): string {

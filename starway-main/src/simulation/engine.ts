@@ -1410,9 +1410,12 @@ export function updateSimulation(
   const cruiseZoomFloor =
     activeSpec.hullType === 'HEAVY_CRUISER'
       ? 0.48
-      : activeSpec.hullType === 'AEGIS_CARTOGRAPHER'
+      : activeSpec.hullType === 'AEGIS_CARTOGRAPHER' ||
+          activeSpec.hullType === 'TITAN_HAULER'
         ? 0.5
-        : 0.54;
+        : activeSpec.hullType === 'MERIDIAN_CORVETTE'
+          ? 0.51
+          : 0.54;
   const baseTargetZoom = cruiseActive
     ? 0.68 - cruiseSpeedRatio * (0.68 - cruiseZoomFloor)
     : 1.0 - maneuverSpeedRatio * 0.06;

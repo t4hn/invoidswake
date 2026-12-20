@@ -40,6 +40,7 @@ const MODIFIER_BADGE_ITEMS: readonly {
   { key: 'phenomenaRarity', shortLabel: 'Phenomena' },
   { key: 'lifeRarity', shortLabel: 'Life' },
   { key: 'planetAbundance', shortLabel: 'Planets' },
+  { key: 'salvageFrequency', shortLabel: 'Salvage' },
 ];
 
 export function formatSignedCoord(n: number): string {

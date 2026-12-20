@@ -329,7 +329,7 @@ function evaluateGalacticDensityAtHexPlane(
   const dyHome = hy - START_HY;
   const homeDistSq = dxHome * dxHome + dyHome * dyHome;
   const homeBoost =
-    Math.exp(-homeDistSq / (2 * 13 * 13)) * 0.16 * Math.min(1, starDensity);
+    Math.exp(-homeDistSq / (2 * 13 * 13)) * 0.12 * Math.min(1, starDensity);
 
   // Combine cosmic macro-structure, curved spiral arms, local cluster pockets, and Star Density modifier
   const densityShift = (starDensity - 1.0) * 0.2;
@@ -443,7 +443,7 @@ export function sampleGalacticFields(
   let regionKind: GalacticRegionKind;
   if (density >= 0.62) {
     regionKind = 'STAR_CLUSTER';
-  } else if (density >= 0.43) {
+  } else if (density >= 0.45) {
     regionKind = 'GALACTIC_ARM';
   } else {
     regionKind = 'GALACTIC_VOID';
@@ -901,16 +901,13 @@ function rollNaturalTags(
   }
 
   const unique = Array.from(new Set(tags));
-  if (unique.length === 0) {
-    return ['STAR_CLUSTER'];
-  }
   return unique.slice(0, 3);
 }
 
 /**
  * Deterministically rolls one cohesive SystemArchetype for a sector.
  * The starter sector (16, 16) is always FRONTIER_STANDARD so Home Outpost onboarding stays consistent.
- * Across a standard galaxy, FRONTIER_STANDARD represents ~35-40% of systems while specialized
+ * Across a standard galaxy, FRONTIER_STANDARD represents ~50-55% of systems while specialized
  * archetypes (BELT_CLUSTER, SHIP_GRAVEYARD, FORGE_SYSTEM, BIO_SANCTUARY, RELIC_ANOMALY) provide
  * distinct silhouettes, densities, hazards, resources, and moods.
  */
@@ -925,30 +922,39 @@ function rollSystemArchetype(
   if (isStarter) return 'FRONTIER_STANDARD';
 
   const archRng = new SeededRng((sectorSeed ^ 0x41524348) >>> 0);
-  const { starDensity, exoticFrequency, lifeRarity, nebulaCoverage } = config;
+  const {
+    starDensity,
+    exoticFrequency,
+    lifeRarity,
+    nebulaCoverage,
+    salvageFrequency,
+  } = config;
   const isDeepFringe = macroField < 0.43;
 
   const starScale = Math.min(1.4, Math.max(0.3, starDensity));
-  const frontierWeight = 0.39;
+  const frontierWeight = 0.54;
   const beltWeight =
-    (regionKind === 'GALACTIC_VOID' ? 0.08 : 0.16) * starScale;
-  const graveyardWeight = regionKind === 'GALACTIC_VOID' ? 0.17 : 0.125;
+    (regionKind === 'GALACTIC_VOID' ? 0.07 : 0.155) * starScale;
+  const graveyardWeight =
+    salvageFrequency <= 0.001
+      ? 0
+      : (regionKind === 'GALACTIC_VOID' ? 0.105 : 0.07) *
+        Math.min(1.85, Math.max(0.3, salvageFrequency));
   const forgeWeight =
     (regionKind === 'STAR_CLUSTER'
-      ? 0.155
+      ? 0.125
       : regionKind === 'GALACTIC_VOID'
-        ? 0.055
-        : 0.12) * starScale;
+        ? 0.045
+        : 0.095) * starScale;
   const bioWeight =
-    lifeRarity <= 0.001
+    lifeRarity <= 0.001 || nebulaCoverage <= 0.001
       ? 0
-      : (nebula.isNebula ? 0.17 : 0.085) *
-        Math.min(1.6, Math.max(0.4, lifeRarity)) *
-        (nebulaCoverage <= 0.001 ? 0.25 : 1.0);
+      : (nebula.isNebula ? 0.1 : 0.05) *
+        Math.min(1.6, Math.max(0.4, lifeRarity));
   const relicWeight =
     exoticFrequency <= 0.001
       ? 0
-      : (regionKind === 'GALACTIC_VOID' || isDeepFringe ? 0.145 : 0.095) *
+      : (regionKind === 'GALACTIC_VOID' || isDeepFringe ? 0.085 : 0.055) *
         Math.min(1.75, Math.max(0.35, exoticFrequency));
 
   const entries: Array<{ archetype: SystemArchetype; weight: number }> = [
@@ -1110,19 +1116,19 @@ function rollBiomeSpaceborneLife(
   const eligible: Array<{ species: BioSpeciesKind; chance: number }> = [];
 
   if (nebula.isNebula) {
-    eligible.push({ species: 'VOID_LEVIATHAN', chance: 0.25 });
+    eligible.push({ species: 'VOID_LEVIATHAN', chance: 0.14 });
   }
   if (warmStars.length > 0) {
-    eligible.push({ species: 'CORONA_MANTA', chance: 0.2 });
+    eligible.push({ species: 'CORONA_MANTA', chance: 0.11 });
   }
   if (primaryBelt && primaryBelt.asteroids.length >= 2) {
-    eligible.push({ species: 'ASTEROID_SWARMER', chance: 0.25 });
+    eligible.push({ species: 'ASTEROID_SWARMER', chance: 0.14 });
   }
 
   const isStarlessVoid = kind === 'DEEP_SPACE' && stars.length === 0;
   const isExoticRemnant = kind === 'EXOTIC_SYSTEM';
   if (isStarlessVoid || isExoticRemnant) {
-    eligible.push({ species: 'AETHER_JELLY', chance: 0.2 });
+    eligible.push({ species: 'AETHER_JELLY', chance: 0.12 });
   }
 
   if (eligible.length === 0) return [];
@@ -1445,16 +1451,16 @@ export function generateSector(
 
   let kind: SectorKind;
   if (archetype === 'FRONTIER_STANDARD') {
-    let baseSingle = 0.56;
+    let baseSingle = 0.53;
     let baseMulti = 0.11;
     let baseExotic = 0.03;
 
     if (regionKind === 'STAR_CLUSTER') {
-      baseSingle = 0.62;
-      baseMulti = 0.21;
+      baseSingle = 0.59;
+      baseMulti = 0.2;
       baseExotic = isDeepFringe ? 0.05 : 0.025;
     } else if (regionKind === 'GALACTIC_VOID') {
-      baseSingle = 0.24;
+      baseSingle = 0.22;
       baseMulti = 0.04;
       baseExotic = isDeepFringe ? 0.2 : 0.14;
     } else if (isDeepFringe) {
@@ -1496,17 +1502,23 @@ export function generateSector(
       kind = isStarter ? 'SINGLE_STAR' : 'DEEP_SPACE';
     }
   } else if (archetype === 'BELT_CLUSTER') {
-    kind = rng.chance(0.18) ? 'BINARY_STAR' : 'SINGLE_STAR';
+    kind =
+      effectiveConfig.exoticFrequency > 0.001 && rng.chance(0.18)
+        ? 'BINARY_STAR'
+        : 'SINGLE_STAR';
   } else if (archetype === 'SHIP_GRAVEYARD') {
     const r = rng.next();
     kind =
       r < 0.48
         ? 'DEEP_SPACE'
-        : r < 0.86
+        : r < 0.86 || effectiveConfig.exoticFrequency <= 0.001
           ? 'SINGLE_STAR'
           : 'EXOTIC_SYSTEM';
   } else if (archetype === 'FORGE_SYSTEM') {
-    kind = rng.chance(0.55) ? 'BINARY_STAR' : 'SINGLE_STAR';
+    kind =
+      effectiveConfig.exoticFrequency > 0.001 && rng.chance(0.55)
+        ? 'BINARY_STAR'
+        : 'SINGLE_STAR';
   } else if (archetype === 'BIO_SANCTUARY') {
     kind = rng.chance(0.65) ? 'SINGLE_STAR' : 'DEEP_SPACE';
   } else {
@@ -1922,7 +1934,9 @@ export function generateSector(
         poiKind = 'DENSE_NEBULA_POCKET';
       } else {
         const r = rng.next();
-        if (nebula.isNebula && r < 0.52) {
+        if (effectiveConfig.nebulaCoverage <= 0.001) {
+          poiKind = r < 0.54 ? 'ROGUE_PLANET' : 'COMET_CLUSTER';
+        } else if (nebula.isNebula && r < 0.52) {
           poiKind = 'DENSE_NEBULA_POCKET';
         } else if (r < 0.42) {
           poiKind = 'ROGUE_PLANET';
@@ -2145,6 +2159,7 @@ export function generateSector(
     phenomena,
     pois,
     nebula,
+    effectiveConfig.salvageFrequency,
   );
   pois.push(...salvagePois);
 
@@ -2217,7 +2232,10 @@ function rollSalvagePois(
   phenomena: SectorPhenomenonData[],
   existingPois: DeepSpacePoiData[],
   nebula: NebulaRegionInfo,
+  salvageFrequency = 1.0,
 ): DeepSpacePoiData[] {
+  if (salvageFrequency <= 0.001) return [];
+
   const rng = new SeededRng(
     hashStringToSeed(`${globalSeed}::SALVAGE_POIS::${key}`),
   );
@@ -2423,15 +2441,16 @@ function rollSalvagePois(
       }
 
       if (placed) {
-        // Guarantee at least one volatile/armed wreck per graveyard; keep extras modest
+        // Guarantee one volatile/armed wreck per graveyard; keep the rest intact so overall hazard rate stays modest
         const forceHazardous = i === 0;
+        const forceSafe = i > 0;
         spawned.push(
           buildSalvagePoi(
             i,
             chosenKind,
             px,
             py,
-            false,
+            forceSafe,
             context,
             forceHazardous,
           ),
@@ -2443,16 +2462,20 @@ function rollSalvagePois(
 
   let targetCount = 0;
   if (archetype === 'RELIC_ANOMALY') {
-    targetCount = rng.chance(0.85) ? (rng.chance(0.45) ? 2 : 1) : 0;
+    const relicAny = Math.min(0.95, 0.55 * salvageFrequency);
+    const relicSecond = Math.min(0.75, 0.25 * salvageFrequency);
+    targetCount = rng.chance(relicAny) ? (rng.chance(relicSecond) ? 2 : 1) : 0;
   } else if (archetype === 'BELT_CLUSTER') {
-    targetCount = rng.chance(0.62) ? 1 : 0;
+    targetCount = rng.chance(Math.min(0.85, 0.3 * salvageFrequency)) ? 1 : 0;
   } else if (kind === 'DEEP_SPACE') {
     const r = rng.next();
-    targetCount = r < 0.22 ? 2 : r < 0.72 ? 1 : 0;
+    const deepTwo = Math.min(0.45, 0.08 * salvageFrequency);
+    const deepAny = Math.min(0.9, 0.36 * salvageFrequency);
+    targetCount = r < deepTwo ? 2 : r < deepAny ? 1 : 0;
   } else if (kind === 'EXOTIC_SYSTEM' || phenomena.length > 0) {
-    targetCount = rng.chance(0.62) ? 1 : 0;
+    targetCount = rng.chance(Math.min(0.85, 0.32 * salvageFrequency)) ? 1 : 0;
   } else {
-    targetCount = rng.chance(0.46) ? 1 : 0;
+    targetCount = rng.chance(Math.min(0.75, 0.2 * salvageFrequency)) ? 1 : 0;
   }
 
   if (targetCount === 0) return spawned;
@@ -2537,7 +2560,7 @@ function rollSalvagePois(
     }
 
     // 4. Contextual placement near an Asteroid Belt (Derelict Wreck)
-    if (!placed && asteroidBelts.length > 0 && rng.chance(0.55)) {
+    if (!placed && asteroidBelts.length > 0 && rng.chance(0.32)) {
       const belt = asteroidBelts[rng.int(0, asteroidBelts.length - 1)];
       chosenKind = 'DERELICT_WRECK';
       const angle = rng.range(0, Math.PI * 2);

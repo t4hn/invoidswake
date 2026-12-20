@@ -10,7 +10,9 @@ export const SHIP_HULL_ORDER: readonly ShipHullType[] = [
   'HELIOS_SURVEYOR',
   'VANGUARD_DART',
   'ATLAS_FREIGHTER',
+  'MERIDIAN_CORVETTE',
   'AEGIS_CARTOGRAPHER',
+  'TITAN_HAULER',
   'HEAVY_CRUISER',
 ];
 
@@ -184,6 +186,93 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
       durability: 78,
     },
   },
+  MERIDIAN_CORVETTE: {
+    hullType: 'MERIDIAN_CORVETTE',
+    modelName: 'Meridian Corvette',
+    roleLabel: 'Multi-Crew Expedition Corvette',
+    tagline:
+      'Command-bridge research and salvage corvette crewed for extended frontier tours, pairing deep shields, twin drone bays, and extended mining optics.',
+    defaultName: 'Meridian Corvette',
+    accentColor: '#14B8A6',
+    secondaryAccent: '#FBBF24',
+    plumeStyle: 'HEAVY_TRIPLE',
+    maneuverMaxSpeed: 420,
+    cruiseMaxSpeed: 1840,
+    maneuverAccel: 640,
+    cruiseAccel: 1960,
+    maneuverTurnSpeed: 6.4,
+    cruiseTurnSpeed: 4.8,
+    maneuverDamping: 1.05,
+    cruiseDamping: 0.6,
+    maneuverCoastDrag: 1.28,
+    cruiseCoastDrag: 0.68,
+    collisionRadius: 24,
+    radarRangeMultiplier: 1.32,
+    sightingRangeMultiplier: 1.32,
+    cargoSlots: 12,
+    maxHull: 320,
+    maxShield: 300,
+    shieldRegenRate: 22,
+    shieldRegenDelay: 4.2,
+    miningRangeMultiplier: 1.12,
+    extractionSpeedMultiplier: 1.05,
+    thrusterPorts: [
+      { x: -42.5, y: -8.5, widthScale: 0.78, lengthScale: 1.02 },
+      { x: -43.0, y: 0, widthScale: 0.96, lengthScale: 1.18 },
+      { x: -42.5, y: 8.5, widthScale: 0.78, lengthScale: 1.02 },
+    ],
+    statRatings: {
+      maneuverability: 58,
+      cruiseSpeed: 84,
+      sensorRange: 86,
+      cargoCapacity: 78,
+      durability: 84,
+    },
+  },
+  TITAN_HAULER: {
+    hullType: 'TITAN_HAULER',
+    modelName: 'Titan Super-Hauler',
+    roleLabel: 'Late-Game Super-Heavy Freighter',
+    tagline:
+      'Elongated multi-crew industrial behemoth with a 10-bay twin-spine cargo framework, aft command bridge tower, 24 cargo slots, and +25% strip-mining throughput.',
+    defaultName: 'Titan Super-Hauler',
+    accentColor: '#EA580C',
+    secondaryAccent: '#F59E0B',
+    plumeStyle: 'INDUSTRIAL_QUAD',
+    maneuverMaxSpeed: 280,
+    cruiseMaxSpeed: 1360,
+    maneuverAccel: 360,
+    cruiseAccel: 1280,
+    maneuverTurnSpeed: 3.4,
+    cruiseTurnSpeed: 2.5,
+    maneuverDamping: 0.76,
+    cruiseDamping: 0.44,
+    maneuverCoastDrag: 0.92,
+    cruiseCoastDrag: 0.48,
+    collisionRadius: 28,
+    radarRangeMultiplier: 1.15,
+    sightingRangeMultiplier: 1.15,
+    cargoSlots: 24,
+    maxHull: 620,
+    maxShield: 520,
+    shieldRegenRate: 30,
+    shieldRegenDelay: 5.2,
+    miningRangeMultiplier: 1.15,
+    extractionSpeedMultiplier: 1.25,
+    thrusterPorts: [
+      { x: -52.5, y: -13.2, widthScale: 0.88, lengthScale: 1.05 },
+      { x: -52.8, y: -6.2, widthScale: 0.94, lengthScale: 1.12 },
+      { x: -52.8, y: 6.2, widthScale: 0.94, lengthScale: 1.12 },
+      { x: -52.5, y: 13.2, widthScale: 0.88, lengthScale: 1.05 },
+    ],
+    statRatings: {
+      maneuverability: 20,
+      cruiseSpeed: 52,
+      sensorRange: 72,
+      cargoCapacity: 100,
+      durability: 98,
+    },
+  },
   HEAVY_CRUISER: {
     hullType: 'HEAVY_CRUISER',
     modelName: 'Valkyrie Heavy Cruiser',
@@ -233,7 +322,9 @@ export function isValidShipHullType(value: unknown): value is ShipHullType {
     value === 'VANGUARD_DART' ||
     value === 'HELIOS_SURVEYOR' ||
     value === 'ATLAS_FREIGHTER' ||
+    value === 'MERIDIAN_CORVETTE' ||
     value === 'AEGIS_CARTOGRAPHER' ||
+    value === 'TITAN_HAULER' ||
     value === 'HEAVY_CRUISER'
   );
 }
@@ -257,8 +348,12 @@ export function getDefaultShipIdForHull(hullType: ShipHullType): string {
       return DEFAULT_ACTIVE_SHIP_ID;
     case 'ATLAS_FREIGHTER':
       return 'ship-atlas-freighter';
+    case 'MERIDIAN_CORVETTE':
+      return 'ship-meridian-corvette';
     case 'AEGIS_CARTOGRAPHER':
       return 'ship-aegis-cartographer';
+    case 'TITAN_HAULER':
+      return 'ship-titan-hauler';
     case 'HEAVY_CRUISER':
       return 'ship-heavy-cruiser';
   }

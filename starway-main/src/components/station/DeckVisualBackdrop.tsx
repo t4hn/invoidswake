@@ -585,7 +585,7 @@ export const DeckVisualBackdrop: React.FC<DeckVisualBackdropProps> = ({
         className={`absolute inset-0 transition-opacity duration-300 ${
           isBlueprint
             ? 'opacity-25 saturate-0 brightness-75'
-            : 'opacity-45 group-hover:opacity-60'
+            : 'opacity-60 group-hover:opacity-75'
         }`}
       >
         {imageSrc ? (
@@ -620,7 +620,7 @@ export const DeckVisualBackdrop: React.FC<DeckVisualBackdropProps> = ({
         style={{
           background: isBlueprint
             ? 'linear-gradient(90deg, rgba(5,10,20,0.92) 0%, rgba(5,10,20,0.82) 50%, rgba(5,10,20,0.52) 100%)'
-            : 'linear-gradient(90deg, rgba(6,12,24,0.94) 0%, rgba(6,12,24,0.84) 38%, rgba(6,12,24,0.42) 72%, rgba(6,12,24,0.22) 100%)',
+            : 'linear-gradient(90deg, rgba(6,12,24,0.88) 0%, rgba(6,12,24,0.68) 32%, rgba(6,12,24,0.28) 68%, rgba(6,12,24,0.12) 100%)',
         }}
       />
 

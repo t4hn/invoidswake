@@ -4,6 +4,12 @@ import {
   getPlanetCityLightClusters,
   getPlanetRingletSystem,
 } from '../../canvas/planetTextures';
+import { computeCelestialProximityZoomScale } from '../engine';
+import {
+  getSectorOutpost,
+  OUTPOST_DOCKING_RING_RADIUS,
+} from '../orbitalMath';
+import { generateSector, getStarPosition } from '../worldGen';
 import { PlanetCategory, PlanetData } from '../../types/universe';
 
 function makePlanet(overrides: Partial<PlanetData> = {}): PlanetData {
@@ -90,5 +96,71 @@ describe('Procedural Planet Textures, Atmospheres, Ringlets & Living World Detai
       expect(Math.hypot(d.xNorm, d.yNorm)).toBeLessThan(0.9);
       expect(d.radiusNorm).toBeGreaterThan(0);
     }
+  });
+
+  it('scales stars, planets, moons, inner orbits, and outpost clearances cleanly with proximity zoom-out', () => {
+    const sector = generateSector('MONUMENTAL-SCALE-1', 16, 16);
+    expect(sector.stars.length).toBeGreaterThanOrEqual(1);
+    const primary = sector.stars[0];
+    if (primary.objectKind === 'MAIN_SEQUENCE') {
+      expect(primary.radius).toBeGreaterThanOrEqual(240);
+    }
+
+    // Every planet clears the star's outer thermal corona (2.7x radius)
+    const maxCorona = sector.stars.reduce(
+      (m, s) => Math.max(m, s.orbitRadius + s.radius * 2.7),
+      0,
+    );
+    for (const p of sector.planets) {
+      expect(p.radius).toBeGreaterThanOrEqual(65);
+      expect(p.orbitRadius).toBeGreaterThan(maxCorona);
+      for (const moon of p.moons) {
+        expect(moon.radius).toBeGreaterThanOrEqual(22);
+        expect(moon.radius).toBeLessThanOrEqual(38);
+      }
+    }
+
+    // Ringed Gas Giant outpost orbit clears outer rings + docking ring radius
+    const ringedGiant = makePlanet({
+      id: 'ringed-giant-1',
+      category: 'GAS_GIANT',
+      radius: 190,
+      gravitySphereRadius: 950,
+      hasRings: true,
+      ringBands: [
+        { innerScale: 1.45, outerScale: 1.8, color: '#E2E8F0', opacity: 0.45 },
+        { innerScale: 1.9, outerScale: 2.2, color: '#CBD5E1', opacity: 0.38 },
+      ],
+    });
+    const giantSector = { ...sector, planets: [ringedGiant] };
+    const outpost = getSectorOutpost(giantSector, {
+      q: giantSector.gridX,
+      r: giantSector.gridY,
+      planetIndex: 0,
+      stationName: 'Titan Anchorage',
+    });
+    expect(outpost).not.toBeNull();
+    const outerRingR = ringedGiant.radius * 2.2;
+    expect(outpost!.orbitRadius).toBeGreaterThan(
+      outerRingR + OUTPOST_DOCKING_RING_RADIUS,
+    );
+
+    // Proximity camera zoom-out eases smoothly near monumental stars & giants
+    const starPos = getStarPosition(primary, 0);
+    const farZoom = computeCelestialProximityZoomScale(
+      starPos.x + 9500,
+      starPos.y,
+      sector,
+      0,
+    );
+    const nearStarZoom = computeCelestialProximityZoomScale(
+      starPos.x + primary.radius * 1.6,
+      starPos.y,
+      sector,
+      0,
+    );
+    expect(farZoom).toBe(1);
+    expect(nearStarZoom).toBeLessThan(0.88);
+    expect(nearStarZoom).toBeGreaterThanOrEqual(0.64);
   });
 });

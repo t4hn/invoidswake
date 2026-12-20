@@ -12,6 +12,7 @@ import {
   MiningPickupReadout,
   NavigationWaypoint,
   PhenomenonSightingEvent,
+  SectorData,
   ShipDamageCause,
   SimulationInput,
   UniverseState,
@@ -508,6 +509,64 @@ export function createUniverseState(
     particleAccumulator: 0,
     eventCounter: 0,
   };
+}
+
+/**
+ * Computes a subtle proximity camera zoom multiplier in [0.64..1.0] when the ship approaches
+ * monumental main-sequence stars, black holes, or large Gas/Ice Giants so their grand scale
+ * frames comfortably on both desktop and portrait mobile screens.
+ */
+export function computeCelestialProximityZoomScale(
+  shipX: number,
+  shipY: number,
+  sector: SectorData,
+  worldTime: number,
+): number {
+  let minScale = 1.0;
+
+  for (let i = 0; i < sector.stars.length; i++) {
+    const star = sector.stars[i];
+    if (star.radius < 180 && star.objectKind !== 'BLACK_HOLE') continue;
+    const pos = getStarPosition(star, worldTime);
+    const dist = Math.hypot(shipX - pos.x, shipY - pos.y);
+    const outerR = star.radius * 5.2;
+    if (dist >= outerR) continue;
+    const innerR = star.radius * 1.45;
+    const raw = Math.max(
+      0,
+      Math.min(1, 1 - (dist - innerR) / Math.max(1, outerR - innerR)),
+    );
+    const smooth = raw * raw * (3 - 2 * raw);
+    // Bigger stars (M-dwarf -> O-supergiant) ease camera out further so corona & horizon breathe
+    const sizeNorm = Math.max(0, Math.min(1, (star.radius - 220) / 580));
+    const maxPullOut = 0.16 + sizeNorm * 0.2;
+    const scale = 1 - smooth * maxPullOut;
+    if (scale < minScale) minScale = scale;
+  }
+
+  for (let i = 0; i < sector.planets.length; i++) {
+    const planet = sector.planets[i];
+    const isGiant =
+      planet.category === 'GAS_GIANT' || planet.category === 'ICE_GIANT';
+    if (!isGiant && planet.radius < 120) continue;
+    const pos = getPlanetPosition(planet, worldTime);
+    const dist = Math.hypot(shipX - pos.x, shipY - pos.y);
+    const ringBonus = planet.hasRings ? 1.25 : 1.0;
+    const outerR = planet.radius * 5.2 * ringBonus;
+    if (dist >= outerR) continue;
+    const innerR = planet.radius * 1.55;
+    const raw = Math.max(
+      0,
+      Math.min(1, 1 - (dist - innerR) / Math.max(1, outerR - innerR)),
+    );
+    const smooth = raw * raw * (3 - 2 * raw);
+    const sizeNorm = Math.max(0, Math.min(1, (planet.radius - 120) / 90));
+    const maxPullOut = 0.12 + sizeNorm * 0.08 + (planet.hasRings ? 0.05 : 0);
+    const scale = 1 - smooth * maxPullOut;
+    if (scale < minScale) minScale = scale;
+  }
+
+  return Math.max(0.64, Math.min(1.0, minScale));
 }
 
 /**
@@ -1313,10 +1372,17 @@ export function updateSimulation(
       : activeSpec.hullType === 'AEGIS_CARTOGRAPHER'
         ? 0.5
         : 0.54;
-  const targetZoom = cruiseActive
+  const baseTargetZoom = cruiseActive
     ? 0.68 - cruiseSpeedRatio * (0.68 - cruiseZoomFloor)
     : 1.0 - maneuverSpeedRatio * 0.06;
-  const zoomRate = cruiseActive ? 2.4 : 3.2;
+  const proximityZoomScale = computeCelestialProximityZoomScale(
+    x,
+    y,
+    currentSectorRef,
+    worldTime,
+  );
+  const targetZoom = Math.max(0.42, baseTargetZoom * proximityZoomScale);
+  const zoomRate = cruiseActive ? 2.4 : 2.8;
   const cameraZoom =
     state.cameraZoom +
     (targetZoom - state.cameraZoom) * Math.min(1, dt * zoomRate);

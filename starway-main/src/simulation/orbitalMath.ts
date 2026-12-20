@@ -216,15 +216,22 @@ export function getSectorOutpost(
     }
   }
 
-  // Stable high orbit clear of atmosphere, rings, and moons while staying inside co-moving frame
+  // Stable high orbit clear of atmosphere, rings, docking ring overlap, and moons
+  // while staying comfortably inside the planet's co-moving gravity sphere
+  const minSurfaceClearance = planet.radius + OUTPOST_DOCKING_RING_RADIUS + 36;
+  const minRingClearance =
+    planet.hasRings && planet.ringBands.length > 0
+      ? outerRingRadius + OUTPOST_DOCKING_RING_RADIUS + 48
+      : 0;
   const desiredOrbit = Math.max(
-    planet.radius * 2.55,
-    planet.radius + 172,
-    outerRingRadius + 92,
-    farthestMoonOrbit > 0 ? farthestMoonOrbit + 66 : 0,
+    planet.radius * 2.65,
+    minSurfaceClearance,
+    minRingClearance,
+    farthestMoonOrbit > 0 ? farthestMoonOrbit + 110 : 0,
   );
   const maxSafeOrbit = Math.max(
-    planet.radius + 150,
+    minSurfaceClearance,
+    minRingClearance,
     planet.gravitySphereRadius - 48,
   );
   const orbitRadius = Math.min(desiredOrbit, maxSafeOrbit);

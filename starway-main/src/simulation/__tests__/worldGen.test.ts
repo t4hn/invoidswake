@@ -231,9 +231,11 @@ describe('worldGen', () => {
         } else {
           expect(sec.kind).toBe('BINARY_STAR');
           expect(sec.stars.length).toBe(2);
-          // Tight binary separation
+          // Tight non-overlapping monumental binary separation
           const totalOrb = sec.stars[0].orbitRadius + sec.stars[1].orbitRadius;
-          expect(totalOrb).toBeLessThan(400);
+          const minContact = sec.stars[0].radius + sec.stars[1].radius;
+          expect(totalOrb).toBeGreaterThan(minContact);
+          expect(totalOrb).toBeLessThan(minContact + 350);
         }
 
         expect(sec.planets.length).toBeGreaterThanOrEqual(2);

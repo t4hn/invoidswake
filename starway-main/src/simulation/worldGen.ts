@@ -74,8 +74,8 @@ const SPECTRAL_SPECS: readonly SpectralSpec[] = [
     color: '#93C5FD',
     coreColor: '#F0F9FF',
     glowColor: 'rgba(147, 197, 253, 0.6)',
-    minRadius: 345,
-    maxRadius: 430,
+    minRadius: 650,
+    maxRadius: 850,
     luminosity: 16.0,
     gravityScale: 1.45,
     baseWeight: 0.03,
@@ -86,8 +86,8 @@ const SPECTRAL_SPECS: readonly SpectralSpec[] = [
     color: '#BFDBFE',
     coreColor: '#F8FAFC',
     glowColor: 'rgba(191, 219, 254, 0.56)',
-    minRadius: 295,
-    maxRadius: 365,
+    minRadius: 540,
+    maxRadius: 690,
     luminosity: 7.5,
     gravityScale: 1.3,
     baseWeight: 0.07,
@@ -98,8 +98,8 @@ const SPECTRAL_SPECS: readonly SpectralSpec[] = [
     color: '#E2E8F0',
     coreColor: '#FFFFFF',
     glowColor: 'rgba(226, 232, 240, 0.54)',
-    minRadius: 245,
-    maxRadius: 305,
+    minRadius: 455,
+    maxRadius: 575,
     luminosity: 3.4,
     gravityScale: 1.15,
     baseWeight: 0.13,
@@ -110,8 +110,8 @@ const SPECTRAL_SPECS: readonly SpectralSpec[] = [
     color: '#FEF08A',
     coreColor: '#FEFCE8',
     glowColor: 'rgba(254, 240, 138, 0.54)',
-    minRadius: 215,
-    maxRadius: 270,
+    minRadius: 410,
+    maxRadius: 515,
     luminosity: 1.85,
     gravityScale: 1.05,
     baseWeight: 0.17,
@@ -122,8 +122,8 @@ const SPECTRAL_SPECS: readonly SpectralSpec[] = [
     color: '#FCD34D',
     coreColor: '#FFFBEB',
     glowColor: 'rgba(251, 191, 36, 0.56)',
-    minRadius: 195,
-    maxRadius: 250,
+    minRadius: 380,
+    maxRadius: 480,
     luminosity: 1.0,
     gravityScale: 0.95,
     baseWeight: 0.22,
@@ -134,8 +134,8 @@ const SPECTRAL_SPECS: readonly SpectralSpec[] = [
     color: '#FB923C',
     coreColor: '#FFF7ED',
     glowColor: 'rgba(251, 146, 60, 0.54)',
-    minRadius: 165,
-    maxRadius: 215,
+    minRadius: 310,
+    maxRadius: 405,
     luminosity: 0.42,
     gravityScale: 0.85,
     baseWeight: 0.2,
@@ -146,8 +146,8 @@ const SPECTRAL_SPECS: readonly SpectralSpec[] = [
     color: '#F87171',
     coreColor: '#FEF2F2',
     glowColor: 'rgba(248, 113, 113, 0.5)',
-    minRadius: 130,
-    maxRadius: 175,
+    minRadius: 240,
+    maxRadius: 320,
     luminosity: 0.16,
     gravityScale: 0.72,
     baseWeight: 0.18,
@@ -636,7 +636,7 @@ function buildPlanetAppearanceForCategory(
     case 'VOLCANIC':
       return {
         category,
-        radius: rng.range(38, 64),
+        radius: rng.range(66, 94),
         color: rng.pick(['#57332A', '#4A2B26', '#633728']),
         secondaryColor: rng.pick(['#F97316', '#FB923C', '#F59E0B']),
         atmosphereColor: 'rgba(249, 115, 22, 0.28)',
@@ -646,7 +646,7 @@ function buildPlanetAppearanceForCategory(
     case 'SCORCHED':
       return {
         category,
-        radius: rng.range(34, 58),
+        radius: rng.range(65, 88),
         color: rng.pick(['#78716C', '#8C624A', '#6B5B53']),
         secondaryColor: rng.pick(['#F59E0B', '#D6B196', '#EA580C']),
         atmosphereColor: null,
@@ -656,7 +656,7 @@ function buildPlanetAppearanceForCategory(
     case 'ARID':
       return {
         category,
-        radius: rng.range(46, 74),
+        radius: rng.range(72, 102),
         color: rng.pick(['#C2783B', '#B4693A', '#A16207']),
         secondaryColor: rng.pick(['#E7B882', '#D9A066', '#FCD34D']),
         atmosphereColor: 'rgba(251, 191, 36, 0.2)',
@@ -666,7 +666,7 @@ function buildPlanetAppearanceForCategory(
     case 'TERRAN':
       return {
         category,
-        radius: rng.range(56, 84),
+        radius: rng.range(82, 115),
         color: rng.pick(['#1E40AF', '#1D4ED8', '#0F766E']),
         secondaryColor: rng.pick(['#4ADE80', '#22C55E', '#65A30D']),
         atmosphereColor: 'rgba(125, 211, 252, 0.44)',
@@ -676,7 +676,7 @@ function buildPlanetAppearanceForCategory(
     case 'OCEANIC':
       return {
         category,
-        radius: rng.range(58, 86),
+        radius: rng.range(84, 115),
         color: rng.pick(['#0369A1', '#0284C7', '#0E7490']),
         secondaryColor: rng.pick(['#38BDF8', '#7DD3FC', '#A5F3FC']),
         atmosphereColor: 'rgba(56, 189, 248, 0.48)',
@@ -687,7 +687,7 @@ function buildPlanetAppearanceForCategory(
       const hasRings = rng.chance(0.66);
       return {
         category,
-        radius: rng.range(112, 168),
+        radius: rng.range(150, 210),
         color: rng.pick(['#C67D3B', '#B48A64', '#A86E44', '#9C7A5B']),
         secondaryColor: rng.pick(['#FDE68A', '#E2C6A8', '#FDBA74', '#E5D3B3']),
         atmosphereColor: 'rgba(253, 224, 155, 0.32)',
@@ -699,7 +699,7 @@ function buildPlanetAppearanceForCategory(
       const hasRings = rng.chance(0.58);
       return {
         category,
-        radius: rng.range(86, 130),
+        radius: rng.range(130, 175),
         color: rng.pick(['#38BDF8', '#6366F1', '#0EA5E9', '#60A5FA']),
         secondaryColor: rng.pick(['#BAE6FD', '#C7D2FE', '#E0F2FE', '#93C5FD']),
         atmosphereColor: 'rgba(147, 197, 253, 0.36)',
@@ -710,7 +710,7 @@ function buildPlanetAppearanceForCategory(
     case 'FROZEN':
       return {
         category,
-        radius: rng.range(42, 70),
+        radius: rng.range(68, 98),
         color: rng.pick(['#94A3B8', '#7DD3FC', '#A5B4FC']),
         secondaryColor: rng.pick(['#E2E8F0', '#F0F9FF', '#E0E7FF']),
         atmosphereColor: 'rgba(224, 242, 254, 0.24)',
@@ -1553,9 +1553,14 @@ export function generateSector(
     const isForge = archetype === 'FORGE_SYSTEM';
     const baseAngle = rng.range(0, Math.PI * 2);
     const sharedSpeed =
-      (isForge ? rng.range(0.085, 0.135) : rng.range(0.052, 0.092)) *
+      (isForge ? rng.range(0.068, 0.112) : rng.range(0.044, 0.078)) *
       (rng.chance(0.5) ? 1 : -1);
-    const sep = isForge ? rng.range(240, 345) : rng.range(370, 560);
+    const sepGap = isForge ? rng.range(180, 310) : rng.range(420, 680);
+    const binaryEntries: Array<{
+      spec: SpectralSpec;
+      scale: number;
+      radius: number;
+    }> = [];
     for (let i = 0; i < 2; i++) {
       const allowedClasses: readonly SpectralClass[] | undefined = isForge
         ? i === 0
@@ -1565,8 +1570,13 @@ export function generateSector(
           ? ['F', 'G', 'K', 'M']
           : undefined;
       const spec = pickSpectralSpec(rng, regionKind, allowedClasses);
-      const scale = i === 0 ? (isForge ? 0.86 : 0.92) : rng.range(0.66, 0.82);
+      const scale = i === 0 ? (isForge ? 0.84 : 0.9) : rng.range(0.64, 0.8);
       const radius = rng.range(spec.minRadius, spec.maxRadius) * scale;
+      binaryEntries.push({ spec, scale, radius });
+    }
+    const sep = binaryEntries[0].radius + binaryEntries[1].radius + sepGap;
+    for (let i = 0; i < 2; i++) {
+      const { spec, scale, radius } = binaryEntries[i];
       stars.push({
         id: `${key}-star-${i}`,
         name: `${name} ${i === 0 ? 'A' : 'B'}`,
@@ -1577,21 +1587,32 @@ export function generateSector(
         color: spec.color,
         coreColor: spec.coreColor,
         glowColor: spec.glowColor,
-        orbitRadius: i === 0 ? sep * 0.45 : sep * 0.58,
+        orbitRadius: i === 0 ? sep * 0.44 : sep * 0.56,
         orbitSpeed: sharedSpeed,
         initialAngle: baseAngle + i * Math.PI,
-        gravityRadius: radius * 7.5,
+        gravityRadius: radius * 6.5,
         gravityStrength: 110 * spec.gravityScale,
       });
     }
   } else if (kind === 'TRINARY_STAR') {
     const baseAngle = rng.range(0, Math.PI * 2);
-    const sharedSpeed = rng.range(0.048, 0.082) * (rng.chance(0.5) ? 1 : -1);
-    const sep = rng.range(430, 620);
+    const sharedSpeed = rng.range(0.038, 0.068) * (rng.chance(0.5) ? 1 : -1);
+    const trinaryEntries: Array<{
+      spec: SpectralSpec;
+      scale: number;
+      radius: number;
+    }> = [];
+    let maxR = 0;
     for (let i = 0; i < 3; i++) {
       const spec = pickSpectralSpec(rng, regionKind);
-      const scale = i === 0 ? 0.86 : rng.range(0.58, 0.76);
+      const scale = i === 0 ? 0.84 : rng.range(0.56, 0.74);
       const radius = rng.range(spec.minRadius, spec.maxRadius) * scale;
+      if (radius > maxR) maxR = radius;
+      trinaryEntries.push({ spec, scale, radius });
+    }
+    const sep = Math.max(rng.range(760, 1080), maxR * 2.25);
+    for (let i = 0; i < 3; i++) {
+      const { spec, scale, radius } = trinaryEntries[i];
       stars.push({
         id: `${key}-star-${i}`,
         name: `${name} ${['A', 'B', 'C'][i]}`,
@@ -1602,10 +1623,10 @@ export function generateSector(
         color: spec.color,
         coreColor: spec.coreColor,
         glowColor: spec.glowColor,
-        orbitRadius: sep * rng.range(0.84, 1.08),
+        orbitRadius: sep * rng.range(0.86, 1.08),
         orbitSpeed: sharedSpeed,
         initialAngle: baseAngle + (i * Math.PI * 2) / 3,
-        gravityRadius: radius * 7.0,
+        gravityRadius: radius * 6.2,
         gravityStrength: 95 * spec.gravityScale,
       });
     }
@@ -1666,17 +1687,32 @@ export function generateSector(
       planetCount = Math.max(2, planetCount);
     }
 
-    const innerStart = isBlackHole
+    // Compute outer thermal corona footprint so inner orbits & belts clear monumental stars
+    const maxStellarCoronaClearance = stars.reduce(
+      (max, s) =>
+        Math.max(
+          max,
+          s.orbitRadius +
+            s.radius * (s.objectKind === 'BLACK_HOLE' ? 4.5 : 2.95),
+        ),
+      0,
+    );
+
+    const baseInnerStart = isBlackHole
       ? 3875
       : archetype === 'FORGE_SYSTEM'
         ? kind === 'BINARY_STAR'
-          ? 1850
-          : 1380
+          ? 2450
+          : 2150
         : kind === 'SINGLE_STAR' || isExotic
-          ? 1625
-          : 2310;
-    const outerLimit = archetype === 'FORGE_SYSTEM' ? 8400 : 10625;
-    const availableSpan = Math.max(1250, outerLimit - innerStart);
+          ? 2150
+          : 2950;
+    const innerStart = Math.max(
+      baseInnerStart,
+      Math.round(maxStellarCoronaClearance + 420),
+    );
+    const outerLimit = archetype === 'FORGE_SYSTEM' ? 9600 : 10900;
+    const availableSpan = Math.max(1600, outerLimit - innerStart);
     const step = availableSpan / Math.max(planetCount, 1);
 
     for (let i = 0; i < planetCount; i++) {
@@ -1719,26 +1755,31 @@ export function generateSector(
       let farthestMoonOrbit = 0;
       for (let m = 0; m < moonCount; m++) {
         const moonOrbit =
-          appearance.radius * Math.max(1.75, outerRingScale + 0.35) +
-          m * rng.range(48, 72) +
-          rng.range(18, 34);
+          appearance.radius * Math.max(1.88, outerRingScale + 0.45) +
+          m * rng.range(92, 134) +
+          rng.range(38, 64);
         farthestMoonOrbit = Math.max(farthestMoonOrbit, moonOrbit);
         moons.push({
           id: `${key}-p${i}-m${m}`,
           name: `${name} ${planetOrdinal}${MOON_LETTERS[m]}`,
-          radius: rng.range(9, 17),
+          radius: rng.range(22, 38),
           orbitRadius: moonOrbit,
           orbitSpeed:
-            ((rng.chance(0.85) ? 1 : -1) * rng.range(0.24, 0.56)) / (m + 1),
+            ((rng.chance(0.85) ? 1 : -1) * rng.range(0.22, 0.48)) / (m + 1),
           initialAngle: rng.range(0, Math.PI * 2),
           color: rng.pick(['#CBD5E1', '#94A3B8', '#D6D3D1', '#BAE6FD']),
         });
       }
 
+      const outerRingRadius =
+        appearance.hasRings && appearance.ringBands.length > 0
+          ? appearance.radius * outerRingScale
+          : appearance.radius;
       const gravitySphereRadius = Math.max(
-        appearance.radius * 4.6,
-        farthestMoonOrbit + 140,
-        290,
+        appearance.radius * 4.5,
+        outerRingRadius + 320,
+        farthestMoonOrbit + 190,
+        420,
       );
 
       planets.push({
@@ -1772,14 +1813,21 @@ export function generateSector(
         let innerR: number;
         let outerR: number;
         if (b === 0) {
-          const center = rng.range(2950, 3850);
+          const minBeltCenter = Math.max(
+            3250,
+            maxStellarCoronaClearance + halfWidth + 460,
+          );
+          const center = rng.range(minBeltCenter, Math.max(minBeltCenter + 900, 4400));
           innerR = center - halfWidth;
           outerR = center + halfWidth;
         } else {
           // Overlap adjacent belt bands by 180-460 u for dense interlocking ring geometry
           const overlap = rng.range(180, 460);
-          innerR = Math.max(2200, prevOuter - overlap);
-          outerR = Math.min(9650, innerR + halfWidth * 2);
+          innerR = Math.max(
+            maxStellarCoronaClearance + 420,
+            prevOuter - overlap,
+          );
+          outerR = Math.min(10400, innerR + halfWidth * 2);
         }
         prevOuter = outerR;
 
@@ -1822,8 +1870,15 @@ export function generateSector(
                     ? 0.65
                     : 0.35;
       if (rng.chance(beltChance)) {
-        const beltCenter = rng.range(isBlackHole ? 5250 : 3250, 7500);
         const beltHalfWidth = rng.range(300, 525);
+        const minBeltCenter = Math.max(
+          isBlackHole ? 5250 : 3450,
+          maxStellarCoronaClearance + beltHalfWidth + 460,
+        );
+        const beltCenter = rng.range(
+          minBeltCenter,
+          Math.max(minBeltCenter + 2200, 8200),
+        );
         const beltId = `${key}-belt-0`;
         const beltSeed = rng.int(1, 0x7fffffff);
         const beltOrbitSpeed = rng.range(0.008, 0.018);

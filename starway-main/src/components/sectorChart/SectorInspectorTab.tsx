@@ -4,9 +4,12 @@ import {
   canClaimTerritory,
   formatCredits,
   formatSalvageLeadKindLabel,
-  getAvailableStationItemCount,
   getClaimedTerritoryAt,
 } from '../../simulation/engine';
+import {
+  TerritoryClaimRequirements,
+  getClaimDisabledLabel,
+} from '../TerritoryClaimRequirements';
 import {
   formatHazardClassLabel,
   formatHazardProfileLabel,
@@ -14,7 +17,6 @@ import {
 } from '../../simulation/hazards';
 import { analyzeRouteHazards } from '../../simulation/routing';
 import { getNpcFactionClaimAt } from '../../simulation/npcFactions';
-import { getInventoryItemDef } from '../../simulation/inventory';
 import {
   formatArchetypeLabel,
   formatArchetypeSubtitle,
@@ -343,7 +345,6 @@ export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
             selectedSector.gridY,
           );
           const { quote } = claimCheck;
-          const hasCredits = state.credits >= quote.credits;
 
           return (
             <div className="rounded-lg border border-sky-500/35 bg-sky-950/15 px-3.5 py-2.5 space-y-2.5">
@@ -359,34 +360,7 @@ export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
                 </span>
               </div>
 
-              <div className="flex flex-wrap gap-1.5 font-mono text-[10.5px]">
-                <span
-                  className={`px-2 py-0.5 rounded border ${
-                    hasCredits
-                      ? 'border-amber-500/40 bg-amber-950/30 text-amber-200'
-                      : 'border-rose-500/40 bg-rose-950/30 text-rose-300'
-                  }`}
-                >
-                  {formatCredits(quote.credits)}
-                </span>
-                {quote.materials.map((m) => {
-                  const have = getAvailableStationItemCount(state, m.itemId);
-                  const ok = have >= m.quantity;
-                  const def = getInventoryItemDef(m.itemId);
-                  return (
-                    <span
-                      key={m.itemId}
-                      className={`px-2 py-0.5 rounded border ${
-                        ok
-                          ? 'border-slate-700 bg-slate-900/60 text-slate-200'
-                          : 'border-rose-500/40 bg-rose-950/30 text-rose-300'
-                      }`}
-                    >
-                      {def?.name ?? m.itemId}: {have}/{m.quantity}
-                    </span>
-                  );
-                })}
-              </div>
+              <TerritoryClaimRequirements state={state} check={claimCheck} />
 
               {confirmingClaim ? (
                 <div className="flex items-center gap-2 pt-0.5">
@@ -422,7 +396,7 @@ export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
                   <Flag className="w-3.5 h-3.5 text-sky-300 shrink-0" />
                   {claimCheck.allowed
                     ? 'Claim Sector & Build Frontier Outpost'
-                    : 'Insufficient Credits or Materials'}
+                    : getClaimDisabledLabel(claimCheck.reason)}
                 </button>
               )}
             </div>

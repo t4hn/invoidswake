@@ -186,7 +186,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'INDUSTRIAL',
     outputItemId: 'structural_plating',
     outputQuantity: 1,
-    processDurationSeconds: 4,
+    processDurationSeconds: 5,
     inputs: [
       { itemId: 'iron_ore', quantity: 4 },
       { itemId: 'aluminium_ore', quantity: 2 },
@@ -199,7 +199,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'INDUSTRIAL',
     outputItemId: 'conduit_coil',
     outputQuantity: 1,
-    processDurationSeconds: 5,
+    processDurationSeconds: 6,
     inputs: [
       { itemId: 'copper_ore', quantity: 4 },
       { itemId: 'nickel_ore', quantity: 2 },
@@ -212,7 +212,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'INDUSTRIAL',
     outputItemId: 'cryo_coolant',
     outputQuantity: 1,
-    processDurationSeconds: 7,
+    processDurationSeconds: 9,
     inputs: [
       { itemId: 'water_ice', quantity: 3 },
       { itemId: 'ammonia_ice', quantity: 2 },
@@ -226,7 +226,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'INDUSTRIAL',
     outputItemId: 'reinforced_alloy',
     outputQuantity: 1,
-    processDurationSeconds: 9,
+    processDurationSeconds: 11,
     inputs: [
       { itemId: 'titanium_ore', quantity: 3 },
       { itemId: 'nickel_ore', quantity: 3 },
@@ -240,7 +240,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'INDUSTRIAL',
     outputItemId: 'avionics_core',
     outputQuantity: 1,
-    processDurationSeconds: 12,
+    processDurationSeconds: 15,
     inputs: [
       { itemId: 'gold_ore', quantity: 2 },
       { itemId: 'platinum_ore', quantity: 2 },
@@ -256,7 +256,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'ENERGY_EXOTIC',
     outputItemId: 'flux_cell',
     outputQuantity: 1,
-    processDurationSeconds: 14,
+    processDurationSeconds: 18,
     inputs: [
       { itemId: 'uranium_ore', quantity: 2 },
       { itemId: 'hydrogen', quantity: 3 },
@@ -270,7 +270,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'ENERGY_EXOTIC',
     outputItemId: 'quantum_matrix',
     outputQuantity: 1,
-    processDurationSeconds: 20,
+    processDurationSeconds: 25,
     inputs: [
       { itemId: 'quantum_crystal', quantity: 2 },
       { itemId: 'void_matter', quantity: 1 },
@@ -286,7 +286,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'XENOBIO',
     outputItemId: 'bio_catalyst',
     outputQuantity: 1,
-    processDurationSeconds: 15,
+    processDurationSeconds: 19,
     inputs: [
       { itemId: 'leviathan_spores', quantity: 2 },
       { itemId: 'water_ice', quantity: 2 },
@@ -299,7 +299,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'XENOBIO',
     outputItemId: 'bio_catalyst',
     outputQuantity: 1,
-    processDurationSeconds: 15,
+    processDurationSeconds: 19,
     inputs: [
       { itemId: 'manta_scale', quantity: 2 },
       { itemId: 'water_ice', quantity: 2 },
@@ -312,7 +312,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'XENOBIO',
     outputItemId: 'bio_catalyst',
     outputQuantity: 1,
-    processDurationSeconds: 15,
+    processDurationSeconds: 19,
     inputs: [
       { itemId: 'hive_resin', quantity: 2 },
       { itemId: 'water_ice', quantity: 2 },
@@ -325,7 +325,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'XENOBIO',
     outputItemId: 'bio_catalyst',
     outputQuantity: 1,
-    processDurationSeconds: 15,
+    processDurationSeconds: 19,
     inputs: [
       { itemId: 'aether_gel', quantity: 2 },
       { itemId: 'water_ice', quantity: 2 },
@@ -340,7 +340,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'SALVAGE',
     outputItemId: 'structural_plating',
     outputQuantity: 1,
-    processDurationSeconds: 3,
+    processDurationSeconds: 4,
     inputs: [{ itemId: 'hull_scrap', quantity: 3 }],
     summary: 'Re-smelt recovered derelict hull scrap into Structural Plating.',
   },
@@ -350,7 +350,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'SALVAGE',
     outputItemId: 'conduit_coil',
     outputQuantity: 1,
-    processDurationSeconds: 3,
+    processDurationSeconds: 4,
     inputs: [{ itemId: 'damaged_avionics', quantity: 2 }],
     summary: 'Strip intact power windings from salvaged avionics harnesses.',
   },
@@ -360,7 +360,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'SALVAGE',
     outputItemId: 'reinforced_alloy',
     outputQuantity: 1,
-    processDurationSeconds: 5,
+    processDurationSeconds: 6,
     inputs: [
       { itemId: 'hull_scrap', quantity: 4 },
       { itemId: 'fused_power_core', quantity: 1 },
@@ -373,7 +373,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'SALVAGE',
     outputItemId: 'avionics_core',
     outputQuantity: 1,
-    processDurationSeconds: 6,
+    processDurationSeconds: 8,
     inputs: [
       { itemId: 'damaged_avionics', quantity: 3 },
       { itemId: 'fused_power_core', quantity: 1 },
@@ -386,7 +386,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'SALVAGE',
     outputItemId: 'flux_cell',
     outputQuantity: 1,
-    processDurationSeconds: 7,
+    processDurationSeconds: 9,
     inputs: [{ itemId: 'fused_power_core', quantity: 2 }],
     summary: 'Re-stabilize salvaged micro-fusion cells into a Flux Reactor Cell.',
   },
@@ -396,7 +396,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'SALVAGE',
     outputItemId: 'quantum_matrix',
     outputQuantity: 1,
-    processDurationSeconds: 9,
+    processDurationSeconds: 11,
     inputs: [{ itemId: 'encrypted_black_box', quantity: 2 }],
     summary: 'Extract phase-locked crystal lattices from encrypted deep-space black boxes.',
   },
@@ -408,7 +408,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'INDUSTRIAL',
     outputItemId: 'reinforced_alloy',
     outputQuantity: 2,
-    processDurationSeconds: 7,
+    processDurationSeconds: 9,
     inputs: [
       { itemId: 'titanium_ore', quantity: 4 },
       { itemId: 'iron_ore', quantity: 3 },
@@ -424,7 +424,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'ENERGY_EXOTIC',
     outputItemId: 'quantum_matrix',
     outputQuantity: 2,
-    processDurationSeconds: 14,
+    processDurationSeconds: 18,
     inputs: [
       { itemId: 'encrypted_black_box', quantity: 1 },
       { itemId: 'fused_power_core', quantity: 1 },
@@ -441,7 +441,7 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     group: 'XENOBIO',
     outputItemId: 'bio_catalyst',
     outputQuantity: 3,
-    processDurationSeconds: 12,
+    processDurationSeconds: 15,
     inputs: [
       { itemId: 'leviathan_spores', quantity: 1 },
       { itemId: 'aether_gel', quantity: 1 },

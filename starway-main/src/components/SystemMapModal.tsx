@@ -37,6 +37,10 @@ import {
 } from '../simulation/hexMath';
 import { getActiveShipSpec } from '../simulation/ships';
 import {
+  TerritoryClaimRequirements,
+  getClaimDisabledLabel,
+} from './TerritoryClaimRequirements';
+import {
   formatArchetypeLabel,
   formatBioSpeciesName,
   formatPhenomenonKindName,
@@ -862,6 +866,7 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
                       Claim <span className="font-semibold">{sector.name}</span>{' '}
                       for {formatCredits(check.quote.credits)} + refined materials?
                     </div>
+                    <TerritoryClaimRequirements state={liveState} check={check} />
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -884,17 +889,20 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
                     </div>
                   </div>
                 ) : (
-                  <button
-                    type="button"
-                    disabled={!check.allowed}
-                    onClick={() => setConfirmingRelocate(true)}
-                    className="w-full h-9 px-3 rounded-lg border border-sky-500/45 bg-sky-950/25 hover:bg-sky-950/45 disabled:opacity-45 disabled:cursor-not-allowed text-sky-200 font-display text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <Home className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                    {check.allowed
-                      ? `Claim Territory (${formatCredits(check.quote.credits)})`
-                      : `Claim Territory · ${formatCredits(check.quote.credits)}`}
-                  </button>
+                  <div className="space-y-2">
+                    <TerritoryClaimRequirements state={liveState} check={check} />
+                    <button
+                      type="button"
+                      disabled={!check.allowed}
+                      onClick={() => setConfirmingRelocate(true)}
+                      className="w-full h-9 px-3 rounded-lg border border-sky-500/45 bg-sky-950/25 hover:bg-sky-950/45 disabled:opacity-45 disabled:cursor-not-allowed text-sky-200 font-display text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Home className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                      {check.allowed
+                        ? `Claim Territory (${formatCredits(check.quote.credits)})`
+                        : getClaimDisabledLabel(check.reason)}
+                    </button>
+                  </div>
                 );
               })()}
             </div>

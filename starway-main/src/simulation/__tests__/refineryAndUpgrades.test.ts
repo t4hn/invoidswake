@@ -70,13 +70,13 @@ describe('Timed Refinery & Ship Upgrades Simulation', () => {
     };
 
     const recipe = getRefineryRecipeById('refine-structural-plating')!;
-    expect(recipe.processDurationSeconds).toBe(4);
+    expect(recipe.processDurationSeconds).toBe(5);
     expect(getMaxRefinableBatches(state, recipe)).toBe(2);
 
     const res = queueRefineryJob(state, recipe.id, 2);
     expect(res.queued).toBe(true);
     expect(res.batchesQueued).toBe(2);
-    expect(res.totalDurationSeconds).toBe(8);
+    expect(res.totalDurationSeconds).toBe(10);
     expect(res.nextState.refineryJobs).toHaveLength(1);
     expect(res.nextState.outpostWarehouse.structural_plating).toBeUndefined();
 
@@ -91,16 +91,16 @@ describe('Timed Refinery & Ship Upgrades Simulation', () => {
     expect(tick1.nextJobs[0].elapsedInBatch).toBe(2);
     expect(tick1.nextWarehouse.structural_plating).toBeUndefined();
 
-    // Advance 2.5s (total 4.5s): batch 1 completes & deposits, batch 2 has 0.5s elapsed
-    const tick2 = tickRefineryJobs(tick1.nextJobs, tick1.nextWarehouse, 2.5);
+    // Advance 3.5s (total 5.5s): batch 1 completes & deposits, batch 2 has 0.5s elapsed
+    const tick2 = tickRefineryJobs(tick1.nextJobs, tick1.nextWarehouse, 3.5);
     expect(tick2.completedBatchesCount).toBe(1);
     expect(tick2.nextWarehouse.structural_plating).toBe(1);
     expect(tick2.nextJobs).toHaveLength(1);
     expect(tick2.nextJobs[0].completedBatches).toBe(1);
     expect(tick2.nextJobs[0].elapsedInBatch).toBeCloseTo(0.5, 5);
 
-    // Advance 4s: batch 2 completes, job clears from queue
-    const tick3 = tickRefineryJobs(tick2.nextJobs, tick2.nextWarehouse, 4);
+    // Advance 5s: batch 2 completes, job clears from queue
+    const tick3 = tickRefineryJobs(tick2.nextJobs, tick2.nextWarehouse, 5);
     expect(tick3.completedBatchesCount).toBe(1);
     expect(tick3.nextWarehouse.structural_plating).toBe(2);
     expect(tick3.nextJobs).toHaveLength(0);

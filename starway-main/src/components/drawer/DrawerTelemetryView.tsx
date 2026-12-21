@@ -28,6 +28,10 @@ import {
   getSectorOutpost,
 } from '../../simulation/worldGen';
 import { formatSignedCoord } from './DrawerShared';
+import {
+  TerritoryClaimRequirements,
+  getClaimDisabledLabel,
+} from '../TerritoryClaimRequirements';
 
 type TelemetryTab = 'OVERVIEW' | 'WAYPOINTS';
 
@@ -337,24 +341,29 @@ export const DrawerTelemetryView: React.FC<DrawerTelemetryViewProps> = ({
               </div>
             </div>
           ) : (
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="font-display text-xs sm:text-sm font-medium text-slate-100">
-                  Frontier Territory Claim
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="font-display text-xs sm:text-sm font-medium text-slate-100">
+                    Frontier Territory Claim
+                  </div>
+                  {!check.allowed && (
+                    <div className="text-[11px] text-rose-300/90 truncate mt-0.5">
+                      {getClaimDisabledLabel(check.reason)}
+                    </div>
+                  )}
                 </div>
-                <div className="text-[11px] text-slate-400 truncate mt-0.5">
-                  Cost: {formatCredits(check.quote.credits)} + refined materials
-                </div>
+                <button
+                  type="button"
+                  disabled={!check.allowed}
+                  onClick={() => setConfirmingRelocate(true)}
+                  className="h-9 px-3 rounded-lg border border-sky-500/45 bg-sky-950/25 hover:bg-sky-950/45 disabled:opacity-45 disabled:cursor-not-allowed text-sky-200 font-display text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Home className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                  Claim Territory
+                </button>
               </div>
-              <button
-                type="button"
-                disabled={!check.allowed}
-                onClick={() => setConfirmingRelocate(true)}
-                className="h-9 px-3 rounded-lg border border-sky-500/45 bg-sky-950/25 hover:bg-sky-950/45 disabled:opacity-45 disabled:cursor-not-allowed text-sky-200 font-display text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Home className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                Claim Territory
-              </button>
+              <TerritoryClaimRequirements state={state} check={check} />
             </div>
           );
         })()}

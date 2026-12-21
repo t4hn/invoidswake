@@ -162,6 +162,17 @@ export function createInitialNpcFactions(
   const claimedSet = new Set<string>();
   const usedRoots = new Set<string>();
   const capitals: NpcFactionCoord[] = [];
+  const candidateSectorCache = new Map<string, SectorData>();
+
+  const getOrGenerateSector = (q: number, r: number): SectorData => {
+    const key = `${q},${r}`;
+    let sec = candidateSectorCache.get(key);
+    if (!sec) {
+      sec = generateSector(globalSeed, q, r, galaxyConfig);
+      candidateSectorCache.set(key, sec);
+    }
+    return sec;
+  };
 
   for (let i = 0; i < NPC_FACTION_COUNT; i++) {
     // Pick a unique Stellaris-style root name
@@ -200,7 +211,7 @@ export function createInitialNpcFactions(
       );
       if (tooClose) continue;
 
-      const sec = generateSector(globalSeed, q, r, galaxyConfig);
+      const sec = getOrGenerateSector(q, r);
       // Prefer sectors with stars/planets on early attempts
       if (attempt < 50 && sec.planets.length === 0) continue;
 
@@ -211,7 +222,7 @@ export function createInitialNpcFactions(
     }
 
     if (!chosenSector) {
-      chosenSector = generateSector(globalSeed, capQ, capR, galaxyConfig);
+      chosenSector = getOrGenerateSector(capQ, capR);
     }
 
     capitals.push({ q: capQ, r: capR });

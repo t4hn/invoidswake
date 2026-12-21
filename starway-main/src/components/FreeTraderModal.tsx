@@ -212,8 +212,9 @@ export const FreeTraderModal: React.FC<FreeTraderModalProps> = ({
                     <div className="flex items-center gap-3 min-w-0">
                       <InventoryCategoryIcon
                         category={def?.category ?? 'REFINED_MATERIAL'}
+                        color={def?.accentColor ?? '#F59E0B'}
                         itemId={stock.itemId}
-                        size="md"
+                        className="w-5 h-5"
                       />
                       <div className="min-w-0">
                         <div className="text-sm font-medium text-slate-100 truncate">
@@ -263,8 +264,9 @@ export const FreeTraderModal: React.FC<FreeTraderModalProps> = ({
                 <div className="flex items-center gap-3 min-w-0">
                   <InventoryCategoryIcon
                     category={item.category}
+                    color={getInventoryItemDef(item.itemId)?.accentColor ?? '#38BDF8'}
                     itemId={item.itemId}
-                    size="md"
+                    className="w-5 h-5"
                   />
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">

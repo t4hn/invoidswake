@@ -147,6 +147,8 @@ export interface UniverseState {
   homeBase: HomeBaseConfig | null;
   /** Player-claimed frontier territory sectors keyed by "q,r", each hosting a small Frontier Outpost. */
   claimedTerritories: Record<string, ClaimedTerritory>;
+  /** Custom player-assigned system names for Capital or claimed sectors, keyed by "q,r". */
+  customSectorNames?: Record<string, string>;
   /** Most recent docking / undocking transition event for audio, toast, and auto-save hooks. */
   lastDockingEvent: DockingEvent | null;
   /** Most recent ship destruction & outpost recovery event for HUD, audio, and auto-save hooks. */

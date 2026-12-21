@@ -11,8 +11,10 @@ import {
   createUniverseState,
   findNearestRespawnAnchor,
   getClaimedTerritoryAt,
+  getCurrentSector,
   getResolvedOutpostPosition,
   isSectorClaimed,
+  renameClaimedSector,
   renameClaimedTerritoryOutpost,
   resolveActiveSectorOutpost,
   respawnShipAtHomeBase,
@@ -134,5 +136,37 @@ describe('territory claiming and frontier outposts', () => {
     );
     expect(restored.ship.isDocked).toBe(true);
     expect(restored.ship.dockedStationName).toBe('Deep Reach Relay');
+  });
+
+  it('allows renaming the Home Capital and claimed systems, blocks unclaimed ones, and persists through save/load', () => {
+    let state = createUniverseState('TERRITORY-RENAME-SYS');
+    const capQ = state.homeBase!.q;
+    const capR = state.homeBase!.r;
+    const unclaimedQ = capQ + 2;
+    const unclaimedR = capR;
+
+    // Unclaimed system cannot be renamed
+    const blocked = renameClaimedSector(state, unclaimedQ, unclaimedR, 'Forbidden Name');
+    expect(blocked).toBe(state);
+
+    // Home Capital can be renamed
+    state = renameClaimedSector(state, capQ, capR, 'Sol Prime');
+    expect(getCurrentSector(state).name).toBe('Sol Prime');
+
+    // Claimed frontier territory can be renamed
+    state = adminTeleportToSector(state, unclaimedQ, unclaimedR).nextState;
+    state = adminGrantCredits(state, 50000);
+    state = adminStockWarehouse(state, 50);
+    const claimRes = claimTerritorySystem(state, unclaimedQ, unclaimedR);
+    expect(claimRes.claimed).toBe(true);
+    state = renameClaimedSector(claimRes.nextState, unclaimedQ, unclaimedR, 'Aegis Reach');
+    expect(getCurrentSector(state).name).toBe('Aegis Reach');
+
+    // Persists through save/load
+    const saved = serializeSaveData(state, loadFallbackOptions());
+    const { state: restored } = hydrateSaveData(saved);
+    expect(restored.customSectorNames?.[`${capQ},${capR}`]).toBe('Sol Prime');
+    expect(restored.customSectorNames?.[`${unclaimedQ},${unclaimedR}`]).toBe('Aegis Reach');
+    expect(getCurrentSector(restored).name).toBe('Aegis Reach');
   });
 });

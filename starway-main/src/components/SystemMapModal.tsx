@@ -23,6 +23,7 @@ import {
   formatCredits,
   getClaimedTerritoryAt,
   getCurrentSector,
+  isSectorClaimed,
   resolveActiveSectorOutpost,
 } from '../simulation/engine';
 import {
@@ -70,6 +71,7 @@ export interface SystemMapModalProps {
   onClose: () => void;
   onSetWaypoint: (waypoint: NavigationWaypoint | null) => void;
   onClaimTerritory: (gridX: number, gridY: number, outpostName?: string) => void;
+  onRenameSector?: (gridX: number, gridY: number, newName: string) => void;
   onRenameHomeBase: (stationName: string) => void;
 }
 
@@ -102,6 +104,7 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
   onClose,
   onSetWaypoint,
   onClaimTerritory,
+  onRenameSector,
   onRenameHomeBase,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -153,6 +156,8 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
   const [liveDistanceText, setLiveDistanceText] = useState<string>('');
   const [confirmingRelocate, setConfirmingRelocate] = useState<boolean>(false);
   const [editingStationName, setEditingStationName] = useState<boolean>(false);
+  const [editingSectorName, setEditingSectorName] = useState<boolean>(false);
+  const [sectorNameDraft, setSectorNameDraft] = useState<string>('');
   const [stationNameDraft, setStationNameDraft] = useState<string>('');
 
   const initialState = isOpen ? getLiveState() : null;
@@ -675,7 +680,69 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
               {formatRegionLabel(sector.regionKind)}
             </div>
             <h2 className="font-display text-lg sm:text-xl font-semibold text-slate-50 flex items-center gap-2 flex-wrap">
-              <span className="truncate">{sector.name}</span>
+              {editingSectorName ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (onRenameSector) {
+                      onRenameSector(
+                        sector.gridX,
+                        sector.gridY,
+                        sectorNameDraft,
+                      );
+                    }
+                    setEditingSectorName(false);
+                  }}
+                  className="inline-flex items-center gap-1.5"
+                >
+                  <input
+                    type="text"
+                    value={sectorNameDraft}
+                    onChange={(e) => setSectorNameDraft(e.target.value)}
+                    maxLength={28}
+                    aria-label="System name"
+                    className="h-8 w-44 sm:w-56 px-2.5 rounded-md border border-slate-700 bg-ui-inset font-mono text-xs text-slate-100 focus:outline-none focus:border-sky-400"
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Save system name"
+                    className="h-8 px-2 rounded-md bg-sky-400 hover:bg-sky-300 text-[#050811] flex items-center justify-center cursor-pointer"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingSectorName(false)}
+                    aria-label="Cancel system rename"
+                    className="h-8 px-2 rounded-md border border-slate-700 text-slate-400 hover:text-slate-200 flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </form>
+              ) : (
+                <>
+                  <span className="truncate">{sector.name}</span>
+                  {onRenameSector &&
+                    isSectorClaimed(
+                      getLiveState(),
+                      sector.gridX,
+                      sector.gridY,
+                    ) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSectorNameDraft(sector.name);
+                          setEditingSectorName(true);
+                        }}
+                        aria-label="Rename system"
+                        title="Rename system"
+                        className="p-1 rounded-md border border-slate-700/80 bg-ui-control hover:bg-ui-hover text-sky-300 hover:text-sky-200 cursor-pointer shrink-0"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                </>
+              )}
               <span
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[10px] font-medium uppercase tracking-wider shrink-0"
                 style={{

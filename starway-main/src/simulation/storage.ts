@@ -995,6 +995,23 @@ export function migrateSaveData(
           ),
         }
       : {}),
+    ...(working.customSectorNames &&
+    typeof working.customSectorNames === 'object'
+      ? (() => {
+          const cleaned: Record<string, string> = {};
+          for (const [k, v] of Object.entries(
+            working.customSectorNames as Record<string, unknown>,
+          )) {
+            if (typeof v === 'string') {
+              const trimmed = v.replace(/\s+/g, ' ').trim().slice(0, 28);
+              if (trimmed.length > 0) cleaned[k] = trimmed;
+            }
+          }
+          return Object.keys(cleaned).length > 0
+            ? { customSectorNames: cleaned }
+            : {};
+        })()
+      : {}),
     ...(sanitizedRoute ? { galacticRoute: sanitizedRoute } : {}),
     outpostWarehouse: sanitizeWarehouseInventory(working.outpostWarehouse),
     credits: sanitizedCredits,
@@ -1142,6 +1159,10 @@ export function serializeSaveData(
     homeBase: state.homeBase ? { ...state.homeBase } : null,
     ...(Object.keys(state.claimedTerritories).length > 0
       ? { claimedTerritories: { ...state.claimedTerritories } }
+      : {}),
+    ...(state.customSectorNames &&
+    Object.keys(state.customSectorNames).length > 0
+      ? { customSectorNames: { ...state.customSectorNames } }
       : {}),
     ...(state.galacticRoute
       ? {
@@ -1486,6 +1507,9 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     hangarShips: fleet.hangarShips,
     homeBase: restoredHomeBase,
     claimedTerritories: restoredClaimedTerritories,
+    customSectorNames: save.customSectorNames
+      ? { ...save.customSectorNames }
+      : {},
     galacticRoute: sanitizeGalacticRoute(save.galacticRoute, gx, gy),
     lastRouteArrivalEvent: null,
     outpostWarehouse: sanitizeWarehouseInventory(save.outpostWarehouse),

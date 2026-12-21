@@ -7,6 +7,7 @@ import {
   GalaxyConfig,
   HexDirection,
   NpcFaction,
+  SectorData,
   UniverseState,
 } from '../types/universe';
 import {
@@ -26,7 +27,7 @@ import {
   getShipCargoCapacity,
   getShipFreeCapacityForItem,
 } from './inventory';
-import { START_GRID_X, START_GRID_Y } from './orbitalMath';
+import { sectorKey, START_GRID_X, START_GRID_Y } from './orbitalMath';
 import { hashStringToSeed, SeededRng } from './prng';
 import { getActiveOwnedShip } from './ships';
 import { generateSector } from './worldGen';
@@ -271,6 +272,7 @@ function pickNextExitDirection(
   trader: Pick<FreeTraderVessel, 'id' | 'hullType' | 'gridX' | 'gridY' | 'hopsCompleted'>,
   galaxyConfig: GalaxyConfig,
   npcFactions?: readonly NpcFaction[],
+  sectors?: Readonly<Record<string, SectorData>>,
 ): { dir: HexDirection; nextQ: number; nextR: number } {
   const rng = new SeededRng(
     hashStringToSeed(
@@ -286,7 +288,9 @@ function pickNextExitDirection(
     if (dist < FREE_TRADER_MIN_RING - 1 || dist > FREE_TRADER_MAX_RING + 3) {
       continue;
     }
-    const sec = generateSector(globalSeed, n.q, n.r, galaxyConfig);
+    const sec =
+      sectors?.[sectorKey(n.q, n.r)] ??
+      generateSector(globalSeed, n.q, n.r, galaxyConfig);
     if (canShipEnterHazardClass(hullRating, sec.hazardClass)) {
       candidates.push({ dir, q: n.q, r: n.r });
     }
@@ -507,6 +511,7 @@ export interface TickFreeTradersContext {
   playerX: number;
   playerY: number;
   npcFactions?: readonly NpcFaction[];
+  sectors?: Readonly<Record<string, SectorData>>;
 }
 
 /**
@@ -614,6 +619,7 @@ export function tickFreeTraders(
           },
           ctx.galaxyConfig,
           ctx.npcFactions,
+          ctx.sectors,
         );
         const isDeep = trader.hullType === 'TITAN_HAULER';
         const refreshed = generateTraderManifest(

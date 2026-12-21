@@ -157,7 +157,11 @@ function getPlayerAnchorPosition(
   >,
   sector: SectorData,
 ): Vec2 {
-  const resolved = resolveActiveSectorOutpost(sector, state);
+  const resolved = resolveActiveSectorOutpost(
+    sector,
+    state.homeBase,
+    state.claimedTerritories,
+  );
   if (resolved) {
     return getResolvedOutpostPosition(resolved, state.worldTime);
   }
@@ -522,19 +526,26 @@ export function tickLocalSystemVessels(
       const nextAngle = v.patrolOrbitAngle + angularSpeed * dt;
       const desiredX = anchor.x + Math.cos(nextAngle) * orbitRadius;
       const desiredY = anchor.y + Math.sin(nextAngle) * orbitRadius;
-      const vx = (desiredX - v.x) / Math.max(0.016, dt);
-      const vy = (desiredY - v.y) / Math.max(0.016, dt);
+      const dxToOrbit = desiredX - v.x;
+      const dyToOrbit = desiredY - v.y;
+      const distToOrbit = Math.hypot(dxToOrbit, dyToOrbit);
+      const vx = dxToOrbit / Math.max(0.016, dt);
+      const vy = dyToOrbit / Math.max(0.016, dt);
       const speed = Math.hypot(vx, vy);
       const maxS = SYSTEM_VESSEL_SPEED.PATROL * 1.4;
       const clampedVx = speed > maxS ? (vx / speed) * maxS : vx;
       const clampedVy = speed > maxS ? (vy / speed) * maxS : vy;
+      const heading =
+        distToOrbit > 40 && speed > 10
+          ? Math.atan2(clampedVy, clampedVx)
+          : nextAngle + Math.PI / 2;
       return {
         ...v,
         x: v.x + clampedVx * dt,
         y: v.y + clampedVy * dt,
         vx: clampedVx,
         vy: clampedVy,
-        angle: nextAngle + Math.PI / 2,
+        angle: heading,
         activity: 'ORBITING' as const,
         effectActive: false,
         patrolOrbitAngle: nextAngle,

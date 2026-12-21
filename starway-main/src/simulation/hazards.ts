@@ -154,7 +154,7 @@ export function computeSectorHazard(
   const hasHotStar = stars.some(
     (s) => s.spectralClass === 'O' || s.spectralClass === 'B',
   );
-  const hasEmStorm = phenomena.some((p) => p.kind === 'EM_STORM');
+  const hasEmStorm = phenomena.some((p) => p.kind === 'ION_STORM');
   const hasAnyPhenomenon = phenomena.length > 0;
 
   let hazardClass: SectorHazardClass = 0;

@@ -29,6 +29,7 @@ import {
   queueStationBuildJob,
   refreshContractBoard,
   refreshCrewApplicants,
+  renameClaimedSector,
   renameClaimedTerritoryOutpost,
   renameHangarShip,
   renameHomeBaseStation,
@@ -196,6 +197,21 @@ export function useStationActions({
       setCockpit,
       scheduleAutoSave,
     ],
+  );
+
+  const handleRenameSector = useCallback(
+    (gridX: number, gridY: number, newName: string) => {
+      const prev = universeRef.current;
+      const updated = renameClaimedSector(prev, gridX, gridY, newName);
+      if (updated === prev) return;
+
+      spaceAudio.playUiTick();
+      universeRef.current = updated;
+      setOverlaySnapshot(updated);
+      setCockpit(buildCockpitSnapshot(updated));
+      scheduleAutoSave(updated);
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave],
   );
 
   const handleSetHomeBase = useCallback(
@@ -1079,6 +1095,7 @@ export function useStationActions({
     handleRefreshCrewApplicants,
     handleClaimTerritory,
     handleRenameClaimedTerritory,
+    handleRenameSector,
     handleSetHomeBase,
     handleRenameHomeBase,
     handleUndock,

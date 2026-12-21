@@ -5,6 +5,7 @@ import {
   formatCredits,
   formatSalvageLeadKindLabel,
   getClaimedTerritoryAt,
+  isSectorClaimed,
 } from '../../simulation/engine';
 import {
   TerritoryClaimRequirements,
@@ -50,6 +51,7 @@ export interface SectorInspectorTabProps {
   homeBase: HomeBaseConfig | null;
   onClaimTerritory: (gridX: number, gridY: number, outpostName?: string) => void;
   onRenameClaimedTerritory: (gridX: number, gridY: number, newName: string) => void;
+  onRenameSector?: (gridX: number, gridY: number, newName: string) => void;
   onRenameHomeBase: (stationName: string) => void;
   onPlotRoute?: (gridX: number, gridY: number, label?: string) => void;
 }
@@ -64,21 +66,89 @@ export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
   homeBase,
   onClaimTerritory,
   onRenameClaimedTerritory,
+  onRenameSector,
   onRenameHomeBase,
   onPlotRoute,
 }) => {
   const [confirmingClaim, setConfirmingClaim] = useState<boolean>(false);
   const [editingStationName, setEditingStationName] = useState<boolean>(false);
   const [stationNameDraft, setStationNameDraft] = useState<string>('');
+  const [editingSectorName, setEditingSectorName] = useState<boolean>(false);
+  const [sectorNameDraft, setSectorNameDraft] = useState<string>('');
 
   useEffect(() => {
     setConfirmingClaim(false);
     setEditingStationName(false);
+    setEditingSectorName(false);
   }, [selectedCoords.x, selectedCoords.y]);
 
   if (selectedDiscovery === 'VISITED' && selectedSector) {
+    const canRenameThisSector =
+      Boolean(onRenameSector) &&
+      isSectorClaimed(state, selectedSector.gridX, selectedSector.gridY);
     return (
       <div className="space-y-4 pb-3">
+        {canRenameThisSector && (
+          <div className="rounded-lg border border-slate-800/90 bg-ui-card/70 px-3 py-2">
+            {editingSectorName ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (onRenameSector) {
+                    onRenameSector(
+                      selectedSector.gridX,
+                      selectedSector.gridY,
+                      sectorNameDraft,
+                    );
+                  }
+                  setEditingSectorName(false);
+                }}
+                className="flex items-center gap-1.5"
+              >
+                <input
+                  type="text"
+                  value={sectorNameDraft}
+                  onChange={(e) => setSectorNameDraft(e.target.value)}
+                  maxLength={28}
+                  aria-label="System name"
+                  className="flex-1 min-w-0 h-8 px-2.5 rounded-md border border-slate-700 bg-ui-inset font-mono text-xs text-slate-100 focus:outline-none focus:border-sky-400"
+                />
+                <button
+                  type="submit"
+                  aria-label="Save system name"
+                  className="h-8 px-2.5 rounded-md bg-sky-400 hover:bg-sky-300 text-[#050811] flex items-center justify-center cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingSectorName(false)}
+                  aria-label="Cancel system rename"
+                  className="h-8 px-2.5 rounded-md border border-slate-700 text-slate-400 hover:text-slate-200 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </form>
+            ) : (
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[10.5px] uppercase tracking-wider text-slate-400 truncate">
+                  System: <span className="text-slate-100">{selectedSector.name}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSectorNameDraft(selectedSector.name);
+                    setEditingSectorName(true);
+                  }}
+                  className="inline-flex items-center gap-1 font-mono text-[10.5px] text-sky-300 hover:text-sky-200 cursor-pointer shrink-0"
+                >
+                  <Pencil className="w-3 h-3" />
+                  Rename System
+                </button>
+              </div>
+            )}
+          </div>
+        )}
         {/* System Archetype, Type & Galactic Region */}
         <div className="space-y-1.5">
           <div className="flex items-center flex-wrap gap-2">

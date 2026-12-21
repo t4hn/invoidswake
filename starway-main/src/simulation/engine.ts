@@ -58,6 +58,7 @@ import {
 import {
   createDefaultGalaxyConfig,
   DEFAULT_STATION_NAME,
+  generateSector,
   getAsteroidTransform,
   getMoonPosition,
   getOutpostPosition,
@@ -348,13 +349,16 @@ export {
   findNearestRespawnAnchor,
   getClaimedTerritoryAt,
   getClaimedTerritoryCount,
+  getEffectiveSectorName,
   getNearestClaimedHexDistance,
   getResolvedOutpostPosition,
   getResolvedOutpostRelativeVelocity,
   isHomeCapitalSector,
   isSectorClaimed,
+  renameClaimedSector,
   renameClaimedTerritoryOutpost,
   resolveActiveSectorOutpost,
+  sanitizeSectorName,
 } from './territory';
 export type {
   ClaimTerritoryResult,
@@ -563,6 +567,7 @@ export function createUniverseState(
     lastRouteArrivalEvent: null,
     homeBase: initialHomeBase,
     claimedTerritories: {},
+    customSectorNames: {},
     lastDockingEvent: null,
     lastShipDeathEvent: null,
     shieldHitCounter: 0,
@@ -2721,6 +2726,7 @@ export function updateSimulation(
       playerX: x,
       playerY: y,
       npcFactions: state.npcFactions,
+      sectors,
     },
     dt,
   );
@@ -2728,7 +2734,8 @@ export function updateSimulation(
   // Local autonomous system vessels (player-owned & NPC enclave traffic)
   const resolvedPlayerOutpost = resolveActiveSectorOutpost(
     currentBeamSector,
-    state,
+    state.homeBase,
+    state.claimedTerritories,
   );
   const playerSystemAnchor = resolvedPlayerOutpost
     ? getResolvedOutpostPosition(resolvedPlayerOutpost, worldTime)
@@ -2743,6 +2750,7 @@ export function updateSimulation(
     dt,
     sectors,
   );
+  let outpostWarehouse = state.outpostWarehouse;
   if (playerFleetTick.warehouseAdditions.length > 0) {
     outpostWarehouse = applyWarehouseAdditions(
       outpostWarehouse,
@@ -2817,7 +2825,7 @@ export function updateSimulation(
   // Advance active timed Refinery & Processing jobs at the Home Outpost (boosted by Logbook milestones & Refinery Mk/Power)
   const refineryTick = tickRefineryJobs(
     state.refineryJobs,
-    state.outpostWarehouse,
+    outpostWarehouse,
     dt,
     {
       speedMultiplier:

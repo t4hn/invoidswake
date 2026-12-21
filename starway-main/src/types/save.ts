@@ -79,6 +79,7 @@ export interface HeliosSaveData {
   playerSystemVessels?: LocalSystemVessel[];
   homeBase: HomeBaseConfig | null;
   claimedTerritories?: Record<string, ClaimedTerritory>;
+  customSectorNames?: Record<string, string>;
   galacticRoute?: GalacticRoute | null;
   visitedAndScannedSectors: Record<string, SavedSectorDelta>;
   logbook?: Record<string, LogbookEntry>;

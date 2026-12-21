@@ -189,7 +189,12 @@ export function getOrGenerateSector(
 ): SectorData {
   const key = sectorKey(gridX, gridY);
   const cached = state.sectors[key];
-  if (cached) return cached;
+  if (cached) {
+    const customName = state.customSectorNames?.[key];
+    return customName && customName !== cached.name
+      ? { ...cached, name: customName }
+      : cached;
+  }
 
   const rtKey = getReadThroughCacheKey(state.globalSeed, state.galaxyConfig, key);
   let sector = readThroughSectorCache.get(rtKey);
@@ -209,12 +214,17 @@ export function getOrGenerateSector(
 
   const bio = state.bioSightings[key];
   const phen = state.phenomenonSightings[key];
+  const customName = state.customSectorNames?.[key];
+  const needsCustomName =
+    Boolean(customName) && customName !== sector.name;
   if (
+    needsCustomName ||
     (bio && bio.length > 0 && sector.sightedSpecies.length === 0) ||
     (phen && phen.length > 0 && sector.sightedPhenomena.length === 0)
   ) {
     return {
       ...sector,
+      ...(needsCustomName && customName ? { name: customName } : {}),
       sightedSpecies: bio && bio.length > 0 ? bio : sector.sightedSpecies,
       sightedPhenomena: phen && phen.length > 0 ? phen : sector.sightedPhenomena,
     };
@@ -230,7 +240,12 @@ export function getOrGenerateSectorByKey(
   key: string,
 ): SectorData | null {
   const cached = state.sectors[key];
-  if (cached) return cached;
+  if (cached) {
+    const customName = state.customSectorNames?.[key];
+    return customName && customName !== cached.name
+      ? { ...cached, name: customName }
+      : cached;
+  }
   const parts = key.split(',');
   if (parts.length !== 2) return null;
   const q = Number(parts[0]);

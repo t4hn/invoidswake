@@ -436,26 +436,18 @@ export function stepHostilesSimulation(
   } = params;
 
   const prevHostiles = params.hostiles ?? [];
-  let workingProjectiles = [...params.projectiles];
-  const nextImpacts = [...params.impacts];
-  const nextParticles = [...params.particles];
-  let nextHangarShips = [...params.hangarShips];
   let eventId = params.nextEventId;
-  let creditsEarned = 0;
-  let alertCount = 0;
-  let hostileFireCount = 0;
-  let destroyedCount = 0;
-  let lastDestroyedEvent: HostileDestroyedEvent | null = null;
-  const pickupReadouts: MiningPickupReadout[] = [];
-  const playerHits: PlayerHostileHit[] = [];
 
-  if (prevHostiles.length === 0 && !workingProjectiles.some((p) => p.owner === 'HOSTILE')) {
+  if (
+    prevHostiles.length === 0 &&
+    !params.projectiles.some((p) => p.owner === 'HOSTILE')
+  ) {
     return {
       nextHostiles: [],
-      nextProjectiles: workingProjectiles,
-      nextImpacts,
-      nextParticles,
-      nextHangarShips,
+      nextProjectiles: params.projectiles as WeaponProjectile[],
+      nextImpacts: params.impacts as WeaponImpactEffect[],
+      nextParticles: params.particles as ExhaustParticle[],
+      nextHangarShips: params.hangarShips as OwnedShip[],
       creditsEarned: 0,
       alertCount: 0,
       hostileFireCount: 0,
@@ -466,6 +458,18 @@ export function stepHostilesSimulation(
       nextEventId: eventId,
     };
   }
+
+  let workingProjectiles = [...params.projectiles];
+  const nextImpacts = [...params.impacts];
+  const nextParticles = [...params.particles];
+  let nextHangarShips = [...params.hangarShips];
+  let creditsEarned = 0;
+  let alertCount = 0;
+  let hostileFireCount = 0;
+  let destroyedCount = 0;
+  let lastDestroyedEvent: HostileDestroyedEvent | null = null;
+  const pickupReadouts: MiningPickupReadout[] = [];
+  const playerHits: PlayerHostileHit[] = [];
 
   // Check if player is sheltered inside an NPC Enclave Outpost perimeter
   let playerInSafeHaven = isDocked || isDestroyed;
@@ -664,52 +668,55 @@ export function stepHostilesSimulation(
     playerSystemVessels.length > 0 &&
     dt > 0
   ) {
-    // Simple deterministic cadence using worldTime phase so patrols fire ~1.2 shots/sec
-    const prevTick = Math.floor((worldTime - dt) * 1.25);
-    const currTick = Math.floor(worldTime * 1.25);
-    if (currTick > prevTick) {
-      for (let v = 0; v < playerSystemVessels.length; v++) {
-        const vessel = playerSystemVessels[v];
-        if (
-          vessel.role !== 'PATROL' ||
-          vessel.sectorQ !== sector.gridX ||
-          vessel.sectorR !== sector.gridY
-        ) {
-          continue;
+    // Deterministic staggered cadence per patrol vessel (~1.25 shots/sec)
+    for (let v = 0; v < playerSystemVessels.length; v++) {
+      const vessel = playerSystemVessels[v];
+      if (
+        vessel.role !== 'PATROL' ||
+        vessel.sectorQ !== sector.gridX ||
+        vessel.sectorR !== sector.gridY
+      ) {
+        continue;
+      }
+      const phase = (v * 0.37) % 1;
+      const prevTick = Math.floor((worldTime - dt) * 1.25 + phase);
+      const currTick = Math.floor(worldTime * 1.25 + phase);
+      if (currTick <= prevTick) continue;
+
+      let nearest: HostileShip | null = null;
+      let nearestDistSq = ALLY_PATROL_ENGAGE_RANGE * ALLY_PATROL_ENGAGE_RANGE;
+      for (let hi = 0; hi < updatedHostiles.length; hi++) {
+        const h = updatedHostiles[hi];
+        const dx = h.x - vessel.x;
+        const dy = h.y - vessel.y;
+        const dSq = dx * dx + dy * dy;
+        if (dSq < nearestDistSq) {
+          nearestDistSq = dSq;
+          nearest = h;
         }
-        let nearest: HostileShip | null = null;
-        let nearestDist = ALLY_PATROL_ENGAGE_RANGE;
-        for (let hi = 0; hi < updatedHostiles.length; hi++) {
-          const h = updatedHostiles[hi];
-          const d = Math.hypot(h.x - vessel.x, h.y - vessel.y);
-          if (d < nearestDist) {
-            nearestDist = d;
-            nearest = h;
-          }
-        }
-        if (nearest) {
-          const aim = Math.atan2(nearest.y - vessel.y, nearest.x - vessel.x);
-          eventId += 1;
-          workingProjectiles.push({
-            id: eventId,
-            owner: 'ALLY',
-            weaponKind: 'PULSE_LASER',
-            x: vessel.x + Math.cos(aim) * 20,
-            y: vessel.y + Math.sin(aim) * 20,
-            vx: Math.cos(aim) * 1240,
-            vy: Math.sin(aim) * 1240,
-            angle: aim,
-            damage: 14,
-            shieldMultiplier: 1.05,
-            hullMultiplier: 1.05,
-            age: 0,
-            maxAge: 0.72,
-            accentColor: '#34D399',
-            coreColor: '#ECFDF5',
-            boltLength: 20,
-            boltWidth: 2.5,
-          });
-        }
+      }
+      if (nearest) {
+        const aim = Math.atan2(nearest.y - vessel.y, nearest.x - vessel.x);
+        eventId += 1;
+        workingProjectiles.push({
+          id: eventId,
+          owner: 'ALLY',
+          weaponKind: 'PULSE_LASER',
+          x: vessel.x + Math.cos(aim) * 20,
+          y: vessel.y + Math.sin(aim) * 20,
+          vx: Math.cos(aim) * 1240,
+          vy: Math.sin(aim) * 1240,
+          angle: aim,
+          damage: 14,
+          shieldMultiplier: 1.05,
+          hullMultiplier: 1.05,
+          age: 0,
+          maxAge: 0.72,
+          accentColor: '#34D399',
+          coreColor: '#ECFDF5',
+          boltLength: 20,
+          boltWidth: 2.5,
+        });
       }
     }
   }
@@ -754,8 +761,11 @@ export function stepHostilesSimulation(
           if (dmgRes.hullDamageDealt > 0) {
             h.hullHitFlash = 1.0;
           }
-          // Getting shot immediately provokes engagement
-          if (h.aiState === 'PATROL' || h.aiState === 'DISENGAGE') {
+          // Getting shot provokes engagement unless the player is sheltered in a safe haven
+          if (
+            !playerInSafeHaven &&
+            (h.aiState === 'PATROL' || h.aiState === 'DISENGAGE')
+          ) {
             h.aiState = 'ENGAGE';
           }
 

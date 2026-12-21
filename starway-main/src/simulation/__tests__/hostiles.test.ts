@@ -85,10 +85,10 @@ describe('Phase 2: Frontier Hostiles, Territory Rules & Combat Loop', () => {
         sectorKey: unclaimedSec.key,
         q: unclaimedSec.gridX,
         r: unclaimedSec.gridY,
-        sectorName: unclaimedSec.name,
         outpostName: 'Test Outpost',
         planetIndex: 0,
-        claimedAtWorldTime: 0,
+        claimedAt: 0,
+        specialization: 'STANDARD' as const,
       },
     };
     expect(

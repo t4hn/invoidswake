@@ -390,6 +390,7 @@ export default function App() {
     handleRefreshCrewApplicants,
     handleClaimTerritory,
     handleRenameClaimedTerritory,
+    handleRenameSector,
     handleRenameHomeBase,
     handleBoardShip,
     handleRepairShip,
@@ -1653,6 +1654,7 @@ export default function App() {
                 }}
                 onSetWaypoint={handleSetWaypoint}
                 onClaimTerritory={handleClaimTerritory}
+                onRenameSector={handleRenameSector}
                 onRenameHomeBase={handleRenameHomeBase}
               />
             )}
@@ -1670,6 +1672,7 @@ export default function App() {
                 onToggleBookmark={handleToggleBookmark}
                 onClaimTerritory={handleClaimTerritory}
                 onRenameClaimedTerritory={handleRenameClaimedTerritory}
+                onRenameSector={handleRenameSector}
                 onRenameHomeBase={handleRenameHomeBase}
                 onPlotRoute={handlePlotRoute}
                 onClearRoute={handleClearRoute}

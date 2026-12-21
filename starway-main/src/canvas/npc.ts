@@ -49,8 +49,11 @@ export function drawFreeTraders(
       continue;
     }
 
-    const distToPlayer = Math.hypot(trader.x - playerX, trader.y - playerY);
-    const inHailRange = distToPlayer <= FREE_TRADER_HAIL_RANGE;
+    const dxPlayer = trader.x - playerX;
+    const dyPlayer = trader.y - playerY;
+    const inHailRange =
+      dxPlayer * dxPlayer + dyPlayer * dyPlayer <=
+      FREE_TRADER_HAIL_RANGE * FREE_TRADER_HAIL_RANGE;
     const pulse = 0.5 + 0.5 * Math.sin(worldTime * 3.2);
 
     ctx.save();
@@ -163,8 +166,11 @@ export function drawNpcFactionOutpost(
     return;
   }
 
-  const distToPlayer = Math.hypot(pos.x - playerX, pos.y - playerY);
-  const inHailRange = distToPlayer <= NPC_OUTPOST_HAIL_RANGE;
+  const dxPlayer = pos.x - playerX;
+  const dyPlayer = pos.y - playerY;
+  const inHailRange =
+    dxPlayer * dxPlayer + dyPlayer * dyPlayer <=
+    NPC_OUTPOST_HAIL_RANGE * NPC_OUTPOST_HAIL_RANGE;
   const pulse = 0.5 + 0.5 * Math.sin(worldTime * 2.6);
   const stationR = Math.max(12, faction.outpost.stationRadius * zoom);
   const hailR = Math.max(stationR + 14, NPC_OUTPOST_HAIL_RANGE * zoom);

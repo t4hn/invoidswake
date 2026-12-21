@@ -314,6 +314,58 @@ export function claimTerritorySystem(
   };
 }
 
+export function getEffectiveSectorName(
+  state: Pick<UniverseState, 'customSectorNames'>,
+  q: number,
+  r: number,
+  fallbackName: string,
+): string {
+  const custom = state.customSectorNames?.[sectorKey(q, r)];
+  return custom && custom.trim().length > 0 ? custom : fallbackName;
+}
+
+export function sanitizeSectorName(raw: string): string {
+  const cleaned = raw.replace(/\s+/g, ' ').trim().slice(0, 28);
+  return cleaned;
+}
+
+/**
+ * Renames a star system if it is the player's Home Capital or a player-claimed territory.
+ * Updates both `customSectorNames` and any cached `sectors[key]` entry.
+ */
+export function renameClaimedSector(
+  state: UniverseState,
+  q: number,
+  r: number,
+  newName: string,
+): UniverseState {
+  if (!isSectorClaimed(state, q, r)) return state;
+
+  const cleaned = sanitizeSectorName(newName);
+  if (!cleaned) return state;
+
+  const key = sectorKey(q, r);
+  const existingSector = state.sectors[key];
+  const nextSectors = existingSector
+    ? {
+        ...state.sectors,
+        [key]: {
+          ...existingSector,
+          name: cleaned,
+        },
+      }
+    : state.sectors;
+
+  return {
+    ...state,
+    customSectorNames: {
+      ...(state.customSectorNames ?? {}),
+      [key]: cleaned,
+    },
+    sectors: nextSectors,
+  };
+}
+
 export function renameClaimedTerritoryOutpost(
   state: UniverseState,
   q: number,

@@ -40,6 +40,7 @@ import {
 import { sanitizeCrewRoster } from './crew';
 import { sanitizeFreeTraders } from './freeTraders';
 import { sanitizeNpcFactions } from './npcFactions';
+import { sanitizePlayerSystemVessels } from './systemFleet';
 import {
   sanitizeObservatoryState,
   sanitizeStationBuildJobs,
@@ -932,6 +933,9 @@ export function migrateSaveData(
     galaxyConfig.seed,
     galaxyConfig,
   );
+  const sanitizedPlayerSystemVessels = sanitizePlayerSystemVessels(
+    working.playerSystemVessels,
+  );
   const sanitizedRoute = sanitizeGalacticRoute(
     working.galacticRoute,
     restoredGridX,
@@ -1028,6 +1032,9 @@ export function migrateSaveData(
     crewRoster: sanitizedCrewRoster,
     freeTraders: sanitizedFreeTraders,
     npcFactions: sanitizedNpcFactions,
+    ...(sanitizedPlayerSystemVessels.length > 0
+      ? { playerSystemVessels: sanitizedPlayerSystemVessels }
+      : {}),
     visitedAndScannedSectors,
     logbook: sanitizeLogbook(working.logbook),
     options: sanitizeOptions(working.options, fallbackOptions),
@@ -1210,6 +1217,11 @@ export function serializeSaveData(
       outpost: { ...f.outpost },
       supplies: f.supplies.map((s) => ({ ...s })),
     })),
+    ...(state.playerSystemVessels && state.playerSystemVessels.length > 0
+      ? {
+          playerSystemVessels: state.playerSystemVessels.map((v) => ({ ...v })),
+        }
+      : {}),
     visitedAndScannedSectors,
     logbook: serializedLogbook,
     options: sanitizeOptions(options),
@@ -1520,6 +1532,8 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     ecology: restoredEcology,
     freeTraders: sanitizeFreeTraders(save.freeTraders, globalSeed, save.galaxyConfig),
     npcFactions: sanitizeNpcFactions(save.npcFactions, globalSeed, save.galaxyConfig),
+    playerSystemVessels: sanitizePlayerSystemVessels(save.playerSystemVessels),
+    ambientNpcVessels: [],
     phenomenaState: restoredPhenomenaState,
     lastWarpInterlockEvent: null,
     ambientSurgeWarning: false,

@@ -339,6 +339,31 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = React.memo(({
           ctx.restore();
         }
 
+        // Local autonomous system vessels (player fleet & NPC enclave traffic)
+        const radarLocalVessels = [
+          ...(state.playerSystemVessels ?? []),
+          ...(state.ambientNpcVessels ?? []),
+        ];
+        for (const lv of radarLocalVessels) {
+          if (
+            lv.sectorQ !== state.currentGridX ||
+            lv.sectorR !== state.currentGridY
+          ) {
+            continue;
+          }
+          const dx = (lv.x - sx0) * scale;
+          const dy = (lv.y - sy0) * scale;
+          if (dx * dx + dy * dy <= maxR * maxR) {
+            ctx.save();
+            ctx.translate(half + dx, half + dy);
+            ctx.fillStyle = lv.accentColor;
+            ctx.beginPath();
+            ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+
         // Free Trader NPC contacts in the current sector (gold/emerald pulsing diamond)
         if (state.freeTraders && state.freeTraders.length > 0) {
           for (const trader of state.freeTraders) {

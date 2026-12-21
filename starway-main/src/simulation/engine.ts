@@ -146,6 +146,17 @@ import {
   sellToNpcOutpost,
 } from './npcFactions';
 import {
+  applyWarehouseAdditions,
+  canCommissionSystemVessel,
+  commissionPlayerSystemVessel,
+  createAmbientNpcVesselsForSector,
+  getMaxPlayerSystemVesselsPerSector,
+  getPlayerSystemVesselsInSector,
+  SYSTEM_VESSEL_CATALOG,
+  SYSTEM_VESSEL_ORDER,
+  tickLocalSystemVessels,
+} from './systemFleet';
+import {
   createInitialObservatoryState,
   createInitialStationColors,
   createInitialStationDecks,
@@ -548,6 +559,8 @@ export function createUniverseState(
     ecology: startEcology,
     freeTraders: createInitialFreeTraders(globalSeed, galaxyConfig),
     npcFactions: createInitialNpcFactions(globalSeed, galaxyConfig),
+    playerSystemVessels: [],
+    ambientNpcVessels: [],
     phenomenaState: startPhenomena,
     lastBioSightingEvent: null,
     lastPhenomenonSightingEvent: null,
@@ -2537,6 +2550,73 @@ export function updateSimulation(
     dt,
   );
 
+  // Local autonomous system vessels (player-owned & NPC enclave traffic)
+  const resolvedPlayerOutpost = resolveActiveSectorOutpost(
+    currentBeamSector,
+    state,
+  );
+  const playerSystemAnchor = resolvedPlayerOutpost
+    ? getResolvedOutpostPosition(resolvedPlayerOutpost, worldTime)
+    : { x: 0, y: 1200 };
+
+  const playerFleetTick = tickLocalSystemVessels(
+    state.playerSystemVessels ?? [],
+    currentBeamSector,
+    playerSystemAnchor,
+    worldTime,
+    state.globalSeed,
+    dt,
+  );
+  if (playerFleetTick.warehouseAdditions.length > 0) {
+    outpostWarehouse = applyWarehouseAdditions(
+      outpostWarehouse,
+      playerFleetTick.warehouseAdditions,
+    );
+  }
+  if (playerFleetTick.creditsEarned > 0) {
+    credits += playerFleetTick.creditsEarned;
+  }
+
+  const sectorNpcOwner = getNpcFactionClaimAt(
+    state.npcFactions,
+    currentGridX,
+    currentGridY,
+  );
+  let ambientNpcVessels = state.ambientNpcVessels ?? [];
+  if (didWarp) {
+    ambientNpcVessels = sectorNpcOwner
+      ? createAmbientNpcVesselsForSector(
+          sectorNpcOwner,
+          currentBeamSector,
+          worldTime,
+        )
+      : [];
+  } else if (sectorNpcOwner && ambientNpcVessels.length === 0) {
+    ambientNpcVessels = createAmbientNpcVesselsForSector(
+      sectorNpcOwner,
+      currentBeamSector,
+      worldTime,
+    );
+  } else if (!sectorNpcOwner && ambientNpcVessels.length > 0) {
+    ambientNpcVessels = [];
+  }
+
+  if (sectorNpcOwner && ambientNpcVessels.length > 0) {
+    const npcAnchor =
+      sectorNpcOwner.capitalQ === currentGridX &&
+      sectorNpcOwner.capitalR === currentGridY
+        ? getNpcOutpostPosition(sectorNpcOwner, currentBeamSector, worldTime)
+        : { x: 0, y: 0 };
+    ambientNpcVessels = tickLocalSystemVessels(
+      ambientNpcVessels,
+      currentBeamSector,
+      npcAnchor,
+      worldTime,
+      state.globalSeed,
+      dt,
+    ).vessels;
+  }
+
   const stationMods = getStationModifiers(state);
 
   // Passive docked hull regeneration from Repair & Upgrade Bay Mk II–III / Power Core
@@ -2644,6 +2724,8 @@ export function updateSimulation(
     ecology,
     freeTraders,
     npcFactions: state.npcFactions ?? [],
+    playerSystemVessels: playerFleetTick.vessels,
+    ambientNpcVessels,
     phenomenaState,
     lastBioSightingEvent,
     lastPhenomenonSightingEvent,
@@ -2715,18 +2797,24 @@ export function updateSimulation(
 export {
   buyFromFreeTrader,
   buyFromNpcOutpost,
+  canCommissionSystemVessel,
+  commissionPlayerSystemVessel,
   getFreeTradersInSector,
+  getMaxPlayerSystemVesselsPerSector,
   getNearestHailableFreeTrader,
   getNearestHailableNpcOutpost,
   getNpcCapitalFactionAt,
   getNpcFactionClaimAt,
   getNpcOutpostPosition,
   getNpcOutpostRepairQuote,
+  getPlayerSystemVesselsInSector,
   getTraderSellPriceForItem,
   isSectorClaimedByNpc,
   repairShipAtNpcOutpost,
   sellToFreeTrader,
   sellToNpcOutpost,
+  SYSTEM_VESSEL_CATALOG,
+  SYSTEM_VESSEL_ORDER,
 };
 
 

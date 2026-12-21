@@ -15,6 +15,7 @@ import {
   ShipLiveryId,
   ShipUpgradeSlotId,
   StationDeckLevelId,
+  SystemVesselRole,
   UniverseState,
 } from '../../types/universe';
 import {
@@ -97,6 +98,7 @@ export interface StationModalProps {
   onRenameShip: (shipId: string, newName: string) => void;
   onSetShipLivery?: (shipId: string, liveryId: ShipLiveryId) => void;
   onConstructShip: (hullType: ShipHullType) => void;
+  onCommissionSystemVessel?: (role: SystemVesselRole) => void;
   onCancelShipyardJob: (jobId: string) => void;
   onRepairShip: (shipId: string) => void;
   onInstallUpgrade: (shipId: string, slotId: ShipUpgradeSlotId) => void;
@@ -190,6 +192,7 @@ export const StationModal: React.FC<StationModalProps> = ({
   onRenameShip,
   onSetShipLivery,
   onConstructShip,
+  onCommissionSystemVessel,
   onCancelShipyardJob,
   onRepairShip,
   onInstallUpgrade,
@@ -485,6 +488,7 @@ export const StationModal: React.FC<StationModalProps> = ({
               onRenameShip={onRenameShip}
               onSetShipLivery={onSetShipLivery}
               onConstructShip={onConstructShip}
+              onCommissionSystemVessel={onCommissionSystemVessel}
               onCancelShipyardJob={onCancelShipyardJob}
               onOpenRepairUpgrade={() => setActiveDeck('REPAIR_UPGRADE')}
               onOpenRefinery={() =>

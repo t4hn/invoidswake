@@ -27,6 +27,7 @@ import { useToast } from './hooks/useToast';
 import {
   buyFromFreeTrader,
   buyFromNpcOutpost,
+  commissionPlayerSystemVessel,
   formatCredits,
   repairShipAtNpcOutpost,
   sellToFreeTrader,
@@ -82,6 +83,7 @@ import {
   SalvageHazardKind,
   SalvagePoiKind,
   SavedOptions,
+  SystemVesselRole,
   UniverseState,
 } from './types/universe';
 
@@ -1236,6 +1238,25 @@ export default function App() {
     [scheduleAutoSave],
   );
 
+  const handleCommissionSystemVessel = useCallback(
+    (role: SystemVesselRole) => {
+      const live = universeRef.current;
+      const { nextState, vessel } = commissionPlayerSystemVessel(
+        live,
+        role,
+        live.currentGridX,
+        live.currentGridY,
+      );
+      if (!vessel) return;
+      universeRef.current = nextState;
+      setOverlaySnapshot(nextState);
+      setCockpit(buildCockpitSnapshot(nextState));
+      spaceAudio.playUiTick();
+      scheduleAutoSave(nextState);
+    },
+    [scheduleAutoSave],
+  );
+
   const handleHailNpcOutpost = useCallback((factionId: string) => {
     spaceAudio.playUiTick();
     setNpcOutpostFeedback(null);
@@ -1598,6 +1619,7 @@ export default function App() {
                 onRenameShip={handleRenameShip}
                 onSetShipLivery={handleSetShipLivery}
                 onConstructShip={handleConstructShip}
+                onCommissionSystemVessel={handleCommissionSystemVessel}
                 onCancelShipyardJob={handleCancelShipyardJob}
                 onRepairShip={handleRepairShip}
                 onInstallUpgrade={handleInstallUpgrade}

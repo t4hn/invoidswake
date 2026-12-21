@@ -9,6 +9,7 @@ import {
 } from '../simulation/npcFactions';
 import {
   FreeTraderVessel,
+  LocalSystemVessel,
   NpcFaction,
   SectorData,
 } from '../types/universe';
@@ -244,4 +245,134 @@ export function drawNpcFactionOutpost(
   }
 
   ctx.restore();
+}
+
+export function drawLocalSystemVessels(
+  ctx: CanvasRenderingContext2D,
+  vessels: readonly LocalSystemVessel[],
+  currentGridX: number,
+  currentGridY: number,
+  worldTime: number,
+  zoom: number,
+  camX: number,
+  camY: number,
+  cssWidth: number,
+  cssHeight: number,
+  showFlightLabels: boolean,
+): void {
+  const halfW = cssWidth * 0.5;
+  const halfH = cssHeight * 0.5;
+
+  for (const v of vessels) {
+    if (v.sectorQ !== currentGridX || v.sectorR !== currentGridY) continue;
+
+    const sx = (v.x - camX) * zoom + halfW;
+    const sy = (v.y - camY) * zoom + halfH;
+    const margin = 160;
+    if (
+      sx < -margin ||
+      sx > cssWidth + margin ||
+      sy < -margin ||
+      sy > cssHeight + margin
+    ) {
+      continue;
+    }
+
+    // Active mining beam (for MINER)
+    if (v.role === 'MINER' && v.effectActive) {
+      const bx = (v.beamTargetX - camX) * zoom + halfW;
+      const by = (v.beamTargetY - camY) * zoom + halfH;
+      const flicker = 0.65 + 0.35 * Math.sin(worldTime * 22);
+      ctx.save();
+      ctx.strokeStyle = `rgba(251, 191, 36, ${0.42 * flicker})`;
+      ctx.lineWidth = Math.max(2.5, 5 * zoom);
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(254, 243, 199, ${0.9 * flicker})`;
+      ctx.lineWidth = Math.max(1, 1.8 * zoom);
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+
+      ctx.fillStyle = `rgba(251, 191, 36, ${0.75 * flicker})`;
+      ctx.beginPath();
+      ctx.arc(bx, by, Math.max(3, 6 * zoom), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Active survey pulse ring (for SURVEYOR)
+    if (v.role === 'SURVEYOR' && v.effectActive) {
+      const phase = (worldTime * 0.75) % 1;
+      const ringR = (18 + phase * 110) * zoom;
+      ctx.save();
+      ctx.strokeStyle = v.accentColor;
+      ctx.globalAlpha = Math.max(0, (1 - phase) * 0.55);
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(sx, sy, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(sx, sy);
+
+    // Draw vessel sprite (compact scale for local autonomous utility ships)
+    ctx.save();
+    ctx.rotate(v.angle);
+    const speed = Math.hypot(v.vx, v.vy);
+    if (speed > 12) {
+      const plumeLen = Math.min(20, (speed / 22) * zoom);
+      const grad = ctx.createLinearGradient(-12 * zoom, 0, -12 * zoom - plumeLen, 0);
+      grad.addColorStop(0, `${v.accentColor}CC`);
+      grad.addColorStop(1, `${v.accentColor}00`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(-10 * zoom, -3.5 * zoom);
+      ctx.lineTo(-10 * zoom - plumeLen, 0);
+      ctx.lineTo(-10 * zoom, 3.5 * zoom);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    const livery =
+      v.ownerKind === 'PLAYER' ? 'STANDARD' : 'CARTOGRAPHER_INDIGO';
+    const sprite = getShipSprite(v.hullType, livery);
+    const drawWidth = (SHIP_SPRITE_DRAW_WIDTH[v.hullType] ?? 38) * 0.76 * zoom;
+    if (sprite) {
+      const drawHeight = drawWidth * sprite.heightToWidth;
+      ctx.rotate(Math.PI / 2);
+      ctx.drawImage(
+        sprite.canvas,
+        -drawWidth * 0.5,
+        -drawHeight * 0.5,
+        drawWidth,
+        drawHeight,
+      );
+    } else {
+      ctx.fillStyle = v.accentColor;
+      ctx.beginPath();
+      ctx.moveTo(drawWidth * 0.5, 0);
+      ctx.lineTo(-drawWidth * 0.4, -drawWidth * 0.34);
+      ctx.lineTo(-drawWidth * 0.4, drawWidth * 0.34);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    if (showFlightLabels) {
+      ctx.font = '600 9px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = v.accentColor;
+      ctx.fillText(v.name.toUpperCase(), 0, Math.max(14, 22 * zoom));
+    }
+
+    ctx.restore();
+  }
 }

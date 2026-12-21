@@ -101,3 +101,49 @@ export interface NpcFaction {
   supplies: FreeTraderStockItem[];
 }
 
+export type SystemVesselRole = 'MINER' | 'SURVEYOR' | 'PATROL';
+export type SystemVesselOwnerKind = 'PLAYER' | 'NPC_FACTION';
+export type SystemVesselActivity =
+  | 'OUTBOUND'
+  | 'WORKING'
+  | 'RETURNING'
+  | 'ORBITING';
+
+export interface LocalSystemVessel {
+  id: string;
+  name: string;
+  role: SystemVesselRole;
+  ownerKind: SystemVesselOwnerKind;
+  /** Faction ID when owned by an NPC enclave, or null for player-commissioned vessels. */
+  ownerFactionId: string | null;
+  hullType: Extract<
+    ShipHullType,
+    'ATLAS_FREIGHTER' | 'HELIOS_SURVEYOR' | 'MERIDIAN_CORVETTE'
+  >;
+  accentColor: string;
+  /** Home sector coordinates where this vessel operates. */
+  sectorQ: number;
+  sectorR: number;
+  /** Live local world coordinates inside (sectorQ, sectorR). */
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  activity: SystemVesselActivity;
+  targetX: number;
+  targetY: number;
+  /** Seconds remaining in current work/orbit phase before switching. */
+  workTimer: number;
+  /** True while actively projecting a mining beam or survey pulse. */
+  effectActive: boolean;
+  /** World coordinates of current mining beam endpoint (for MINER). */
+  beamTargetX: number;
+  beamTargetY: number;
+  /** Cumulative cycles completed (ore deliveries or survey reports). */
+  cyclesCompleted: number;
+  /** Orbit angle parameter for PATROL medium-range station-keeping. */
+  patrolOrbitAngle: number;
+}
+
+

@@ -19,8 +19,17 @@ import {
   ShipHullType,
   ShipLiveryId,
   ShipSpec,
+  SystemVesselRole,
   UniverseState,
 } from '../../types/universe';
+import {
+  canCommissionSystemVessel,
+  formatCredits,
+  getMaxPlayerSystemVesselsPerSector,
+  getPlayerSystemVesselsInSector,
+  SYSTEM_VESSEL_CATALOG,
+  SYSTEM_VESSEL_ORDER,
+} from '../../simulation/engine';
 import { calculateHullRepairCost } from '../../simulation/health';
 import {
   DEFAULT_SHIP_LIVERY_ID,
@@ -71,6 +80,7 @@ export interface ShipyardDeckViewProps {
   onRenameShip: (shipId: string, newName: string) => void;
   onSetShipLivery?: (shipId: string, liveryId: ShipLiveryId) => void;
   onConstructShip: (hullType: ShipHullType) => void;
+  onCommissionSystemVessel?: (role: SystemVesselRole) => void;
   onCancelShipyardJob: (jobId: string) => void;
   onOpenRepairUpgrade?: () => void;
   onOpenRefinery?: () => void;
@@ -167,6 +177,7 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
   onRenameShip,
   onSetShipLivery,
   onConstructShip,
+  onCommissionSystemVessel,
   onCancelShipyardJob,
   onOpenRepairUpgrade,
   onOpenRefinery,
@@ -942,6 +953,135 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
           })}
         </div>
       </section>
+
+      {/* Autonomous Local System Fleet */}
+      {onCommissionSystemVessel && (
+        <section className="space-y-3 pt-2 border-t border-slate-800/80">
+          {(() => {
+            const localCap = getMaxPlayerSystemVesselsPerSector(state);
+            const localVessels = getPlayerSystemVesselsInSector(
+              state.playerSystemVessels,
+              state.currentGridX,
+              state.currentGridY,
+            );
+            return (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-mono text-xs uppercase tracking-widest text-amber-300">
+                      Local Autonomous System Fleet
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Commission autonomous vessels stationed in this sector ({localVessels.length}/{localCap} active · scales with Shipyard Mk).
+                    </p>
+                  </div>
+                </div>
+
+                {localVessels.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {localVessels.map((v) => (
+                      <div
+                        key={v.id}
+                        className="px-3 py-2 rounded-lg border border-slate-800 bg-slate-900/65 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div
+                            className="font-mono text-xs font-semibold truncate"
+                            style={{ color: v.accentColor }}
+                          >
+                            {v.name} · {v.role}
+                          </div>
+                          <div className="font-mono text-[10px] text-slate-400">
+                            {v.activity} · {v.cyclesCompleted} cycles
+                          </div>
+                        </div>
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: v.accentColor }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                  {SYSTEM_VESSEL_ORDER.map((role) => {
+                    const bp = SYSTEM_VESSEL_CATALOG[role];
+                    const check = canCommissionSystemVessel(
+                      state,
+                      role,
+                      state.currentGridX,
+                      state.currentGridY,
+                    );
+                    return (
+                      <div
+                        key={role}
+                        className="p-3 rounded-lg border border-slate-800/90 bg-slate-900/60 flex flex-col justify-between gap-2.5"
+                      >
+                        <div>
+                          <div
+                            className="font-mono text-xs font-semibold"
+                            style={{ color: bp.accentColor }}
+                          >
+                            {bp.name}
+                          </div>
+                          <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                            {bp.description}
+                          </p>
+                        </div>
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap gap-1 font-mono text-[10px]">
+                            <span
+                              className={`px-1.5 py-0.5 rounded border ${
+                                state.credits >= bp.creditsCost
+                                  ? 'border-amber-500/40 bg-amber-950/35 text-amber-200'
+                                  : 'border-slate-800 bg-slate-950/60 text-rose-300'
+                              }`}
+                            >
+                              {formatCredits(bp.creditsCost)}
+                            </span>
+                            {bp.materials.map((m) => {
+                              const def = getInventoryItemDef(m.itemId);
+                              const avail = getAvailableStationItemCount(
+                                state,
+                                m.itemId,
+                              );
+                              return (
+                                <span
+                                  key={m.itemId}
+                                  className={`px-1.5 py-0.5 rounded border ${
+                                    avail >= m.quantity
+                                      ? 'border-emerald-500/35 bg-emerald-950/30 text-emerald-200'
+                                      : 'border-slate-800 bg-slate-950/60 text-rose-300'
+                                  }`}
+                                >
+                                  {def?.name ?? m.itemId} {avail}/{m.quantity}
+                                </span>
+                              );
+                            })}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={!check.allowed}
+                            onClick={() => onCommissionSystemVessel(role)}
+                            className="w-full px-3 py-1.5 rounded-md border border-sky-400/60 bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 disabled:cursor-not-allowed font-mono text-[11px] uppercase tracking-wider text-sky-100 transition-colors cursor-pointer"
+                          >
+                            {check.allowed
+                              ? `Commission ${bp.shortLabel}`
+                              : check.reason === 'CAP_REACHED'
+                                ? 'Sector Cap Reached'
+                                : 'Insufficient Resources'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            );
+          })()}
+        </section>
+      )}
     </div>
   );
 };

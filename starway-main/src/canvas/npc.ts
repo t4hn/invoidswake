@@ -3,7 +3,15 @@ import {
   SHIP_SPRITE_DRAW_WIDTH,
 } from '../assets/shipSprites';
 import { FREE_TRADER_HAIL_RANGE } from '../simulation/freeTraders';
-import { FreeTraderVessel } from '../types/universe';
+import {
+  getNpcOutpostPosition,
+  NPC_OUTPOST_HAIL_RANGE,
+} from '../simulation/npcFactions';
+import {
+  FreeTraderVessel,
+  NpcFaction,
+  SectorData,
+} from '../types/universe';
 
 export function drawFreeTraders(
   ctx: CanvasRenderingContext2D,
@@ -125,4 +133,115 @@ export function drawFreeTraders(
 
     ctx.restore();
   }
+}
+
+export function drawNpcFactionOutpost(
+  ctx: CanvasRenderingContext2D,
+  faction: NpcFaction,
+  sector: SectorData,
+  playerX: number,
+  playerY: number,
+  worldTime: number,
+  zoom: number,
+  camX: number,
+  camY: number,
+  cssWidth: number,
+  cssHeight: number,
+  showFlightLabels: boolean,
+): void {
+  const pos = getNpcOutpostPosition(faction, sector, worldTime);
+  const sx = (pos.x - camX) * zoom + cssWidth * 0.5;
+  const sy = (pos.y - camY) * zoom + cssHeight * 0.5;
+  const margin = 220;
+  if (
+    sx < -margin ||
+    sx > cssWidth + margin ||
+    sy < -margin ||
+    sy > cssHeight + margin
+  ) {
+    return;
+  }
+
+  const distToPlayer = Math.hypot(pos.x - playerX, pos.y - playerY);
+  const inHailRange = distToPlayer <= NPC_OUTPOST_HAIL_RANGE;
+  const pulse = 0.5 + 0.5 * Math.sin(worldTime * 2.6);
+  const stationR = Math.max(12, faction.outpost.stationRadius * zoom);
+  const hailR = Math.max(stationR + 14, NPC_OUTPOST_HAIL_RANGE * zoom);
+
+  ctx.save();
+  ctx.translate(sx, sy);
+
+  // Hail / docking perimeter ring
+  ctx.strokeStyle = inHailRange
+    ? `rgba(${faction.colorRgb}, ${0.58 + pulse * 0.32})`
+    : `rgba(${faction.colorRgb}, ${0.22 + pulse * 0.14})`;
+  ctx.lineWidth = inHailRange ? 1.8 : 1.1;
+  ctx.setLineDash([6, 6]);
+  ctx.beginPath();
+  ctx.arc(0, 0, hailR, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Soft ambient glow
+  const glow = ctx.createRadialGradient(0, 0, stationR * 0.2, 0, 0, stationR * 2.2);
+  glow.addColorStop(0, `rgba(${faction.colorRgb}, 0.35)`);
+  glow.addColorStop(1, `rgba(${faction.colorRgb}, 0)`);
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(0, 0, stationR * 2.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Rudimentary octagonal frontier station silhouette
+  ctx.save();
+  ctx.rotate(worldTime * 0.08);
+  ctx.beginPath();
+  const sides = 6;
+  for (let i = 0; i < sides; i++) {
+    const a = (i * Math.PI * 2) / sides;
+    const vx = Math.cos(a) * stationR;
+    const vy = Math.sin(a) * stationR;
+    if (i === 0) ctx.moveTo(vx, vy);
+    else ctx.lineTo(vx, vy);
+  }
+  ctx.closePath();
+  ctx.fillStyle = '#0E1729';
+  ctx.fill();
+  ctx.strokeStyle = faction.colorHex;
+  ctx.lineWidth = Math.max(1.5, 2.2 * zoom);
+  ctx.stroke();
+
+  // Cross-truss arms & central beacon core
+  ctx.strokeStyle = `rgba(${faction.colorRgb}, 0.65)`;
+  ctx.lineWidth = Math.max(1.2, 1.8 * zoom);
+  ctx.beginPath();
+  ctx.moveTo(-stationR * 0.72, 0);
+  ctx.lineTo(stationR * 0.72, 0);
+  ctx.moveTo(0, -stationR * 0.72);
+  ctx.lineTo(0, stationR * 0.72);
+  ctx.stroke();
+
+  ctx.fillStyle = faction.colorHex;
+  ctx.beginPath();
+  ctx.arc(0, 0, Math.max(3.5, stationR * 0.24), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Transponder label
+  if (showFlightLabels || inHailRange) {
+    const labelY = stationR + 18;
+    ctx.font = '700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = faction.colorHex;
+    ctx.fillText(faction.outpost.stationName.toUpperCase(), 0, labelY);
+    ctx.font = '500 9px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+    ctx.fillText(
+      inHailRange ? `${faction.name} · IN HAIL RANGE` : faction.name,
+      0,
+      labelY + 13,
+    );
+  }
+
+  ctx.restore();
 }

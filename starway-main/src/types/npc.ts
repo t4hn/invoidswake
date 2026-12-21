@@ -64,3 +64,40 @@ export interface FreeTraderTradeResult {
   itemId: string;
   quantity: number;
 }
+
+export interface NpcFactionCoord {
+  q: number;
+  r: number;
+}
+
+export interface NpcFactionOutpost {
+  stationName: string;
+  /** Host planet index in the capital sector, or null if anchored in deep space. */
+  planetIndex: number | null;
+  anchorX: number;
+  anchorY: number;
+  orbitRadius: number;
+  orbitSpeed: number;
+  initialAngle: number;
+  dockingRingRadius: number;
+  stationRadius: number;
+}
+
+export interface NpcFaction {
+  id: string;
+  name: string;
+  shortCode: string;
+  designation: string;
+  greeting: string;
+  colorHex: string;
+  /** RGB triplet string e.g. "168, 85, 247" for Sector Chart border & fill tinting. */
+  colorRgb: string;
+  capitalQ: number;
+  capitalR: number;
+  /** 1–3 hexes claimed by this enclave (always includes capital). */
+  claimedCoords: NpcFactionCoord[];
+  outpost: NpcFactionOutpost;
+  /** Rudimentary local supplies available for purchase at the outpost. */
+  supplies: FreeTraderStockItem[];
+}
+

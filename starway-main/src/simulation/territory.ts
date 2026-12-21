@@ -21,6 +21,7 @@ import {
   START_GRID_X,
   START_GRID_Y,
 } from './orbitalMath';
+import { isSectorClaimedByNpc } from './npcFactions';
 import {
   deductStationResources,
   getAvailableStationItemCount,
@@ -47,7 +48,12 @@ export interface ClaimTerritoryResult {
   nextState: UniverseState;
   claimed: boolean;
   territory: ClaimedTerritory | null;
-  reason?: 'UNVISITED' | 'ALREADY_CAPITAL' | 'ALREADY_CLAIMED' | 'INSUFFICIENT_FUNDS';
+  reason?:
+    | 'UNVISITED'
+    | 'ALREADY_CAPITAL'
+    | 'ALREADY_CLAIMED'
+    | 'NPC_CLAIMED'
+    | 'INSUFFICIENT_FUNDS';
 }
 
 export interface ResolvedSectorOutpost {
@@ -191,7 +197,12 @@ export function canClaimTerritory(
   r: number,
 ): {
   allowed: boolean;
-  reason?: 'UNVISITED' | 'ALREADY_CAPITAL' | 'ALREADY_CLAIMED' | 'INSUFFICIENT_FUNDS';
+  reason?:
+    | 'UNVISITED'
+    | 'ALREADY_CAPITAL'
+    | 'ALREADY_CLAIMED'
+    | 'NPC_CLAIMED'
+    | 'INSUFFICIENT_FUNDS';
   quote: TerritoryClaimQuote;
 } {
   const quote = calculateTerritoryClaimCost(state, q, r);
@@ -200,6 +211,9 @@ export function canClaimTerritory(
   }
   if (getClaimedTerritoryAt(state, q, r)) {
     return { allowed: false, reason: 'ALREADY_CLAIMED', quote };
+  }
+  if (isSectorClaimedByNpc(state.npcFactions, q, r)) {
+    return { allowed: false, reason: 'NPC_CLAIMED', quote };
   }
   if (getDiscoveryState(state.discovery, q, r) !== 'VISITED') {
     return { allowed: false, reason: 'UNVISITED', quote };

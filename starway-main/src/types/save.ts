@@ -9,7 +9,7 @@ import type {
 } from './common';
 import type { SalvageLead, SurveyContract } from './contracts';
 import type { RefineryJob, WarehouseInventory } from './inventory';
-import type { FreeTraderVessel } from './npc';
+import type { FreeTraderVessel, NpcFaction } from './npc';
 import type { LogbookEntry } from './scanner';
 import type { HomeBaseConfig, OwnedShip, ShipyardJob } from './ship';
 import type {
@@ -71,6 +71,7 @@ export interface HeliosSaveData {
   stationColors?: StationColorPalette;
   crewRoster?: CrewRosterState;
   freeTraders?: FreeTraderVessel[];
+  npcFactions?: NpcFaction[];
   homeBase: HomeBaseConfig | null;
   claimedTerritories?: Record<string, ClaimedTerritory>;
   galacticRoute?: GalacticRoute | null;

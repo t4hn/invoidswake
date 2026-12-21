@@ -344,7 +344,8 @@ export type MiningExtractionStatus =
   | 'SCAN_REQUIRED'
   | 'CARGO_FULL'
   | 'DEPLETED'
-  | 'NON_MINEABLE';
+  | 'NON_MINEABLE'
+  | 'TERRITORY_RESTRICTED';
 
 export interface AsteroidNodeRuntimeState {
   remainingCycles: number;

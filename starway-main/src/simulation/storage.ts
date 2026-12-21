@@ -39,6 +39,7 @@ import {
 } from './territory';
 import { sanitizeCrewRoster } from './crew';
 import { sanitizeFreeTraders } from './freeTraders';
+import { sanitizeNpcFactions } from './npcFactions';
 import {
   sanitizeObservatoryState,
   sanitizeStationBuildJobs,
@@ -926,6 +927,11 @@ export function migrateSaveData(
     galaxyConfig.seed,
     galaxyConfig,
   );
+  const sanitizedNpcFactions = sanitizeNpcFactions(
+    working.npcFactions,
+    galaxyConfig.seed,
+    galaxyConfig,
+  );
   const sanitizedRoute = sanitizeGalacticRoute(
     working.galacticRoute,
     restoredGridX,
@@ -1021,6 +1027,7 @@ export function migrateSaveData(
     stationColors: sanitizedStationColors,
     crewRoster: sanitizedCrewRoster,
     freeTraders: sanitizedFreeTraders,
+    npcFactions: sanitizedNpcFactions,
     visitedAndScannedSectors,
     logbook: sanitizeLogbook(working.logbook),
     options: sanitizeOptions(working.options, fallbackOptions),
@@ -1196,6 +1203,12 @@ export function serializeSaveData(
       ...t,
       forSale: t.forSale.map((s) => ({ ...s })),
       wantedItems: t.wantedItems.map((w) => ({ ...w })),
+    })),
+    npcFactions: (state.npcFactions ?? []).map((f) => ({
+      ...f,
+      claimedCoords: f.claimedCoords.map((c) => ({ ...c })),
+      outpost: { ...f.outpost },
+      supplies: f.supplies.map((s) => ({ ...s })),
     })),
     visitedAndScannedSectors,
     logbook: serializedLogbook,
@@ -1506,6 +1519,7 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     scanner: createInitialScannerState(),
     ecology: restoredEcology,
     freeTraders: sanitizeFreeTraders(save.freeTraders, globalSeed, save.galaxyConfig),
+    npcFactions: sanitizeNpcFactions(save.npcFactions, globalSeed, save.galaxyConfig),
     phenomenaState: restoredPhenomenaState,
     lastWarpInterlockEvent: null,
     ambientSurgeWarning: false,

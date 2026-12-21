@@ -19,7 +19,7 @@ import type {
 } from './contracts';
 import type { BioSightingEvent, SectorEcologyState } from './ecology';
 import type { RefineryJob, WarehouseInventory } from './inventory';
-import type { FreeTraderVessel } from './npc';
+import type { FreeTraderVessel, NpcFaction } from './npc';
 import type { PhenomenonSightingEvent, SectorPhenomenaState } from './phenomena';
 import type { LogbookEntry, ScannerRuntimeState } from './scanner';
 import type { SectorData } from './sector';
@@ -180,6 +180,8 @@ export interface UniverseState {
   ecology: SectorEcologyState;
   /** Persistent roaming Free Trader vessels traveling across the frontier galaxy. */
   freeTraders: FreeTraderVessel[];
+  /** Procedurally generated independent NPC enclaves & their claimed territories. */
+  npcFactions: NpcFaction[];
   /** Live dynamic cosmic phenomena, comets, flares, and EM interference state. */
   phenomenaState: SectorPhenomenaState;
   /** Most recent first-time species sighting event for UI/audio feedback. */

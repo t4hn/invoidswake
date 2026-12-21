@@ -41,7 +41,8 @@ import {
   drawStars,
 } from './celestial';
 import { drawSpaceborneEcosystem } from './ecology';
-import { drawFreeTraders } from './npc';
+import { drawFreeTraders, drawNpcFactionOutpost } from './npc';
+import { getNpcCapitalFactionAt } from '../simulation/npcFactions';
 import { drawMiningBeam, drawMiningPickupReadouts } from './mining';
 import { drawFrontierOutpost, drawOrbitalOutpost } from './outpost';
 import {
@@ -484,6 +485,28 @@ export function renderUniverse(
     cssWidth,
     cssHeight,
   );
+
+  const npcCapitalFaction = getNpcCapitalFactionAt(
+    state.npcFactions,
+    state.currentGridX,
+    state.currentGridY,
+  );
+  if (npcCapitalFaction) {
+    drawNpcFactionOutpost(
+      ctx,
+      npcCapitalFaction,
+      sector,
+      state.ship.x,
+      state.ship.y,
+      state.worldTime,
+      zoom,
+      camX,
+      camY,
+      cssWidth,
+      cssHeight,
+      showFlightLabels,
+    );
+  }
 
   if (state.freeTraders && state.freeTraders.length > 0) {
     drawFreeTraders(

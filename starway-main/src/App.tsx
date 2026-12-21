@@ -26,8 +26,11 @@ import { useStationActions } from './hooks/useStationActions';
 import { useToast } from './hooks/useToast';
 import {
   buyFromFreeTrader,
+  buyFromNpcOutpost,
   formatCredits,
+  repairShipAtNpcOutpost,
   sellToFreeTrader,
+  sellToNpcOutpost,
 } from './simulation/engine';
 import {
   adminAdvanceWorldTime,
@@ -97,6 +100,11 @@ const CargoModal = lazy(() =>
 const FreeTraderModal = lazy(() =>
   import('./components/FreeTraderModal').then((m) => ({
     default: m.FreeTraderModal,
+  })),
+);
+const NpcOutpostModal = lazy(() =>
+  import('./components/NpcOutpostModal').then((m) => ({
+    default: m.NpcOutpostModal,
   })),
 );
 const LogbookModal = lazy(() =>
@@ -180,6 +188,12 @@ export default function App() {
   const [adminConsoleOpen, setAdminConsoleOpen] = useState<boolean>(false);
   const [hailedTraderId, setHailedTraderId] = useState<string | null>(null);
   const [freeTraderFeedback, setFreeTraderFeedback] = useState<string | null>(
+    null,
+  );
+  const [hailedNpcFactionId, setHailedNpcFactionId] = useState<string | null>(
+    null,
+  );
+  const [npcOutpostFeedback, setNpcOutpostFeedback] = useState<string | null>(
     null,
   );
   const [activeWaypoint, setActiveWaypoint] =
@@ -1222,6 +1236,93 @@ export default function App() {
     [scheduleAutoSave],
   );
 
+  const handleHailNpcOutpost = useCallback((factionId: string) => {
+    spaceAudio.playUiTick();
+    setNpcOutpostFeedback(null);
+    setOverlaySnapshot(universeRef.current);
+    setHailedNpcFactionId(factionId);
+  }, []);
+
+  const handleNpcOutpostRepair = useCallback(
+    (factionId: string) => {
+      const { nextState, repaired, cost } = repairShipAtNpcOutpost(
+        universeRef.current,
+        factionId,
+      );
+      if (!repaired) {
+        setNpcOutpostFeedback(
+          cost > universeRef.current.credits
+            ? 'Insufficient credits for hull repair.'
+            : 'Hull is already at full integrity.',
+        );
+        return;
+      }
+      universeRef.current = nextState;
+      setOverlaySnapshot(nextState);
+      setCockpit(buildCockpitSnapshot(nextState));
+      spaceAudio.playUiTick();
+      setNpcOutpostFeedback(
+        `Hull & shields restored to 100% for ${formatCredits(cost)}.`,
+      );
+      scheduleAutoSave(nextState);
+    },
+    [scheduleAutoSave],
+  );
+
+  const handleBuyFromNpcOutpost = useCallback(
+    (factionId: string, itemId: string, quantity: number) => {
+      const { nextState, result } = buyFromNpcOutpost(
+        universeRef.current,
+        factionId,
+        itemId,
+        quantity,
+      );
+      if (!result.success) {
+        setNpcOutpostFeedback(
+          result.reason === 'INSUFFICIENT_CREDITS'
+            ? 'Insufficient credits.'
+            : result.reason === 'CARGO_FULL'
+              ? 'Not enough free cargo hold space.'
+              : 'Item unavailable.',
+        );
+        return;
+      }
+      universeRef.current = nextState;
+      setOverlaySnapshot(nextState);
+      setCockpit(buildCockpitSnapshot(nextState));
+      spaceAudio.playUiTick();
+      setNpcOutpostFeedback(
+        `Purchased ${result.quantity}× ${itemId.replace(/_/g, ' ')} for ${formatCredits(Math.abs(result.creditsDelta))}.`,
+      );
+      scheduleAutoSave(nextState);
+    },
+    [scheduleAutoSave],
+  );
+
+  const handleSellToNpcOutpost = useCallback(
+    (factionId: string, itemId: string, quantity: number) => {
+      const { nextState, result } = sellToNpcOutpost(
+        universeRef.current,
+        factionId,
+        itemId,
+        quantity,
+      );
+      if (!result.success) {
+        setNpcOutpostFeedback('Unable to complete sale.');
+        return;
+      }
+      universeRef.current = nextState;
+      setOverlaySnapshot(nextState);
+      setCockpit(buildCockpitSnapshot(nextState));
+      spaceAudio.playUiTick();
+      setNpcOutpostFeedback(
+        `Sold ${result.quantity}× ${itemId.replace(/_/g, ' ')} for +${formatCredits(result.creditsDelta)}.`,
+      );
+      scheduleAutoSave(nextState);
+    },
+    [scheduleAutoSave],
+  );
+
   const anyOverlayOpen =
     mapOpen ||
     systemMapOpen ||
@@ -1232,7 +1333,8 @@ export default function App() {
     cargoOpen ||
     galaxyModalOpen ||
     adminConsoleOpen ||
-    hailedTraderId !== null;
+    hailedTraderId !== null ||
+    hailedNpcFactionId !== null;
 
   const titleActiveShip = getActiveOwnedShip(
     overlaySnapshot.hangarShips,
@@ -1306,6 +1408,7 @@ export default function App() {
             onOpenCargo={handleOpenCargoFromDrawer}
             onTriggerScan={handleTriggerScan}
             onHailFreeTrader={handleHailFreeTrader}
+            onHailNpcOutpost={handleHailNpcOutpost}
           />
 
           {/* Mobile-First Cockpit Touch Controls & Keyboard Bridge */}
@@ -1433,6 +1536,24 @@ export default function App() {
                 }}
                 onBuyItem={handleBuyFromFreeTrader}
                 onSellItem={handleSellToFreeTrader}
+              />
+            )}
+
+            {/* Independent NPC Enclave Outpost Console */}
+            {hailedNpcFactionId && (
+              <NpcOutpostModal
+                isOpen={Boolean(hailedNpcFactionId)}
+                factionId={hailedNpcFactionId}
+                state={overlaySnapshot}
+                feedbackMessage={npcOutpostFeedback}
+                onClose={() => {
+                  spaceAudio.playUiTick();
+                  setHailedNpcFactionId(null);
+                  setNpcOutpostFeedback(null);
+                }}
+                onRepairHull={handleNpcOutpostRepair}
+                onBuySupply={handleBuyFromNpcOutpost}
+                onSellCargo={handleSellToNpcOutpost}
               />
             )}
 

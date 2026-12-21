@@ -1,6 +1,11 @@
 import React, { RefObject } from 'react';
 import { CheckCircle2, ClipboardList, Cpu, Flame, Navigation, Package, Radar, Radio, Sparkles, X, Zap } from 'lucide-react';
-import type { ActiveSalvageFuseHud, HailableFreeTraderHud, TrackedContractHud } from '../hooks/cockpitSnapshot';
+import type {
+  ActiveSalvageFuseHud,
+  HailableFreeTraderHud,
+  HailableNpcOutpostHud,
+  TrackedContractHud,
+} from '../hooks/cockpitSnapshot';
 import { ToastMessage } from '../hooks/useToast';
 import { formatDamageCauseLabel } from '../simulation/engine';
 import { formatHazardProfileLabel } from '../simulation/hazards';
@@ -44,6 +49,7 @@ export interface FlightHudCockpitSlice {
   activeSalvageFuse: ActiveSalvageFuseHud | null;
   trackedContract: TrackedContractHud | null;
   hailableTrader: HailableFreeTraderHud | null;
+  hailableNpcOutpost: HailableNpcOutpostHud | null;
 }
 
 export interface FlightHudOverlaysProps {
@@ -61,6 +67,7 @@ export interface FlightHudOverlaysProps {
   onOpenCargo: () => void;
   onTriggerScan: () => void;
   onHailFreeTrader: (traderId: string) => void;
+  onHailNpcOutpost: (factionId: string) => void;
 }
 
 export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
@@ -79,6 +86,7 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
     onOpenCargo,
     onTriggerScan,
     onHailFreeTrader,
+    onHailNpcOutpost,
   }) => {
     const showFallbackHealth =
       !radarEnabled &&
@@ -116,6 +124,35 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
             <Zap className="w-3.5 h-3.5 text-amber-300 shrink-0" />
             INCOMING {formatHazardProfileLabel(cockpit.sectorHazardProfile).toUpperCase()} SURGE
           </div>
+        );
+      }
+
+      if (cockpit.miningExtractionStatus === 'TERRITORY_RESTRICTED') {
+        return (
+          <div className="px-2.5 py-1 rounded-md border border-rose-400/70 bg-[#260913]/90 font-mono text-[10px] sm:text-[11px] text-rose-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap shadow-md">
+            <Zap className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+            MINING RESTRICTED · SOVEREIGN TERRITORY
+          </div>
+        );
+      }
+
+      if (cockpit.hailableNpcOutpost) {
+        const op = cockpit.hailableNpcOutpost;
+        return (
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => onHailNpcOutpost(op.factionId)}
+            aria-label={`Hail ${op.stationName}`}
+            className="pointer-events-auto px-3 py-1 rounded-md border bg-[#091224]/92 hover:bg-[#101E38]/95 font-mono text-[10px] sm:text-[11px] tracking-wide flex items-center gap-1.5 whitespace-nowrap shadow-md transition-colors cursor-pointer"
+            style={{
+              borderColor: `${op.colorHex}B0`,
+              color: op.colorHex,
+            }}
+          >
+            <Radio className="w-3.5 h-3.5 shrink-0 animate-pulse" />
+            HAIL OUTPOST · {op.stationName.toUpperCase()}
+          </button>
         );
       }
 

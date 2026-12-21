@@ -1,5 +1,6 @@
 import {
   getNearestHailableFreeTrader,
+  getNearestHailableNpcOutpost,
   getPinnedOrFirstActiveContract,
   getRouteGuidance,
 } from '../simulation/engine';
@@ -40,6 +41,14 @@ export interface HailableFreeTraderHud {
   id: string;
   callsign: string;
   shipName: string;
+  distance: number;
+}
+
+export interface HailableNpcOutpostHud {
+  factionId: string;
+  factionName: string;
+  stationName: string;
+  colorHex: string;
   distance: number;
 }
 
@@ -86,6 +95,7 @@ export interface CockpitSnapshot {
   readyContractsCount: number;
   unresolvedLeadsCount: number;
   hailableTrader: HailableFreeTraderHud | null;
+  hailableNpcOutpost: HailableNpcOutpostHud | null;
 }
 
 export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
@@ -105,6 +115,7 @@ export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
         )
       : null;
   const nearestTrader = getNearestHailableFreeTrader(state);
+  const nearestNpcOutpost = getNearestHailableNpcOutpost(state);
   return {
     cruiseActive: state.ship.cruiseActive,
     cruiseToggled: state.ship.cruiseToggled,
@@ -175,6 +186,15 @@ export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
           callsign: nearestTrader.trader.callsign,
           shipName: nearestTrader.trader.shipName,
           distance: Math.round(nearestTrader.distance),
+        }
+      : null,
+    hailableNpcOutpost: nearestNpcOutpost
+      ? {
+          factionId: nearestNpcOutpost.faction.id,
+          factionName: nearestNpcOutpost.faction.name,
+          stationName: nearestNpcOutpost.faction.outpost.stationName,
+          colorHex: nearestNpcOutpost.faction.colorHex,
+          distance: Math.round(nearestNpcOutpost.distance),
         }
       : null,
   };
@@ -258,6 +278,18 @@ function areHailableTradersEqual(
   );
 }
 
+function areHailableNpcOutpostsEqual(
+  a: HailableNpcOutpostHud | null,
+  b: HailableNpcOutpostHud | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.factionId === b.factionId &&
+    Math.abs(a.distance - b.distance) < 25
+  );
+}
+
 export function reconcileCockpitSnapshot(
   prev: CockpitSnapshot,
   next: CockpitSnapshot,
@@ -289,6 +321,12 @@ export function reconcileCockpitSnapshot(
   )
     ? prev.hailableTrader
     : next.hailableTrader;
+  const hailableNpcOutpost = areHailableNpcOutpostsEqual(
+    prev.hailableNpcOutpost,
+    next.hailableNpcOutpost,
+  )
+    ? prev.hailableNpcOutpost
+    : next.hailableNpcOutpost;
 
   if (
     prev.cruiseActive === next.cruiseActive &&
@@ -330,7 +368,8 @@ export function reconcileCockpitSnapshot(
     routeGuidance === prev.routeGuidance &&
     activeSalvageFuse === prev.activeSalvageFuse &&
     trackedContract === prev.trackedContract &&
-    hailableTrader === prev.hailableTrader
+    hailableTrader === prev.hailableTrader &&
+    hailableNpcOutpost === prev.hailableNpcOutpost
   ) {
     return prev;
   }
@@ -342,5 +381,6 @@ export function reconcileCockpitSnapshot(
     activeSalvageFuse,
     trackedContract,
     hailableTrader,
+    hailableNpcOutpost,
   };
 }

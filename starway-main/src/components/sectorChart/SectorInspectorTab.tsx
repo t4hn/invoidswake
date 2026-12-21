@@ -12,6 +12,7 @@ import {
   formatHazardProfileLabel,
   getHazardClassColor,
 } from '../../simulation/hazards';
+import { getNpcFactionClaimAt } from '../../simulation/npcFactions';
 import { getInventoryItemDef } from '../../simulation/inventory';
 import {
   formatArchetypeLabel,
@@ -109,6 +110,31 @@ export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
                 {formatHazardProfileLabel(selectedSector.hazardProfile)}
               </span>
             )}
+            {(() => {
+              const npcOwner = getNpcFactionClaimAt(
+                state.npcFactions,
+                selectedCoords.x,
+                selectedCoords.y,
+              );
+              if (!npcOwner) return null;
+              const isCap =
+                npcOwner.capitalQ === selectedCoords.x &&
+                npcOwner.capitalR === selectedCoords.y;
+              return (
+                <span
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[10.5px] font-medium uppercase tracking-wider"
+                  style={{
+                    borderColor: `${npcOwner.colorHex}77`,
+                    backgroundColor: `rgba(${npcOwner.colorRgb}, 0.16)`,
+                    color: npcOwner.colorHex,
+                  }}
+                >
+                  <Flag className="w-3 h-3 shrink-0" />
+                  {npcOwner.name}
+                  {isCap ? ` · ${npcOwner.outpost.stationName}` : ' · Claimed'}
+                </span>
+              );
+            })()}
             {state.freeTraders
               ?.filter(
                 (t) =>

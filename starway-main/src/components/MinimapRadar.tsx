@@ -9,6 +9,10 @@ import {
   resolveActiveSectorOutpost,
 } from '../simulation/engine';
 import {
+  getNpcCapitalFactionAt,
+  getNpcOutpostPosition,
+} from '../simulation/npcFactions';
+import {
   getSalvagePoiStatus,
   isSalvagePoiKind,
 } from '../simulation/salvageCatalog';
@@ -301,6 +305,38 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = React.memo(({
             ctx.fillRect(-2.4, -2.4, 4.8, 4.8);
             ctx.restore();
           }
+        }
+
+        // NPC Enclave Capital Outpost blip in current sector
+        const npcCapFaction = getNpcCapitalFactionAt(
+          state.npcFactions,
+          state.currentGridX,
+          state.currentGridY,
+        );
+        if (npcCapFaction) {
+          const opPos = getNpcOutpostPosition(
+            npcCapFaction,
+            sector,
+            state.worldTime,
+          );
+          const dx = (opPos.x - sx0) * scale;
+          const dy = (opPos.y - sy0) * scale;
+          const distSq = dx * dx + dy * dy;
+          let px = dx;
+          let py = dy;
+          if (distSq > maxR * maxR) {
+            const d = Math.sqrt(distSq);
+            px = (dx / d) * (maxR - 2);
+            py = (dy / d) * (maxR - 2);
+          }
+          ctx.save();
+          ctx.translate(half + px, half + py);
+          ctx.strokeStyle = npcCapFaction.colorHex;
+          ctx.lineWidth = 1.4;
+          ctx.strokeRect(-3.6, -3.6, 7.2, 7.2);
+          ctx.fillStyle = npcCapFaction.colorHex;
+          ctx.fillRect(-1.8, -1.8, 3.6, 3.6);
+          ctx.restore();
         }
 
         // Free Trader NPC contacts in the current sector (gold/emerald pulsing diamond)

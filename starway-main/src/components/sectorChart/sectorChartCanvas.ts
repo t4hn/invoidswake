@@ -635,6 +635,120 @@ export function renderSectorChartCanvas({
       ctx.restore();
     }
 
+    // Merged Stellaris-style Outer Territory Borders for Independent NPC Enclaves (fog-of-war aware)
+    if (state.npcFactions && state.npcFactions.length > 0) {
+      const borderR = hexR - gap * 0.35;
+      const bHr = borderR * 0.5;
+      const bAp = borderR * SQRT3 * 0.5;
+      const neighborOffsets: ReadonlyArray<readonly [number, number]> = [
+        [1, 0],
+        [0, 1],
+        [-1, 1],
+        [-1, 0],
+        [0, -1],
+        [1, -1],
+      ];
+
+      for (const faction of state.npcFactions) {
+        const factionKeySet = new Set(
+          faction.claimedCoords.map((c) => `${c.q},${c.r}`),
+        );
+        const visibleCells: Array<{
+          q: number;
+          r: number;
+          midX: number;
+          midY: number;
+          isCapital: boolean;
+        }> = [];
+
+        for (const coord of faction.claimedCoords) {
+          const disc = getDiscoveryState(state.discovery, coord.q, coord.r);
+          if (disc !== 'VISITED' && disc !== 'SCANNED') continue;
+          const plane = axialToHexPlane(coord.q, coord.r);
+          const midX = halfW + (plane.x - cx) * hexR;
+          const midY = halfH + (plane.y - cy) * hexR;
+          if (
+            midX < -hexR * 2 ||
+            midX > width + hexR * 2 ||
+            midY < -hexR * 2 ||
+            midY > height + hexR * 2
+          ) {
+            continue;
+          }
+          visibleCells.push({
+            q: coord.q,
+            r: coord.r,
+            midX,
+            midY,
+            isCapital:
+              coord.q === faction.capitalQ && coord.r === faction.capitalR,
+          });
+        }
+
+        if (visibleCells.length === 0) continue;
+
+        ctx.save();
+        // Translucent faction territory fill
+        for (const cell of visibleCells) {
+          traceFlatTopHex(cell.midX, cell.midY, Math.max(2, drawR - 0.5));
+          ctx.fillStyle = `rgba(${faction.colorRgb}, 0.13)`;
+          ctx.fill();
+        }
+
+        // Merged outer border pass
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        for (const cell of visibleCells) {
+          const verts: ReadonlyArray<readonly [number, number]> = [
+            [cell.midX + borderR, cell.midY],
+            [cell.midX + bHr, cell.midY + bAp],
+            [cell.midX - bHr, cell.midY + bAp],
+            [cell.midX - borderR, cell.midY],
+            [cell.midX - bHr, cell.midY - bAp],
+            [cell.midX + bHr, cell.midY - bAp],
+          ];
+          for (let e = 0; e < 6; e++) {
+            const [dq, dr] = neighborOffsets[e];
+            if (factionKeySet.has(`${cell.q + dq},${cell.r + dr}`)) continue;
+            const vA = verts[e];
+            const vB = verts[(e + 1) % 6];
+            ctx.moveTo(vA[0], vA[1]);
+            ctx.lineTo(vB[0], vB[1]);
+          }
+        }
+        ctx.strokeStyle = `rgba(${faction.colorRgb}, 0.3)`;
+        ctx.lineWidth = Math.max(3.5, Math.min(6, hexR * 0.2));
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(${faction.colorRgb}, 0.9)`;
+        ctx.lineWidth = Math.max(1.5, Math.min(2.5, hexR * 0.085));
+        ctx.stroke();
+
+        // Capital outpost square pip
+        const capCell = visibleCells.find((c) => c.isCapital);
+        if (capCell && hexR >= 10) {
+          const sz = Math.max(3, Math.min(5, hexR * 0.16));
+          ctx.fillStyle = faction.colorHex;
+          ctx.strokeStyle = '#04070F';
+          ctx.lineWidth = 1;
+          ctx.fillRect(
+            capCell.midX - sz,
+            capCell.midY - drawR * 0.48 - sz,
+            sz * 2,
+            sz * 2,
+          );
+          ctx.strokeRect(
+            capCell.midX - sz,
+            capCell.midY - drawR * 0.48 - sz,
+            sz * 2,
+            sz * 2,
+          );
+        }
+        ctx.restore();
+      }
+    }
+
     // Active Multi-Sector Galactic Route polyline & hop nodes
     if (state.galacticRoute && state.galacticRoute.steps.length >= 2) {
       const steps = state.galacticRoute.steps;

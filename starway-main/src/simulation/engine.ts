@@ -134,6 +134,18 @@ import {
   tickFreeTraders,
 } from './freeTraders';
 import {
+  buyFromNpcOutpost,
+  createInitialNpcFactions,
+  getNearestHailableNpcOutpost,
+  getNpcCapitalFactionAt,
+  getNpcFactionClaimAt,
+  getNpcOutpostPosition,
+  getNpcOutpostRepairQuote,
+  isSectorClaimedByNpc,
+  repairShipAtNpcOutpost,
+  sellToNpcOutpost,
+} from './npcFactions';
+import {
   createInitialObservatoryState,
   createInitialStationColors,
   createInitialStationDecks,
@@ -535,6 +547,7 @@ export function createUniverseState(
     scanner: createInitialScannerState(),
     ecology: startEcology,
     freeTraders: createInitialFreeTraders(globalSeed, galaxyConfig),
+    npcFactions: createInitialNpcFactions(globalSeed, galaxyConfig),
     phenomenaState: startPhenomena,
     lastBioSightingEvent: null,
     lastPhenomenonSightingEvent: null,
@@ -1948,6 +1961,20 @@ export function updateSimulation(
     rawMiningBeam.hasImpact &&
     rawMiningBeam.targetId
   ) {
+    const npcTerritoryOwner = getNpcFactionClaimAt(
+      state.npcFactions,
+      currentGridX,
+      currentGridY,
+    );
+    if (npcTerritoryOwner) {
+      nextMiningBeam = {
+        ...rawMiningBeam,
+        extractionProgress: 0,
+        extractionStatus: 'TERRITORY_RESTRICTED',
+        lockedTargetCyclesRemaining: null,
+        lockedTargetMaxCycles: null,
+      };
+    } else {
     const resolved = resolveMiningTargetInfo(
       currentBeamSector,
       rawMiningBeam.targetId,
@@ -2157,6 +2184,7 @@ export function updateSimulation(
           lockedTargetMaxCycles: resolved.maxCycles,
         };
       }
+    }
     }
   }
 
@@ -2615,6 +2643,7 @@ export function updateSimulation(
     scanner: nextScannerState,
     ecology,
     freeTraders,
+    npcFactions: state.npcFactions ?? [],
     phenomenaState,
     lastBioSightingEvent,
     lastPhenomenonSightingEvent,
@@ -2685,10 +2714,19 @@ export function updateSimulation(
 
 export {
   buyFromFreeTrader,
+  buyFromNpcOutpost,
   getFreeTradersInSector,
   getNearestHailableFreeTrader,
+  getNearestHailableNpcOutpost,
+  getNpcCapitalFactionAt,
+  getNpcFactionClaimAt,
+  getNpcOutpostPosition,
+  getNpcOutpostRepairQuote,
   getTraderSellPriceForItem,
+  isSectorClaimedByNpc,
+  repairShipAtNpcOutpost,
   sellToFreeTrader,
+  sellToNpcOutpost,
 };
 
 

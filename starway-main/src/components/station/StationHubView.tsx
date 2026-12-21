@@ -785,11 +785,11 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
             Orbital Deck Directory · {stationLabel} · {unlockedIds.length}/
             {orderedIds.length} Decks Online
           </div>
-          <p className="text-xs text-slate-300 mt-0.5">
-            {editMode
-              ? 'Drag decks or use arrows to reorder your tower, and customize station trim & deck colors below.'
-              : 'Enter operational decks, upgrade them to Mk III, or construct new decks below.'}
-          </p>
+          {editMode && (
+            <p className="text-xs text-slate-300 mt-0.5">
+              Drag decks or use arrows to reorder your tower, and customize station trim &amp; deck colors below.
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">

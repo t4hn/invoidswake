@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Anchor,
   ChevronLeft,
   Coins,
   Compass,
@@ -8,6 +7,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import homeStationIconSrc from '../../assets/deck-icons/home-station.webp';
 import {
   CrewAssignableDeckId,
   PowerGridTargetId,
@@ -277,7 +277,7 @@ export const StationModal: React.FC<StationModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-5xl max-h-[92vh] rounded-2xl border border-slate-700/80 bg-ui-base shadow-[0_24px_80px_rgba(0,0,0,0.75)] flex flex-col overflow-hidden">
+      <div className="w-full max-w-5xl max-h-full sm:max-h-[92dvh] rounded-2xl border border-slate-700/80 bg-ui-base shadow-[0_24px_80px_rgba(0,0,0,0.75)] flex flex-col overflow-hidden">
         {/* Top Station Header */}
         <header className="px-4 sm:px-5 py-3.5 border-b border-slate-800/90 bg-ui-header/95 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -291,8 +291,12 @@ export const StationModal: React.FC<StationModalProps> = ({
                 Decks
               </button>
             ) : (
-              <div className="w-9 h-9 rounded-xl border border-amber-500/40 bg-amber-950/50 text-amber-300 flex items-center justify-center shrink-0">
-                <Anchor className="w-4 h-4" />
+              <div className="w-9 h-9 rounded-xl border border-amber-500/40 bg-slate-950 overflow-hidden flex items-center justify-center shrink-0">
+                <img
+                  src={homeStationIconSrc}
+                  alt=""
+                  className="w-full h-full object-cover"
+                />
               </div>
             )}
 

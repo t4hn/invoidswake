@@ -1,4 +1,5 @@
 import {
+  HostileShip,
   SectorData,
   ShipWeaponRuntimeState,
   ShipWeaponSpec,
@@ -6,6 +7,7 @@ import {
   WeaponMountMode,
   WeaponProjectile,
 } from '../types/universe';
+import { normalizeAngleDiff } from './mining';
 import {
   getAsteroidTransform,
   getMoonPosition,
@@ -16,6 +18,7 @@ export const MAX_ACTIVE_WEAPON_PROJECTILES = 96;
 export const MAX_ACTIVE_WEAPON_IMPACTS = 40;
 export const WEAPON_OVERHEAT_RECOVERY_THRESHOLD = 0.35;
 export const WEAPON_IMPACT_EFFECT_DURATION = 0.28;
+export const WEAPON_GIMBAL_HALF_ARC_RAD = (22 * Math.PI) / 180;
 
 export function createIdleWeaponRuntimeState(): ShipWeaponRuntimeState {
   return {
@@ -25,6 +28,8 @@ export function createIdleWeaponRuntimeState(): ShipWeaponRuntimeState {
     overheated: false,
     muzzleFlash: 0,
     salvoIndex: 0,
+    lockedTargetId: null,
+    aimAngle: 0,
   };
 }
 
@@ -52,6 +57,7 @@ export interface StepShipWeaponsParams {
   runtime: ShipWeaponRuntimeState | undefined;
   projectiles: readonly WeaponProjectile[] | undefined;
   impacts: readonly WeaponImpactEffect[] | undefined;
+  hostiles?: readonly HostileShip[];
   sector: SectorData;
   worldTime: number;
   shipX: number;
@@ -204,15 +210,59 @@ export function stepShipWeapons(
     ...(params.projectiles ?? []),
   ];
 
+  // Resolve gimbal / turret target tracking against live hostiles
+  let aimAngle = shipAngle;
+  let lockedTargetId: string | null = null;
+  const hostiles = params.hostiles;
+  if (
+    !isDocked &&
+    !isDestroyed &&
+    hostiles &&
+    hostiles.length > 0 &&
+    weaponSpec.mountMode !== 'FORWARD_FIXED'
+  ) {
+    let bestTarget: HostileShip | null = null;
+    let bestDist = weaponSpec.projectileRange * 1.05;
+    for (let i = 0; i < hostiles.length; i++) {
+      const h = hostiles[i];
+      if (h.hull <= 0) continue;
+      const dx = h.x - shipX;
+      const dy = h.y - shipY;
+      const dist = Math.hypot(dx, dy);
+      if (dist > bestDist) continue;
+      const bearing = Math.atan2(dy, dx);
+      if (weaponSpec.mountMode === 'FORWARD_GIMBAL') {
+        if (Math.abs(normalizeAngleDiff(bearing, shipAngle)) > WEAPON_GIMBAL_HALF_ARC_RAD) {
+          continue;
+        }
+      }
+      bestDist = dist;
+      bestTarget = h;
+    }
+
+    if (bestTarget) {
+      lockedTargetId = bestTarget.id;
+      const leadT = Math.min(
+        0.55,
+        bestDist / Math.max(250, weaponSpec.projectileSpeed),
+      );
+      const leadX = bestTarget.x + bestTarget.vx * leadT * 0.7;
+      const leadY = bestTarget.y + bestTarget.vy * leadT * 0.7;
+      aimAngle = Math.atan2(leadY - shipY, leadX - shipX);
+    }
+  }
+
   // Trigger volley from hardpoints
   if (canFire && !overheated && cooldown <= 0) {
-    const cosA = Math.cos(shipAngle);
-    const sinA = Math.sin(shipAngle);
-    const forwardShipSpeed = Math.max(0, shipVx * cosA + shipVy * sinA);
-    const lateralShipSpeed = -shipVx * sinA + shipVy * cosA;
+    const shipCos = Math.cos(shipAngle);
+    const shipSin = Math.sin(shipAngle);
+    const aimCos = Math.cos(aimAngle);
+    const aimSin = Math.sin(aimAngle);
+    const forwardShipSpeed = Math.max(0, shipVx * aimCos + shipVy * aimSin);
+    const lateralShipSpeed = -shipVx * aimSin + shipVy * aimCos;
     const muzzleSpeed = weaponSpec.projectileSpeed + forwardShipSpeed;
-    const vx = cosA * muzzleSpeed - sinA * lateralShipSpeed * 0.22;
-    const vy = sinA * muzzleSpeed + cosA * lateralShipSpeed * 0.22;
+    const vx = aimCos * muzzleSpeed - aimSin * lateralShipSpeed * 0.22;
+    const vy = aimSin * muzzleSpeed + aimCos * lateralShipSpeed * 0.22;
     const maxAge =
       weaponSpec.projectileRange / Math.max(100, weaponSpec.projectileSpeed);
 
@@ -223,8 +273,8 @@ export function stepShipWeapons(
 
     for (let h = 0; h < hardpoints.length; h++) {
       const hp = hardpoints[h];
-      const wx = shipX + hp.x * cosA - hp.y * sinA;
-      const wy = shipY + hp.x * sinA + hp.y * cosA;
+      const wx = shipX + hp.x * shipCos - hp.y * shipSin;
+      const wy = shipY + hp.x * shipSin + hp.y * shipCos;
       eventId += 1;
       workingProjectiles.push({
         id: eventId,
@@ -234,7 +284,7 @@ export function stepShipWeapons(
         y: wy,
         vx,
         vy,
-        angle: shipAngle,
+        angle: aimAngle,
         damage: weaponSpec.damagePerShot,
         shieldMultiplier: weaponSpec.shieldMultiplier,
         hullMultiplier: weaponSpec.hullMultiplier,
@@ -325,6 +375,8 @@ export function stepShipWeapons(
       overheated,
       muzzleFlash,
       salvoIndex,
+      lockedTargetId,
+      aimAngle,
     },
     nextProjectiles:
       nextProjectiles.length > MAX_ACTIVE_WEAPON_PROJECTILES

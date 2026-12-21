@@ -88,6 +88,8 @@ export function formatDamageCauseLabel(cause: ShipDamageCause): string {
       return 'Derelict Core Detonation';
     case 'RADIATION_SURGE':
       return 'Sector Environmental Surge';
+    case 'HOSTILE_FIRE':
+      return 'Hostile Weapons Fire';
   }
 }
 
@@ -527,6 +529,7 @@ export function respawnShipAtHomeBase(state: UniverseState): UniverseState {
     miningPickups: [],
     weaponProjectiles: sectorChanged ? [] : (state.weaponProjectiles ?? []),
     weaponImpacts: sectorChanged ? [] : (state.weaponImpacts ?? []),
+    hostiles: sectorChanged ? [] : (state.hostiles ?? []),
     particles: [],
     particleAccumulator: 0,
     cameraShake: 0,

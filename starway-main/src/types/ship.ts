@@ -38,7 +38,8 @@ export type ShipDamageCause =
   | 'PULSAR_BEAM'
   | 'BLACK_HOLE'
   | 'DERELICT_DETONATION'
-  | 'RADIATION_SURGE';
+  | 'RADIATION_SURGE'
+  | 'HOSTILE_FIRE';
 
 export type ShipHazardRating = 1 | 2 | 3;
 
@@ -206,6 +207,10 @@ export interface ShipWeaponRuntimeState {
   muzzleFlash: number;
   /** Monotonic salvo counter for visual variation / alternating effects. */
   salvoIndex: number;
+  /** ID of the hostile target currently tracked by a gimbal or turret mount, if any. */
+  lockedTargetId?: string | null;
+  /** Active world-space aim angle in radians (matches ship.angle when forward-fixed or unlocked). */
+  aimAngle?: number;
 }
 
 export type ShipUpgrades = Partial<Record<ShipUpgradeSlotId, number>>;

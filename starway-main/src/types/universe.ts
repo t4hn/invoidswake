@@ -18,6 +18,7 @@ import type {
   SurveyContract,
 } from './contracts';
 import type { BioSightingEvent, SectorEcologyState } from './ecology';
+import type { HostileDestroyedEvent, HostileShip } from './hostiles';
 import type { RefineryJob, WarehouseInventory } from './inventory';
 import type {
   FreeTraderVessel,
@@ -65,6 +66,7 @@ export * from './contracts';
 export * from './inventory';
 export * from './scanner';
 export * from './ecology';
+export * from './hostiles';
 export * from './npc';
 export * from './phenomena';
 export * from './sector';
@@ -193,6 +195,16 @@ export interface UniverseState {
   playerSystemVessels: LocalSystemVessel[];
   /** Live ambient NPC enclave vessels operating in the currently occupied NPC sector. */
   ambientNpcVessels: LocalSystemVessel[];
+  /** Live hostile vessels & derelict defense drones in the currently occupied sector (cleared/regenerated on warp). */
+  hostiles?: HostileShip[];
+  /** Incremented whenever a hostile enters ALERT state for warning audio feedback. */
+  hostileAlertCounter?: number;
+  /** Incremented whenever a hostile fires weapons for distinct enemy SFX. */
+  hostileFireCounter?: number;
+  /** Incremented whenever a hostile is destroyed for explosion SFX. */
+  hostileDestroyedCounter?: number;
+  /** Most recent hostile destruction & bounty event for HUD/toast/autosave hooks. */
+  lastHostileDestroyedEvent?: HostileDestroyedEvent | null;
   /** Live dynamic cosmic phenomena, comets, flares, and EM interference state. */
   phenomenaState: SectorPhenomenaState;
   /** Most recent first-time species sighting event for UI/audio feedback. */

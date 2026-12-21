@@ -364,6 +364,45 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = React.memo(({
           }
         }
 
+        // Hostile contacts in the current sector (crimson triangle; pulsing ring when alerted/engaged)
+        if (state.hostiles && state.hostiles.length > 0) {
+          for (const h of state.hostiles) {
+            const dx = (h.x - sx0) * scale;
+            const dy = (h.y - sy0) * scale;
+            const distSq = dx * dx + dy * dy;
+            const isActiveThreat =
+              h.aiState === 'ALERT' || h.aiState === 'ENGAGE';
+            if (distSq > maxR * maxR && !isActiveThreat) {
+              continue;
+            }
+            let px = dx;
+            let py = dy;
+            if (distSq > maxR * maxR) {
+              const d = Math.sqrt(distSq);
+              px = (dx / d) * (maxR - 2);
+              py = (dy / d) * (maxR - 2);
+            }
+            ctx.save();
+            ctx.translate(half + px, half + py);
+            if (isActiveThreat) {
+              const p = 0.5 + 0.5 * Math.sin(state.worldTime * 8.5);
+              ctx.strokeStyle = `rgba(248, 113, 113, ${(0.45 + p * 0.5).toFixed(2)})`;
+              ctx.lineWidth = 1.25;
+              ctx.beginPath();
+              ctx.arc(0, 0, 4.5 + p * 2.5, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+            ctx.fillStyle = '#EF4444';
+            ctx.beginPath();
+            ctx.moveTo(0, -3.2);
+            ctx.lineTo(2.8, 2.4);
+            ctx.lineTo(-2.8, 2.4);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+
         // Free Trader NPC contacts in the current sector (gold/emerald pulsing diamond)
         if (state.freeTraders && state.freeTraders.length > 0) {
           for (const trader of state.freeTraders) {

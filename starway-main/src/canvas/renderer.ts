@@ -65,6 +65,7 @@ import {
   drawSolarFlares,
 } from './phenomena';
 import { drawExhaustAndShip } from './ship';
+import { drawHostilesLayer } from './hostiles';
 import { drawWeaponsLayer } from './weapons';
 import type { RenderOptions } from './utils';
 
@@ -581,6 +582,16 @@ export function renderUniverse(
   if (!isPureShowcase) {
     ctx.save();
     ctx.globalAlpha = Math.min(1, flightVisibility * 1.5);
+    drawHostilesLayer(
+      ctx,
+      state,
+      zoom,
+      camX,
+      camY,
+      cssWidth,
+      cssHeight,
+      showFlightLabels,
+    );
     drawExhaustAndShip(ctx, state, primaryStarPos, zoom);
     drawWeaponsLayer(ctx, state, zoom);
     if (state.miningPickups.length > 0) {

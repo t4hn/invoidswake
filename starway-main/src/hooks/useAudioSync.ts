@@ -70,6 +70,9 @@ interface EventCursors {
   weaponFire: number;
   weaponImpact: number;
   weaponOverheat: number;
+  hostileAlert: number;
+  hostileFire: number;
+  hostileDestroyedId: number;
   shipDeathId: number;
   refineryCompleted: number;
   shipyardCompleted: number;
@@ -104,6 +107,9 @@ function buildCursorsFromState(state: UniverseState): EventCursors {
     weaponFire: state.weaponFireCounter ?? 0,
     weaponImpact: state.weaponImpactCounter ?? 0,
     weaponOverheat: state.weaponOverheatCounter ?? 0,
+    hostileAlert: state.hostileAlertCounter ?? 0,
+    hostileFire: state.hostileFireCounter ?? 0,
+    hostileDestroyedId: state.lastHostileDestroyedEvent?.id ?? 0,
     shipDeathId: state.lastShipDeathEvent?.id ?? 0,
     refineryCompleted: state.refineryCompletedCounter,
     shipyardCompleted: state.shipyardCompletedCounter,
@@ -224,6 +230,39 @@ export function useAudioSync({
       if (nextWeaponOverheat !== cursors.weaponOverheat) {
         cursors.weaponOverheat = nextWeaponOverheat;
         spaceAudio.playWeaponOverheat();
+      }
+
+      // Hostile combat audio & bounty notifications
+      const nextHostileAlert = nextState.hostileAlertCounter ?? 0;
+      if (nextHostileAlert !== cursors.hostileAlert) {
+        cursors.hostileAlert = nextHostileAlert;
+        spaceAudio.playHostileAlert();
+      }
+      const nextHostileFire = nextState.hostileFireCounter ?? 0;
+      if (nextHostileFire !== cursors.hostileFire) {
+        cursors.hostileFire = nextHostileFire;
+        spaceAudio.playHostileFire();
+      }
+      const destroyedHostile = nextState.lastHostileDestroyedEvent;
+      if (
+        destroyedHostile &&
+        destroyedHostile.id !== cursors.hostileDestroyedId
+      ) {
+        cursors.hostileDestroyedId = destroyedHostile.id;
+        spaceAudio.playHostileDestroyed();
+        setCockpit(buildCockpitSnapshot(nextState));
+        scheduleAutoSave(nextState);
+        const lootPart = destroyedHostile.lootItemName
+          ? ` · Recovered ${destroyedHostile.lootQuantity}× ${destroyedHostile.lootItemName}`
+          : '';
+        showToast(
+          {
+            title: `HOSTILE NEUTRALIZED · ${destroyedHostile.name.toUpperCase()}`,
+            subtitle: `+${formatCredits(destroyedHostile.bountyCredits)} Bounty${lootPart}`,
+            tone: 'info',
+          },
+          3200,
+        );
       }
 
       // Aether Jelly bio-electric shockwave audio feedback

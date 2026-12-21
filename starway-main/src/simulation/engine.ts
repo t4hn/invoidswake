@@ -158,6 +158,10 @@ import {
   tickLocalSystemVessels,
 } from './systemFleet';
 import {
+  createSectorHostiles,
+  stepHostilesSimulation,
+} from './hostiles';
+import {
   createIdleWeaponRuntimeState,
   stepShipWeapons,
 } from './weapons';
@@ -170,6 +174,16 @@ import {
   tickStationBuildJobs,
 } from './stationDecks';
 
+export {
+  createSectorHostiles,
+  getHostileSpec,
+  HOSTILE_ARCHETYPE_CATALOG,
+  isSectorEligibleForRaiders,
+  RAIDER_PATROL_BASE_CHANCE,
+  RAIDER_PATROL_DEEP_CHANCE,
+  SENTINEL_DRONE_POI_CHANCE,
+  stepHostilesSimulation,
+} from './hostiles';
 export {
   createIdleWeaponRuntimeState,
   formatWeaponMountModeLabel,
@@ -573,6 +587,11 @@ export function createUniverseState(
     npcFactions: createInitialNpcFactions(globalSeed, galaxyConfig),
     playerSystemVessels: [],
     ambientNpcVessels: [],
+    hostiles: [],
+    hostileAlertCounter: 0,
+    hostileFireCounter: 0,
+    hostileDestroyedCounter: 0,
+    lastHostileDestroyedEvent: null,
     phenomenaState: startPhenomena,
     lastBioSightingEvent: null,
     lastPhenomenonSightingEvent: null,
@@ -2403,6 +2422,17 @@ export function updateSimulation(
   }
 
   // --- Primary Ship Weapons Simulation (projectiles, capacitor heat, & surface impacts) ---
+  const sectorHostilesBeforeStep = didWarp
+    ? createSectorHostiles({
+        globalSeed: state.globalSeed,
+        sector: currentBeamSector,
+        npcFactions: state.npcFactions,
+        homeBase: state.homeBase,
+        claimedTerritories: state.claimedTerritories,
+        salvageStates,
+      })
+    : (state.hostiles ?? []);
+
   const weaponStep = stepShipWeapons({
     weaponSpec: activeSpec.weapon,
     runtime: didWarp
@@ -2410,10 +2440,12 @@ export function updateSimulation(
           ...(state.ship.weapons ?? createIdleWeaponRuntimeState()),
           firing: false,
           muzzleFlash: 0,
+          lockedTargetId: null,
         }
       : state.ship.weapons,
     projectiles: didWarp ? [] : state.weaponProjectiles,
     impacts: didWarp ? [] : state.weaponImpacts,
+    hostiles: sectorHostilesBeforeStep,
     sector: currentBeamSector,
     worldTime,
     shipX: x,
@@ -2439,6 +2471,48 @@ export function updateSimulation(
   const weaponOverheatCounter =
     (state.weaponOverheatCounter ?? 0) +
     (weaponStep.overheatedTriggered ? 1 : 0);
+
+  // --- Frontier Hostiles AI, Combat Resolution, & Outpost Patrol Interception ---
+  const hostileStep = stepHostilesSimulation({
+    globalSeed: state.globalSeed,
+    sector: currentBeamSector,
+    hostiles: sectorHostilesBeforeStep,
+    projectiles: weaponStep.nextProjectiles,
+    impacts: weaponStep.nextImpacts,
+    particles,
+    hangarShips,
+    activeShipId: state.activeShipId,
+    activeCargoSlots: activeSpec.cargoSlots,
+    playerX: x,
+    playerY: y,
+    playerVx: vx,
+    playerVy: vy,
+    playerCollisionRadius: activeSpec.collisionRadius,
+    isDocked,
+    isDestroyed: false,
+    npcFactions: state.npcFactions,
+    playerSystemVessels: state.playerSystemVessels,
+    worldTime,
+    dt,
+    nextEventId: eventCounter,
+  });
+  eventCounter = hostileStep.nextEventId;
+  hangarShips = hostileStep.nextHangarShips;
+  particles = hostileStep.nextParticles;
+  if (hostileStep.creditsEarned > 0) {
+    credits += hostileStep.creditsEarned;
+  }
+  for (let r = 0; r < hostileStep.pickupReadouts.length; r++) {
+    pushMiningPickup(hostileStep.pickupReadouts[r]);
+  }
+  const hostileAlertCounter =
+    (state.hostileAlertCounter ?? 0) + hostileStep.alertCount;
+  const hostileFireCounter =
+    (state.hostileFireCounter ?? 0) + hostileStep.hostileFireCount;
+  const hostileDestroyedCounter =
+    (state.hostileDestroyedCounter ?? 0) + hostileStep.destroyedCount;
+  const lastHostileDestroyedEvent =
+    hostileStep.lastDestroyedEvent ?? state.lastHostileDestroyedEvent ?? null;
 
   // --- Hull & Shield Survivability, Environmental Hazards, & Shield Regeneration ---
   const maxHull = activeSpec.maxHull;
@@ -2554,6 +2628,20 @@ export function updateSimulation(
       // 7. Derelict / Signal Cache volatile core or armed scuttle detonation
       if (salvageBlastDamage > 0) {
         applyHazardStep(salvageBlastDamage, 'DERELICT_DETONATION', undefined, true);
+      }
+
+      // 7b. Incoming hostile weapon hits
+      for (let hi = 0; hi < hostileStep.playerHits.length; hi++) {
+        const hit = hostileStep.playerHits[hi];
+        applyHazardStep(
+          hit.damage,
+          'HOSTILE_FIRE',
+          {
+            shieldMultiplier: hit.shieldMultiplier,
+            hullMultiplier: hit.hullMultiplier,
+          },
+          true,
+        );
       }
 
       // 8. Class II–III sector ambient environmental surge (radiation / EM / gravity)
@@ -2814,6 +2902,11 @@ export function updateSimulation(
     npcFactions: state.npcFactions ?? [],
     playerSystemVessels: playerFleetTick.vessels,
     ambientNpcVessels,
+    hostiles: hostileStep.nextHostiles,
+    hostileAlertCounter,
+    hostileFireCounter,
+    hostileDestroyedCounter,
+    lastHostileDestroyedEvent,
     phenomenaState,
     lastBioSightingEvent,
     lastPhenomenonSightingEvent,
@@ -2838,8 +2931,8 @@ export function updateSimulation(
     miningNodeDepletedCounter,
     miningCargoFullCounter,
     miningCycleCounter,
-    weaponProjectiles: weaponStep.nextProjectiles,
-    weaponImpacts: weaponStep.nextImpacts,
+    weaponProjectiles: hostileStep.nextProjectiles,
+    weaponImpacts: hostileStep.nextImpacts,
     weaponFireCounter,
     lastFiredWeaponKind,
     weaponImpactCounter,

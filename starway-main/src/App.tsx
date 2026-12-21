@@ -25,6 +25,11 @@ import { useGameOptions } from './hooks/useGameOptions';
 import { useStationActions } from './hooks/useStationActions';
 import { useToast } from './hooks/useToast';
 import {
+  buyFromFreeTrader,
+  formatCredits,
+  sellToFreeTrader,
+} from './simulation/engine';
+import {
   adminAdvanceWorldTime,
   adminApplyTestDamage,
   AdminArchetypeQuery,
@@ -88,6 +93,11 @@ const AppDrawer = lazy(() =>
 );
 const CargoModal = lazy(() =>
   import('./components/CargoModal').then((m) => ({ default: m.CargoModal })),
+);
+const FreeTraderModal = lazy(() =>
+  import('./components/FreeTraderModal').then((m) => ({
+    default: m.FreeTraderModal,
+  })),
 );
 const LogbookModal = lazy(() =>
   import('./components/LogbookModal').then((m) => ({
@@ -168,6 +178,10 @@ export default function App() {
   const [systemMapOpen, setSystemMapOpen] = useState<boolean>(false);
   const [galaxyModalOpen, setGalaxyModalOpen] = useState<boolean>(false);
   const [adminConsoleOpen, setAdminConsoleOpen] = useState<boolean>(false);
+  const [hailedTraderId, setHailedTraderId] = useState<string | null>(null);
+  const [freeTraderFeedback, setFreeTraderFeedback] = useState<string | null>(
+    null,
+  );
   const [activeWaypoint, setActiveWaypoint] =
     useState<NavigationWaypoint | null>(universeRef.current.activeWaypoint);
   const [cockpit, setCockpit] = useState<CockpitSnapshot>(() =>
@@ -1145,6 +1159,69 @@ export default function App() {
     processFrameEvents,
   });
 
+  const handleHailFreeTrader = useCallback((traderId: string) => {
+    spaceAudio.playUiTick();
+    setFreeTraderFeedback(null);
+    setOverlaySnapshot(universeRef.current);
+    setHailedTraderId(traderId);
+  }, []);
+
+  const handleBuyFromFreeTrader = useCallback(
+    (traderId: string, itemId: string, quantity: number) => {
+      const { nextState, result } = buyFromFreeTrader(
+        universeRef.current,
+        traderId,
+        itemId,
+        quantity,
+      );
+      if (!result.success) {
+        setFreeTraderFeedback(
+          result.reason === 'INSUFFICIENT_CREDITS'
+            ? 'Insufficient credits for this purchase.'
+            : result.reason === 'CARGO_FULL'
+              ? 'Not enough free cargo hold space.'
+              : result.reason === 'OUT_OF_RANGE'
+                ? 'Trader drifted out of hail range.'
+                : 'Item unavailable.',
+        );
+        return;
+      }
+      universeRef.current = nextState;
+      setOverlaySnapshot(nextState);
+      setCockpit(buildCockpitSnapshot(nextState));
+      spaceAudio.playUiTick();
+      setFreeTraderFeedback(
+        `Purchased ${result.quantity}× ${itemId.replace(/_/g, ' ')} for ${formatCredits(Math.abs(result.creditsDelta))}.`,
+      );
+      scheduleAutoSave(nextState);
+    },
+    [scheduleAutoSave],
+  );
+
+  const handleSellToFreeTrader = useCallback(
+    (traderId: string, itemId: string, quantity: number) => {
+      const { nextState, result } = sellToFreeTrader(
+        universeRef.current,
+        traderId,
+        itemId,
+        quantity,
+      );
+      if (!result.success) {
+        setFreeTraderFeedback('Unable to complete sale.');
+        return;
+      }
+      universeRef.current = nextState;
+      setOverlaySnapshot(nextState);
+      setCockpit(buildCockpitSnapshot(nextState));
+      spaceAudio.playUiTick();
+      setFreeTraderFeedback(
+        `Sold ${result.quantity}× ${itemId.replace(/_/g, ' ')} for +${formatCredits(result.creditsDelta)}.`,
+      );
+      scheduleAutoSave(nextState);
+    },
+    [scheduleAutoSave],
+  );
+
   const anyOverlayOpen =
     mapOpen ||
     systemMapOpen ||
@@ -1154,7 +1231,8 @@ export default function App() {
     logbookOpen ||
     cargoOpen ||
     galaxyModalOpen ||
-    adminConsoleOpen;
+    adminConsoleOpen ||
+    hailedTraderId !== null;
 
   const titleActiveShip = getActiveOwnedShip(
     overlaySnapshot.hangarShips,
@@ -1227,6 +1305,7 @@ export default function App() {
             onClickTrackedContract={handleClickTrackedContract}
             onOpenCargo={handleOpenCargoFromDrawer}
             onTriggerScan={handleTriggerScan}
+            onHailFreeTrader={handleHailFreeTrader}
           />
 
           {/* Mobile-First Cockpit Touch Controls & Keyboard Bridge */}
@@ -1337,6 +1416,23 @@ export default function App() {
                 }}
                 onJettisonSlot={handleJettisonCargoSlot}
                 onOpenStationStorage={handleOpenStationStorageFromCargo}
+              />
+            )}
+
+            {/* Free Trader Subspace Exchange Modal */}
+            {hailedTraderId && (
+              <FreeTraderModal
+                isOpen={Boolean(hailedTraderId)}
+                traderId={hailedTraderId}
+                state={overlaySnapshot}
+                feedbackMessage={freeTraderFeedback}
+                onClose={() => {
+                  spaceAudio.playUiTick();
+                  setHailedTraderId(null);
+                  setFreeTraderFeedback(null);
+                }}
+                onBuyItem={handleBuyFromFreeTrader}
+                onSellItem={handleSellToFreeTrader}
               />
             )}
 

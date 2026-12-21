@@ -193,6 +193,14 @@ export function renderSectorChartCanvas({
         }
 
         // Hex hairline border
+        const hazardBorder =
+          (disc === 'VISITED' || disc === 'SCANNED') &&
+          sector &&
+          sector.hazardClass >= 2
+            ? sector.hazardClass >= 3
+              ? 'rgba(239, 68, 68, 0.88)'
+              : 'rgba(245, 158, 11, 0.82)'
+            : null;
         const archBorder =
           disc === 'VISITED' &&
           sector &&
@@ -201,15 +209,58 @@ export function renderSectorChartCanvas({
             : null;
         ctx.strokeStyle = isBookmarked
           ? 'rgba(245, 158, 11, 0.72)'
-          : archBorder
-            ? archBorder
-            : disc === 'VISITED'
-              ? 'rgba(71, 85, 105, 0.68)'
-              : disc === 'SCANNED'
-                ? 'rgba(51, 65, 85, 0.52)'
-                : 'rgba(15, 23, 42, 0.78)';
-        ctx.lineWidth = isBookmarked ? 1.35 : archBorder ? 1.15 : 1;
+          : hazardBorder
+            ? hazardBorder
+            : archBorder
+              ? archBorder
+              : disc === 'VISITED'
+                ? 'rgba(71, 85, 105, 0.68)'
+                : disc === 'SCANNED'
+                  ? 'rgba(51, 65, 85, 0.52)'
+                  : 'rgba(15, 23, 42, 0.78)';
+        ctx.lineWidth = hazardBorder
+          ? 1.55
+          : isBookmarked
+            ? 1.35
+            : archBorder
+              ? 1.15
+              : 1;
         ctx.stroke();
+
+        // Compact Class II / III corner badge on zoomed-in hazard hexes
+        if (hazardBorder && sector && hexR >= 22) {
+          ctx.save();
+          ctx.font = `700 ${Math.max(7, Math.min(9.5, hexR * 0.24))}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+          ctx.fillStyle =
+            sector.hazardClass >= 3
+              ? 'rgba(252, 165, 165, 0.95)'
+              : 'rgba(253, 224, 71, 0.95)';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(
+            sector.hazardClass >= 3 ? 'III' : 'II',
+            midX,
+            midY - apothem * 0.66,
+          );
+          ctx.restore();
+        }
+
+        // Pulsing merchant diamond if a Free Trader is in this Visited/Scanned sector
+        if (
+          (disc === 'VISITED' || disc === 'SCANNED') &&
+          state.freeTraders?.some((t) => t.gridX === q && t.gridY === r)
+        ) {
+          ctx.save();
+          ctx.translate(midX + apothem * 0.48, midY - apothem * 0.45);
+          ctx.rotate(Math.PI / 4);
+          ctx.fillStyle = '#FBBF24';
+          ctx.strokeStyle = '#04070F';
+          ctx.lineWidth = 1;
+          const sz = Math.max(2.6, Math.min(4.2, hexR * 0.14));
+          ctx.fillRect(-sz, -sz, sz * 2, sz * 2);
+          ctx.strokeRect(-sz, -sz, sz * 2, sz * 2);
+          ctx.restore();
+        }
 
         // Draw sector contents strictly according to fog of war
         if (disc === 'SCANNED' && sector && sector.stars.length > 0) {

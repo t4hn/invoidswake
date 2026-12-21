@@ -19,6 +19,7 @@ import type {
 } from './contracts';
 import type { BioSightingEvent, SectorEcologyState } from './ecology';
 import type { RefineryJob, WarehouseInventory } from './inventory';
+import type { FreeTraderVessel } from './npc';
 import type { PhenomenonSightingEvent, SectorPhenomenaState } from './phenomena';
 import type { LogbookEntry, ScannerRuntimeState } from './scanner';
 import type { SectorData } from './sector';
@@ -39,6 +40,7 @@ import type {
   ShipyardCompletedEvent,
   ShipyardJob,
   WarpEvent,
+  WarpInterlockBlockEvent,
 } from './ship';
 import type {
   ClaimedTerritory,
@@ -56,6 +58,7 @@ export * from './contracts';
 export * from './inventory';
 export * from './scanner';
 export * from './ecology';
+export * from './npc';
 export * from './phenomena';
 export * from './sector';
 export * from './ship';
@@ -175,6 +178,8 @@ export interface UniverseState {
   scanner: ScannerRuntimeState;
   /** Live autonomous spaceborne ecosystem for the currently occupied sector. */
   ecology: SectorEcologyState;
+  /** Persistent roaming Free Trader vessels traveling across the frontier galaxy. */
+  freeTraders: FreeTraderVessel[];
   /** Live dynamic cosmic phenomena, comets, flares, and EM interference state. */
   phenomenaState: SectorPhenomenaState;
   /** Most recent first-time species sighting event for UI/audio feedback. */
@@ -188,6 +193,11 @@ export interface UniverseState {
   /** Incremented whenever a nearby Magnetar or Ion Storm sweeps the ship with an EM pulse. */
   emPulseCounter: number;
   lastWarpEvent: WarpEvent | null;
+  /** Most recent blocked warp attempt due to insufficient Ship Hazard Rating. */
+  lastWarpInterlockEvent: WarpInterlockBlockEvent | null;
+  /** Live environmental surge state in Class II–III hazardous sectors. */
+  ambientSurgeWarning: boolean;
+  ambientSurgeActive: boolean;
   warpFlashAlpha: number;
   warpFlashDirection: HexDirection | null;
   warpFlashBlocked: boolean;

@@ -152,6 +152,15 @@ export interface NebulaRegionInfo {
   cloudSeed: number;
 }
 
+export type SectorHazardClass = 0 | 1 | 2 | 3;
+
+export type SectorHazardProfile =
+  | 'NONE'
+  | 'RADIATION_STORM'
+  | 'GRAVITY_WELL'
+  | 'EM_MAELSTROM'
+  | 'EXOTIC_RIFT';
+
 export interface SectorData {
   key: string;
   gridX: number;
@@ -161,6 +170,10 @@ export interface SectorData {
   archetype: SystemArchetype;
   regionKind: GalacticRegionKind;
   seed: number;
+  /** Environmental hazard tier (0 = safe, 1 = Class I, 2 = Class II, 3 = Class III). */
+  hazardClass: SectorHazardClass;
+  /** Dominant environmental hazard profile for this sector. */
+  hazardProfile: SectorHazardProfile;
   stars: StarData[];
   planets: PlanetData[];
   asteroidBelts: AsteroidBeltData[];

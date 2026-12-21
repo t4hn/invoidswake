@@ -121,6 +121,18 @@ function renderSpecStats(spec: ShipSpec, compact = false) {
         barColor="#10B981"
       />
       <StatBarRow
+        label="Hazard Rating"
+        value={Math.round((spec.hazardRating / 3) * 100)}
+        readout={`Class ${spec.hazardRating === 1 ? 'I' : spec.hazardRating === 2 ? 'II' : 'III'}`}
+        barColor={
+          spec.hazardRating >= 3
+            ? '#EF4444'
+            : spec.hazardRating === 2
+              ? '#F59E0B'
+              : '#38BDF8'
+        }
+      />
+      <StatBarRow
         label="Maneuverability"
         value={spec.statRatings.maneuverability}
         readout={`${spec.maneuverTurnSpeed.toFixed(1)} rad/s`}

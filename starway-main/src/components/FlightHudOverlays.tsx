@@ -1,12 +1,14 @@
 import React, { RefObject } from 'react';
-import { CheckCircle2, ClipboardList, Cpu, Flame, Navigation, Package, Radar, Sparkles, X, Zap } from 'lucide-react';
-import type { ActiveSalvageFuseHud, TrackedContractHud } from '../hooks/cockpitSnapshot';
+import { CheckCircle2, ClipboardList, Cpu, Flame, Navigation, Package, Radar, Radio, Sparkles, X, Zap } from 'lucide-react';
+import type { ActiveSalvageFuseHud, HailableFreeTraderHud, TrackedContractHud } from '../hooks/cockpitSnapshot';
 import { ToastMessage } from '../hooks/useToast';
 import { formatDamageCauseLabel } from '../simulation/engine';
+import { formatHazardProfileLabel } from '../simulation/hazards';
 import type { RouteGuidance } from '../simulation/routing';
 import {
   MiningExtractionStatus,
   ScoopMode,
+  SectorHazardProfile,
   ShipDamageCause,
 } from '../types/universe';
 
@@ -35,9 +37,13 @@ export interface FlightHudCockpitSlice {
   cargoMaxSlots: number;
   thermalHeat: number;
   flareShimmerIntensity: number;
+  ambientSurgeWarning: boolean;
+  ambientSurgeActive: boolean;
+  sectorHazardProfile: SectorHazardProfile;
   routeGuidance: RouteGuidance | null;
   activeSalvageFuse: ActiveSalvageFuseHud | null;
   trackedContract: TrackedContractHud | null;
+  hailableTrader: HailableFreeTraderHud | null;
 }
 
 export interface FlightHudOverlaysProps {
@@ -54,6 +60,7 @@ export interface FlightHudOverlaysProps {
   onClickTrackedContract: () => void;
   onOpenCargo: () => void;
   onTriggerScan: () => void;
+  onHailFreeTrader: (traderId: string) => void;
 }
 
 export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
@@ -71,6 +78,7 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
     onClickTrackedContract,
     onOpenCargo,
     onTriggerScan,
+    onHailFreeTrader,
   }) => {
     const showFallbackHealth =
       !radarEnabled &&
@@ -93,6 +101,40 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
           : 'top-[74px]';
 
     const renderContextualStatusPill = () => {
+      if (cockpit.ambientSurgeActive) {
+        return (
+          <div className="px-2.5 py-1 rounded-md border border-rose-500/75 bg-[#2A0912]/90 font-mono text-[10px] sm:text-[11px] text-rose-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap animate-pulse shadow-md">
+            <Zap className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+            {formatHazardProfileLabel(cockpit.sectorHazardProfile).toUpperCase()} SURGE ACTIVE
+          </div>
+        );
+      }
+
+      if (cockpit.ambientSurgeWarning) {
+        return (
+          <div className="px-2.5 py-1 rounded-md border border-amber-400/70 bg-[#241606]/88 font-mono text-[10px] sm:text-[11px] text-amber-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap animate-pulse shadow-md">
+            <Zap className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            INCOMING {formatHazardProfileLabel(cockpit.sectorHazardProfile).toUpperCase()} SURGE
+          </div>
+        );
+      }
+
+      if (cockpit.hailableTrader) {
+        const trader = cockpit.hailableTrader;
+        return (
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => onHailFreeTrader(trader.id)}
+            aria-label={`Hail Free Trader ${trader.callsign}`}
+            className="pointer-events-auto px-3 py-1 rounded-md border border-emerald-400/75 bg-[#06221A]/90 hover:bg-[#093226]/95 font-mono text-[10px] sm:text-[11px] text-emerald-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap shadow-md transition-colors cursor-pointer"
+          >
+            <Radio className="w-3.5 h-3.5 text-emerald-300 shrink-0 animate-pulse" />
+            HAIL · {trader.callsign} ({trader.distance}u)
+          </button>
+        );
+      }
+
       if (cockpit.thermalHeat > 0.32) {
         return (
           <div className="px-2.5 py-1 rounded-md border border-orange-500/60 bg-[#210D06]/85 font-mono text-[10px] sm:text-[11px] text-orange-300 tracking-wide flex items-center gap-1.5 whitespace-nowrap animate-pulse shadow-md">

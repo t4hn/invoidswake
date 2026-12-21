@@ -85,6 +85,8 @@ export function formatDamageCauseLabel(cause: ShipDamageCause): string {
       return 'Event Horizon Tidal Stress';
     case 'DERELICT_DETONATION':
       return 'Derelict Core Detonation';
+    case 'RADIATION_SURGE':
+      return 'Sector Environmental Surge';
   }
 }
 

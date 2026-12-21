@@ -303,6 +303,40 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = React.memo(({
           }
         }
 
+        // Free Trader NPC contacts in the current sector (gold/emerald pulsing diamond)
+        if (state.freeTraders && state.freeTraders.length > 0) {
+          for (const trader of state.freeTraders) {
+            if (
+              trader.gridX !== state.currentGridX ||
+              trader.gridY !== state.currentGridY
+            ) {
+              continue;
+            }
+            const dx = (trader.x - sx0) * scale;
+            const dy = (trader.y - sy0) * scale;
+            const distSq = dx * dx + dy * dy;
+            const p = 0.5 + 0.5 * Math.sin(state.worldTime * 4.2);
+            let px = dx;
+            let py = dy;
+            if (distSq > maxR * maxR) {
+              const d = Math.sqrt(distSq);
+              px = (dx / d) * (maxR - 2);
+              py = (dy / d) * (maxR - 2);
+            }
+            ctx.save();
+            ctx.translate(half + px, half + py);
+            ctx.strokeStyle = `rgba(251, 191, 36, ${0.45 + p * 0.45})`;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.arc(0, 0, 5 + p * 2.2, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.rotate(Math.PI / 4);
+            ctx.fillStyle = '#FBBF24';
+            ctx.fillRect(-2.8, -2.8, 5.6, 5.6);
+            ctx.restore();
+          }
+        }
+
         // Rare Spaceborne Life Bio-Contacts (in-range pulsing pips + sector-wide pulsing perimeter pips)
         if (showBioRef.current && state.ecology.sectorKey === sector.key) {
           const drawBioPip = (

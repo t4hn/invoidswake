@@ -7,6 +7,7 @@ import {
   ShipUpgradeSlotId,
   UniverseState,
 } from '../types/universe';
+import { getEffectiveHazardRating } from './hazards';
 import {
   deductStationResources,
   getAvailableStationItemCount,
@@ -422,10 +423,13 @@ export function applyUpgradesToShipSpec(
   const sensorBonus = sensorTier * 10;
   const cargoBonus = cargoTier * 9;
 
+  const hazardRating = getEffectiveHazardRating(baseSpec.hullType, upgrades);
+
   return {
     ...baseSpec,
     maxHull,
     maxShield,
+    hazardRating,
     shieldRegenRate,
     shieldRegenDelay,
     maneuverMaxSpeed,

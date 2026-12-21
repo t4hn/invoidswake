@@ -1,4 +1,5 @@
 import {
+  getNearestHailableFreeTrader,
   getPinnedOrFirstActiveContract,
   getRouteGuidance,
 } from '../simulation/engine';
@@ -15,9 +16,11 @@ import {
   MiningExtractionStatus,
   SalvageHazardKind,
   ScoopMode,
+  SectorHazardProfile,
   ShipDamageCause,
   UniverseState,
 } from '../types/universe';
+import { sectorKey } from '../simulation/orbitalMath';
 
 export interface ActiveSalvageFuseHud {
   poiName: string;
@@ -31,6 +34,13 @@ export interface TrackedContractHud {
   progress: number;
   target: number;
   completed: boolean;
+}
+
+export interface HailableFreeTraderHud {
+  id: string;
+  callsign: string;
+  shipName: string;
+  distance: number;
 }
 
 export type GameScreen = 'TITLE_MENU' | 'TRANSITIONING' | 'PLAYING';
@@ -56,6 +66,9 @@ export interface CockpitSnapshot {
   thermalHeat: number;
   emInterferenceActive: boolean;
   flareShimmerIntensity: number;
+  ambientSurgeWarning: boolean;
+  ambientSurgeActive: boolean;
+  sectorHazardProfile: SectorHazardProfile;
   hull: number;
   maxHull: number;
   shield: number;
@@ -72,6 +85,7 @@ export interface CockpitSnapshot {
   trackedContract: TrackedContractHud | null;
   readyContractsCount: number;
   unresolvedLeadsCount: number;
+  hailableTrader: HailableFreeTraderHud | null;
 }
 
 export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
@@ -90,6 +104,7 @@ export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
           cur.duration - cur.elapsed < best.duration - best.elapsed ? cur : best,
         )
       : null;
+  const nearestTrader = getNearestHailableFreeTrader(state);
   return {
     cruiseActive: state.ship.cruiseActive,
     cruiseToggled: state.ship.cruiseToggled,
@@ -112,6 +127,11 @@ export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
     emInterferenceActive: state.phenomenaState.emInterferenceActive,
     flareShimmerIntensity:
       state.phenomenaState.flareShimmerIntensity > 0.25 ? 1 : 0,
+    ambientSurgeWarning: Boolean(state.ambientSurgeWarning),
+    ambientSurgeActive: Boolean(state.ambientSurgeActive),
+    sectorHazardProfile:
+      state.sectors[sectorKey(state.currentGridX, state.currentGridY)]
+        ?.hazardProfile ?? 'NONE',
     hull: Math.round(state.ship.hull),
     maxHull: Math.round(state.ship.maxHull),
     shield: Math.round(state.ship.shield),
@@ -149,6 +169,14 @@ export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
       : null,
     readyContractsCount,
     unresolvedLeadsCount,
+    hailableTrader: nearestTrader
+      ? {
+          id: nearestTrader.trader.id,
+          callsign: nearestTrader.trader.callsign,
+          shipName: nearestTrader.trader.shipName,
+          distance: Math.round(nearestTrader.distance),
+        }
+      : null,
   };
 }
 
@@ -217,6 +245,19 @@ function areTrackedContractsEqual(
  *   (so memoized children like TouchControls skip re-renders).
  * - Returns `prev` directly when every field is equal, letting React bail out completely.
  */
+function areHailableTradersEqual(
+  a: HailableFreeTraderHud | null,
+  b: HailableFreeTraderHud | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.id === b.id &&
+    a.callsign === b.callsign &&
+    Math.abs(a.distance - b.distance) < 25
+  );
+}
+
 export function reconcileCockpitSnapshot(
   prev: CockpitSnapshot,
   next: CockpitSnapshot,
@@ -242,6 +283,12 @@ export function reconcileCockpitSnapshot(
   )
     ? prev.trackedContract
     : next.trackedContract;
+  const hailableTrader = areHailableTradersEqual(
+    prev.hailableTrader,
+    next.hailableTrader,
+  )
+    ? prev.hailableTrader
+    : next.hailableTrader;
 
   if (
     prev.cruiseActive === next.cruiseActive &&
@@ -264,6 +311,9 @@ export function reconcileCockpitSnapshot(
     prev.thermalHeat === next.thermalHeat &&
     prev.emInterferenceActive === next.emInterferenceActive &&
     prev.flareShimmerIntensity === next.flareShimmerIntensity &&
+    prev.ambientSurgeWarning === next.ambientSurgeWarning &&
+    prev.ambientSurgeActive === next.ambientSurgeActive &&
+    prev.sectorHazardProfile === next.sectorHazardProfile &&
     prev.hull === next.hull &&
     prev.maxHull === next.maxHull &&
     prev.shield === next.shield &&
@@ -279,7 +329,8 @@ export function reconcileCockpitSnapshot(
     scanSummary === prev.scanSummary &&
     routeGuidance === prev.routeGuidance &&
     activeSalvageFuse === prev.activeSalvageFuse &&
-    trackedContract === prev.trackedContract
+    trackedContract === prev.trackedContract &&
+    hailableTrader === prev.hailableTrader
   ) {
     return prev;
   }
@@ -290,5 +341,6 @@ export function reconcileCockpitSnapshot(
     routeGuidance,
     activeSalvageFuse,
     trackedContract,
+    hailableTrader,
   };
 }

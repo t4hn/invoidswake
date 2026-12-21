@@ -37,7 +37,25 @@ export type ShipDamageCause =
   | 'EM_STORM'
   | 'PULSAR_BEAM'
   | 'BLACK_HOLE'
-  | 'DERELICT_DETONATION';
+  | 'DERELICT_DETONATION'
+  | 'RADIATION_SURGE';
+
+export type ShipHazardRating = 1 | 2 | 3;
+
+export interface WarpInterlockBlockEvent {
+  id: number;
+  targetQ: number;
+  targetR: number;
+  targetName: string;
+  requiredClass: 0 | 1 | 2 | 3;
+  shipRating: ShipHazardRating;
+  hazardProfile:
+    | 'NONE'
+    | 'RADIATION_STORM'
+    | 'GRAVITY_WELL'
+    | 'EM_MAELSTROM'
+    | 'EXOTIC_RIFT';
+}
 
 export interface ShipDeathEvent {
   id: number;
@@ -147,6 +165,8 @@ export interface ShipSpec {
   maxHull: number;
   /** Maximum regenerating deflector shield capacity. */
   maxShield: number;
+  /** Base environmental hazard rating (1 = Class I, 2 = Class II, 3 = Class III). */
+  hazardRating: ShipHazardRating;
   /** Shield points restored per second after recharge delay elapses. */
   shieldRegenRate: number;
   /** Delay in seconds after taking damage before shields begin recharging. */

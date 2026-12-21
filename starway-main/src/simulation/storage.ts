@@ -38,6 +38,7 @@ import {
   sanitizeClaimedTerritories,
 } from './territory';
 import { sanitizeCrewRoster } from './crew';
+import { sanitizeFreeTraders } from './freeTraders';
 import {
   sanitizeObservatoryState,
   sanitizeStationBuildJobs,
@@ -920,6 +921,11 @@ export function migrateSaveData(
     working.crewRoster,
     galaxyConfig.seed,
   );
+  const sanitizedFreeTraders = sanitizeFreeTraders(
+    working.freeTraders,
+    galaxyConfig.seed,
+    galaxyConfig,
+  );
   const sanitizedRoute = sanitizeGalacticRoute(
     working.galacticRoute,
     restoredGridX,
@@ -1014,6 +1020,7 @@ export function migrateSaveData(
     observatoryState: sanitizedObservatoryState,
     stationColors: sanitizedStationColors,
     crewRoster: sanitizedCrewRoster,
+    freeTraders: sanitizedFreeTraders,
     visitedAndScannedSectors,
     logbook: sanitizeLogbook(working.logbook),
     options: sanitizeOptions(working.options, fallbackOptions),
@@ -1185,6 +1192,11 @@ export function serializeSaveData(
       applicants: state.crewRoster.applicants.map((a) => ({ ...a })),
       applicantBoardRevision: state.crewRoster.applicantBoardRevision,
     },
+    freeTraders: (state.freeTraders ?? []).map((t) => ({
+      ...t,
+      forSale: t.forSale.map((s) => ({ ...s })),
+      wantedItems: t.wantedItems.map((w) => ({ ...w })),
+    })),
     visitedAndScannedSectors,
     logbook: serializedLogbook,
     options: sanitizeOptions(options),
@@ -1493,7 +1505,11 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     logbook: restoredLogbook,
     scanner: createInitialScannerState(),
     ecology: restoredEcology,
+    freeTraders: sanitizeFreeTraders(save.freeTraders, globalSeed, save.galaxyConfig),
     phenomenaState: restoredPhenomenaState,
+    lastWarpInterlockEvent: null,
+    ambientSurgeWarning: false,
+    ambientSurgeActive: false,
     ship: {
       ...base.ship,
       x: shipX,

@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react';
+import {
+  formatHazardClassLabel,
+  formatHazardProfileLabel,
+} from '../simulation/hazards';
 import { spaceAudio } from '../simulation/audio';
 import {
   formatCredits,
@@ -46,6 +50,7 @@ export interface UseAudioSyncParams {
 
 interface EventCursors {
   warpEventId: number;
+  warpInterlockEventId: number;
   dockingEventId: number;
   bioSightingId: number;
   phenomenonSightingId: number;
@@ -76,6 +81,7 @@ interface EventCursors {
 function buildCursorsFromState(state: UniverseState): EventCursors {
   return {
     warpEventId: state.lastWarpEvent?.id ?? 0,
+    warpInterlockEventId: state.lastWarpInterlockEvent?.id ?? 0,
     dockingEventId: state.lastDockingEvent?.id ?? 0,
     bioSightingId: state.lastBioSightingEvent?.id ?? 0,
     phenomenonSightingId: state.lastPhenomenonSightingEvent?.id ?? 0,
@@ -578,6 +584,21 @@ export function useAudioSync({
         }
         showWarpToast(evt);
         setCockpit(buildCockpitSnapshot(nextState));
+      }
+
+      // Handle Warp Safety Interlock (insufficient Ship Hazard Rating)
+      const interlockEvt = nextState.lastWarpInterlockEvent;
+      if (interlockEvt && interlockEvt.id !== cursors.warpInterlockEventId) {
+        cursors.warpInterlockEventId = interlockEvt.id;
+        spaceAudio.playBoundaryBounce();
+        showToast(
+          {
+            title: `WARP INTERLOCK · ${formatHazardClassLabel(interlockEvt.requiredClass).toUpperCase()}`,
+            subtitle: `Requires Rating ${interlockEvt.requiredClass} (Ship: ${interlockEvt.shipRating}) · ${formatHazardProfileLabel(interlockEvt.hazardProfile)}`,
+            tone: 'warning',
+          },
+          3600,
+        );
       }
     },
     [

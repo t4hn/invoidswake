@@ -41,6 +41,7 @@ import {
   drawStars,
 } from './celestial';
 import { drawSpaceborneEcosystem } from './ecology';
+import { drawFreeTraders } from './npc';
 import { drawMiningBeam, drawMiningPickupReadouts } from './mining';
 import { drawFrontierOutpost, drawOrbitalOutpost } from './outpost';
 import {
@@ -483,6 +484,24 @@ export function renderUniverse(
     cssWidth,
     cssHeight,
   );
+
+  if (state.freeTraders && state.freeTraders.length > 0) {
+    drawFreeTraders(
+      ctx,
+      state.freeTraders,
+      state.currentGridX,
+      state.currentGridY,
+      state.ship.x,
+      state.ship.y,
+      state.worldTime,
+      zoom,
+      camX,
+      camY,
+      cssWidth,
+      cssHeight,
+      showFlightLabels,
+    );
+  }
 
   if (resolvedWaypoint && state.activeWaypoint) {
     ctx.save();

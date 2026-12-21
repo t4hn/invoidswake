@@ -26,6 +26,10 @@ import {
   SystemMetadataTag,
 } from '../types/universe';
 import {
+  applyHazardDepositScaling,
+  computeSectorHazard,
+} from './hazards';
+import {
   axialToHexPlane,
   SECTOR_HEX_APOTHEM,
   SECTOR_HEX_RADIUS,
@@ -2163,6 +2167,37 @@ export function generateSector(
   );
   pois.push(...salvagePois);
 
+  const { hazardClass, hazardProfile } = computeSectorHazard({
+    globalSeed,
+    gridX,
+    gridY,
+    kind,
+    archetype,
+    regionKind,
+    stars,
+    phenomena,
+  });
+
+  if (hazardClass >= 2) {
+    for (const planet of planets) {
+      planet.deposits = applyHazardDepositScaling(planet.deposits, hazardClass);
+      for (const moon of planet.moons) {
+        moon.deposits = applyHazardDepositScaling(moon.deposits, hazardClass);
+      }
+    }
+    for (const belt of asteroidBelts) {
+      belt.deposits = applyHazardDepositScaling(belt.deposits, hazardClass);
+      for (const ast of belt.asteroids) {
+        if (ast.deposits) {
+          ast.deposits = applyHazardDepositScaling(ast.deposits, hazardClass);
+        }
+      }
+    }
+    for (const poi of pois) {
+      poi.deposits = applyHazardDepositScaling(poi.deposits, hazardClass);
+    }
+  }
+
   return {
     key,
     gridX,
@@ -2172,6 +2207,8 @@ export function generateSector(
     archetype,
     regionKind,
     seed,
+    hazardClass,
+    hazardProfile,
     stars,
     planets,
     asteroidBelts,

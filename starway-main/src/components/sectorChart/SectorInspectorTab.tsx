@@ -7,6 +7,11 @@ import {
   getAvailableStationItemCount,
   getClaimedTerritoryAt,
 } from '../../simulation/engine';
+import {
+  formatHazardClassLabel,
+  formatHazardProfileLabel,
+  getHazardClassColor,
+} from '../../simulation/hazards';
 import { getInventoryItemDef } from '../../simulation/inventory';
 import {
   formatArchetypeLabel,
@@ -91,6 +96,33 @@ export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
               />
               {formatArchetypeLabel(selectedSector.archetype)}
             </span>
+            {selectedSector.hazardClass > 0 && (
+              <span
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[10.5px] font-medium uppercase tracking-wider"
+                style={{
+                  borderColor: `${getHazardClassColor(selectedSector.hazardClass)}66`,
+                  backgroundColor: `${getHazardClassColor(selectedSector.hazardClass)}1A`,
+                  color: getHazardClassColor(selectedSector.hazardClass),
+                }}
+              >
+                {formatHazardClassLabel(selectedSector.hazardClass)} ·{' '}
+                {formatHazardProfileLabel(selectedSector.hazardProfile)}
+              </span>
+            )}
+            {state.freeTraders
+              ?.filter(
+                (t) =>
+                  t.gridX === selectedCoords.x && t.gridY === selectedCoords.y,
+              )
+              .map((trader) => (
+                <span
+                  key={trader.id}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 font-mono text-[10.5px] font-medium uppercase tracking-wider text-amber-200"
+                >
+                  <Radio className="w-3 h-3 text-amber-300 shrink-0" />
+                  {trader.callsign} · Free Trader
+                </span>
+              ))}
             <span className="font-mono text-[11px] text-slate-400">
               {formatArchetypeSubtitle(selectedSector.archetype)}
             </span>

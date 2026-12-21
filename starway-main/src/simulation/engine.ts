@@ -17,16 +17,22 @@ import {
   SimulationInput,
   UniverseState,
   WarpEvent,
+  WarpInterlockBlockEvent,
 } from '../types/universe';
 import { createSectorEcology, updateSectorEcology } from './ecology';
 import {
   checkHexBoundaryCross,
+  clampPointToHex,
   getHexNeighborInDirection,
   HEX_WARP_INSET,
   SECTOR_HEX_APOTHEM,
   SECTOR_HEX_RADIUS,
   wrapPositionAcrossHexEdge,
 } from './hexMath';
+import {
+  canShipEnterHazardClass,
+  evaluateAmbientSectorHazard,
+} from './hazards';
 import {
   addItemToShipHold,
   getInventoryItemDef,
@@ -118,6 +124,15 @@ import {
 } from './leads';
 import { getLogbookMilestoneBonuses } from './logbook';
 import { createInitialCrewRoster } from './crew';
+import {
+  buyFromFreeTrader,
+  createInitialFreeTraders,
+  getFreeTradersInSector,
+  getNearestHailableFreeTrader,
+  getTraderSellPriceForItem,
+  sellToFreeTrader,
+  tickFreeTraders,
+} from './freeTraders';
 import {
   createInitialObservatoryState,
   createInitialStationColors,
@@ -519,6 +534,7 @@ export function createUniverseState(
     logbook: {},
     scanner: createInitialScannerState(),
     ecology: startEcology,
+    freeTraders: createInitialFreeTraders(globalSeed, galaxyConfig),
     phenomenaState: startPhenomena,
     lastBioSightingEvent: null,
     lastPhenomenonSightingEvent: null,
@@ -526,6 +542,9 @@ export function createUniverseState(
     bioPulseCounter: 0,
     emPulseCounter: 0,
     lastWarpEvent: null,
+    lastWarpInterlockEvent: null,
+    ambientSurgeWarning: false,
+    ambientSurgeActive: false,
     warpFlashAlpha: 0,
     warpFlashDirection: null,
     warpFlashBlocked: false,
@@ -1617,9 +1636,12 @@ export function updateSimulation(
   let currentGridY = state.currentGridY;
   let discovery = state.discovery;
   let lastWarpEvent: WarpEvent | null = state.lastWarpEvent;
+  let lastWarpInterlockEvent: WarpInterlockBlockEvent | null =
+    state.lastWarpInterlockEvent ?? null;
   let activeWaypoint = state.activeWaypoint;
   let galacticRoute = state.galacticRoute;
   let lastRouteArrivalEvent = state.lastRouteArrivalEvent;
+  let didWarp = false;
 
   const exitDir: HexDirection | null = checkHexBoundaryCross(
     x,
@@ -1633,11 +1655,67 @@ export function updateSimulation(
       currentGridY,
       exitDir,
     );
+    const nextKey = sectorKey(nextCoord.q, nextCoord.r);
+    const peekTargetSector =
+      sectors[nextKey] ??
+      generateSector(
+        state.globalSeed,
+        nextCoord.q,
+        nextCoord.r,
+        state.galaxyConfig,
+      );
 
-    const fromGridX = currentGridX;
-    const fromGridY = currentGridY;
-    currentGridX = nextCoord.q;
-    currentGridY = nextCoord.r;
+    const canEnterTarget =
+      Boolean(state.adminGodMode) ||
+      canShipEnterHazardClass(
+        activeSpec.hazardRating,
+        peekTargetSector.hazardClass,
+      );
+
+    if (!canEnterTarget) {
+      // Option A: Hard Warp Safety Interlock — bounce gently inside hex boundary
+      const clamped = clampPointToHex(x, y, state.sectorHexRadius * 0.94);
+      x = clamped.x;
+      y = clamped.y;
+      const distFromOrigin = Math.hypot(x, y);
+      if (distFromOrigin > 1) {
+        const nx = -x / distFromOrigin;
+        const ny = -y / distFromOrigin;
+        vx = vx * 0.25 + nx * 160;
+        vy = vy * 0.25 + ny * 160;
+      } else {
+        vx *= -0.35;
+        vy *= -0.35;
+      }
+
+      warpFlashAlpha = 0.85;
+      warpFlashDirection = exitDir;
+      warpFlashBlocked = true;
+      cameraShake = Math.max(cameraShake, 3.0);
+
+      if (
+        !state.warpFlashBlocked ||
+        !lastWarpInterlockEvent ||
+        lastWarpInterlockEvent.targetQ !== nextCoord.q ||
+        lastWarpInterlockEvent.targetR !== nextCoord.r
+      ) {
+        eventCounter += 1;
+        lastWarpInterlockEvent = {
+          id: eventCounter,
+          targetQ: nextCoord.q,
+          targetR: nextCoord.r,
+          targetName: peekTargetSector.name,
+          requiredClass: peekTargetSector.hazardClass,
+          shipRating: activeSpec.hazardRating,
+          hazardProfile: peekTargetSector.hazardProfile,
+        };
+      }
+    } else {
+      didWarp = true;
+      const fromGridX = currentGridX;
+      const fromGridY = currentGridY;
+      currentGridX = nextCoord.q;
+      currentGridY = nextCoord.r;
 
     const wrappedPos = wrapPositionAcrossHexEdge(
       x,
@@ -1771,16 +1849,16 @@ export function updateSimulation(
     warpFlashDirection = exitDir;
     warpFlashBlocked = false;
     cameraShake = 4.5;
+    }
   }
 
-  const nextScannerState =
-    exitDir !== null
-      ? {
-          ...state.scanner,
-          activePulses: [],
-          highlights: [],
-        }
-      : state.scanner;
+  const nextScannerState = didWarp
+    ? {
+        ...state.scanner,
+        activePulses: [],
+        highlights: [],
+      }
+    : state.scanner;
 
   const currentBeamSector =
     sectors[sectorKey(currentGridX, currentGridY)] ?? activeSector;
@@ -2379,12 +2457,57 @@ export function updateSimulation(
         applyHazardStep(salvageBlastDamage, 'DERELICT_DETONATION', undefined, true);
       }
 
+      // 8. Class II–III sector ambient environmental surge (radiation / EM / gravity)
+      const ambientHazard = evaluateAmbientSectorHazard(
+        currentBeamSector,
+        worldTime,
+      );
+      if (ambientHazard.surgeActive && ambientHazard.damagePerSecond > 0) {
+        applyHazardStep(ambientHazard.damagePerSecond * dt, 'RADIATION_SURGE', {
+          shieldMultiplier: ambientHazard.shieldMultiplier,
+          hullMultiplier: ambientHazard.hullMultiplier,
+          resetShieldCooldown:
+            currentBeamSector.hazardProfile === 'EM_MAELSTROM',
+        });
+        if (currentBeamSector.hazardProfile === 'GRAVITY_WELL') {
+          const distCenter = Math.hypot(x, y);
+          if (distCenter > 220) {
+            const pull =
+              (currentBeamSector.hazardClass >= 3 ? 85 : 50) *
+              ambientHazard.surgeIntensity *
+              dt;
+            vx -= (x / distCenter) * pull;
+            vy -= (y / distCenter) * pull;
+          }
+        }
+      }
+
       // Passive shield regeneration when out of danger
       if (shieldRegenCooldown <= 0 && shield < maxShield && hull > 0) {
         shield = Math.min(maxShield, shield + activeSpec.shieldRegenRate * dt);
       }
     }
   }
+
+  const ambientHazardReadout = evaluateAmbientSectorHazard(
+    currentBeamSector,
+    worldTime,
+  );
+  const ambientSurgeWarning = !isDocked && ambientHazardReadout.surgeWarning;
+  const ambientSurgeActive = !isDocked && ambientHazardReadout.surgeActive;
+
+  const freeTraders = tickFreeTraders(
+    state.freeTraders ?? [],
+    {
+      globalSeed: state.globalSeed,
+      galaxyConfig: state.galaxyConfig,
+      playerGridX: currentGridX,
+      playerGridY: currentGridY,
+      playerX: x,
+      playerY: y,
+    },
+    dt,
+  );
 
   const stationMods = getStationModifiers(state);
 
@@ -2491,6 +2614,7 @@ export function updateSimulation(
     salvageFuseAlarmCounter,
     scanner: nextScannerState,
     ecology,
+    freeTraders,
     phenomenaState,
     lastBioSightingEvent,
     lastPhenomenonSightingEvent,
@@ -2498,6 +2622,9 @@ export function updateSimulation(
     bioPulseCounter,
     emPulseCounter,
     lastWarpEvent,
+    lastWarpInterlockEvent,
+    ambientSurgeWarning,
+    ambientSurgeActive,
     warpFlashAlpha,
     warpFlashDirection,
     warpFlashBlocked,
@@ -2555,4 +2682,13 @@ export function updateSimulation(
 
   return dt > 0 ? tickScannerRuntime(stepped, dt) : stepped;
 }
+
+export {
+  buyFromFreeTrader,
+  getFreeTradersInSector,
+  getNearestHailableFreeTrader,
+  getTraderSellPriceForItem,
+  sellToFreeTrader,
+};
+
 

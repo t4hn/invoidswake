@@ -1,5 +1,5 @@
 import type { HexDirection } from './common';
-import type { ShipHullType } from './ship';
+import type { ShipHullType, ShipLiveryId } from './ship';
 
 export type FreeTraderActivity = 'TRANSITING' | 'LOITERING';
 
@@ -92,6 +92,8 @@ export interface NpcFaction {
   colorHex: string;
   /** RGB triplet string e.g. "168, 85, 247" for Sector Chart border & fill tinting. */
   colorRgb: string;
+  /** Painted hull livery applied to this enclave's local fleet vessels. */
+  liveryId: ShipLiveryId;
   capitalQ: number;
   capitalR: number;
   /** 1–3 hexes claimed by this enclave (always includes capital). */
@@ -120,6 +122,7 @@ export interface LocalSystemVessel {
     ShipHullType,
     'ATLAS_FREIGHTER' | 'HELIOS_SURVEYOR' | 'MERIDIAN_CORVETTE'
   >;
+  liveryId?: ShipLiveryId;
   accentColor: string;
   /** Home sector coordinates where this vessel operates. */
   sectorQ: number;

@@ -208,6 +208,8 @@ export interface UniverseState {
   /** Live environmental surge state in Class II–III hazardous sectors. */
   ambientSurgeWarning: boolean;
   ambientSurgeActive: boolean;
+  ambientSurgeSheltered?: boolean;
+  ambientSurgeShelterName?: string | null;
   warpFlashAlpha: number;
   warpFlashDirection: HexDirection | null;
   warpFlashBlocked: boolean;

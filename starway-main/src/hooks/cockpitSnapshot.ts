@@ -77,6 +77,8 @@ export interface CockpitSnapshot {
   flareShimmerIntensity: number;
   ambientSurgeWarning: boolean;
   ambientSurgeActive: boolean;
+  ambientSurgeSheltered: boolean;
+  ambientSurgeShelterName: string | null;
   sectorHazardProfile: SectorHazardProfile;
   hull: number;
   maxHull: number;
@@ -140,6 +142,8 @@ export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
       state.phenomenaState.flareShimmerIntensity > 0.25 ? 1 : 0,
     ambientSurgeWarning: Boolean(state.ambientSurgeWarning),
     ambientSurgeActive: Boolean(state.ambientSurgeActive),
+    ambientSurgeSheltered: Boolean(state.ambientSurgeSheltered),
+    ambientSurgeShelterName: state.ambientSurgeShelterName ?? null,
     sectorHazardProfile:
       state.sectors[sectorKey(state.currentGridX, state.currentGridY)]
         ?.hazardProfile ?? 'NONE',
@@ -351,6 +355,8 @@ export function reconcileCockpitSnapshot(
     prev.flareShimmerIntensity === next.flareShimmerIntensity &&
     prev.ambientSurgeWarning === next.ambientSurgeWarning &&
     prev.ambientSurgeActive === next.ambientSurgeActive &&
+    prev.ambientSurgeSheltered === next.ambientSurgeSheltered &&
+    prev.ambientSurgeShelterName === next.ambientSurgeShelterName &&
     prev.sectorHazardProfile === next.sectorHazardProfile &&
     prev.hull === next.hull &&
     prev.maxHull === next.maxHull &&

@@ -1,14 +1,21 @@
 import {
   GalacticRoute,
   HexDirection,
+  SectorHazardClass,
+  ShipHazardRating,
   UniverseState,
 } from '../types/universe';
+import {
+  canShipEnterHazardClass,
+} from './hazards';
 import {
   computeHexRouteSteps,
   getHexDirectionToNeighbor,
   hexDistance,
 } from './hexMath';
 import { sectorKey } from './orbitalMath';
+import { getActiveOwnedShip, getEffectiveShipSpec } from './ships';
+import { generateSector } from './worldGen';
 
 export interface RouteGuidance {
   nextDir: HexDirection;
@@ -161,4 +168,62 @@ export function sanitizeGalacticRoute(
   const label =
     typeof rec.targetLabel === 'string' ? rec.targetLabel : undefined;
   return buildGalacticRoute(currentQ, currentR, targetQ, targetR, label);
+}
+
+export interface RouteHazardAnalysis {
+  blockedHopCount: number;
+  maxHazardClass: SectorHazardClass;
+  shipHazardRating: ShipHazardRating;
+}
+
+/**
+ * Evaluates whether a plotted hex route from the player's current sector to (targetQ, targetR)
+ * crosses any Class II–III sectors that exceed the active ship's environmental Hazard Rating.
+ */
+export function analyzeRouteHazards(
+  state: Pick<
+    UniverseState,
+    | 'currentGridX'
+    | 'currentGridY'
+    | 'globalSeed'
+    | 'galaxyConfig'
+    | 'sectors'
+    | 'hangarShips'
+    | 'activeShipId'
+  >,
+  targetQ: number,
+  targetR: number,
+): RouteHazardAnalysis {
+  const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
+  const shipHazardRating = getEffectiveShipSpec(activeShip).hazardRating;
+  const steps = computeHexRouteSteps(
+    state.currentGridX,
+    state.currentGridY,
+    targetQ,
+    targetR,
+  );
+
+  let blockedHopCount = 0;
+  let maxHazardClass: SectorHazardClass = 0;
+
+  // Skip step 0 (current sector)
+  for (let i = 1; i < steps.length; i++) {
+    const step = steps[i];
+    const key = sectorKey(step.q, step.r);
+    const sec =
+      state.sectors[key] ??
+      generateSector(state.globalSeed, step.q, step.r, state.galaxyConfig);
+    if (sec.hazardClass > maxHazardClass) {
+      maxHazardClass = sec.hazardClass;
+    }
+    if (!canShipEnterHazardClass(shipHazardRating, sec.hazardClass)) {
+      blockedHopCount += 1;
+    }
+  }
+
+  return {
+    blockedHopCount,
+    maxHazardClass,
+    shipHazardRating,
+  };
 }

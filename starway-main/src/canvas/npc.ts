@@ -341,7 +341,8 @@ export function drawLocalSystemVessels(
     }
 
     const livery =
-      v.ownerKind === 'PLAYER' ? 'STANDARD' : 'CARTOGRAPHER_INDIGO';
+      v.liveryId ??
+      (v.ownerKind === 'PLAYER' ? 'STANDARD' : 'CARTOGRAPHER_INDIGO');
     const sprite = getShipSprite(v.hullType, livery);
     const drawWidth = (SHIP_SPRITE_DRAW_WIDTH[v.hullType] ?? 38) * 0.76 * zoom;
     if (sprite) {

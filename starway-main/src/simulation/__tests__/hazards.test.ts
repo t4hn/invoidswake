@@ -3,8 +3,11 @@ import {
   applyHazardDepositScaling,
   canShipEnterHazardClass,
   evaluateAmbientSectorHazard,
+  evaluateSurgeShelter,
   getEffectiveHazardRating,
 } from '../hazards';
+import { getPlanetPosition } from '../orbitalMath';
+import { analyzeRouteHazards } from '../routing';
 import { createUniverseState, undockShip, updateSimulation } from '../engine';
 import { generateSector, START_GRID_X, START_GRID_Y } from '../worldGen';
 import { getHexNeighborInDirection, SECTOR_HEX_RADIUS } from '../hexMath';
@@ -158,5 +161,54 @@ describe('Sector Hazard Classes & Ship Hazard Ratings', () => {
     }
     expect(sawWarning).toBe(true);
     expect(sawActive).toBe(true);
+  });
+
+  it('detects blocked Class II–III hops along a planned galactic route', () => {
+    let state = createUniverseState('ROUTE-HAZ-CHECK-1');
+    const northCoord = getHexNeighborInDirection(
+      state.currentGridX,
+      state.currentGridY,
+      'N',
+    );
+    const northKey = sectorKey(northCoord.q, northCoord.r);
+    state = {
+      ...state,
+      sectors: {
+        ...state.sectors,
+        [northKey]: {
+          ...generateSector(state.globalSeed, northCoord.q, northCoord.r),
+          hazardClass: 2 as const,
+          hazardProfile: 'RADIATION_STORM' as const,
+        },
+      },
+    };
+
+    const analysis = analyzeRouteHazards(state, northCoord.q, northCoord.r);
+    expect(analysis.shipHazardRating).toBe(1);
+    expect(analysis.maxHazardClass).toBe(2);
+    expect(analysis.blockedHopCount).toBe(1);
+  });
+
+  it('shelters ships from ambient surges inside a planet magnetosphere or when docked', () => {
+    const sector = generateSector('SHELTER-TEST-1', START_GRID_X, START_GRID_Y);
+    expect(sector.planets.length).toBeGreaterThan(0);
+    const planet = sector.planets[0];
+    const pPos = getPlanetPosition(planet, 0);
+
+    const openSpace = evaluateSurgeShelter(sector, 99999, 99999, false, 0);
+    expect(openSpace.sheltered).toBe(false);
+
+    const nearPlanet = evaluateSurgeShelter(
+      sector,
+      pPos.x + planet.radius + 20,
+      pPos.y,
+      false,
+      0,
+    );
+    expect(nearPlanet.sheltered).toBe(true);
+    expect(nearPlanet.shelterName).toContain(planet.name);
+
+    const docked = evaluateSurgeShelter(sector, 99999, 99999, true, 0);
+    expect(docked.sheltered).toBe(true);
   });
 });

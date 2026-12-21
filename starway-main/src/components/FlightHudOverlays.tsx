@@ -44,6 +44,8 @@ export interface FlightHudCockpitSlice {
   flareShimmerIntensity: number;
   ambientSurgeWarning: boolean;
   ambientSurgeActive: boolean;
+  ambientSurgeSheltered: boolean;
+  ambientSurgeShelterName: string | null;
   sectorHazardProfile: SectorHazardProfile;
   routeGuidance: RouteGuidance | null;
   activeSalvageFuse: ActiveSalvageFuseHud | null;
@@ -110,6 +112,15 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
 
     const renderContextualStatusPill = () => {
       if (cockpit.ambientSurgeActive) {
+        if (cockpit.ambientSurgeSheltered) {
+          return (
+            <div className="px-2.5 py-1 rounded-md border border-emerald-400/70 bg-[#07221B]/90 font-mono text-[10px] sm:text-[11px] text-emerald-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap shadow-md">
+              <Sparkles className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+              SURGE SHELTERED ·{' '}
+              {(cockpit.ambientSurgeShelterName ?? 'MAGNETOSPHERE').toUpperCase()}
+            </div>
+          );
+        }
         return (
           <div className="px-2.5 py-1 rounded-md border border-rose-500/75 bg-[#2A0912]/90 font-mono text-[10px] sm:text-[11px] text-rose-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap animate-pulse shadow-md">
             <Zap className="w-3.5 h-3.5 text-rose-400 shrink-0" />
@@ -122,7 +133,9 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
         return (
           <div className="px-2.5 py-1 rounded-md border border-amber-400/70 bg-[#241606]/88 font-mono text-[10px] sm:text-[11px] text-amber-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap animate-pulse shadow-md">
             <Zap className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-            INCOMING {formatHazardProfileLabel(cockpit.sectorHazardProfile).toUpperCase()} SURGE
+            {cockpit.ambientSurgeSheltered
+              ? `INCOMING SURGE · SHELTERED (${(cockpit.ambientSurgeShelterName ?? 'PLANET').toUpperCase()})`
+              : `INCOMING ${formatHazardProfileLabel(cockpit.sectorHazardProfile).toUpperCase()} SURGE · SEEK PLANET SHELTER`}
           </div>
         );
       }

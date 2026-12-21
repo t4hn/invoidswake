@@ -745,6 +745,22 @@ export function renderSectorChartCanvas({
             sz * 2,
           );
         }
+
+        // Stellaris-style enclave name label centered over visible claimed cluster
+        if (hexR >= 14) {
+          const avgX =
+            visibleCells.reduce((s, c) => s + c.midX, 0) / visibleCells.length;
+          const avgY =
+            visibleCells.reduce((s, c) => s + c.midY, 0) / visibleCells.length;
+          const fontSize = Math.max(8, Math.min(12, hexR * 0.32));
+          ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = 'rgba(4, 7, 15, 0.78)';
+          ctx.fillText(faction.name.toUpperCase(), avgX + 1, avgY + drawR * 0.56 + 1);
+          ctx.fillStyle = faction.colorHex;
+          ctx.fillText(faction.name.toUpperCase(), avgX, avgY + drawR * 0.56);
+        }
         ctx.restore();
       }
     }

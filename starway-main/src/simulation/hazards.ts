@@ -1,6 +1,7 @@
 import {
   DepositRichness,
   GalacticRegionKind,
+  NpcFaction,
   ResourceDeposit,
   SectorData,
   SectorHazardClass,
@@ -14,7 +15,12 @@ import {
   SystemArchetype,
 } from '../types/universe';
 import { hexDistance } from './hexMath';
-import { START_GRID_X, START_GRID_Y } from './orbitalMath';
+import {
+  getNpcCapitalFactionAt,
+  getNpcOutpostPosition,
+  NPC_OUTPOST_HAIL_RANGE,
+} from './npcFactions';
+import { getPlanetPosition, START_GRID_X, START_GRID_Y } from './orbitalMath';
 import { hashStringToSeed, SeededRng } from './prng';
 
 export const BASE_HULL_HAZARD_RATING: Readonly<
@@ -332,4 +338,53 @@ export function evaluateAmbientSectorHazard(
     shieldMultiplier,
     hullMultiplier,
   };
+}
+
+export interface SurgeShelterStatus {
+  sheltered: boolean;
+  shelterName: string | null;
+}
+
+/**
+ * Checks whether the player ship is currently sheltered from Class II–III ambient
+ * sector surges by docking, sitting inside a planet's magnetosphere/gravity sphere,
+ * or holding within an NPC Enclave Outpost's shield perimeter.
+ */
+export function evaluateSurgeShelter(
+  sector: SectorData,
+  shipX: number,
+  shipY: number,
+  isDocked: boolean,
+  worldTime: number,
+  npcFactions?: readonly NpcFaction[],
+): SurgeShelterStatus {
+  if (isDocked) {
+    return { sheltered: true, shelterName: 'Docked Outpost' };
+  }
+
+  for (const planet of sector.planets) {
+    const pPos = getPlanetPosition(planet, worldTime);
+    const dist = Math.hypot(shipX - pPos.x, shipY - pPos.y);
+    if (dist <= planet.gravitySphereRadius) {
+      return { sheltered: true, shelterName: `${planet.name} Magnetosphere` };
+    }
+  }
+
+  const npcCap = getNpcCapitalFactionAt(
+    npcFactions,
+    sector.gridX,
+    sector.gridY,
+  );
+  if (npcCap) {
+    const opPos = getNpcOutpostPosition(npcCap, sector, worldTime);
+    const dist = Math.hypot(shipX - opPos.x, shipY - opPos.y);
+    if (dist <= NPC_OUTPOST_HAIL_RANGE) {
+      return {
+        sheltered: true,
+        shelterName: `${npcCap.outpost.stationName} Shield`,
+      };
+    }
+  }
+
+  return { sheltered: false, shelterName: null };
 }

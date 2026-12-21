@@ -153,6 +153,47 @@ describe('Autonomous Local System Fleet (Player & NPC Enclaves)', () => {
       expect(v.ownerKind).toBe('NPC_FACTION');
       expect(v.ownerFactionId).toBe(faction.id);
       expect(v.accentColor).toBe(faction.colorHex);
+      expect(v.liveryId).toBe(faction.liveryId);
     }
+  });
+
+  it('ticks player MINER and SURVEYOR vessels passively while the player is off-sector', () => {
+    let state = createUniverseState('SYS-FLEET-OFFSEC-4');
+    state = {
+      ...state,
+      credits: 5000,
+      outpostWarehouse: {
+        structural_plating: 10,
+        conduit_coil: 10,
+        avionics_core: 10,
+      },
+    };
+    const r1 = commissionPlayerSystemVessel(
+      state,
+      'MINER',
+      state.currentGridX,
+      state.currentGridY,
+    );
+    const r2 = commissionPlayerSystemVessel(
+      r1.nextState,
+      'SURVEYOR',
+      state.currentGridX,
+      state.currentGridY,
+    );
+
+    // Simulate player occupying a distant sector (5, 5)
+    const distantSector = generateSector(state.globalSeed, 5, 5, state.galaxyConfig);
+    const res = tickLocalSystemVessels(
+      r2.nextState.playerSystemVessels,
+      distantSector,
+      { x: 0, y: 0 },
+      60,
+      state.globalSeed,
+      30,
+      r2.nextState.sectors,
+    );
+
+    expect(res.warehouseAdditions.length).toBeGreaterThanOrEqual(1);
+    expect(res.creditsEarned).toBeGreaterThanOrEqual(SURVEYOR_CYCLE_CREDIT_REWARD);
   });
 });

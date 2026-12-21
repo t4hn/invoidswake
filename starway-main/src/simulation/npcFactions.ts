@@ -105,12 +105,12 @@ const ENCLAVE_GREETINGS = [
 ] as const;
 
 const FACTION_PALETTES = [
-  { colorHex: '#A855F7', colorRgb: '168, 85, 247' }, // Violet
-  { colorHex: '#F43F5E', colorRgb: '244, 63, 94' }, // Rose
-  { colorHex: '#06B6D4', colorRgb: '6, 182, 212' }, // Cyan
-  { colorHex: '#F97316', colorRgb: '249, 115, 22' }, // Orange
-  { colorHex: '#EC4899', colorRgb: '236, 72, 153' }, // Magenta
-  { colorHex: '#84CC16', colorRgb: '132, 204, 22' }, // Lime
+  { colorHex: '#A855F7', colorRgb: '168, 85, 247', liveryId: 'CARTOGRAPHER_INDIGO' as const }, // Violet
+  { colorHex: '#F43F5E', colorRgb: '244, 63, 94', liveryId: 'CRIMSON_CORSAIR' as const }, // Rose
+  { colorHex: '#06B6D4', colorRgb: '6, 182, 212', liveryId: 'POLAR_SURVEY' as const }, // Cyan
+  { colorHex: '#F97316', colorRgb: '249, 115, 22', liveryId: 'SOLAR_VANGUARD' as const }, // Orange
+  { colorHex: '#EC4899', colorRgb: '236, 72, 153', liveryId: 'BIOLUME_DRIFT' as const }, // Magenta
+  { colorHex: '#84CC16', colorRgb: '132, 204, 22', liveryId: 'VIRIDIAN_RECON' as const }, // Lime
 ] as const;
 
 const OUTPOST_SUPPLY_POOL = [
@@ -265,6 +265,7 @@ export function createInitialNpcFactions(
       greeting: rng.pick(ENCLAVE_GREETINGS),
       colorHex: palette.colorHex,
       colorRgb: palette.colorRgb,
+      liveryId: palette.liveryId,
       capitalQ: capQ,
       capitalR: capR,
       claimedCoords,
@@ -312,6 +313,10 @@ export function sanitizeNpcFactions(
           : ENCLAVE_GREETINGS[0],
       colorHex: typeof f.colorHex === 'string' ? f.colorHex : '#A855F7',
       colorRgb: typeof f.colorRgb === 'string' ? f.colorRgb : '168, 85, 247',
+      liveryId:
+        typeof f.liveryId === 'string'
+          ? f.liveryId
+          : 'CARTOGRAPHER_INDIGO',
       capitalQ: Math.round(f.capitalQ),
       capitalR: Math.round(f.capitalR),
       claimedCoords: f.claimedCoords

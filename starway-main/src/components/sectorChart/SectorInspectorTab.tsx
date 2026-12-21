@@ -12,6 +12,7 @@ import {
   formatHazardProfileLabel,
   getHazardClassColor,
 } from '../../simulation/hazards';
+import { analyzeRouteHazards } from '../../simulation/routing';
 import { getNpcFactionClaimAt } from '../../simulation/npcFactions';
 import { getInventoryItemDef } from '../../simulation/inventory';
 import {
@@ -149,6 +150,28 @@ export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
                   {trader.callsign} · Free Trader
                 </span>
               ))}
+            {(() => {
+              if (
+                selectedCoords.x === state.currentGridX &&
+                selectedCoords.y === state.currentGridY
+              ) {
+                return null;
+              }
+              const routeHaz = analyzeRouteHazards(
+                state,
+                selectedCoords.x,
+                selectedCoords.y,
+              );
+              if (routeHaz.blockedHopCount <= 0) return null;
+              return (
+                <div className="w-full px-2.5 py-1.5 rounded-md border border-rose-500/45 bg-rose-950/35 font-mono text-[10.5px] text-rose-200">
+                  Route crosses {routeHaz.blockedHopCount} gated{' '}
+                  {formatHazardClassLabel(routeHaz.maxHazardClass)} sector
+                  {routeHaz.blockedHopCount === 1 ? '' : 's'} (Ship Rating:{' '}
+                  {routeHaz.shipHazardRating}).
+                </div>
+              );
+            })()}
             <span className="font-mono text-[11px] text-slate-400">
               {formatArchetypeSubtitle(selectedSector.archetype)}
             </span>

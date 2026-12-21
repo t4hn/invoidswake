@@ -100,6 +100,8 @@ export const SYSTEM_VESSEL_SPEED: Readonly<Record<SystemVesselRole, number>> = {
 
 export const MINER_WORK_DURATION_SECONDS = 12;
 export const SURVEYOR_WORK_DURATION_SECONDS = 10;
+export const OFF_SECTOR_MINER_CYCLE_SECONDS = 28;
+export const OFF_SECTOR_SURVEYOR_CYCLE_SECONDS = 24;
 export const SURVEYOR_CYCLE_CREDIT_REWARD = 35;
 
 export function getMaxPlayerSystemVesselsPerSector(
@@ -366,6 +368,7 @@ export function createAmbientNpcVesselsForSector(
       ownerKind: 'NPC_FACTION',
       ownerFactionId: faction.id,
       hullType: bp.hullType,
+      liveryId: faction.liveryId,
       accentColor: faction.colorHex,
       sectorQ: sector.gridX,
       sectorR: sector.gridY,
@@ -463,6 +466,7 @@ export function tickLocalSystemVessels(
   worldTime: number,
   globalSeed: string,
   dt: number,
+  allSectors?: Record<string, SectorData>,
 ): TickSystemVesselsResult {
   if (vessels.length === 0 || dt <= 0) {
     return {
@@ -476,9 +480,39 @@ export function tickLocalSystemVessels(
   let creditsEarned = 0;
 
   const nextVessels = vessels.map((v) => {
-    // Only simulate live coordinates for vessels in the active sector (or advance passive cycle timer off-sector)
+    // Off-sector passive simulation for player-owned MINER & SURVEYOR vessels
     if (v.sectorQ !== sector.gridX || v.sectorR !== sector.gridY) {
-      return v;
+      if (v.ownerKind !== 'PLAYER' || v.role === 'PATROL') {
+        return v;
+      }
+      const cycleDur =
+        v.role === 'MINER'
+          ? OFF_SECTOR_MINER_CYCLE_SECONDS
+          : OFF_SECTOR_SURVEYOR_CYCLE_SECONDS;
+      const elapsed = v.workTimer + dt;
+      if (elapsed < cycleDur) {
+        return { ...v, workTimer: elapsed, effectActive: false };
+      }
+      const completed = Math.floor(elapsed / cycleDur);
+      const nextCycles = v.cyclesCompleted + completed;
+      if (v.role === 'MINER') {
+        const homeSec = allSectors?.[sectorKey(v.sectorQ, v.sectorR)];
+        const oreId = homeSec
+          ? pickLocalSectorOre(
+              homeSec,
+              `${globalSeed}::OFF_MINE::${v.id}::${nextCycles}`,
+            )
+          : 'iron_ore';
+        warehouseAdditions.push({ itemId: oreId, quantity: 3 * completed });
+      } else if (v.role === 'SURVEYOR') {
+        creditsEarned += SURVEYOR_CYCLE_CREDIT_REWARD * completed;
+      }
+      return {
+        ...v,
+        workTimer: elapsed % cycleDur,
+        cyclesCompleted: nextCycles,
+        effectActive: false,
+      };
     }
 
     // PATROL: smooth medium-range defensive orbit around the outpost anchor

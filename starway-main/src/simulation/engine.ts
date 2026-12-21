@@ -32,6 +32,7 @@ import {
 import {
   canShipEnterHazardClass,
   evaluateAmbientSectorHazard,
+  evaluateSurgeShelter,
 } from './hazards';
 import {
   addItemToShipHold,
@@ -571,6 +572,8 @@ export function createUniverseState(
     lastWarpInterlockEvent: null,
     ambientSurgeWarning: false,
     ambientSurgeActive: false,
+    ambientSurgeSheltered: false,
+    ambientSurgeShelterName: null,
     warpFlashAlpha: 0,
     warpFlashDirection: null,
     warpFlashBlocked: false,
@@ -2503,7 +2506,22 @@ export function updateSimulation(
         currentBeamSector,
         worldTime,
       );
-      if (ambientHazard.surgeActive && ambientHazard.damagePerSecond > 0) {
+      const surgeShelter =
+        ambientHazard.surgeActive || ambientHazard.surgeWarning
+          ? evaluateSurgeShelter(
+              currentBeamSector,
+              x,
+              y,
+              isDocked,
+              worldTime,
+              state.npcFactions,
+            )
+          : { sheltered: false, shelterName: null };
+      if (
+        ambientHazard.surgeActive &&
+        ambientHazard.damagePerSecond > 0 &&
+        !surgeShelter.sheltered
+      ) {
         applyHazardStep(ambientHazard.damagePerSecond * dt, 'RADIATION_SURGE', {
           shieldMultiplier: ambientHazard.shieldMultiplier,
           hullMultiplier: ambientHazard.hullMultiplier,
@@ -2536,6 +2554,19 @@ export function updateSimulation(
   );
   const ambientSurgeWarning = !isDocked && ambientHazardReadout.surgeWarning;
   const ambientSurgeActive = !isDocked && ambientHazardReadout.surgeActive;
+  const ambientShelterReadout =
+    ambientSurgeWarning || ambientSurgeActive
+      ? evaluateSurgeShelter(
+          currentBeamSector,
+          x,
+          y,
+          isDocked,
+          worldTime,
+          state.npcFactions,
+        )
+      : { sheltered: false, shelterName: null };
+  const ambientSurgeSheltered = ambientShelterReadout.sheltered;
+  const ambientSurgeShelterName = ambientShelterReadout.shelterName;
 
   const freeTraders = tickFreeTraders(
     state.freeTraders ?? [],
@@ -2546,6 +2577,7 @@ export function updateSimulation(
       playerGridY: currentGridY,
       playerX: x,
       playerY: y,
+      npcFactions: state.npcFactions,
     },
     dt,
   );
@@ -2566,6 +2598,7 @@ export function updateSimulation(
     worldTime,
     state.globalSeed,
     dt,
+    sectors,
   );
   if (playerFleetTick.warehouseAdditions.length > 0) {
     outpostWarehouse = applyWarehouseAdditions(
@@ -2736,6 +2769,8 @@ export function updateSimulation(
     lastWarpInterlockEvent,
     ambientSurgeWarning,
     ambientSurgeActive,
+    ambientSurgeSheltered,
+    ambientSurgeShelterName,
     warpFlashAlpha,
     warpFlashDirection,
     warpFlashBlocked,

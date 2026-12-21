@@ -6,6 +6,7 @@ import {
   FreeTraderWantedItem,
   GalaxyConfig,
   HexDirection,
+  NpcFaction,
   UniverseState,
 } from '../types/universe';
 import {
@@ -269,6 +270,7 @@ function pickNextExitDirection(
   globalSeed: string,
   trader: Pick<FreeTraderVessel, 'id' | 'hullType' | 'gridX' | 'gridY' | 'hopsCompleted'>,
   galaxyConfig: GalaxyConfig,
+  npcFactions?: readonly NpcFaction[],
 ): { dir: HexDirection; nextQ: number; nextR: number } {
   const rng = new SeededRng(
     hashStringToSeed(
@@ -281,7 +283,7 @@ function pickNextExitDirection(
   for (const dir of ALL_HEX_DIRS) {
     const n = getHexNeighborInDirection(trader.gridX, trader.gridY, dir);
     const dist = hexDistance(START_GRID_X, START_GRID_Y, n.q, n.r);
-    if (dist < FREE_TRADER_MIN_RING - 1 || dist > FREE_TRADER_MAX_RING + 1) {
+    if (dist < FREE_TRADER_MIN_RING - 1 || dist > FREE_TRADER_MAX_RING + 3) {
       continue;
     }
     const sec = generateSector(globalSeed, n.q, n.r, galaxyConfig);
@@ -291,6 +293,28 @@ function pickNextExitDirection(
   }
 
   if (candidates.length > 0) {
+    // Bias Free Traders to periodically route toward nearby NPC Enclave capitals as trade hubs
+    if (npcFactions && npcFactions.length > 0 && rng.chance(0.55)) {
+      let nearestCap: { q: number; r: number; dist: number } | null = null;
+      for (const f of npcFactions) {
+        const d = hexDistance(trader.gridX, trader.gridY, f.capitalQ, f.capitalR);
+        if (d > 0 && d <= 5 && (!nearestCap || d < nearestCap.dist)) {
+          nearestCap = { q: f.capitalQ, r: f.capitalR, dist: d };
+        }
+      }
+      if (nearestCap) {
+        let bestCand = candidates[0];
+        let bestDist = hexDistance(bestCand.q, bestCand.r, nearestCap.q, nearestCap.r);
+        for (const c of candidates) {
+          const d = hexDistance(c.q, c.r, nearestCap.q, nearestCap.r);
+          if (d < bestDist) {
+            bestDist = d;
+            bestCand = c;
+          }
+        }
+        return { dir: bestCand.dir, nextQ: bestCand.q, nextR: bestCand.r };
+      }
+    }
     const picked = rng.pick(candidates);
     return { dir: picked.dir, nextQ: picked.q, nextR: picked.r };
   }
@@ -482,6 +506,7 @@ export interface TickFreeTradersContext {
   playerGridY: number;
   playerX: number;
   playerY: number;
+  npcFactions?: readonly NpcFaction[];
 }
 
 /**
@@ -588,6 +613,7 @@ export function tickFreeTraders(
             hopsCompleted: nextHops,
           },
           ctx.galaxyConfig,
+          ctx.npcFactions,
         );
         const isDeep = trader.hullType === 'TITAN_HAULER';
         const refreshed = generateTraderManifest(

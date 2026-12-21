@@ -11,6 +11,7 @@ export interface FlightInputState {
   shiftBoostHeld: boolean;
   cruiseToggleQueued: boolean;
   miningBeamHeld: boolean;
+  weaponFireHeld: boolean;
 }
 
 export interface UseFlightInputParams {
@@ -39,6 +40,7 @@ export function useFlightInput({
     shiftBoostHeld: false,
     cruiseToggleQueued: false,
     miningBeamHeld: false,
+    weaponFireHeld: false,
   });
 
   const handleJoystickVector = useCallback((x: number, y: number) => {
@@ -71,6 +73,13 @@ export function useFlightInput({
     }
   }, []);
 
+  const handleWeaponFireChange = useCallback((held: boolean) => {
+    inputRef.current.weaponFireHeld = held;
+    if (held) {
+      spaceAudio.unlock();
+    }
+  }, []);
+
   const handleToggleCruise = useCallback(() => {
     inputRef.current.cruiseToggleQueued = true;
     const willEngage = !universeRef.current.ship.cruiseToggled;
@@ -80,6 +89,7 @@ export function useFlightInput({
   const resetTransientInput = useCallback(() => {
     inputRef.current.cruiseToggleQueued = false;
     inputRef.current.miningBeamHeld = false;
+    inputRef.current.weaponFireHeld = false;
   }, []);
 
   // Enter / Space shortcut to start from Title Screen (paused while galaxy modal is open)
@@ -101,6 +111,7 @@ export function useFlightInput({
     handleKeyboardVector,
     handleShiftBoostChange,
     handleMiningBeamChange,
+    handleWeaponFireChange,
     handleToggleCruise,
     resetTransientInput,
   };

@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import {
   ArrowRight,
   Check,
+  Crosshair,
   Flame,
   Lock,
   Shield,
   Sparkles,
   Wrench,
 } from 'lucide-react';
+import { WEAPON_ICON_SOURCES } from '../../assets/weaponIcons';
 import {
   ShipUpgradeSlotId,
   UniverseState,
@@ -23,6 +25,10 @@ import {
   getActiveOwnedShip,
   getEffectiveShipSpec,
 } from '../../simulation/ships';
+import {
+  formatWeaponMountModeLabel,
+  getWeaponSustainedDps,
+} from '../../simulation/weapons';
 import {
   canAffordShipUpgrade,
   getMaxPossibleUpgradeTiers,
@@ -263,6 +269,82 @@ export const RepairUpgradeDeckView: React.FC<RepairUpgradeDeckViewProps> = ({
                 Hull integrity at 100% — no structural repairs required.
               </div>
             )}
+          </div>
+        </div>
+      </section>
+
+      {/* Section 1b: Primary Armament Readout */}
+      <section className="rounded-2xl border border-slate-800/90 bg-ui-card/90 p-4">
+        <div className="flex items-center gap-3.5 flex-wrap sm:flex-nowrap">
+          <div
+            className="w-16 h-16 rounded-xl border bg-black/90 shrink-0 overflow-hidden flex items-center justify-center p-1"
+            style={{ borderColor: `${spec.weapon.accentColor}55` }}
+          >
+            <img
+              src={WEAPON_ICON_SOURCES[spec.weapon.kind]}
+              alt={spec.weapon.name}
+              className="w-full h-full object-contain"
+            />
+          </div>
+
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div>
+                <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-rose-300/90 inline-flex items-center gap-1">
+                  <Crosshair className="w-3 h-3" />
+                  Primary Armament
+                </div>
+                <h3 className="font-display text-sm sm:text-base font-semibold text-slate-50">
+                  {spec.weapon.name}
+                </h3>
+              </div>
+
+              <span
+                className="px-2.5 py-1 rounded-lg border font-mono text-[10.5px] uppercase tracking-wider"
+                style={{
+                  borderColor: `${spec.weapon.accentColor}55`,
+                  backgroundColor: `${spec.weapon.accentColor}16`,
+                  color: spec.weapon.accentColor,
+                }}
+              >
+                {formatWeaponMountModeLabel(spec.weapon.mountMode)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-0.5">
+              <div className="rounded-lg border border-slate-800/80 bg-ui-inset px-2.5 py-1.5">
+                <div className="font-mono text-[9px] uppercase text-slate-400">
+                  Sustained DPS
+                </div>
+                <div className="font-mono text-xs font-semibold text-slate-100 tabular-nums">
+                  {getWeaponSustainedDps(spec.weapon)}/s
+                </div>
+              </div>
+              <div className="rounded-lg border border-slate-800/80 bg-ui-inset px-2.5 py-1.5">
+                <div className="font-mono text-[9px] uppercase text-slate-400">
+                  Bolt Damage
+                </div>
+                <div className="font-mono text-xs font-semibold text-slate-100 tabular-nums">
+                  {spec.weapon.damagePerShot} × {spec.weapon.hardpoints.length}
+                </div>
+              </div>
+              <div className="rounded-lg border border-slate-800/80 bg-ui-inset px-2.5 py-1.5">
+                <div className="font-mono text-[9px] uppercase text-slate-400">
+                  Fire Rate
+                </div>
+                <div className="font-mono text-xs font-semibold text-slate-100 tabular-nums">
+                  {spec.weapon.fireRatePerSec.toFixed(1)} /s
+                </div>
+              </div>
+              <div className="rounded-lg border border-slate-800/80 bg-ui-inset px-2.5 py-1.5">
+                <div className="font-mono text-[9px] uppercase text-slate-400">
+                  Range
+                </div>
+                <div className="font-mono text-xs font-semibold text-slate-100 tabular-nums">
+                  {spec.weapon.projectileRange} u
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>

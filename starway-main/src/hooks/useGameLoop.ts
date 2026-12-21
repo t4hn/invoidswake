@@ -177,6 +177,7 @@ export function useGameLoop({
             shiftBoostHeld: controlsActive && inp.shiftBoostHeld,
             cruiseToggleJustPressed: step === 0 && cruiseToggleJustPressed,
             miningBeamHeld: controlsActive && inp.miningBeamHeld,
+            weaponFireHeld: controlsActive && inp.weaponFireHeld,
           });
         }
       }

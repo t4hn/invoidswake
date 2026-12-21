@@ -67,6 +67,9 @@ interface EventCursors {
   shieldHit: number;
   hullHit: number;
   shieldDepleted: number;
+  weaponFire: number;
+  weaponImpact: number;
+  weaponOverheat: number;
   shipDeathId: number;
   refineryCompleted: number;
   shipyardCompleted: number;
@@ -98,6 +101,9 @@ function buildCursorsFromState(state: UniverseState): EventCursors {
     shieldHit: state.shieldHitCounter,
     hullHit: state.hullHitCounter,
     shieldDepleted: state.shieldDepletedCounter,
+    weaponFire: state.weaponFireCounter ?? 0,
+    weaponImpact: state.weaponImpactCounter ?? 0,
+    weaponOverheat: state.weaponOverheatCounter ?? 0,
     shipDeathId: state.lastShipDeathEvent?.id ?? 0,
     refineryCompleted: state.refineryCompletedCounter,
     shipyardCompleted: state.shipyardCompletedCounter,
@@ -199,6 +205,25 @@ export function useAudioSync({
           },
           4200,
         );
+      }
+
+      // Primary weapon fire, surface impact, and overheat audio cues
+      const nextWeaponFire = nextState.weaponFireCounter ?? 0;
+      if (nextWeaponFire !== cursors.weaponFire) {
+        cursors.weaponFire = nextWeaponFire;
+        spaceAudio.playWeaponFire(
+          nextState.lastFiredWeaponKind ?? 'PULSE_LASER',
+        );
+      }
+      const nextWeaponImpact = nextState.weaponImpactCounter ?? 0;
+      if (nextWeaponImpact !== cursors.weaponImpact) {
+        cursors.weaponImpact = nextWeaponImpact;
+        spaceAudio.playWeaponImpact();
+      }
+      const nextWeaponOverheat = nextState.weaponOverheatCounter ?? 0;
+      if (nextWeaponOverheat !== cursors.weaponOverheat) {
+        cursors.weaponOverheat = nextWeaponOverheat;
+        spaceAudio.playWeaponOverheat();
       }
 
       // Aether Jelly bio-electric shockwave audio feedback

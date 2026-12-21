@@ -158,6 +158,10 @@ import {
   tickLocalSystemVessels,
 } from './systemFleet';
 import {
+  createIdleWeaponRuntimeState,
+  stepShipWeapons,
+} from './weapons';
+import {
   createInitialObservatoryState,
   createInitialStationColors,
   createInitialStationDecks,
@@ -166,6 +170,12 @@ import {
   tickStationBuildJobs,
 } from './stationDecks';
 
+export {
+  createIdleWeaponRuntimeState,
+  formatWeaponMountModeLabel,
+  getWeaponSustainedDps,
+  stepShipWeapons,
+} from './weapons';
 export {
   ASTEROID_NODE_REGEN_DURATION,
   createIdleMiningBeamState,
@@ -500,6 +510,7 @@ export function createUniverseState(
       respawnTimer: 0,
       miningBeam: createIdleMiningBeamState(),
       scoop: createIdleScoopState(),
+      weapons: createIdleWeaponRuntimeState(),
     },
     activeShipId: DEFAULT_ACTIVE_SHIP_ID,
     hangarShips: starterHangarShips,
@@ -586,6 +597,12 @@ export function createUniverseState(
     miningNodeDepletedCounter: 0,
     miningCargoFullCounter: 0,
     miningCycleCounter: 0,
+    weaponProjectiles: [],
+    weaponImpacts: [],
+    weaponFireCounter: 0,
+    lastFiredWeaponKind: null,
+    weaponImpactCounter: 0,
+    weaponOverheatCounter: 0,
     particles: [],
     particleAccumulator: 0,
     eventCounter: 0,
@@ -2385,6 +2402,44 @@ export function updateSimulation(
     pushMiningPickup(scoopResult.pickupReadout);
   }
 
+  // --- Primary Ship Weapons Simulation (projectiles, capacitor heat, & surface impacts) ---
+  const weaponStep = stepShipWeapons({
+    weaponSpec: activeSpec.weapon,
+    runtime: didWarp
+      ? {
+          ...(state.ship.weapons ?? createIdleWeaponRuntimeState()),
+          firing: false,
+          muzzleFlash: 0,
+        }
+      : state.ship.weapons,
+    projectiles: didWarp ? [] : state.weaponProjectiles,
+    impacts: didWarp ? [] : state.weaponImpacts,
+    sector: currentBeamSector,
+    worldTime,
+    shipX: x,
+    shipY: y,
+    shipVx: vx,
+    shipVy: vy,
+    shipAngle: angle,
+    isDocked,
+    isDestroyed: false,
+    fireHeld: Boolean(input.weaponFireHeld) && !didWarp,
+    dt,
+    nextEventId: eventCounter,
+  });
+  eventCounter = weaponStep.nextEventId;
+  const weaponFireCounter =
+    (state.weaponFireCounter ?? 0) + weaponStep.firedCount;
+  const lastFiredWeaponKind =
+    weaponStep.firedCount > 0
+      ? activeSpec.weapon.kind
+      : (state.lastFiredWeaponKind ?? null);
+  const weaponImpactCounter =
+    (state.weaponImpactCounter ?? 0) + weaponStep.impactCount;
+  const weaponOverheatCounter =
+    (state.weaponOverheatCounter ?? 0) +
+    (weaponStep.overheatedTriggered ? 1 : 0);
+
   // --- Hull & Shield Survivability, Environmental Hazards, & Shield Regeneration ---
   const maxHull = activeSpec.maxHull;
   const maxShield = activeSpec.maxShield;
@@ -2783,6 +2838,12 @@ export function updateSimulation(
     miningNodeDepletedCounter,
     miningCargoFullCounter,
     miningCycleCounter,
+    weaponProjectiles: weaponStep.nextProjectiles,
+    weaponImpacts: weaponStep.nextImpacts,
+    weaponFireCounter,
+    lastFiredWeaponKind,
+    weaponImpactCounter,
+    weaponOverheatCounter,
     particles,
     particleAccumulator,
     eventCounter,
@@ -2819,6 +2880,7 @@ export function updateSimulation(
       respawnTimer: 0,
       miningBeam: nextMiningBeam,
       scoop: scoopResult.scoop,
+      weapons: weaponStep.nextRuntime,
     },
   };
 

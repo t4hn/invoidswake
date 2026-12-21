@@ -65,6 +65,7 @@ import {
   drawSolarFlares,
 } from './phenomena';
 import { drawExhaustAndShip } from './ship';
+import { drawWeaponsLayer } from './weapons';
 import type { RenderOptions } from './utils';
 
 export type { RenderOptions } from './utils';
@@ -581,6 +582,7 @@ export function renderUniverse(
     ctx.save();
     ctx.globalAlpha = Math.min(1, flightVisibility * 1.5);
     drawExhaustAndShip(ctx, state, primaryStarPos, zoom);
+    drawWeaponsLayer(ctx, state, zoom);
     if (state.miningPickups.length > 0) {
       drawMiningPickupReadouts(ctx, state.miningPickups, zoom);
     }

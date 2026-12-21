@@ -329,6 +329,7 @@ export default function App() {
     handleKeyboardVector,
     handleShiftBoostChange,
     handleMiningBeamChange,
+    handleWeaponFireChange,
     handleToggleCruise,
     resetTransientInput,
   } = useFlightInput({
@@ -1441,11 +1442,17 @@ export default function App() {
             cruiseToggled={cockpit.cruiseToggled}
             speed={cockpit.speed}
             miningBeamActive={cockpit.miningBeamActive}
+            weaponFiring={cockpit.weaponFiring}
+            weaponHeat={cockpit.weaponHeat}
+            weaponOverheated={cockpit.weaponOverheated}
+            weaponAccentColor={cockpit.weaponAccentColor}
+            weaponShortLabel={cockpit.weaponShortLabel}
             scanSummary={cockpit.scanSummary}
             onJoystickVector={handleJoystickVector}
             onKeyboardVector={handleKeyboardVector}
             onShiftBoostChange={handleShiftBoostChange}
             onMiningBeamChange={handleMiningBeamChange}
+            onWeaponFireChange={handleWeaponFireChange}
             onToggleCruise={handleToggleCruise}
             onTriggerScan={handleTriggerScan}
             onOpenDrawer={handleOpenDrawer}

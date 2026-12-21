@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Compass, Gauge, LayoutGrid, Radar } from 'lucide-react';
+import { Compass, Crosshair, Gauge, LayoutGrid, Radar } from 'lucide-react';
 import { InRangeScanSummary } from '../simulation/scanner';
 import { JoystickSide } from './AppDrawer';
 
@@ -11,11 +11,17 @@ export interface TouchControlsProps {
   cruiseToggled: boolean;
   speed: number;
   miningBeamActive: boolean;
+  weaponFiring: boolean;
+  weaponHeat: number;
+  weaponOverheated: boolean;
+  weaponAccentColor: string;
+  weaponShortLabel: string;
   scanSummary: InRangeScanSummary;
   onJoystickVector: (x: number, y: number) => void;
   onKeyboardVector: (x: number, y: number) => void;
   onShiftBoostChange: (held: boolean) => void;
   onMiningBeamChange: (held: boolean) => void;
+  onWeaponFireChange: (held: boolean) => void;
   onToggleCruise: () => void;
   onTriggerScan: () => void;
   onOpenDrawer: () => void;
@@ -55,11 +61,17 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
   cruiseToggled,
   speed,
   miningBeamActive,
+  weaponFiring,
+  weaponHeat,
+  weaponOverheated,
+  weaponAccentColor,
+  weaponShortLabel,
   scanSummary,
   onJoystickVector,
   onKeyboardVector,
   onShiftBoostChange,
   onMiningBeamChange,
+  onWeaponFireChange,
   onToggleCruise,
   onTriggerScan,
   onOpenDrawer,
@@ -78,6 +90,11 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
   const beamKeyHeldRef = useRef<boolean>(false);
   const lastEmittedBeamHeldRef = useRef<boolean>(false);
 
+  // Independent hold-to-fire sources for Primary Weapons (FIRE button pointer, KeyG)
+  const weaponButtonPointerIdRef = useRef<number | null>(null);
+  const weaponKeyHeldRef = useRef<boolean>(false);
+  const lastEmittedWeaponHeldRef = useRef<boolean>(false);
+
   const enabledRef = useRef<boolean>(enabled);
   enabledRef.current = enabled;
   const isDockedRef = useRef<boolean>(isDocked);
@@ -95,6 +112,7 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
     onKeyboardVector,
     onShiftBoostChange,
     onMiningBeamChange,
+    onWeaponFireChange,
     onToggleCruise,
     onTriggerScan,
     onOpenDrawer,
@@ -105,6 +123,7 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
     onKeyboardVector,
     onShiftBoostChange,
     onMiningBeamChange,
+    onWeaponFireChange,
     onToggleCruise,
     onTriggerScan,
     onOpenDrawer,
@@ -133,6 +152,28 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
     if (lastEmittedBeamHeldRef.current) {
       lastEmittedBeamHeldRef.current = false;
       callbacksRef.current.onMiningBeamChange(false);
+    }
+  };
+
+  const syncWeaponFireHeld = (
+    nextEnabled = enabledRef.current,
+    nextDocked = isDockedRef.current,
+  ) => {
+    const anyHeld =
+      weaponButtonPointerIdRef.current !== null || weaponKeyHeldRef.current;
+    const effective = nextEnabled && !nextDocked && anyHeld;
+    if (effective !== lastEmittedWeaponHeldRef.current) {
+      lastEmittedWeaponHeldRef.current = effective;
+      callbacksRef.current.onWeaponFireChange(effective);
+    }
+  };
+
+  const resetWeaponFireInputs = () => {
+    weaponButtonPointerIdRef.current = null;
+    weaponKeyHeldRef.current = false;
+    if (lastEmittedWeaponHeldRef.current) {
+      lastEmittedWeaponHeldRef.current = false;
+      callbacksRef.current.onWeaponFireChange(false);
     }
   };
 
@@ -174,16 +215,18 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
     if (!enabled) {
       resetJoystickVisual();
       resetMiningBeamInputs();
+      resetWeaponFireInputs();
       keysHeldRef.current.clear();
       callbacksRef.current.onKeyboardVector(0, 0);
       callbacksRef.current.onShiftBoostChange(false);
     }
   }, [enabled]);
 
-  // Disengage mining beam cleanly whenever the ship docks
+  // Disengage mining beam & weapons cleanly whenever the ship docks
   useEffect(() => {
     if (isDocked) {
       resetMiningBeamInputs();
+      resetWeaponFireInputs();
     }
   }, [isDocked]);
 
@@ -191,6 +234,7 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
   useEffect(() => {
     resetJoystickVisual();
     resetMiningBeamInputs();
+    resetWeaponFireInputs();
   }, [joystickSide]);
 
   // Desktop keyboard controls (WASD / Arrows + Shift boost + C cruise + F mining beam + E/Space scan + M map)
@@ -236,6 +280,12 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
           beamKeyHeldRef.current = true;
           syncMiningBeamHeld();
         }
+      } else if (e.code === 'KeyG') {
+        e.preventDefault();
+        if (!weaponKeyHeldRef.current) {
+          weaponKeyHeldRef.current = true;
+          syncWeaponFireHeld();
+        }
       } else if ((e.code === 'KeyE' || e.code === 'Space') && !e.repeat) {
         e.preventDefault();
         callbacksRef.current.onTriggerScan();
@@ -253,6 +303,10 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
         beamKeyHeldRef.current = false;
         syncMiningBeamHeld();
       }
+      if (e.code === 'KeyG') {
+        weaponKeyHeldRef.current = false;
+        syncWeaponFireHeld();
+      }
     };
 
     const handleBlur = () => {
@@ -261,6 +315,7 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
       callbacksRef.current.onShiftBoostChange(false);
       resetJoystickVisual();
       resetMiningBeamInputs();
+      resetWeaponFireInputs();
     };
 
     window.addEventListener('keydown', handleKeyDown);
@@ -381,6 +436,30 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
     }
     beamButtonPointerIdRef.current = null;
     syncMiningBeamHeld();
+  };
+
+  // Dedicated circular touch-and-hold Primary Weapons FIRE button handlers
+  const handleWeaponButtonPointerDown = (
+    e: React.PointerEvent<HTMLButtonElement>,
+  ) => {
+    e.stopPropagation();
+    if (!enabled || isDocked) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    weaponButtonPointerIdRef.current = e.pointerId;
+    syncWeaponFireHeld();
+  };
+
+  const handleWeaponButtonPointerUpOrCancel = (
+    e: React.PointerEvent<HTMLButtonElement>,
+  ) => {
+    e.stopPropagation();
+    if (weaponButtonPointerIdRef.current !== e.pointerId) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    weaponButtonPointerIdRef.current = null;
+    syncWeaponFireHeld();
   };
 
   // App Drawer pill tap + swipe-up gesture handlers
@@ -619,7 +698,7 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
           </div>
         )}
 
-      {/* Opposite-Thumb Circular Hold-to-Fire Mining Beam Control (bottom-left by default, mirrors when joystick is on Left) */}
+      {/* Opposite-Thumb Circular Hold-to-Fire Mining Beam & Primary Weapons Controls (bottom-left by default, mirrors when joystick is on Left) */}
       <div
         className={`fixed bottom-[max(1.25rem,env(safe-area-inset-bottom,20px))] flex items-center gap-2.5 pointer-events-none ${
           isRightHanded
@@ -641,7 +720,7 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
               ? 'Mining beam unavailable while docked'
               : 'Hold to fire mining beam'
           }
-          className={`pointer-events-auto relative w-[64px] h-[64px] sm:w-[68px] sm:h-[68px] rounded-full border backdrop-blur-md touch-none select-none transition-all duration-150 flex flex-col items-center justify-center gap-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${
+          className={`pointer-events-auto relative w-[62px] h-[62px] sm:w-[66px] sm:h-[66px] rounded-full border backdrop-blur-md touch-none select-none transition-all duration-150 flex flex-col items-center justify-center gap-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${
             isDocked
               ? 'border-slate-700/70 bg-ui-header/72 text-slate-500 cursor-not-allowed opacity-60'
               : miningBeamActive
@@ -669,20 +748,93 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
           </span>
         </button>
 
+        {/* Primary Weapons Hold-to-Fire Button with Capacitor Heat Ring */}
+        <button
+          type="button"
+          onPointerDown={handleWeaponButtonPointerDown}
+          onPointerUp={handleWeaponButtonPointerUpOrCancel}
+          onPointerCancel={handleWeaponButtonPointerUpOrCancel}
+          onLostPointerCapture={handleWeaponButtonPointerUpOrCancel}
+          onContextMenu={(e) => e.preventDefault()}
+          aria-pressed={weaponFiring}
+          aria-disabled={isDocked}
+          aria-label={
+            isDocked
+              ? 'Primary weapons unavailable while docked'
+              : weaponOverheated
+                ? `${weaponShortLabel} overheated — cooling down`
+                : `Hold to fire ${weaponShortLabel}`
+          }
+          className={`pointer-events-auto relative w-[62px] h-[62px] sm:w-[66px] sm:h-[66px] rounded-full border backdrop-blur-md touch-none select-none transition-all duration-150 flex flex-col items-center justify-center gap-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400 ${
+            isDocked
+              ? 'border-slate-700/70 bg-ui-header/72 text-slate-500 cursor-not-allowed opacity-60'
+              : weaponOverheated
+                ? 'border-rose-400/85 bg-[#2A0A12]/94 text-rose-200 cursor-pointer shadow-[0_0_20px_rgba(244,63,94,0.34)]'
+                : weaponFiring
+                  ? 'border-rose-300 bg-[#290B16]/94 text-rose-50 scale-[0.95] shadow-[0_0_26px_rgba(251,113,133,0.48)] cursor-pointer'
+                  : 'border-rose-400/55 bg-ui-header/86 hover:bg-[#1E1422]/92 hover:border-rose-300/80 text-rose-100 shadow-[0_0_16px_rgba(244,63,94,0.14)] cursor-pointer'
+          }`}
+        >
+          {/* Thermal capacitor heat progress ring */}
+          {!isDocked && weaponHeat > 0.01 && (
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 68 68"
+              className="pointer-events-none absolute -inset-0.5 w-[calc(100%+4px)] h-[calc(100%+4px)] -rotate-90"
+            >
+              <circle
+                cx="34"
+                cy="34"
+                r="31"
+                fill="none"
+                stroke={weaponOverheated ? '#FB7185' : weaponAccentColor}
+                strokeWidth="2.6"
+                strokeLinecap="round"
+                strokeDasharray={`${Math.round(2 * Math.PI * 31 * Math.min(1, weaponHeat))} ${Math.round(2 * Math.PI * 31)}`}
+                opacity={weaponOverheated ? 0.95 : 0.85}
+              />
+            </svg>
+          )}
+          <Crosshair
+            className={`w-5 h-5 shrink-0 transition-transform duration-150 ${
+              isDocked
+                ? 'text-slate-500'
+                : weaponOverheated
+                  ? 'text-rose-400 animate-pulse'
+                  : weaponFiring
+                    ? 'text-rose-200 scale-110'
+                    : 'text-rose-300'
+            }`}
+          />
+          <span className="font-mono text-[8.5px] font-medium tracking-[0.12em] leading-none">
+            {weaponOverheated ? 'COOL' : weaponFiring && !isDocked ? 'FIRE' : 'WEAP'}
+          </span>
+        </button>
+
         <div className="text-[10px] font-mono leading-tight tracking-wide hidden sm:block text-slate-400/70">
           <div
             className={
               isDocked
                 ? 'text-slate-500'
-                : miningBeamActive
-                  ? 'text-amber-200'
-                  : 'text-slate-300/75'
+                : weaponOverheated
+                  ? 'text-rose-300'
+                  : weaponFiring
+                    ? 'text-rose-200'
+                    : miningBeamActive
+                      ? 'text-amber-200'
+                      : 'text-slate-300/75'
             }
           >
-            MINING BEAM
+            {weaponOverheated
+              ? 'WEAPONS COOLING'
+              : weaponFiring
+                ? weaponShortLabel.toUpperCase()
+                : miningBeamActive
+                  ? 'MINING BEAM'
+                  : 'BEAM · WEAP'}
           </div>
           <div className="text-slate-500">
-            {isDocked ? 'Docked' : 'Hold · F'}
+            {isDocked ? 'Docked' : 'F Beam · G Fire'}
           </div>
         </div>
       </div>

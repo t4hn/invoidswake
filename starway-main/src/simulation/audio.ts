@@ -1400,6 +1400,110 @@ export class SpaceAudioEngine {
     osc.stop(now + 0.64);
   }
 
+  playWeaponFire(
+    kind:
+      | 'PULSE_LASER'
+      | 'TWIN_AUTOCANNON'
+      | 'POINT_DEFENSE_TURRET'
+      | 'HEAVY_PLASMA_ARRAY' = 'PULSE_LASER',
+  ): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    if (kind === 'TWIN_AUTOCANNON') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.exponentialRampToValueAtTime(92, now + 0.095);
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(760, now);
+      filter.Q.setValueAtTime(1.6, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.085, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    } else if (kind === 'POINT_DEFENSE_TURRET') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(160, now + 0.08);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1400, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.075, now + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+    } else if (kind === 'HEAVY_PLASMA_ARRAY') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(460, now);
+      osc.frequency.exponentialRampToValueAtTime(78, now + 0.13);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1850, now);
+      filter.frequency.exponentialRampToValueAtTime(240, now + 0.13);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.095, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.145);
+    } else {
+      // PULSE_LASER
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(920, now);
+      osc.frequency.exponentialRampToValueAtTime(240, now + 0.085);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(2200, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.07, now + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+    }
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.16);
+  }
+
+  playWeaponImpact(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.exponentialRampToValueAtTime(64, now + 0.09);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.055, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.11);
+  }
+
+  playWeaponOverheat(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(135, now + 0.32);
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(700, now);
+    filter.Q.setValueAtTime(2.2, now);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.08, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.36);
+  }
+
   playUiTick(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;

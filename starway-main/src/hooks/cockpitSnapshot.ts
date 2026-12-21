@@ -60,6 +60,11 @@ export interface CockpitSnapshot {
   speed: number;
   miningBeamActive: boolean;
   miningExtractionStatus: MiningExtractionStatus;
+  weaponFiring: boolean;
+  weaponHeat: number;
+  weaponOverheated: boolean;
+  weaponAccentColor: string;
+  weaponShortLabel: string;
   scoopActive: boolean;
   scoopMode: ScoopMode | null;
   scoopSourceName: string;
@@ -124,6 +129,11 @@ export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
     speed: Math.round(state.ship.speed),
     miningBeamActive: state.ship.miningBeam.active,
     miningExtractionStatus: state.ship.miningBeam.extractionStatus,
+    weaponFiring: Boolean(state.ship.weapons?.firing),
+    weaponHeat: Math.round((state.ship.weapons?.heat ?? 0) * 100) / 100,
+    weaponOverheated: Boolean(state.ship.weapons?.overheated),
+    weaponAccentColor: activeSpec.weapon.accentColor,
+    weaponShortLabel: activeSpec.weapon.shortLabel,
     scoopActive: Boolean(state.ship.scoop?.active),
     scoopMode: state.ship.scoop?.mode ?? null,
     scoopSourceName: state.ship.scoop?.sourceName ?? '',
@@ -338,6 +348,11 @@ export function reconcileCockpitSnapshot(
     prev.speed === next.speed &&
     prev.miningBeamActive === next.miningBeamActive &&
     prev.miningExtractionStatus === next.miningExtractionStatus &&
+    prev.weaponFiring === next.weaponFiring &&
+    prev.weaponHeat === next.weaponHeat &&
+    prev.weaponOverheated === next.weaponOverheated &&
+    prev.weaponAccentColor === next.weaponAccentColor &&
+    prev.weaponShortLabel === next.weaponShortLabel &&
     prev.scoopActive === next.scoopActive &&
     prev.scoopMode === next.scoopMode &&
     prev.scoopSourceName === next.scoopSourceName &&

@@ -117,7 +117,96 @@ export type ShipUpgradeSlotId =
   | 'THRUSTER_DRIVE'
   | 'CARGO_EXPANSION'
   | 'SENSOR_ARRAY'
-  | 'MINING_BEAM';
+  | 'MINING_BEAM'
+  | 'WEAPONS_ARRAY';
+
+export type WeaponKind =
+  | 'PULSE_LASER'
+  | 'TWIN_AUTOCANNON'
+  | 'POINT_DEFENSE_TURRET'
+  | 'HEAVY_PLASMA_ARRAY';
+
+export type WeaponMountMode = 'FORWARD_FIXED' | 'FORWARD_GIMBAL' | 'TURRET';
+
+export interface WeaponHardpoint {
+  /** Local X offset forward (+X) / aft (-X) of ship center in ship-space world units. */
+  x: number;
+  /** Local Y offset lateral from centerline in ship-space world units. */
+  y: number;
+}
+
+export interface ShipWeaponSpec {
+  kind: WeaponKind;
+  name: string;
+  shortLabel: string;
+  mountMode: WeaponMountMode;
+  /** Damage dealt per individual projectile bolt. */
+  damagePerShot: number;
+  /** Volleys fired per second while holding fire. */
+  fireRatePerSec: number;
+  /** Projectile muzzle speed in world units per second. */
+  projectileSpeed: number;
+  /** Maximum travel distance in world units before dissipating. */
+  projectileRange: number;
+  /** Normalized [0..1] heat generated per volley. */
+  heatPerShot: number;
+  /** Normalized [0..1] heat dissipated per second when not firing (or half while firing). */
+  coolRatePerSec: number;
+  /** Multiplier applied against deflector shields (plugs into applyShipDamage). */
+  shieldMultiplier: number;
+  /** Multiplier applied against structural hull (plugs into applyShipDamage). */
+  hullMultiplier: number;
+  accentColor: string;
+  coreColor: string;
+  boltLength: number;
+  boltWidth: number;
+  hardpoints: readonly WeaponHardpoint[];
+}
+
+export interface WeaponProjectile {
+  id: number;
+  owner: 'PLAYER' | 'HOSTILE' | 'ALLY';
+  weaponKind: WeaponKind;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  damage: number;
+  shieldMultiplier: number;
+  hullMultiplier: number;
+  age: number;
+  maxAge: number;
+  accentColor: string;
+  coreColor: string;
+  boltLength: number;
+  boltWidth: number;
+}
+
+export interface WeaponImpactEffect {
+  id: number;
+  x: number;
+  y: number;
+  normalAngle: number;
+  age: number;
+  duration: number;
+  accentColor: string;
+  coreColor: string;
+  radius: number;
+}
+
+export interface ShipWeaponRuntimeState {
+  firing: boolean;
+  cooldown: number;
+  /** Normalized [0..1] weapon capacitor heat buildup. */
+  heat: number;
+  /** True while cooling down from a thermal overheat lockout. */
+  overheated: boolean;
+  /** Transient [0..1] muzzle glow intensity for hardpoint flash rendering. */
+  muzzleFlash: number;
+  /** Monotonic salvo counter for visual variation / alternating effects. */
+  salvoIndex: number;
+}
 
 export type ShipUpgrades = Partial<Record<ShipUpgradeSlotId, number>>;
 
@@ -178,6 +267,8 @@ export interface ShipSpec {
   /** True for Admin / Debug / OP gametest hulls. */
   isAdminTestShip?: boolean;
   thrusterPorts: readonly ThrusterPort[];
+  /** Baseline primary weapon array mounted on this hull (scaled by WEAPONS_ARRAY upgrades). */
+  weapon: ShipWeaponSpec;
   /** Normalized 0..100 ratings for Shipyard comparison bars. */
   statRatings: {
     maneuverability: number;
@@ -185,6 +276,7 @@ export interface ShipSpec {
     sensorRange: number;
     cargoCapacity: number;
     durability: number;
+    firepower?: number;
   };
 }
 
@@ -265,6 +357,8 @@ export interface ShipState {
   miningBeam: MiningBeamState;
   /** Live passive proximity scoop / exotic skim / bio-sampling state. */
   scoop: ScoopState;
+  /** Live primary weapons capacitor, cooldown, heat, and muzzle flash state. */
+  weapons?: ShipWeaponRuntimeState;
 }
 
 export type ScoopMode =
@@ -459,4 +553,6 @@ export interface SimulationInput {
   cruiseToggleJustPressed: boolean;
   /** Continuous hold-to-fire state for the industrial Mining Beam. */
   miningBeamHeld: boolean;
+  /** Continuous hold-to-fire state for primary ship weapons. */
+  weaponFireHeld?: boolean;
 }

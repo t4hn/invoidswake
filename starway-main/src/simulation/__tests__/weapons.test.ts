@@ -1,0 +1,234 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createUniverseState,
+  getCurrentSector,
+  updateSimulation,
+} from '../engine';
+import { getAsteroidTransform } from '../orbitalMath';
+import { getShipSpec, SHIP_HULL_ORDER } from '../ships';
+import {
+  DEFAULT_SAVED_OPTIONS,
+  hydrateSaveData,
+  serializeSaveData,
+} from '../storage';
+import {
+  applyUpgradesToShipSpec,
+  installShipUpgrade,
+  SHIP_UPGRADE_ORDER,
+} from '../upgrades';
+import {
+  createIdleWeaponRuntimeState,
+  getWeaponSustainedDps,
+  stepShipWeapons,
+  WEAPON_OVERHEAT_RECOVERY_THRESHOLD,
+} from '../weapons';
+
+describe('Ship Weapons Loop & Weapons Capacitor Upgrades', () => {
+  it('outfits every playable hull with a distinct baseline weapon spec and valid hardpoints', () => {
+    for (const hull of SHIP_HULL_ORDER) {
+      const spec = getShipSpec(hull);
+      expect(spec.weapon).toBeDefined();
+      expect(spec.weapon.hardpoints.length).toBeGreaterThanOrEqual(2);
+      expect(spec.weapon.damagePerShot).toBeGreaterThan(0);
+      expect(spec.weapon.fireRatePerSec).toBeGreaterThan(0);
+      expect(getWeaponSustainedDps(spec.weapon)).toBeGreaterThan(0);
+    }
+
+    // Starter & lower-level ships use forward-facing fixed mounts; haulers use defensive turrets
+    expect(getShipSpec('HELIOS_SURVEYOR').weapon.mountMode).toBe('FORWARD_FIXED');
+    expect(getShipSpec('VANGUARD_DART').weapon.mountMode).toBe('FORWARD_FIXED');
+    expect(getShipSpec('ATLAS_FREIGHTER').weapon.mountMode).toBe('TURRET');
+    expect(getShipSpec('TITAN_HAULER').weapon.mountMode).toBe('TURRET');
+    expect(getShipSpec('MERIDIAN_CORVETTE').weapon.mountMode).toBe('FORWARD_GIMBAL');
+  });
+
+  it('spawns bolts from hardpoints while firing, blocks while docked, and resolves thermal overheat + cooling', () => {
+    let state = createUniverseState('WEAPONS-TEST-01');
+    // Position in clear open space away from spawn planet/belts
+    state = {
+      ...state,
+      ship: { ...state.ship, x: 5200, y: 5200, angle: 0 },
+    };
+    const baseSpec = getShipSpec('HELIOS_SURVEYOR');
+
+    // Undocked fire triggers a volley from all hardpoints
+    state = updateSimulation(state, 0.05, {
+      moveX: 0,
+      moveY: 0,
+      shiftBoostHeld: false,
+      cruiseToggleJustPressed: false,
+      miningBeamHeld: false,
+      weaponFireHeld: true,
+    });
+
+    expect(state.weaponFireCounter).toBe(1);
+    expect(state.weaponProjectiles?.length).toBe(
+      baseSpec.weapon.hardpoints.length,
+    );
+    expect(state.ship.weapons?.firing).toBe(true);
+    expect(state.ship.weapons?.heat).toBeGreaterThan(0);
+    expect(state.ship.weapons?.muzzleFlash).toBeGreaterThan(0.5);
+
+    // Sustained fire pushes heat to overheat lockout
+    let overheatedSeen = false;
+    for (let i = 0; i < 160; i++) {
+      state = updateSimulation(state, 0.05, {
+        moveX: 0,
+        moveY: 0,
+        shiftBoostHeld: false,
+        cruiseToggleJustPressed: false,
+        miningBeamHeld: false,
+        weaponFireHeld: true,
+      });
+      if (state.ship.weapons?.overheated) {
+        overheatedSeen = true;
+        break;
+      }
+    }
+    expect(overheatedSeen).toBe(true);
+    expect(state.weaponOverheatCounter).toBeGreaterThanOrEqual(1);
+
+    const firesAtOverheat = state.weaponFireCounter ?? 0;
+    // Holding fire while overheated does not fire again until cooled below threshold
+    state = updateSimulation(state, 0.1, {
+      moveX: 0,
+      moveY: 0,
+      shiftBoostHeld: false,
+      cruiseToggleJustPressed: false,
+      miningBeamHeld: false,
+      weaponFireHeld: true,
+    });
+    expect(state.weaponFireCounter).toBe(firesAtOverheat);
+
+    // Release trigger and cool down past threshold
+    for (let i = 0; i < 60; i++) {
+      state = updateSimulation(state, 0.05, {
+        moveX: 0,
+        moveY: 0,
+        shiftBoostHeld: false,
+        cruiseToggleJustPressed: false,
+        miningBeamHeld: false,
+        weaponFireHeld: false,
+      });
+    }
+    expect(state.ship.weapons?.overheated).toBe(false);
+    expect(state.ship.weapons?.heat ?? 1).toBeLessThanOrEqual(
+      WEAPON_OVERHEAT_RECOVERY_THRESHOLD,
+    );
+
+    // Docked ship cannot fire
+    const dockedState = {
+      ...state,
+      ship: { ...state.ship, isDocked: true },
+    };
+    const afterDockedFire = updateSimulation(dockedState, 0.05, {
+      moveX: 0,
+      moveY: 0,
+      shiftBoostHeld: false,
+      cruiseToggleJustPressed: false,
+      miningBeamHeld: false,
+      weaponFireHeld: true,
+    });
+    expect(afterDockedFire.weaponFireCounter).toBe(dockedState.weaponFireCounter);
+  });
+
+  it('detonates projectiles against physical asteroids and spawns impact effects', () => {
+    const state = createUniverseState('WEAPONS-IMPACT-01');
+    const sector = getCurrentSector(state);
+    const firstAst = sector.asteroidBelts
+      .flatMap((b) => b.asteroids)
+      .find((a) => a.radius >= 8);
+    expect(firstAst).toBeDefined();
+
+    const astPos = getAsteroidTransform(firstAst!, state.worldTime);
+    const shipX = astPos.x - 120;
+    const shipY = astPos.y;
+    const spec = getShipSpec('HELIOS_SURVEYOR');
+
+    let runtime = createIdleWeaponRuntimeState();
+    let projectiles = state.weaponProjectiles ?? [];
+    let impacts = state.weaponImpacts ?? [];
+    let totalImpacts = 0;
+    let peakActiveImpacts = 0;
+    let eventId = 1;
+
+    for (let step = 0; step < 20; step++) {
+      const res = stepShipWeapons({
+        weaponSpec: spec.weapon,
+        runtime,
+        projectiles,
+        impacts,
+        sector,
+        worldTime: state.worldTime,
+        shipX,
+        shipY,
+        shipVx: 0,
+        shipVy: 0,
+        shipAngle: 0, // Aiming +X directly at the asteroid
+        isDocked: false,
+        isDestroyed: false,
+        fireHeld: step === 0,
+        dt: 0.02,
+        nextEventId: eventId,
+      });
+      runtime = res.nextRuntime;
+      projectiles = res.nextProjectiles;
+      impacts = res.nextImpacts;
+      totalImpacts += res.impactCount;
+      peakActiveImpacts = Math.max(peakActiveImpacts, impacts.length);
+      eventId = res.nextEventId;
+    }
+
+    expect(totalImpacts).toBeGreaterThanOrEqual(1);
+    expect(peakActiveImpacts).toBeGreaterThanOrEqual(1);
+  });
+
+  it('scales weapon DPS, fire rate, and thermal cooling via WEAPONS_ARRAY Mk I–III upgrades and persists across save/load', () => {
+    expect(SHIP_UPGRADE_ORDER).toContain('WEAPONS_ARRAY');
+    const baseSpec = getShipSpec('HELIOS_SURVEYOR');
+    const mk3Spec = applyUpgradesToShipSpec(baseSpec, { WEAPONS_ARRAY: 3 });
+
+    expect(mk3Spec.weapon.damagePerShot).toBeGreaterThan(
+      baseSpec.weapon.damagePerShot,
+    );
+    expect(mk3Spec.weapon.fireRatePerSec).toBeGreaterThan(
+      baseSpec.weapon.fireRatePerSec,
+    );
+    expect(mk3Spec.weapon.coolRatePerSec).toBeGreaterThan(
+      baseSpec.weapon.coolRatePerSec,
+    );
+    expect(mk3Spec.weapon.heatPerShot).toBeLessThan(baseSpec.weapon.heatPerShot);
+    expect(getWeaponSustainedDps(mk3Spec.weapon)).toBeGreaterThan(
+      getWeaponSustainedDps(baseSpec.weapon) * 2,
+    );
+
+    // Install Mk I while docked and verify save/load round-trip
+    let state = createUniverseState('WEAPONS-UPGRADE-01');
+    state = {
+      ...state,
+      ship: { ...state.ship, isDocked: true },
+      outpostWarehouse: {
+        ...state.outpostWarehouse,
+        conduit_coil: 10,
+        structural_plating: 10,
+      },
+    };
+    const installRes = installShipUpgrade(
+      state,
+      state.activeShipId,
+      'WEAPONS_ARRAY',
+    );
+    expect(installRes.installed).toBe(true);
+    expect(installRes.newTier).toBe(1);
+
+    const saved = serializeSaveData(
+      installRes.nextState,
+      DEFAULT_SAVED_OPTIONS,
+    );
+    const hydrated = hydrateSaveData(saved);
+    const activeShip = hydrated.state.hangarShips.find(
+      (s) => s.id === hydrated.state.activeShipId,
+    );
+    expect(activeShip?.upgrades?.WEAPONS_ARRAY).toBe(1);
+  });
+});

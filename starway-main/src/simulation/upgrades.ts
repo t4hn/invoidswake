@@ -23,6 +23,7 @@ export const SHIP_UPGRADE_ORDER: readonly ShipUpgradeSlotId[] = [
   'CARGO_EXPANSION',
   'SENSOR_ARRAY',
   'MINING_BEAM',
+  'WEAPONS_ARRAY',
 ];
 
 export interface ShipUpgradeCostItem {
@@ -279,6 +280,45 @@ export const SHIP_UPGRADE_CATALOG: Readonly<
       },
     ],
   },
+  WEAPONS_ARRAY: {
+    id: 'WEAPONS_ARRAY',
+    name: 'Weapons Capacitor',
+    shortName: 'Weapons',
+    accentColor: '#FB7185',
+    description:
+      'Overcharges primary weapon emitters and thermal sinks for higher bolt damage, faster cyclic fire rate, and longer sustained bursts.',
+    tiers: [
+      {
+        tier: 1,
+        label: 'Mk I',
+        effectSummary: '+20% Damage · +12% Fire Rate · +15% Cooling',
+        costs: [
+          { itemId: 'conduit_coil', quantity: 2 },
+          { itemId: 'structural_plating', quantity: 2 },
+        ],
+      },
+      {
+        tier: 2,
+        label: 'Mk II',
+        effectSummary: '+45% Damage · +25% Fire Rate · +30% Cooling',
+        costs: [
+          { itemId: 'reinforced_alloy', quantity: 3 },
+          { itemId: 'flux_cell', quantity: 2 },
+          { itemId: 'cryo_coolant', quantity: 2 },
+        ],
+      },
+      {
+        tier: 3,
+        label: 'Mk III',
+        effectSummary: '+75% Damage · +40% Fire Rate · +50% Cooling',
+        costs: [
+          { itemId: 'flux_cell', quantity: 4 },
+          { itemId: 'quantum_matrix', quantity: 2 },
+          { itemId: 'cryo_coolant', quantity: 3 },
+        ],
+      },
+    ],
+  },
 };
 
 export function isValidShipUpgradeSlotId(
@@ -348,6 +388,10 @@ const CARGO_BONUS_SLOTS = [0, 2, 4, 6] as const;
 const SENSOR_MULTS = [1, 1.15, 1.35, 1.6] as const;
 const MINING_RANGE_MULTS = [1, 1.18, 1.38, 1.6] as const;
 const EXTRACTION_SPEED_MULTS = [1, 1.2, 1.4, 1.65] as const;
+const WEAPON_DAMAGE_MULTS = [1, 1.2, 1.45, 1.75] as const;
+const WEAPON_FIRE_RATE_MULTS = [1, 1.12, 1.25, 1.4] as const;
+const WEAPON_COOL_MULTS = [1, 1.15, 1.3, 1.5] as const;
+const WEAPON_HEAT_REDUCTION_MULTS = [1, 0.92, 0.84, 0.75] as const;
 
 /**
  * Applies a vessel's installed crafted upgrades on top of its immutable hull base spec.
@@ -370,6 +414,7 @@ export function applyUpgradesToShipSpec(
   const cargoTier = getShipUpgradeLevel({ upgrades }, 'CARGO_EXPANSION');
   const sensorTier = getShipUpgradeLevel({ upgrades }, 'SENSOR_ARRAY');
   const miningTier = getShipUpgradeLevel({ upgrades }, 'MINING_BEAM');
+  const weaponsTier = getShipUpgradeLevel({ upgrades }, 'WEAPONS_ARRAY');
 
   const maxHull = Math.round(baseSpec.maxHull * HULL_MULTS[hullTier]);
   const maxShield = Math.round(baseSpec.maxShield * SHIELD_MULTS[shieldTier]);
@@ -422,6 +467,29 @@ export function applyUpgradesToShipSpec(
   const cruiseBonus = thrusterTier * 8;
   const sensorBonus = sensorTier * 10;
   const cargoBonus = cargoTier * 9;
+  const firepowerBonus = weaponsTier * 9;
+
+  const upgradedWeapon = {
+    ...baseSpec.weapon,
+    damagePerShot: Math.round(
+      baseSpec.weapon.damagePerShot * WEAPON_DAMAGE_MULTS[weaponsTier],
+    ),
+    fireRatePerSec: Number(
+      (
+        baseSpec.weapon.fireRatePerSec * WEAPON_FIRE_RATE_MULTS[weaponsTier]
+      ).toFixed(2),
+    ),
+    heatPerShot: Number(
+      (
+        baseSpec.weapon.heatPerShot * WEAPON_HEAT_REDUCTION_MULTS[weaponsTier]
+      ).toFixed(4),
+    ),
+    coolRatePerSec: Number(
+      (
+        baseSpec.weapon.coolRatePerSec * WEAPON_COOL_MULTS[weaponsTier]
+      ).toFixed(3),
+    ),
+  };
 
   const hazardRating = getEffectiveHazardRating(baseSpec.hullType, upgrades);
 
@@ -443,6 +511,7 @@ export function applyUpgradesToShipSpec(
     sightingRangeMultiplier,
     miningRangeMultiplier,
     extractionSpeedMultiplier,
+    weapon: upgradedWeapon,
     statRatings: {
       durability: Math.min(100, baseSpec.statRatings.durability + durabilityBonus),
       maneuverability: Math.min(
@@ -454,6 +523,10 @@ export function applyUpgradesToShipSpec(
       cargoCapacity: Math.min(
         100,
         baseSpec.statRatings.cargoCapacity + cargoBonus,
+      ),
+      firepower: Math.min(
+        100,
+        (baseSpec.statRatings.firepower ?? 50) + firepowerBonus,
       ),
     },
   };

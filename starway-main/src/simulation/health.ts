@@ -11,6 +11,7 @@ import {
 import { createSectorEcology } from './ecology';
 import { createIdleScoopState } from './harvesting';
 import { createIdleMiningBeamState } from './mining';
+import { createIdleWeaponRuntimeState } from './weapons';
 import {
   DEFAULT_STATION_NAME,
   getOutpostPosition,
@@ -438,6 +439,7 @@ export function triggerShipDestruction(
       respawnTimer: SHIP_RESPAWN_DELAY_SECONDS,
       miningBeam: createIdleMiningBeamState(),
       scoop: createIdleScoopState(),
+      weapons: createIdleWeaponRuntimeState(),
     },
   };
 }
@@ -523,6 +525,8 @@ export function respawnShipAtHomeBase(state: UniverseState): UniverseState {
     activeSalvageFuses: sectorChanged ? [] : state.activeSalvageFuses,
     salvageBlastEffects: sectorChanged ? [] : state.salvageBlastEffects,
     miningPickups: [],
+    weaponProjectiles: sectorChanged ? [] : (state.weaponProjectiles ?? []),
+    weaponImpacts: sectorChanged ? [] : (state.weaponImpacts ?? []),
     particles: [],
     particleAccumulator: 0,
     cameraShake: 0,
@@ -558,6 +562,7 @@ export function respawnShipAtHomeBase(state: UniverseState): UniverseState {
       respawnTimer: 0,
       miningBeam: createIdleMiningBeamState(),
       scoop: createIdleScoopState(),
+      weapons: createIdleWeaponRuntimeState(),
     },
   };
 }

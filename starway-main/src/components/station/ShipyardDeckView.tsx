@@ -64,6 +64,7 @@ import {
   getMaxPossibleUpgradeTiers,
   getTotalInstalledUpgradeTiers,
 } from '../../simulation/upgrades';
+import { getWeaponSustainedDps } from '../../simulation/weapons';
 import { ShipHullPreviewSvg } from './ShipHullPreviewSvg';
 
 export interface ShipyardFeedback {
@@ -165,6 +166,12 @@ function renderSpecStats(spec: ShipSpec, compact = false) {
         value={spec.statRatings.cargoCapacity}
         readout={`${spec.cargoSlots} ${spec.cargoSlots === 1 ? 'slot' : 'slots'}`}
         barColor="#F59E0B"
+      />
+      <StatBarRow
+        label={spec.weapon.shortLabel}
+        value={spec.statRatings.firepower ?? 50}
+        readout={`${getWeaponSustainedDps(spec.weapon)} DPS`}
+        barColor={spec.weapon.accentColor}
       />
     </div>
   );

@@ -45,6 +45,9 @@ import type {
   ShipyardJob,
   WarpEvent,
   WarpInterlockBlockEvent,
+  WeaponImpactEffect,
+  WeaponKind,
+  WeaponProjectile,
 } from './ship';
 import type {
   ClaimedTerritory,
@@ -229,6 +232,18 @@ export interface UniverseState {
   miningCargoFullCounter: number;
   /** Deterministic monotonic counter used to seed richness-weighted resource extraction rolls. */
   miningCycleCounter: number;
+  /** Active in-flight weapon projectiles in the current sector (cleared on warp/respawn). */
+  weaponProjectiles?: WeaponProjectile[];
+  /** Transient weapon impact flash/spark bursts on solid surfaces (cleared on warp/respawn). */
+  weaponImpacts?: WeaponImpactEffect[];
+  /** Incremented whenever the player's primary weapon fires a volley for audio feedback. */
+  weaponFireCounter?: number;
+  /** Most recently fired weapon archetype for audio pitch/timbre selection. */
+  lastFiredWeaponKind?: WeaponKind | null;
+  /** Incremented whenever a weapon projectile impacts a solid surface or target. */
+  weaponImpactCounter?: number;
+  /** Incremented whenever the weapon capacitor hits thermal overheat lockout. */
+  weaponOverheatCounter?: number;
   particles: ExhaustParticle[];
   particleAccumulator: number;
   eventCounter: number;

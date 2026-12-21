@@ -271,6 +271,7 @@ export function drawLocalSystemVessels(
 
   for (const v of vessels) {
     if (v.sectorQ !== currentGridX || v.sectorR !== currentGridY) continue;
+    if (v.activity === 'BUILDING') continue;
 
     const sx = (v.x - camX) * zoom + halfW;
     const sy = (v.y - camY) * zoom + halfH;

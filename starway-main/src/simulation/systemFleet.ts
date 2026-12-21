@@ -36,6 +36,7 @@ export interface SystemVesselBlueprint {
   accentColor: string;
   description: string;
   creditsCost: number;
+  buildDurationSeconds: number;
   materials: ReadonlyArray<{ itemId: RefinedMaterialId; quantity: number }>;
 }
 
@@ -57,6 +58,7 @@ export const SYSTEM_VESSEL_CATALOG: Readonly<
     description:
       'Shuttles between your outpost and local asteroid belts, extracting local ore directly into the Warehouse.',
     creditsCost: 450,
+    buildDurationSeconds: 90,
     materials: [
       { itemId: 'structural_plating', quantity: 2 },
       { itemId: 'conduit_coil', quantity: 2 },
@@ -71,6 +73,7 @@ export const SYSTEM_VESSEL_CATALOG: Readonly<
     description:
       'Investigates local planets, moons, and deep-space anomalies, transmitting passive survey telemetry for Credits.',
     creditsCost: 400,
+    buildDurationSeconds: 75,
     materials: [
       { itemId: 'structural_plating', quantity: 2 },
       { itemId: 'avionics_core', quantity: 1 },
@@ -85,6 +88,7 @@ export const SYSTEM_VESSEL_CATALOG: Readonly<
     description:
       'Holds medium-range defensive patrol orbits around your station perimeter.',
     creditsCost: 600,
+    buildDurationSeconds: 120,
     materials: [
       { itemId: 'structural_plating', quantity: 3 },
       { itemId: 'reinforced_alloy', quantity: 2 },
@@ -302,7 +306,7 @@ export function commissionPlayerSystemVessel(
     vx: 0,
     vy: 0,
     angle: patrolAngle,
-    activity: role === 'PATROL' ? 'ORBITING' : 'OUTBOUND',
+    activity: 'BUILDING',
     targetX: target.x,
     targetY: target.y,
     workTimer: 0,
@@ -311,6 +315,8 @@ export function commissionPlayerSystemVessel(
     beamTargetY: target.y,
     cyclesCompleted: 0,
     patrolOrbitAngle: patrolAngle,
+    buildRemainingSeconds: bp.buildDurationSeconds,
+    buildTotalSeconds: bp.buildDurationSeconds,
   };
 
   return {
@@ -427,6 +433,7 @@ export function sanitizePlayerSystemVessels(raw: unknown): LocalSystemVessel[] {
       vy: Number.isFinite(v.vy) ? (v.vy as number) : 0,
       angle: Number.isFinite(v.angle) ? (v.angle as number) : 0,
       activity:
+        v.activity === 'BUILDING' ||
         v.activity === 'OUTBOUND' ||
         v.activity === 'WORKING' ||
         v.activity === 'RETURNING' ||
@@ -449,6 +456,17 @@ export function sanitizePlayerSystemVessels(raw: unknown): LocalSystemVessel[] {
       patrolOrbitAngle: Number.isFinite(v.patrolOrbitAngle)
         ? (v.patrolOrbitAngle as number)
         : 0,
+      ...(Number.isFinite(v.buildRemainingSeconds) &&
+      (v.buildRemainingSeconds as number) > 0
+        ? {
+            buildRemainingSeconds: Math.max(0, v.buildRemainingSeconds as number),
+            buildTotalSeconds:
+              Number.isFinite(v.buildTotalSeconds) &&
+              (v.buildTotalSeconds as number) > 0
+                ? (v.buildTotalSeconds as number)
+                : bp.buildDurationSeconds,
+          }
+        : {}),
     });
   }
   return out;
@@ -484,6 +502,43 @@ export function tickLocalSystemVessels(
   let creditsEarned = 0;
 
   const nextVessels = vessels.map((v) => {
+    // Drydock assembly countdown (ticks regardless of which sector the player is in)
+    if (v.activity === 'BUILDING' || (v.buildRemainingSeconds ?? 0) > 0) {
+      const remaining = Math.max(0, (v.buildRemainingSeconds ?? 0) - dt);
+      const inCurrentSector =
+        v.sectorQ === sector.gridX && v.sectorR === sector.gridY;
+      if (remaining > 0) {
+        return {
+          ...v,
+          activity: 'BUILDING' as const,
+          buildRemainingSeconds: remaining,
+          effectActive: false,
+          ...(inCurrentSector
+            ? {
+                x: anchor.x + Math.cos(v.patrolOrbitAngle) * 140,
+                y: anchor.y + Math.sin(v.patrolOrbitAngle) * 140,
+                vx: 0,
+                vy: 0,
+              }
+            : {}),
+        };
+      }
+      return {
+        ...v,
+        activity: v.role === 'PATROL' ? ('ORBITING' as const) : ('OUTBOUND' as const),
+        buildRemainingSeconds: 0,
+        effectActive: false,
+        ...(inCurrentSector
+          ? {
+              x: anchor.x + Math.cos(v.patrolOrbitAngle) * 140,
+              y: anchor.y + Math.sin(v.patrolOrbitAngle) * 140,
+              vx: 0,
+              vy: 0,
+            }
+          : {}),
+      };
+    }
+
     // Off-sector passive simulation for player-owned MINER & SURVEYOR vessels
     if (v.sectorQ !== sector.gridX || v.sectorR !== sector.gridY) {
       if (v.ownerKind !== 'PLAYER' || v.role === 'PATROL') {

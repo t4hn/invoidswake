@@ -5,8 +5,11 @@ import {
 } from '../canvas/renderer';
 import {
   advanceWorldTimeOnly,
+  getCurrentSector,
   getLogbookMilestoneBonuses,
+  getResolvedOutpostPosition,
   getStationModifiers,
+  resolveActiveSectorOutpost,
   tickRefineryJobs,
   tickShipyardJobs,
   tickStationBuildJobs,
@@ -247,6 +250,70 @@ export function useGameLoop({
             lastStationBuildCompletedEvent:
               stationTick.lastCompletedEvent ??
               nextState.lastStationBuildCompletedEvent,
+          };
+        }
+        if (
+          nextState.playerSystemVessels &&
+          nextState.playerSystemVessels.some(
+            (v) => v.activity === 'BUILDING' || (v.buildRemainingSeconds ?? 0) > 0,
+          )
+        ) {
+          const speedMult = stationMods.shipyardSpeedMultiplier;
+          const activeSec = getCurrentSector(nextState);
+          const resolvedOutpost = resolveActiveSectorOutpost(
+            activeSec,
+            nextState.homeBase,
+            nextState.claimedTerritories,
+          );
+          const currentAnchor = resolvedOutpost
+            ? getResolvedOutpostPosition(resolvedOutpost, nextState.worldTime)
+            : null;
+          const nextVessels = nextState.playerSystemVessels.map((v) => {
+            if (
+              v.activity !== 'BUILDING' &&
+              (v.buildRemainingSeconds ?? 0) <= 0
+            ) {
+              return v;
+            }
+            const remaining = Math.max(
+              0,
+              (v.buildRemainingSeconds ?? 0) - dt * speedMult,
+            );
+            const inCurrentSector =
+              v.sectorQ === nextState.currentGridX &&
+              v.sectorR === nextState.currentGridY;
+            const spawnPos =
+              inCurrentSector && currentAnchor
+                ? {
+                    x: currentAnchor.x + Math.cos(v.patrolOrbitAngle) * 140,
+                    y: currentAnchor.y + Math.sin(v.patrolOrbitAngle) * 140,
+                    vx: 0,
+                    vy: 0,
+                  }
+                : {};
+            if (remaining > 0) {
+              return {
+                ...v,
+                ...spawnPos,
+                activity: 'BUILDING' as const,
+                buildRemainingSeconds: remaining,
+                effectActive: false,
+              };
+            }
+            return {
+              ...v,
+              ...spawnPos,
+              activity:
+                v.role === 'PATROL'
+                  ? ('ORBITING' as const)
+                  : ('OUTBOUND' as const),
+              buildRemainingSeconds: 0,
+              effectActive: false,
+            };
+          });
+          nextState = {
+            ...nextState,
+            playerSystemVessels: nextVessels,
           };
         }
         if (

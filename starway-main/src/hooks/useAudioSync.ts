@@ -450,6 +450,7 @@ export function useAudioSync({
         (nextState.refineryJobs.length > 0 ||
           nextState.shipyardJobs.length > 0 ||
           nextState.stationBuildJobs.length > 0 ||
+          (nextState.playerSystemVessels?.length ?? 0) > 0 ||
           getObservatoryCooldownRemaining(nextState) > 0) &&
         now - cursors.lastRefineryUiSyncMs >= 100
       ) {

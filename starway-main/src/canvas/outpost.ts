@@ -22,6 +22,7 @@ import {
   getPlanetPosition,
   getSectorOutpost,
 } from '../simulation/worldGen';
+import { getHomeStationSprite } from '../assets/stationSprite';
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
   const clean = hex.replace('#', '');
@@ -230,10 +231,91 @@ export function drawOrbitalOutpost(
     ctx.restore();
   }
 
-  // 2. Crisp Modular Geometric Frontier Outpost (slowly rotating, growing with unlocked decks)
+  // 2. Home Capital Station (Nano Banana top-down sprite with procedural fallback while loading)
   ctx.save();
   ctx.rotate(stationRot);
 
+  const stationSprite = getHomeStationSprite();
+  if (stationSprite) {
+    const unlockedCount = [
+      bridgeLvl,
+      storageLvl,
+      repairLvl,
+      refineryLvl,
+      observatoryLvl,
+      powerLvl,
+      crewLvl,
+      shipyardLvl,
+    ].filter((lvl) => lvl > 0).length;
+    const drawRadius = r * (1.58 + Math.min(0.24, (unlockedCount - 3) * 0.048));
+    const drawSize = drawRadius * 2;
+
+    // Soft ambient core glow tinted with the player's station primary color
+    const coreGlow = ctx.createRadialGradient(
+      0,
+      0,
+      drawRadius * 0.06,
+      0,
+      0,
+      drawRadius * 0.62,
+    );
+    coreGlow.addColorStop(0, rgbaFromHex(primaryColor, 0.34));
+    coreGlow.addColorStop(0.55, rgbaFromHex(primaryColor, 0.1));
+    coreGlow.addColorStop(1, rgbaFromHex(primaryColor, 0));
+    ctx.fillStyle = coreGlow;
+    ctx.beginPath();
+    ctx.arc(0, 0, drawRadius * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Draw high-detail top-down orbital citadel sprite
+    ctx.drawImage(
+      stationSprite,
+      -drawRadius,
+      -drawRadius,
+      drawSize,
+      drawSize,
+    );
+
+    // Subtle pulsing perimeter navigation strobes
+    const strobeA = Math.max(0, Math.sin(worldTime * 3.1));
+    const strobeB = Math.max(0, Math.sin(worldTime * 3.1 + Math.PI));
+    const spriteStrobes: Array<{
+      x: number;
+      y: number;
+      color: string;
+      intensity: number;
+    }> = [
+      { x: drawRadius * 0.94, y: 0, color: primaryColor, intensity: strobeA },
+      { x: -drawRadius * 0.94, y: 0, color: primaryColor, intensity: strobeA },
+      { x: 0, y: -drawRadius * 0.94, color: '#FBBF24', intensity: strobeB },
+      { x: 0, y: drawRadius * 0.94, color: repairColor, intensity: strobeB },
+    ];
+    for (const st of spriteStrobes) {
+      const a = 0.25 + st.intensity * 0.75;
+      if (st.intensity > 0.12) {
+        const sg = ctx.createRadialGradient(
+          st.x,
+          st.y,
+          0.5,
+          st.x,
+          st.y,
+          8 + st.intensity * 5,
+        );
+        sg.addColorStop(0, rgbaFromHex(st.color, st.intensity * 0.75));
+        sg.addColorStop(1, rgbaFromHex(st.color, 0));
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.arc(st.x, st.y, 8 + st.intensity * 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = a;
+      ctx.fillStyle = st.color;
+      ctx.beginPath();
+      ctx.arc(st.x, st.y, 2.0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  } else {
   const localStarAngle = angleToStar - stationRot;
   const lightX = Math.cos(localStarAngle);
   const lightY = Math.sin(localStarAngle);
@@ -758,6 +840,7 @@ export function drawOrbitalOutpost(
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+  }
 
   ctx.restore(); // end stationRot
   ctx.restore(); // end outpost pos translate

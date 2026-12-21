@@ -986,28 +986,57 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
 
                 {localVessels.length > 0 && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {localVessels.map((v) => (
-                      <div
-                        key={v.id}
-                        className="px-3 py-2 rounded-lg border border-slate-800 bg-slate-900/65 flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <div
-                            className="font-mono text-xs font-semibold truncate"
-                            style={{ color: v.accentColor }}
-                          >
-                            {v.name} · {v.role}
+                    {localVessels.map((v) => {
+                      const isBuilding =
+                        v.activity === 'BUILDING' &&
+                        (v.buildRemainingSeconds ?? 0) > 0;
+                      const totalSec = Math.max(
+                        1,
+                        v.buildTotalSeconds ??
+                          SYSTEM_VESSEL_CATALOG[v.role].buildDurationSeconds,
+                      );
+                      const remSec = Math.max(0, v.buildRemainingSeconds ?? 0);
+                      const pct = isBuilding
+                        ? Math.min(100, Math.max(0, ((totalSec - remSec) / totalSec) * 100))
+                        : 100;
+                      return (
+                        <div
+                          key={v.id}
+                          className="px-3 py-2 rounded-lg border border-slate-800 bg-slate-900/65 space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div
+                                className="font-mono text-xs font-semibold truncate"
+                                style={{ color: v.accentColor }}
+                              >
+                                {v.name} · {v.role}
+                              </div>
+                              <div className="font-mono text-[10px] text-slate-400">
+                                {isBuilding
+                                  ? `Constructing · ${formatRefineryDuration(Math.ceil(remSec))} remaining`
+                                  : `${v.activity} · ${v.cyclesCompleted} cycles`}
+                              </div>
+                            </div>
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${isBuilding ? 'animate-pulse' : ''}`}
+                              style={{ backgroundColor: v.accentColor }}
+                            />
                           </div>
-                          <div className="font-mono text-[10px] text-slate-400">
-                            {v.activity} · {v.cyclesCompleted} cycles
-                          </div>
+                          {isBuilding && (
+                            <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                              <div
+                                className="h-full rounded-full transition-all duration-300"
+                                style={{
+                                  width: `${pct}%`,
+                                  backgroundColor: v.accentColor,
+                                }}
+                              />
+                            </div>
+                          )}
                         </div>
-                        <span
-                          className="w-2 h-2 rounded-full shrink-0"
-                          style={{ backgroundColor: v.accentColor }}
-                        />
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
 
@@ -1026,11 +1055,16 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
                         className="p-3 rounded-lg border border-slate-800/90 bg-slate-900/60 flex flex-col justify-between gap-2.5"
                       >
                         <div>
-                          <div
-                            className="font-mono text-xs font-semibold"
-                            style={{ color: bp.accentColor }}
-                          >
-                            {bp.name}
+                          <div className="flex items-center justify-between gap-2">
+                            <div
+                              className="font-mono text-xs font-semibold"
+                              style={{ color: bp.accentColor }}
+                            >
+                              {bp.name}
+                            </div>
+                            <span className="font-mono text-[10px] text-slate-400 shrink-0">
+                              {formatRefineryDuration(bp.buildDurationSeconds)}
+                            </span>
                           </div>
                           <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
                             {bp.description}

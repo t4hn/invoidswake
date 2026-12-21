@@ -772,6 +772,31 @@ export function renderSystemMapFrame({
             });
           }
 
+          // Player-owned autonomous local system vessels in this sector
+          const localPlayerVessels = (state.playerSystemVessels ?? []).filter(
+            (v) =>
+              v.sectorQ === curSector.gridX &&
+              v.sectorR === curSector.gridY &&
+              v.activity !== 'BUILDING',
+          );
+          for (const lv of localPlayerVessels) {
+            const vx = toScreenX(lv.x);
+            const vy = toScreenY(lv.y);
+            ctx.save();
+            ctx.translate(vx, vy);
+            ctx.rotate(Math.PI / 4);
+            ctx.fillStyle = lv.accentColor;
+            ctx.fillRect(-3.5, -3.5, 7, 7);
+            ctx.fillStyle = '#F8FAFC';
+            ctx.fillRect(-1.4, -1.4, 2.8, 2.8);
+            ctx.restore();
+
+            ctx.font = '600 9.5px "JetBrains Mono", monospace';
+            ctx.fillStyle = lv.accentColor;
+            ctx.textAlign = 'center';
+            ctx.fillText(lv.name, vx, vy + 14);
+          }
+
           // Player Ship position & hull-matched silhouette
           const activeSpec = getActiveShipSpec(
             state.hangarShips,

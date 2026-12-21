@@ -49,6 +49,7 @@ import {
   adminSetGodMode,
   adminSetTimeScale,
   adminSpawnSalvageNearShip,
+  adminSpawnSystemVessel,
   adminStockWarehouse,
   adminTeleportHomeDocked,
   adminTeleportToSector,
@@ -1076,6 +1077,19 @@ export default function App() {
     [applyAdminState],
   );
 
+  const handleAdminSpawnSystemVessel = useCallback(
+    (role: SystemVesselRole) => {
+      const next = adminSpawnSystemVessel(universeRef.current, role);
+      applyAdminState(
+        next,
+        `ADMIN · SPAWNED ${role}`,
+        `Autonomous ${role.toLowerCase()} deployed ahead of ship`,
+        { closeConsole: true },
+      );
+    },
+    [applyAdminState],
+  );
+
   const handleAdminApplyTestDamage = useCallback(
     (fraction: number) => {
       const next = adminApplyTestDamage(universeRef.current, fraction);
@@ -1701,6 +1715,7 @@ export default function App() {
                 onTeleportHomeDocked={handleAdminTeleportHomeDocked}
                 onRevealHexRadius={handleAdminRevealHexRadius}
                 onSpawnSalvage={handleAdminSpawnSalvage}
+                onSpawnSystemVessel={handleAdminSpawnSystemVessel}
                 onSpawnPhenomenaNearShip={() => {
                   setAdminConsoleOpen(false);
                   handleDebugSpawnPhenomenaNearShip();

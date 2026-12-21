@@ -492,6 +492,57 @@ export function renderUniverse(
     cssHeight,
   );
 
+  if (resolvedWaypoint && state.activeWaypoint) {
+    ctx.save();
+    ctx.globalAlpha = guideFade;
+    drawWorldWaypointReticle(
+      ctx,
+      state.activeWaypoint,
+      resolvedWaypoint.pos,
+      resolvedWaypoint.radius,
+      state.ship.x,
+      state.ship.y,
+      state.worldTime,
+      zoom,
+    );
+    ctx.restore();
+  }
+
+  if (
+    guideFade > 0.01 &&
+    (state.scanner.activePulses.length > 0 ||
+      state.scanner.highlights.length > 0)
+  ) {
+    ctx.save();
+    ctx.globalAlpha = guideFade;
+    drawScannerPulsesAndBrackets(ctx, state, zoom);
+    ctx.restore();
+  }
+
+  if (!isPureShowcase) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, flightVisibility * 1.5);
+    drawHostilesLayer(
+      ctx,
+      state,
+      zoom,
+      camX,
+      camY,
+      cssWidth,
+      cssHeight,
+      showFlightLabels,
+    );
+    drawExhaustAndShip(ctx, state, primaryStarPos, zoom);
+    drawWeaponsLayer(ctx, state, zoom);
+    if (state.miningPickups.length > 0) {
+      drawMiningPickupReadouts(ctx, state.miningPickups, zoom);
+    }
+    ctx.restore();
+  }
+
+  ctx.restore();
+
+  // 3a. Screen-space NPC outposts, local autonomous system vessels, and Free Traders
   const npcCapitalFaction = getNpcCapitalFactionAt(
     state.npcFactions,
     state.currentGridX,
@@ -551,56 +602,6 @@ export function renderUniverse(
       showFlightLabels,
     );
   }
-
-  if (resolvedWaypoint && state.activeWaypoint) {
-    ctx.save();
-    ctx.globalAlpha = guideFade;
-    drawWorldWaypointReticle(
-      ctx,
-      state.activeWaypoint,
-      resolvedWaypoint.pos,
-      resolvedWaypoint.radius,
-      state.ship.x,
-      state.ship.y,
-      state.worldTime,
-      zoom,
-    );
-    ctx.restore();
-  }
-
-  if (
-    guideFade > 0.01 &&
-    (state.scanner.activePulses.length > 0 ||
-      state.scanner.highlights.length > 0)
-  ) {
-    ctx.save();
-    ctx.globalAlpha = guideFade;
-    drawScannerPulsesAndBrackets(ctx, state, zoom);
-    ctx.restore();
-  }
-
-  if (!isPureShowcase) {
-    ctx.save();
-    ctx.globalAlpha = Math.min(1, flightVisibility * 1.5);
-    drawHostilesLayer(
-      ctx,
-      state,
-      zoom,
-      camX,
-      camY,
-      cssWidth,
-      cssHeight,
-      showFlightLabels,
-    );
-    drawExhaustAndShip(ctx, state, primaryStarPos, zoom);
-    drawWeaponsLayer(ctx, state, zoom);
-    if (state.miningPickups.length > 0) {
-      drawMiningPickupReadouts(ctx, state.miningPickups, zoom);
-    }
-    ctx.restore();
-  }
-
-  ctx.restore();
 
   // 3b. Foreground micro-dust motes (~1.2x parallax) & velocity-scaled supercruise speed-lines
   if (!isPureShowcase && flightVisibility > 0.02) {

@@ -1,6 +1,7 @@
 import {
   DeepSpacePoiData,
   DiscoveryState,
+  LocalSystemVessel,
   LogbookEntry,
   SalvageHazardKind,
   SalvagePoiKind,
@@ -9,9 +10,14 @@ import {
   StationDeckLevelId,
   StationDeckState,
   SystemArchetype,
+  SystemVesselRole,
   UniverseState,
   WarehouseInventory,
 } from '../types/universe';
+import {
+  getPlayerSystemVesselsInSector,
+  SYSTEM_VESSEL_CATALOG,
+} from './systemFleet';
 import { createSectorEcology } from './ecology';
 import { createIdleScoopState } from './harvesting';
 import { hexDistance } from './hexMath';
@@ -640,6 +646,61 @@ export function adminSpawnSalvageNearShip(
       ...state.sectors,
       [sector.key]: nextSector,
     },
+  };
+}
+
+/**
+ * Instantly spawns an active autonomous player system vessel ahead of the ship
+ * in the current sector (bypassing credits, materials, sector cap, and build timer).
+ */
+export function adminSpawnSystemVessel(
+  state: UniverseState,
+  role: SystemVesselRole,
+): UniverseState {
+  const bp = SYSTEM_VESSEL_CATALOG[role];
+  const nextEventCounter = state.eventCounter + 1;
+  const sectorQ = state.currentGridX;
+  const sectorR = state.currentGridY;
+  const existingCount = (state.playerSystemVessels ?? []).length;
+  const shortNum =
+    getPlayerSystemVesselsInSector(state.playerSystemVessels, sectorQ, sectorR)
+      .filter((v) => v.role === role).length + 1;
+
+  const dist = 180;
+  const spawnX = state.ship.x + Math.cos(state.ship.angle) * dist;
+  const spawnY = state.ship.y + Math.sin(state.ship.angle) * dist;
+  const patrolAngle = (existingCount * 1.9) % (Math.PI * 2);
+
+  const vessel: LocalSystemVessel = {
+    id: `admin-sys-${role.toLowerCase()}-${nextEventCounter}`,
+    name: `${bp.shortLabel}-${shortNum}`,
+    role,
+    ownerKind: 'PLAYER',
+    ownerFactionId: null,
+    hullType: bp.hullType,
+    accentColor: bp.accentColor,
+    sectorQ,
+    sectorR,
+    x: spawnX,
+    y: spawnY,
+    vx: 0,
+    vy: 0,
+    angle: state.ship.angle,
+    activity: role === 'PATROL' ? 'ORBITING' : 'OUTBOUND',
+    targetX: spawnX + Math.cos(state.ship.angle) * 900,
+    targetY: spawnY + Math.sin(state.ship.angle) * 900,
+    workTimer: 0,
+    effectActive: false,
+    beamTargetX: spawnX + Math.cos(state.ship.angle) * 900,
+    beamTargetY: spawnY + Math.sin(state.ship.angle) * 900,
+    cyclesCompleted: 0,
+    patrolOrbitAngle: patrolAngle,
+  };
+
+  return {
+    ...state,
+    eventCounter: nextEventCounter,
+    playerSystemVessels: [...(state.playerSystemVessels ?? []), vessel],
   };
 }
 

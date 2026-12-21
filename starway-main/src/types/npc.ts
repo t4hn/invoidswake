@@ -106,6 +106,7 @@ export interface NpcFaction {
 export type SystemVesselRole = 'MINER' | 'SURVEYOR' | 'PATROL';
 export type SystemVesselOwnerKind = 'PLAYER' | 'NPC_FACTION';
 export type SystemVesselActivity =
+  | 'BUILDING'
   | 'OUTBOUND'
   | 'WORKING'
   | 'RETURNING'
@@ -147,6 +148,10 @@ export interface LocalSystemVessel {
   cyclesCompleted: number;
   /** Orbit angle parameter for PATROL medium-range station-keeping. */
   patrolOrbitAngle: number;
+  /** Remaining drydock assembly time in seconds while activity === 'BUILDING'. */
+  buildRemainingSeconds?: number;
+  /** Total drydock assembly duration in seconds for progress display. */
+  buildTotalSeconds?: number;
 }
 
 

@@ -91,8 +91,20 @@ describe('Autonomous Local System Fleet (Player & NPC Enclaves)', () => {
       ];
     const anchor = { x: 0, y: 1200 };
 
+    // Newly commissioned vessels start in BUILDING and launch once construction finishes
+    expect(r2.nextState.playerSystemVessels.every((v) => v.activity === 'BUILDING')).toBe(true);
+    const launched = tickLocalSystemVessels(
+      r2.nextState.playerSystemVessels,
+      sector,
+      anchor,
+      0,
+      state.globalSeed,
+      150,
+    ).vessels;
+    expect(launched.every((v) => v.activity === 'OUTBOUND')).toBe(true);
+
     // Place vessels close to their targets so cycles finish quickly in test
-    let vessels = r2.nextState.playerSystemVessels.map((v) => ({
+    let vessels = launched.map((v) => ({
       ...v,
       x: v.targetX - 40,
       y: v.targetY,
@@ -181,13 +193,24 @@ describe('Autonomous Local System Fleet (Player & NPC Enclaves)', () => {
       state.currentGridY,
     );
 
-    // Simulate player occupying a distant sector (5, 5)
+    // Simulate player occupying a distant sector (5, 5): first finish construction, then tick passive cycles
     const distantSector = generateSector(state.globalSeed, 5, 5, state.galaxyConfig);
-    const res = tickLocalSystemVessels(
+    const builtOffSector = tickLocalSystemVessels(
       r2.nextState.playerSystemVessels,
       distantSector,
       { x: 0, y: 0 },
-      60,
+      120,
+      state.globalSeed,
+      120,
+      r2.nextState.sectors,
+    );
+    expect(builtOffSector.vessels.every((v) => v.activity === 'OUTBOUND')).toBe(true);
+
+    const res = tickLocalSystemVessels(
+      builtOffSector.vessels,
+      distantSector,
+      { x: 0, y: 0 },
+      180,
       state.globalSeed,
       30,
       r2.nextState.sectors,

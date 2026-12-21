@@ -27,6 +27,7 @@ import { SAVE_STORAGE_KEY } from '../simulation/storage';
 import {
   SalvageHazardKind,
   SalvagePoiKind,
+  SystemVesselRole,
   UniverseState,
 } from '../types/universe';
 
@@ -49,6 +50,7 @@ export interface AdminConsoleModalProps {
   onTeleportHomeDocked: () => void;
   onRevealHexRadius: (radius: number) => void;
   onSpawnSalvage: (poiKind: SalvagePoiKind, hazardKind: SalvageHazardKind) => void;
+  onSpawnSystemVessel: (role: SystemVesselRole) => void;
   onSpawnPhenomenaNearShip: () => void;
   onSpawnBioNearShip: () => void;
   onApplyTestDamage: (fraction: number) => void;
@@ -93,6 +95,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({
   onTeleportHomeDocked,
   onRevealHexRadius,
   onSpawnSalvage,
+  onSpawnSystemVessel,
   onSpawnPhenomenaNearShip,
   onSpawnBioNearShip,
   onApplyTestDamage,
@@ -466,6 +469,35 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({
                     className="h-10 px-3 rounded-lg border border-rose-500/45 bg-rose-950/30 hover:bg-rose-900/40 text-rose-200 font-display text-xs font-medium cursor-pointer"
                   >
                     Armed Scuttle
+                  </button>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-800/80 space-y-2">
+                <div className="font-display text-xs uppercase tracking-wider text-slate-400">
+                  Autonomous System Fleet Spawners
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onSpawnSystemVessel('MINER')}
+                    className="h-10 px-3 rounded-lg border border-amber-500/45 bg-amber-950/30 hover:bg-amber-900/40 text-amber-200 font-display text-xs font-medium cursor-pointer"
+                  >
+                    Spawn Miner
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSpawnSystemVessel('SURVEYOR')}
+                    className="h-10 px-3 rounded-lg border border-sky-500/45 bg-sky-950/30 hover:bg-sky-900/40 text-sky-200 font-display text-xs font-medium cursor-pointer"
+                  >
+                    Spawn Surveyor
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSpawnSystemVessel('PATROL')}
+                    className="h-10 px-3 rounded-lg border border-emerald-500/45 bg-emerald-950/30 hover:bg-emerald-900/40 text-emerald-200 font-display text-xs font-medium cursor-pointer"
+                  >
+                    Spawn Patrol Corvette
                   </button>
                 </div>
               </div>

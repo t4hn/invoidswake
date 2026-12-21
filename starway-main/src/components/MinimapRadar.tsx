@@ -347,13 +347,43 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = React.memo(({
         for (const lv of radarLocalVessels) {
           if (
             lv.sectorQ !== state.currentGridX ||
-            lv.sectorR !== state.currentGridY
+            lv.sectorR !== state.currentGridY ||
+            lv.activity === 'BUILDING'
           ) {
             continue;
           }
           const dx = (lv.x - sx0) * scale;
           const dy = (lv.y - sy0) * scale;
-          if (dx * dx + dy * dy <= maxR * maxR) {
+          const distSq = dx * dx + dy * dy;
+          if (lv.ownerKind === 'PLAYER') {
+            if (distSq <= maxR * maxR) {
+              // Crisp diamond blip for player autonomous fleet vessels
+              ctx.save();
+              ctx.translate(half + dx, half + dy);
+              ctx.rotate(Math.PI / 4);
+              ctx.fillStyle = lv.accentColor;
+              ctx.fillRect(-2.6, -2.6, 5.2, 5.2);
+              ctx.fillStyle = '#F8FAFC';
+              ctx.fillRect(-1.0, -1.0, 2.0, 2.0);
+              ctx.restore();
+            } else {
+              // Edge pip on radar ring so player always sees direction of in-system fleet
+              const ang = Math.atan2(dy, dx);
+              const ex = half + Math.cos(ang) * (maxR - 2);
+              const ey = half + Math.sin(ang) * (maxR - 2);
+              ctx.save();
+              ctx.translate(ex, ey);
+              ctx.rotate(ang);
+              ctx.fillStyle = lv.accentColor;
+              ctx.beginPath();
+              ctx.moveTo(3.5, 0);
+              ctx.lineTo(-2.5, -2.5);
+              ctx.lineTo(-2.5, 2.5);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            }
+          } else if (distSq <= maxR * maxR) {
             ctx.save();
             ctx.translate(half + dx, half + dy);
             ctx.fillStyle = lv.accentColor;

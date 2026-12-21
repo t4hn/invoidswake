@@ -42,6 +42,11 @@ const HULL_NAV_STROBES: Readonly<Record<ShipHullType, NavStrobeLayout>> = {
     starboard: { x: 25.5, y: 11.5 },
     stern: { x: -28.0, y: 0 },
   },
+  CERES_PROSPECTOR: {
+    port: { x: 24.0, y: -12.0 },
+    starboard: { x: 24.0, y: 12.0 },
+    stern: { x: -31.5, y: 0 },
+  },
   MERIDIAN_CORVETTE: {
     port: { x: -12.0, y: -18.5 },
     starboard: { x: -12.0, y: 18.5 },

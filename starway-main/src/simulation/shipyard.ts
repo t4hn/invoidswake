@@ -98,6 +98,22 @@ export const SHIPYARD_BLUEPRINTS: readonly ShipBlueprintSpec[] = [
     traitBadge: '16 Cargo Slots · +15% Mining Speed',
   },
   {
+    hullType: 'CERES_PROSPECTOR',
+    tier: 'MID',
+    tierLabel: 'Tier II · Extraction Rig',
+    buildDurationSeconds: 52,
+    costs: [
+      { itemId: 'structural_plating', quantity: 12 },
+      { itemId: 'reinforced_alloy', quantity: 8 },
+      { itemId: 'conduit_coil', quantity: 6 },
+      { itemId: 'cryo_coolant', quantity: 4 },
+      { itemId: 'flux_cell', quantity: 3 },
+    ],
+    summary:
+      'Dedicated deep-space mining & salvage rig with articulated forward mandibles, 14 cargo slots, and industry-leading extraction speed and beam reach.',
+    traitBadge: '+30% Mining Speed · +25% Beam Range',
+  },
+  {
     hullType: 'MERIDIAN_CORVETTE',
     tier: 'MID',
     tierLabel: 'Tier II · Multi-Crew Corvette',

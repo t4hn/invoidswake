@@ -1,5 +1,6 @@
 import aegisCartographerSrc from './aegis-cartographer.webp';
 import atlasFreighterSrc from './atlas-freighter.webp';
+import ceresProspectorSrc from './ceres-prospector.webp';
 import heavyCruiserSrc from './heavy-cruiser.webp';
 import heliosSurveyorSrc from './helios-surveyor.webp';
 import meridianCorvetteSrc from './meridian-corvette.webp';
@@ -30,6 +31,7 @@ export const SHIP_SPRITE_SOURCES: Readonly<Record<ShipHullType, string>> = {
   HELIOS_SURVEYOR: heliosSurveyorSrc,
   VANGUARD_DART: vanguardDartSrc,
   ATLAS_FREIGHTER: atlasFreighterSrc,
+  CERES_PROSPECTOR: ceresProspectorSrc,
   MERIDIAN_CORVETTE: meridianCorvetteSrc,
   AEGIS_CARTOGRAPHER: aegisCartographerSrc,
   TITAN_HAULER: titanHaulerSrc,
@@ -45,6 +47,7 @@ export const SHIP_SPRITE_DRAW_WIDTH: Readonly<Record<ShipHullType, number>> = {
   VANGUARD_DART: 37,
   HELIOS_SURVEYOR: 42,
   ATLAS_FREIGHTER: 42,
+  CERES_PROSPECTOR: 43,
   MERIDIAN_CORVETTE: 38,
   AEGIS_CARTOGRAPHER: 56,
   TITAN_HAULER: 46,
@@ -491,6 +494,7 @@ export function preloadAllShipSprites(): void {
     'HELIOS_SURVEYOR',
     'VANGUARD_DART',
     'ATLAS_FREIGHTER',
+    'CERES_PROSPECTOR',
     'MERIDIAN_CORVETTE',
     'AEGIS_CARTOGRAPHER',
     'TITAN_HAULER',

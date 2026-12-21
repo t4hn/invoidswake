@@ -131,6 +131,7 @@ describe('Earned Ship Progression, Timed Shipyard Construction & Atlas Freighter
     expect(SHIPYARD_BLUEPRINTS.map((bp) => bp.hullType)).toEqual([
       'VANGUARD_DART',
       'ATLAS_FREIGHTER',
+      'CERES_PROSPECTOR',
       'MERIDIAN_CORVETTE',
       'AEGIS_CARTOGRAPHER',
       'TITAN_HAULER',

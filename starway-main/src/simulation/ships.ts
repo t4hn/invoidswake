@@ -10,6 +10,7 @@ export const SHIP_HULL_ORDER: readonly ShipHullType[] = [
   'HELIOS_SURVEYOR',
   'VANGUARD_DART',
   'ATLAS_FREIGHTER',
+  'CERES_PROSPECTOR',
   'MERIDIAN_CORVETTE',
   'AEGIS_CARTOGRAPHER',
   'TITAN_HAULER',
@@ -418,6 +419,74 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
       firepower: 74,
     },
   },
+  CERES_PROSPECTOR: {
+    hullType: 'CERES_PROSPECTOR',
+    modelName: 'Ceres Extraction Rig',
+    roleLabel: 'Tier II · Extraction Rig',
+    tagline:
+      'Industrial deep-space mining and salvage vessel with articulated extraction mandibles, peak beam reach, and rapid ore harvesting.',
+    defaultName: 'Ceres Prospector',
+    accentColor: '#F59E0B',
+    secondaryAccent: '#38BDF8',
+    plumeStyle: 'INDUSTRIAL_QUAD',
+    maneuverMaxSpeed: 430,
+    cruiseMaxSpeed: 1580,
+    maneuverAccel: 760,
+    cruiseAccel: 1780,
+    maneuverTurnSpeed: 8.0,
+    cruiseTurnSpeed: 5.8,
+    maneuverDamping: 1.45,
+    cruiseDamping: 0.78,
+    maneuverCoastDrag: 1.85,
+    cruiseCoastDrag: 0.9,
+    collisionRadius: 20,
+    radarRangeMultiplier: 1.2,
+    sightingRangeMultiplier: 1.15,
+    miningRangeMultiplier: 1.25,
+    extractionSpeedMultiplier: 1.3,
+    cargoSlots: 14,
+    maxHull: 320,
+    maxShield: 260,
+    hazardRating: 2,
+    shieldRegenRate: 22,
+    shieldRegenDelay: 3.6,
+    thrusterPorts: [
+      { x: -30.5, y: -11.5, widthScale: 0.72, lengthScale: 0.98 },
+      { x: -31.5, y: -5.2, widthScale: 0.85, lengthScale: 1.08 },
+      { x: -31.5, y: 5.2, widthScale: 0.85, lengthScale: 1.08 },
+      { x: -30.5, y: 11.5, widthScale: 0.72, lengthScale: 0.98 },
+    ],
+    weapon: {
+      kind: 'POINT_DEFENSE_TURRET',
+      name: 'Twin Industrial Defense Turrets',
+      shortLabel: 'Defense Turret',
+      mountMode: 'TURRET',
+      damagePerShot: 14,
+      fireRatePerSec: 3.8,
+      projectileSpeed: 1380,
+      projectileRange: 980,
+      heatPerShot: 0.068,
+      coolRatePerSec: 0.42,
+      shieldMultiplier: 1.0,
+      hullMultiplier: 1.05,
+      accentColor: '#F59E0B',
+      coreColor: '#FEF3C7',
+      boltLength: 20,
+      boltWidth: 2.5,
+      hardpoints: [
+        { x: 6, y: -13.5 },
+        { x: 6, y: 13.5 },
+      ],
+    },
+    statRatings: {
+      maneuverability: 62,
+      cruiseSpeed: 64,
+      sensorRange: 72,
+      cargoCapacity: 74,
+      durability: 70,
+      firepower: 58,
+    },
+  },
   SOLARIS_FRIGATE: {
     hullType: 'SOLARIS_FRIGATE',
     modelName: 'Solaris Strike Frigate',
@@ -556,6 +625,7 @@ export function isValidShipHullType(value: unknown): value is ShipHullType {
     value === 'VANGUARD_DART' ||
     value === 'HELIOS_SURVEYOR' ||
     value === 'ATLAS_FREIGHTER' ||
+    value === 'CERES_PROSPECTOR' ||
     value === 'MERIDIAN_CORVETTE' ||
     value === 'AEGIS_CARTOGRAPHER' ||
     value === 'TITAN_HAULER' ||
@@ -583,6 +653,8 @@ export function getDefaultShipIdForHull(hullType: ShipHullType): string {
       return DEFAULT_ACTIVE_SHIP_ID;
     case 'ATLAS_FREIGHTER':
       return 'ship-atlas-freighter';
+    case 'CERES_PROSPECTOR':
+      return 'ship-ceres-prospector';
     case 'MERIDIAN_CORVETTE':
       return 'ship-meridian-corvette';
     case 'AEGIS_CARTOGRAPHER':

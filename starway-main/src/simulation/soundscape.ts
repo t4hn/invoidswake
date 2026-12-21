@@ -130,6 +130,8 @@ export function getHullEnginePitchScale(hullType: ShipHullType): number {
       return 0.78;
     case 'ATLAS_FREIGHTER':
       return 0.76;
+    case 'CERES_PROSPECTOR':
+      return 0.75;
     case 'HEAVY_CRUISER':
       return 0.72;
     case 'TITAN_HAULER':

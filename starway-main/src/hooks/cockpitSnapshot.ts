@@ -71,6 +71,7 @@ export interface CockpitSnapshot {
   scoopProgress: number;
   scoopCargoFull: boolean;
   scoopScanRequired: boolean;
+  passiveMiningEnabled: boolean;
   cargoUsedSlots: number;
   cargoMaxSlots: number;
   seed: string;
@@ -140,6 +141,7 @@ export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
     scoopProgress: Math.round((state.ship.scoop?.progress ?? 0) * 100) / 100,
     scoopCargoFull: Boolean(state.ship.scoop?.cargoFull),
     scoopScanRequired: Boolean(state.ship.scoop?.scanRequired),
+    passiveMiningEnabled: state.ship.passiveMiningEnabled !== false,
     cargoUsedSlots: activeShip.cargo.length,
     cargoMaxSlots: activeSpec.cargoSlots,
     seed: state.globalSeed,
@@ -359,6 +361,7 @@ export function reconcileCockpitSnapshot(
     prev.scoopProgress === next.scoopProgress &&
     prev.scoopCargoFull === next.scoopCargoFull &&
     prev.scoopScanRequired === next.scoopScanRequired &&
+    prev.passiveMiningEnabled === next.passiveMiningEnabled &&
     prev.cargoUsedSlots === next.cargoUsedSlots &&
     prev.cargoMaxSlots === next.cargoMaxSlots &&
     prev.seed === next.seed &&

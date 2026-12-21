@@ -74,15 +74,15 @@ export const SHIP_UPGRADE_CATALOG: Readonly<
         tier: 1,
         label: 'Mk I',
         effectSummary: '+20% Max Hull',
-        costs: [{ itemId: 'structural_plating', quantity: 3 }],
+        costs: [{ itemId: 'structural_plating', quantity: 4 }],
       },
       {
         tier: 2,
         label: 'Mk II',
         effectSummary: '+45% Max Hull',
         costs: [
-          { itemId: 'reinforced_alloy', quantity: 3 },
-          { itemId: 'structural_plating', quantity: 2 },
+          { itemId: 'reinforced_alloy', quantity: 4 },
+          { itemId: 'structural_plating', quantity: 3 },
         ],
       },
       {
@@ -90,8 +90,8 @@ export const SHIP_UPGRADE_CATALOG: Readonly<
         label: 'Mk III',
         effectSummary: '+75% Max Hull',
         costs: [
-          { itemId: 'reinforced_alloy', quantity: 5 },
-          { itemId: 'bio_catalyst', quantity: 2 },
+          { itemId: 'reinforced_alloy', quantity: 6 },
+          { itemId: 'bio_catalyst', quantity: 3 },
         ],
       },
     ],
@@ -108,15 +108,15 @@ export const SHIP_UPGRADE_CATALOG: Readonly<
         tier: 1,
         label: 'Mk I',
         effectSummary: '+20% Shield · +15% Regen · -10% Delay',
-        costs: [{ itemId: 'conduit_coil', quantity: 3 }],
+        costs: [{ itemId: 'conduit_coil', quantity: 4 }],
       },
       {
         tier: 2,
         label: 'Mk II',
         effectSummary: '+45% Shield · +35% Regen · -20% Delay',
         costs: [
-          { itemId: 'conduit_coil', quantity: 3 },
-          { itemId: 'flux_cell', quantity: 2 },
+          { itemId: 'conduit_coil', quantity: 4 },
+          { itemId: 'flux_cell', quantity: 3 },
         ],
       },
       {
@@ -124,8 +124,8 @@ export const SHIP_UPGRADE_CATALOG: Readonly<
         label: 'Mk III',
         effectSummary: '+75% Shield · +60% Regen · -30% Delay',
         costs: [
-          { itemId: 'flux_cell', quantity: 4 },
-          { itemId: 'quantum_matrix', quantity: 2 },
+          { itemId: 'flux_cell', quantity: 5 },
+          { itemId: 'quantum_matrix', quantity: 3 },
         ],
       },
     ],
@@ -143,8 +143,8 @@ export const SHIP_UPGRADE_CATALOG: Readonly<
         label: 'Mk I',
         effectSummary: '+10% Speed · +12% Accel & Turn',
         costs: [
-          { itemId: 'conduit_coil', quantity: 2 },
-          { itemId: 'cryo_coolant', quantity: 2 },
+          { itemId: 'conduit_coil', quantity: 3 },
+          { itemId: 'cryo_coolant', quantity: 3 },
         ],
       },
       {
@@ -152,8 +152,8 @@ export const SHIP_UPGRADE_CATALOG: Readonly<
         label: 'Mk II',
         effectSummary: '+20% Speed · +25% Accel & Turn',
         costs: [
-          { itemId: 'reinforced_alloy', quantity: 3 },
-          { itemId: 'flux_cell', quantity: 2 },
+          { itemId: 'reinforced_alloy', quantity: 4 },
+          { itemId: 'flux_cell', quantity: 3 },
         ],
       },
       {
@@ -161,8 +161,8 @@ export const SHIP_UPGRADE_CATALOG: Readonly<
         label: 'Mk III',
         effectSummary: '+32% Speed · +40% Accel & Turn',
         costs: [
-          { itemId: 'flux_cell', quantity: 4 },
-          { itemId: 'quantum_matrix', quantity: 2 },
+          { itemId: 'flux_cell', quantity: 5 },
+          { itemId: 'quantum_matrix', quantity: 3 },
         ],
       },
     ],
@@ -180,8 +180,8 @@ export const SHIP_UPGRADE_CATALOG: Readonly<
         label: 'Mk I',
         effectSummary: '+2 Cargo Slots',
         costs: [
-          { itemId: 'structural_plating', quantity: 3 },
-          { itemId: 'conduit_coil', quantity: 1 },
+          { itemId: 'structural_plating', quantity: 4 },
+          { itemId: 'conduit_coil', quantity: 2 },
         ],
       },
       {
@@ -189,8 +189,8 @@ export const SHIP_UPGRADE_CATALOG: Readonly<
         label: 'Mk II',
         effectSummary: '+4 Cargo Slots',
         costs: [
-          { itemId: 'structural_plating', quantity: 3 },
-          { itemId: 'reinforced_alloy', quantity: 3 },
+          { itemId: 'structural_plating', quantity: 4 },
+          { itemId: 'reinforced_alloy', quantity: 4 },
         ],
       },
       {
@@ -198,8 +198,8 @@ export const SHIP_UPGRADE_CATALOG: Readonly<
         label: 'Mk III',
         effectSummary: '+6 Cargo Slots',
         costs: [
-          { itemId: 'reinforced_alloy', quantity: 5 },
-          { itemId: 'quantum_matrix', quantity: 2 },
+          { itemId: 'reinforced_alloy', quantity: 6 },
+          { itemId: 'quantum_matrix', quantity: 3 },
         ],
       },
     ],
@@ -217,8 +217,8 @@ export const SHIP_UPGRADE_CATALOG: Readonly<
         label: 'Mk I',
         effectSummary: '+15% Radar, Scanner & Sighting Range',
         costs: [
-          { itemId: 'conduit_coil', quantity: 2 },
-          { itemId: 'avionics_core', quantity: 1 },
+          { itemId: 'conduit_coil', quantity: 3 },
+          { itemId: 'avionics_core', quantity: 2 },
         ],
       },
       {
@@ -226,8 +226,8 @@ export const SHIP_UPGRADE_CATALOG: Readonly<
         label: 'Mk II',
         effectSummary: '+35% Radar, Scanner & Sighting Range',
         costs: [
-          { itemId: 'avionics_core', quantity: 3 },
-          { itemId: 'cryo_coolant', quantity: 2 },
+          { itemId: 'avionics_core', quantity: 4 },
+          { itemId: 'cryo_coolant', quantity: 3 },
         ],
       },
       {
@@ -235,9 +235,9 @@ export const SHIP_UPGRADE_CATALOG: Readonly<
         label: 'Mk III',
         effectSummary: '+60% Radar, Scanner & Sighting Range',
         costs: [
-          { itemId: 'avionics_core', quantity: 4 },
-          { itemId: 'bio_catalyst', quantity: 2 },
-          { itemId: 'quantum_matrix', quantity: 1 },
+          { itemId: 'avionics_core', quantity: 5 },
+          { itemId: 'bio_catalyst', quantity: 3 },
+          { itemId: 'quantum_matrix', quantity: 2 },
         ],
       },
     ],
@@ -255,8 +255,8 @@ export const SHIP_UPGRADE_CATALOG: Readonly<
         label: 'Mk I',
         effectSummary: '+18% Beam Range · +20% Harvest Speed',
         costs: [
-          { itemId: 'structural_plating', quantity: 2 },
-          { itemId: 'cryo_coolant', quantity: 2 },
+          { itemId: 'structural_plating', quantity: 3 },
+          { itemId: 'cryo_coolant', quantity: 3 },
         ],
       },
       {
@@ -264,8 +264,8 @@ export const SHIP_UPGRADE_CATALOG: Readonly<
         label: 'Mk II',
         effectSummary: '+38% Beam Range · +40% Harvest Speed',
         costs: [
-          { itemId: 'avionics_core', quantity: 2 },
-          { itemId: 'cryo_coolant', quantity: 3 },
+          { itemId: 'avionics_core', quantity: 3 },
+          { itemId: 'cryo_coolant', quantity: 4 },
         ],
       },
       {
@@ -273,9 +273,9 @@ export const SHIP_UPGRADE_CATALOG: Readonly<
         label: 'Mk III',
         effectSummary: '+60% Beam Range · +65% Harvest Speed',
         costs: [
-          { itemId: 'flux_cell', quantity: 3 },
-          { itemId: 'bio_catalyst', quantity: 2 },
-          { itemId: 'quantum_matrix', quantity: 1 },
+          { itemId: 'flux_cell', quantity: 4 },
+          { itemId: 'bio_catalyst', quantity: 3 },
+          { itemId: 'quantum_matrix', quantity: 2 },
         ],
       },
     ],
@@ -293,8 +293,8 @@ export const SHIP_UPGRADE_CATALOG: Readonly<
         label: 'Mk I',
         effectSummary: '+20% Damage · +12% Fire Rate · +15% Cooling',
         costs: [
-          { itemId: 'conduit_coil', quantity: 2 },
-          { itemId: 'structural_plating', quantity: 2 },
+          { itemId: 'conduit_coil', quantity: 3 },
+          { itemId: 'structural_plating', quantity: 3 },
         ],
       },
       {
@@ -302,9 +302,9 @@ export const SHIP_UPGRADE_CATALOG: Readonly<
         label: 'Mk II',
         effectSummary: '+45% Damage · +25% Fire Rate · +30% Cooling',
         costs: [
-          { itemId: 'reinforced_alloy', quantity: 3 },
-          { itemId: 'flux_cell', quantity: 2 },
-          { itemId: 'cryo_coolant', quantity: 2 },
+          { itemId: 'reinforced_alloy', quantity: 4 },
+          { itemId: 'flux_cell', quantity: 3 },
+          { itemId: 'cryo_coolant', quantity: 3 },
         ],
       },
       {
@@ -312,9 +312,9 @@ export const SHIP_UPGRADE_CATALOG: Readonly<
         label: 'Mk III',
         effectSummary: '+75% Damage · +40% Fire Rate · +50% Cooling',
         costs: [
-          { itemId: 'flux_cell', quantity: 4 },
-          { itemId: 'quantum_matrix', quantity: 2 },
-          { itemId: 'cryo_coolant', quantity: 3 },
+          { itemId: 'flux_cell', quantity: 5 },
+          { itemId: 'quantum_matrix', quantity: 3 },
+          { itemId: 'cryo_coolant', quantity: 4 },
         ],
       },
     ],

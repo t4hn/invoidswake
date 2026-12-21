@@ -55,6 +55,7 @@ export interface HeliosSaveData {
     angle: number;
     cruiseToggled: boolean;
     isDocked: boolean;
+    passiveMiningEnabled?: boolean;
   };
   activeShipId: string;
   hangarShips: OwnedShip[];

@@ -112,6 +112,33 @@ describe('harvesting toolkit', () => {
     const activeShip = getActiveOwnedShip(res.hangarShips, state.activeShipId);
     expect(activeShip.cargo.length).toBe(1);
     expect(activeShip.cargo[0].quantity).toBeGreaterThan(0);
+
+    // When passiveMiningEnabled is false, proximity scooping/drones stay idle and add no cargo
+    const pausedRes = stepProximityScoop({
+      globalSeed: state.globalSeed,
+      sector,
+      ecology: eco,
+      phenomenaState: phen,
+      prevScoop: createIdleScoopState(),
+      shipX: 1020,
+      shipY: 1010,
+      isDocked: false,
+      cruiseActive: false,
+      miningBeamActive: false,
+      passiveMiningEnabled: false,
+      hangarShips: state.hangarShips,
+      activeShipId: state.activeShipId,
+      cargoSlots: 6,
+      miningCycleCounter: 0,
+      eventCounter: 0,
+      miningCargoFullCounter: 0,
+      worldTime: 10,
+      dt: 2.5,
+    });
+    expect(pausedRes.scoop.active).toBe(false);
+    expect(pausedRes.harvestEvent).toBeNull();
+    const pausedShip = getActiveOwnedShip(pausedRes.hangarShips, state.activeShipId);
+    expect(pausedShip.cargo.length).toBe(0);
   });
 
   it('skims Quantum Crystal / Void Matter near Neutron Stars and Black Holes', () => {

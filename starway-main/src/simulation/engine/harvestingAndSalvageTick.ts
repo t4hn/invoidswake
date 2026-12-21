@@ -638,6 +638,7 @@ export function stepHarvestingAndSalvage(
           isDocked,
           cruiseActive,
           miningBeamActive: nextMiningBeam.active,
+          passiveMiningEnabled: state.ship.passiveMiningEnabled !== false,
           hangarShips,
           activeShipId: state.activeShipId,
           cargoSlots: activeSpec.cargoSlots,

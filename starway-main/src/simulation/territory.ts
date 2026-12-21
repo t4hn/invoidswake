@@ -40,6 +40,7 @@ export interface TerritoryClaimQuote {
   distanceSurchargeCredits: number;
   bridgeDiscountPercent: number;
   distanceToNearestClaim: number;
+  distanceFromCapital: number;
   existingClaimCount: number;
   materials: TerritoryClaimMaterialCost[];
 }
@@ -109,6 +110,19 @@ export function getClaimedTerritoryCount(
 }
 
 /**
+ * Hex distance from (q, r) to the player's Home Capital (or starting origin if unset).
+ */
+export function getCapitalHexDistance(
+  state: Pick<UniverseState, 'homeBase'>,
+  q: number,
+  r: number,
+): number {
+  const capQ = state.homeBase?.q ?? START_GRID_X;
+  const capR = state.homeBase?.r ?? START_GRID_Y;
+  return hexDistance(capQ, capR, q, r);
+}
+
+/**
  * Minimum hex distance from (q, r) to the Home Capital or any already-claimed territory.
  */
 export function getNearestClaimedHexDistance(
@@ -134,7 +148,8 @@ export function getNearestClaimedHexDistance(
 /**
  * Calculates the Credit & Refined Material cost to claim (q, r) as Frontier Territory:
  * - Scales with existing territory count (prevents empty-hex spam).
- * - Adds a distance surcharge if claiming non-adjacent space (rewards contiguous Stellaris borders).
+ * - Scales with distance from the Home Capital (farther frontier systems cost more).
+ * - Adds an extra exclave surcharge if claiming non-adjacent space (rewards contiguous borders).
  * - Command Bridge Mk II (-10%) and Mk III (-20%) reduce the Credit fee.
  */
 export function calculateTerritoryClaimCost(
@@ -143,6 +158,7 @@ export function calculateTerritoryClaimCost(
   r: number,
 ): TerritoryClaimQuote {
   const existingClaimCount = getClaimedTerritoryCount(state);
+  const distanceFromCapital = Math.max(1, getCapitalHexDistance(state, q, r));
   const distanceToNearestClaim = Math.max(
     1,
     getNearestClaimedHexDistance(state, q, r),
@@ -151,22 +167,40 @@ export function calculateTerritoryClaimCost(
   const bridgeDiscountPercent = bridgeLevel >= 3 ? 20 : bridgeLevel >= 2 ? 10 : 0;
 
   const baseCredits = 2200 + existingClaimCount * 750;
-  const distanceSurchargeCredits =
+  const capitalDistanceSurcharge =
+    distanceFromCapital > 1 ? (distanceFromCapital - 1) * 350 : 0;
+  const exclaveSurcharge =
     distanceToNearestClaim > 1 ? (distanceToNearestClaim - 1) * 450 : 0;
+  const distanceSurchargeCredits = capitalDistanceSurcharge + exclaveSurcharge;
   const rawCredits = baseCredits + distanceSurchargeCredits;
   const credits = Math.max(
     500,
     Math.round((rawCredits * (100 - bridgeDiscountPercent)) / 100 / 50) * 50,
   );
 
+  const capitalPlatingExtra = Math.floor((distanceFromCapital - 1) / 2);
+  const capitalCoilExtra = Math.floor((distanceFromCapital - 1) / 3);
   const materials: TerritoryClaimMaterialCost[] = [
-    { itemId: 'structural_plating', quantity: 4 + existingClaimCount * 2 },
-    { itemId: 'conduit_coil', quantity: 3 + existingClaimCount },
+    {
+      itemId: 'structural_plating',
+      quantity: 4 + existingClaimCount * 2 + capitalPlatingExtra,
+    },
+    {
+      itemId: 'conduit_coil',
+      quantity: 3 + existingClaimCount + capitalCoilExtra,
+    },
   ];
-  if (existingClaimCount >= 2 || distanceToNearestClaim >= 3) {
+  if (
+    existingClaimCount >= 2 ||
+    distanceToNearestClaim >= 3 ||
+    distanceFromCapital >= 3
+  ) {
     materials.push({
       itemId: 'flux_cell',
-      quantity: 1 + Math.floor(existingClaimCount / 2),
+      quantity:
+        1 +
+        Math.floor(existingClaimCount / 2) +
+        Math.floor(Math.max(0, distanceFromCapital - 3) / 3),
     });
   }
 
@@ -176,6 +210,7 @@ export function calculateTerritoryClaimCost(
     distanceSurchargeCredits,
     bridgeDiscountPercent,
     distanceToNearestClaim,
+    distanceFromCapital,
     existingClaimCount,
     materials,
   };

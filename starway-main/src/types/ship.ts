@@ -362,6 +362,8 @@ export interface ShipState {
   miningBeam: MiningBeamState;
   /** Live passive proximity scoop / exotic skim / bio-sampling state. */
   scoop: ScoopState;
+  /** Whether passive proximity scooping & orbital extraction drones are enabled (defaults to true). */
+  passiveMiningEnabled?: boolean;
   /** Live primary weapons capacitor, cooldown, heat, and muzzle flash state. */
   weapons?: ShipWeaponRuntimeState;
 }

@@ -536,6 +536,30 @@ export default function App() {
     setDrawerOpen(false);
   }, []);
 
+  const handleTogglePassiveMining = useCallback(() => {
+    spaceAudio.playUiTick();
+    const cur = universeRef.current;
+    const nextEnabled = cur.ship.passiveMiningEnabled === false;
+    universeRef.current = {
+      ...cur,
+      ship: {
+        ...cur.ship,
+        passiveMiningEnabled: nextEnabled,
+      },
+    };
+    setCockpit(buildCockpitSnapshot(universeRef.current));
+    showToast(
+      {
+        title: nextEnabled ? 'PASSIVE DRONES · ON' : 'PASSIVE DRONES · OFF',
+        subtitle: nextEnabled
+          ? 'Orbital probes and proximity scooping active.'
+          : 'Auto-harvesting paused to preserve cargo space.',
+        tone: nextEnabled ? 'info' : 'neutral',
+      },
+      2200,
+    );
+  }, [showToast]);
+
   const handleToggleMap = useCallback(() => {
     spaceAudio.playUiTick();
     setDrawerOpen(false);
@@ -939,6 +963,7 @@ export default function App() {
             isDocked={cockpit.isDocked}
             cruiseActive={cockpit.cruiseActive}
             cruiseToggled={cockpit.cruiseToggled}
+            passiveMiningEnabled={cockpit.passiveMiningEnabled}
             speed={cockpit.speed}
             miningBeamActive={cockpit.miningBeamActive}
             weaponFiring={cockpit.weaponFiring}
@@ -953,6 +978,7 @@ export default function App() {
             onMiningBeamChange={handleMiningBeamChange}
             onWeaponFireChange={handleWeaponFireChange}
             onToggleCruise={handleToggleCruise}
+            onTogglePassiveMining={handleTogglePassiveMining}
             onTriggerScan={handleTriggerScan}
             onOpenDrawer={handleOpenDrawer}
             onToggleMap={handleToggleMap}

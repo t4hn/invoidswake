@@ -978,6 +978,9 @@ export function migrateSaveData(
       angle: finiteNumber(rawShip.angle, -Math.PI / 2),
       cruiseToggled: Boolean(rawShip.cruiseToggled),
       isDocked: Boolean(rawShip.isDocked),
+      ...(rawShip.passiveMiningEnabled === false
+        ? { passiveMiningEnabled: false }
+        : {}),
     },
     activeShipId: fleet.activeShipId,
     hangarShips: fleet.hangarShips,
@@ -1137,6 +1140,9 @@ export function serializeSaveData(
       angle: Math.round(state.ship.angle * 10000) / 10000,
       cruiseToggled: state.ship.cruiseToggled,
       isDocked: state.ship.isDocked,
+      ...(state.ship.passiveMiningEnabled === false
+        ? { passiveMiningEnabled: false }
+        : {}),
     },
     activeShipId: state.activeShipId,
     hangarShips: state.hangarShips.map((s) => ({
@@ -1572,6 +1578,7 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
       angle: save.playerShip.angle,
       cruiseToggled: save.playerShip.cruiseToggled,
       cruiseActive: save.playerShip.cruiseToggled,
+      passiveMiningEnabled: save.playerShip.passiveMiningEnabled !== false,
       isDocked,
       dockedStationName,
       dockingCooldown: 0,

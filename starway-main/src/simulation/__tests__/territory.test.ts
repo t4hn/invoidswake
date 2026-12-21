@@ -169,4 +169,32 @@ describe('territory claiming and frontier outposts', () => {
     expect(restored.customSectorNames?.[`${unclaimedQ},${unclaimedR}`]).toBe('Aegis Reach');
     expect(getCurrentSector(restored).name).toBe('Aegis Reach');
   });
+
+  it('scales claim cost higher the further a system is from the Home Capital, even when adjacent to an existing claim', () => {
+    let state = createUniverseState('TERRITORY-CAPITAL-DIST-SEED');
+    const capQ = state.homeBase!.q;
+    const capR = state.homeBase!.r;
+
+    // Claim distance-1 system from capital
+    state = adminTeleportToSector(state, capQ + 1, capR).nextState;
+    state = adminGrantCredits(state, 50000);
+    state = adminStockWarehouse(state, 50);
+    const claim1 = claimTerritorySystem(state, capQ + 1, capR);
+    expect(claim1.claimed).toBe(true);
+    state = claim1.nextState;
+
+    // Quote at distance 1 from capital (another neighbor of capital) vs distance 2 (adjacent to claim1)
+    const dist1Quote = calculateTerritoryClaimCost(state, capQ - 1, capR);
+    const dist2Quote = calculateTerritoryClaimCost(state, capQ + 2, capR);
+    const dist5Quote = calculateTerritoryClaimCost(state, capQ + 5, capR);
+
+    expect(dist1Quote.distanceFromCapital).toBe(1);
+    expect(dist2Quote.distanceFromCapital).toBe(2);
+    expect(dist2Quote.distanceToNearestClaim).toBe(1);
+    expect(dist2Quote.distanceSurchargeCredits).toBeGreaterThan(
+      dist1Quote.distanceSurchargeCredits,
+    );
+    expect(dist2Quote.credits).toBeGreaterThan(dist1Quote.credits);
+    expect(dist5Quote.credits).toBeGreaterThan(dist2Quote.credits);
+  });
 });

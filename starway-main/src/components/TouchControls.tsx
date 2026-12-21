@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Compass, Crosshair, Gauge, LayoutGrid, Radar } from 'lucide-react';
+import { Compass, Cpu, Crosshair, Gauge, LayoutGrid, Radar } from 'lucide-react';
 import { InRangeScanSummary } from '../simulation/scanner';
 import { JoystickSide } from './AppDrawer';
 
@@ -9,6 +9,7 @@ export interface TouchControlsProps {
   isDocked: boolean;
   cruiseActive: boolean;
   cruiseToggled: boolean;
+  passiveMiningEnabled: boolean;
   speed: number;
   miningBeamActive: boolean;
   weaponFiring: boolean;
@@ -23,6 +24,7 @@ export interface TouchControlsProps {
   onMiningBeamChange: (held: boolean) => void;
   onWeaponFireChange: (held: boolean) => void;
   onToggleCruise: () => void;
+  onTogglePassiveMining: () => void;
   onTriggerScan: () => void;
   onOpenDrawer: () => void;
   onToggleMap: () => void;
@@ -59,6 +61,7 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
   isDocked,
   cruiseActive,
   cruiseToggled,
+  passiveMiningEnabled,
   speed,
   miningBeamActive,
   weaponFiring,
@@ -73,6 +76,7 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
   onMiningBeamChange,
   onWeaponFireChange,
   onToggleCruise,
+  onTogglePassiveMining,
   onTriggerScan,
   onOpenDrawer,
   onToggleMap,
@@ -114,6 +118,7 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
     onMiningBeamChange,
     onWeaponFireChange,
     onToggleCruise,
+    onTogglePassiveMining,
     onTriggerScan,
     onOpenDrawer,
     onToggleMap,
@@ -125,6 +130,7 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
     onMiningBeamChange,
     onWeaponFireChange,
     onToggleCruise,
+    onTogglePassiveMining,
     onTriggerScan,
     onOpenDrawer,
     onToggleMap,
@@ -289,6 +295,9 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
       } else if ((e.code === 'KeyE' || e.code === 'Space') && !e.repeat) {
         e.preventDefault();
         callbacksRef.current.onTriggerScan();
+      } else if (e.code === 'KeyP' && !e.repeat) {
+        e.preventDefault();
+        callbacksRef.current.onTogglePassiveMining();
       }
     };
 
@@ -548,8 +557,38 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
         } ${enabled ? 'pointer-events-auto' : 'pointer-events-none'}`}
       />
 
-      {/* Top-Right Compact Cruise Toggle Pill */}
-      <div className="fixed top-[max(0.85rem,env(safe-area-inset-top,14px))] right-3.5 sm:right-5 pointer-events-auto">
+      {/* Top-Right Compact Passive Drones & Cruise Toggle Pills */}
+      <div className="fixed top-[max(0.85rem,env(safe-area-inset-top,14px))] right-3.5 sm:right-5 pointer-events-auto flex items-center gap-2">
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={onTogglePassiveMining}
+          aria-pressed={passiveMiningEnabled}
+          aria-label={
+            passiveMiningEnabled
+              ? 'Disable passive drone mining and proximity scooping (P)'
+              : 'Enable passive drone mining and proximity scooping (P)'
+          }
+          title={
+            passiveMiningEnabled
+              ? 'Passive drones & scooping ON (P to toggle)'
+              : 'Passive drones & scooping OFF (P to toggle)'
+          }
+          className={`min-h-[44px] px-2.5 sm:px-3 py-1.5 rounded-full border backdrop-blur-md transition-all duration-150 active:scale-[0.96] flex items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 cursor-pointer ${
+            passiveMiningEnabled
+              ? 'border-amber-400/75 bg-[#241708]/88 text-amber-100 shadow-[0_0_16px_rgba(245,158,11,0.18)]'
+              : 'border-slate-700/85 bg-ui-header/84 hover:bg-ui-control/92 text-slate-400'
+          }`}
+        >
+          <Cpu
+            className={`w-3.5 h-3.5 shrink-0 ${
+              passiveMiningEnabled ? 'text-amber-300' : 'text-slate-500'
+            }`}
+          />
+          <span className="font-mono text-[10.5px] sm:text-[11px] font-medium tracking-wide whitespace-nowrap">
+            DRONES {passiveMiningEnabled ? 'ON' : 'OFF'}
+          </span>
+        </button>
         <button
           type="button"
           onPointerDown={(e) => e.stopPropagation()}

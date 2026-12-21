@@ -639,6 +639,8 @@ export interface ProximityScoopStepInput {
   isDocked: boolean;
   cruiseActive: boolean;
   miningBeamActive: boolean;
+  /** Whether passive proximity scooping & orbital extraction drones are enabled (defaults to true). */
+  passiveMiningEnabled?: boolean;
   hangarShips: OwnedShip[];
   activeShipId: string;
   cargoSlots: number;
@@ -676,8 +678,13 @@ export function stepProximityScoop(
     miningCargoFullCounter,
   } = input;
 
-  // Scooping requires undocked maneuver flight (and pauses while actively firing the mining beam)
-  if (input.isDocked || input.cruiseActive || input.miningBeamActive) {
+  // Scooping requires undocked maneuver flight (and pauses while actively firing the mining beam or disabled)
+  if (
+    input.passiveMiningEnabled === false ||
+    input.isDocked ||
+    input.cruiseActive ||
+    input.miningBeamActive
+  ) {
     return {
       scoop: createIdleScoopState(),
       hangarShips,

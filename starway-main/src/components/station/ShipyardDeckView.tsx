@@ -192,6 +192,19 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
   const [editingActiveName, setEditingActiveName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
   const [showLiveryPicker, setShowLiveryPicker] = useState(false);
+  const [activeSubTab, setActiveSubTab] = useState<
+    'HANGAR' | 'DRYDOCK' | 'AUTONOMOUS'
+  >('HANGAR');
+
+  const localCap = getMaxPlayerSystemVesselsPerSector(state);
+  const localVessels = getPlayerSystemVesselsInSector(
+    state.playerSystemVessels,
+    state.currentGridX,
+    state.currentGridY,
+  );
+  const buildingAutonomousCount = localVessels.filter(
+    (v) => v.activity === 'BUILDING' && (v.buildRemainingSeconds ?? 0) > 0,
+  ).length;
 
   const isDocked = state.ship.isDocked;
   const activeShip: OwnedShip = getActiveOwnedShip(
@@ -221,7 +234,73 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
+      {/* Sub-Navigation Tabs (Hangar · Drydock · Autonomous Fleet) */}
+      <div
+        role="tablist"
+        aria-label="Shipyard sections"
+        className="grid grid-cols-3 gap-1.5 p-1 rounded-xl border border-slate-800/90 bg-ui-inset/90"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'HANGAR'}
+          onClick={() => setActiveSubTab('HANGAR')}
+          className={`h-9 px-2.5 rounded-lg font-mono text-[10.5px] uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+            activeSubTab === 'HANGAR'
+              ? 'bg-sky-500/20 border border-sky-400/50 text-sky-100 font-semibold'
+              : 'border border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+          }`}
+        >
+          <span>Hangar</span>
+          <span className="px-1.5 py-0.2 rounded bg-slate-900/80 text-[9.5px] tabular-nums text-slate-300">
+            {state.hangarShips.length}
+          </span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'DRYDOCK'}
+          onClick={() => setActiveSubTab('DRYDOCK')}
+          className={`h-9 px-2.5 rounded-lg font-mono text-[10.5px] uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+            activeSubTab === 'DRYDOCK'
+              ? 'bg-amber-500/20 border border-amber-400/50 text-amber-100 font-semibold'
+              : 'border border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+          }`}
+        >
+          <span>Drydock</span>
+          {activeJobs.length > 0 && (
+            <span className="px-1.5 py-0.2 rounded bg-amber-500/25 border border-amber-400/40 text-[9.5px] tabular-nums text-amber-200 animate-pulse">
+              {activeJobs.length}
+            </span>
+          )}
+        </button>
+        {onCommissionSystemVessel && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSubTab === 'AUTONOMOUS'}
+            onClick={() => setActiveSubTab('AUTONOMOUS')}
+            className={`h-9 px-2.5 rounded-lg font-mono text-[10.5px] uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              activeSubTab === 'AUTONOMOUS'
+                ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-100 font-semibold'
+                : 'border border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+            }`}
+          >
+            <span className="truncate">Autonomous</span>
+            <span
+              className={`px-1.5 py-0.2 rounded text-[9.5px] tabular-nums ${
+                buildingAutonomousCount > 0
+                  ? 'bg-amber-500/25 border border-amber-400/40 text-amber-200 animate-pulse'
+                  : 'bg-slate-900/80 text-slate-300'
+              }`}
+            >
+              {localVessels.length}/{localCap}
+            </span>
+          </button>
+        )}
+      </div>
+
       {/* Live Feedback Banner */}
       {lastFeedback && (
         <div
@@ -257,8 +336,8 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
         </div>
       )}
 
-      {/* Active Drydock Construction Bays */}
-      {activeJobs.length > 0 && (
+      {/* Active Drydock Construction Bays (Drydock Tab) */}
+      {activeSubTab === 'DRYDOCK' && activeJobs.length > 0 && (
         <section className="rounded-2xl border border-amber-500/50 bg-ui-band/85 p-4 space-y-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2">
@@ -347,7 +426,9 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
         </section>
       )}
 
-      {/* Active Flagship Hero Panel */}
+      {/* Active Flagship Hero Panel (Hangar Tab) */}
+      {activeSubTab === 'HANGAR' && (
+      <>
       <section className="rounded-2xl border border-amber-500/35 bg-ui-card/90 p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-start gap-4">
           <ShipHullPreviewSvg
@@ -745,9 +826,12 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
           })}
         </div>
       </section>
+      </>
+      )}
 
-      {/* Drydock Vessel Construction Blueprints */}
-      <section className="space-y-3 pt-2 border-t border-slate-800/80">
+      {/* Drydock Vessel Construction Blueprints (Drydock Tab) */}
+      {activeSubTab === 'DRYDOCK' && (
+      <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
           <div>
             <div className="flex items-center gap-2">
@@ -960,17 +1044,12 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
           })}
         </div>
       </section>
+      )}
 
-      {/* Autonomous Local System Fleet */}
-      {onCommissionSystemVessel && (
-        <section className="space-y-3 pt-2 border-t border-slate-800/80">
+      {/* Autonomous Local System Fleet (Autonomous Tab) */}
+      {activeSubTab === 'AUTONOMOUS' && onCommissionSystemVessel && (
+        <section className="space-y-3">
           {(() => {
-            const localCap = getMaxPlayerSystemVesselsPerSector(state);
-            const localVessels = getPlayerSystemVesselsInSector(
-              state.playerSystemVessels,
-              state.currentGridX,
-              state.currentGridY,
-            );
             return (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">

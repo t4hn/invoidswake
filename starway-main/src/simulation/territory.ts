@@ -401,6 +401,82 @@ export function renameClaimedSector(
   };
 }
 
+export function bodyNameKey(q: number, r: number, bodyId: string): string {
+  return `${sectorKey(q, r)}:${bodyId}`;
+}
+
+/**
+ * Renames a planet or star if its sector is the player's Home Capital or a claimed territory.
+ * Updates `customBodyNames`, any cached `sectors[key]` entry, and live waypoint/orbit-sync labels.
+ */
+export function renameClaimedCelestialBody(
+  state: UniverseState,
+  q: number,
+  r: number,
+  bodyId: string,
+  newName: string,
+): UniverseState {
+  if (!isSectorClaimed(state, q, r)) return state;
+
+  const cleaned = sanitizeSectorName(newName);
+  if (!cleaned) return state;
+
+  const key = sectorKey(q, r);
+  const existingSector = state.sectors[key];
+  let foundInSector = false;
+  let nextSectors = state.sectors;
+
+  if (existingSector) {
+    let changed = false;
+    const nextStars = existingSector.stars.map((s) => {
+      if (s.id !== bodyId) return s;
+      foundInSector = true;
+      if (s.name === cleaned) return s;
+      changed = true;
+      return { ...s, name: cleaned };
+    });
+    const nextPlanets = existingSector.planets.map((p) => {
+      if (p.id !== bodyId) return p;
+      foundInSector = true;
+      if (p.name === cleaned) return p;
+      changed = true;
+      return { ...p, name: cleaned };
+    });
+    if (!foundInSector) return state;
+    if (changed) {
+      nextSectors = {
+        ...state.sectors,
+        [key]: {
+          ...existingSector,
+          stars: nextStars,
+          planets: nextPlanets,
+        },
+      };
+    }
+  }
+
+  const isCurrentSector = state.currentGridX === q && state.currentGridY === r;
+  const nextWaypoint =
+    isCurrentSector && state.activeWaypoint?.targetId === bodyId
+      ? { ...state.activeWaypoint, label: cleaned }
+      : state.activeWaypoint;
+  const nextShip =
+    isCurrentSector && state.ship.orbitSyncPlanetId === bodyId
+      ? { ...state.ship, orbitSyncPlanetName: cleaned }
+      : state.ship;
+
+  return {
+    ...state,
+    customBodyNames: {
+      ...(state.customBodyNames ?? {}),
+      [bodyNameKey(q, r, bodyId)]: cleaned,
+    },
+    sectors: nextSectors,
+    activeWaypoint: nextWaypoint,
+    ship: nextShip,
+  };
+}
+
 export function renameClaimedTerritoryOutpost(
   state: UniverseState,
   q: number,

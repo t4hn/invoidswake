@@ -38,6 +38,10 @@ import {
 } from '../simulation/hexMath';
 import { getActiveShipSpec } from '../simulation/ships';
 import {
+  CelestialInspectorCard,
+  InspectedCelestialTarget,
+} from './CelestialInspectorCard';
+import {
   TerritoryClaimRequirements,
   getClaimDisabledLabel,
 } from './TerritoryClaimRequirements';
@@ -72,6 +76,8 @@ export interface SystemMapModalProps {
   onSetWaypoint: (waypoint: NavigationWaypoint | null) => void;
   onClaimTerritory: (gridX: number, gridY: number, outpostName?: string) => void;
   onRenameSector?: (gridX: number, gridY: number, newName: string) => void;
+  onRenameBody?: (gridX: number, gridY: number, bodyId: string, newName: string) => void;
+  onTriggerScan?: () => void;
   onRenameHomeBase: (stationName: string) => void;
 }
 
@@ -105,6 +111,8 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
   onSetWaypoint,
   onClaimTerritory,
   onRenameSector,
+  onRenameBody,
+  onTriggerScan,
   onRenameHomeBase,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -158,6 +166,8 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
   const [editingStationName, setEditingStationName] = useState<boolean>(false);
   const [editingSectorName, setEditingSectorName] = useState<boolean>(false);
   const [sectorNameDraft, setSectorNameDraft] = useState<string>('');
+  const [inspectedBody, setInspectedBody] =
+    useState<InspectedCelestialTarget | null>(null);
   const [stationNameDraft, setStationNameDraft] = useState<string>('');
 
   const initialState = isOpen ? getLiveState() : null;
@@ -581,7 +591,14 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
     }
 
     if (bestTarget) {
-      toggleTargetWaypoint(bestTarget);
+      if (bestTarget.kind === 'PLANET' || bestTarget.kind === 'STAR') {
+        setInspectedBody({ kind: bestTarget.kind, id: bestTarget.id });
+      } else {
+        setInspectedBody(null);
+        toggleTargetWaypoint(bestTarget);
+      }
+    } else {
+      setInspectedBody(null);
     }
   };
 
@@ -789,8 +806,28 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
 
             {/* Top-left scale hint */}
             <div className="pointer-events-none absolute top-3 left-3 font-mono text-[10px] text-slate-400/90 bg-ui-base/80 border border-slate-800/80 px-2.5 py-1 rounded-md">
-              Hex R 14,000 u · Tap body to lock waypoint
+              Hex R 14,000 u · Tap planet/star to inspect
             </div>
+
+            {/* Compact Floating Celestial Inspector Card */}
+            {inspectedBody && (
+              <div className="absolute bottom-3 left-3 z-20 pointer-events-none">
+                <CelestialInspectorCard
+                  target={inspectedBody}
+                  state={getLiveState()}
+                  canRename={
+                    Boolean(onRenameBody) &&
+                    isSectorClaimed(getLiveState(), sector.gridX, sector.gridY)
+                  }
+                  onSetWaypoint={onSetWaypoint}
+                  onTriggerScan={onTriggerScan}
+                  onRenameBody={(bodyId, newName) => {
+                    onRenameBody?.(sector.gridX, sector.gridY, bodyId, newName);
+                  }}
+                  onClose={() => setInspectedBody(null)}
+                />
+              </div>
+            )}
 
             {/* Bottom-right Map Controls */}
             <div className="absolute bottom-3 right-3 flex items-center gap-1.5">

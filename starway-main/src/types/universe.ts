@@ -149,6 +149,8 @@ export interface UniverseState {
   claimedTerritories: Record<string, ClaimedTerritory>;
   /** Custom player-assigned system names for Capital or claimed sectors, keyed by "q,r". */
   customSectorNames?: Record<string, string>;
+  /** Custom player-assigned names for planets and stars in claimed/capital systems, keyed by `"q,r:bodyId"`. */
+  customBodyNames?: Record<string, string>;
   /** Most recent docking / undocking transition event for audio, toast, and auto-save hooks. */
   lastDockingEvent: DockingEvent | null;
   /** Most recent ship destruction & outpost recovery event for HUD, audio, and auto-save hooks. */

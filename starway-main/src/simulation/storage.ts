@@ -1015,6 +1015,23 @@ export function migrateSaveData(
             : {};
         })()
       : {}),
+    ...(working.customBodyNames &&
+    typeof working.customBodyNames === 'object'
+      ? (() => {
+          const cleaned: Record<string, string> = {};
+          for (const [k, v] of Object.entries(
+            working.customBodyNames as Record<string, unknown>,
+          )) {
+            if (typeof v === 'string') {
+              const trimmed = v.replace(/\s+/g, ' ').trim().slice(0, 28);
+              if (trimmed.length > 0) cleaned[k] = trimmed;
+            }
+          }
+          return Object.keys(cleaned).length > 0
+            ? { customBodyNames: cleaned }
+            : {};
+        })()
+      : {}),
     ...(sanitizedRoute ? { galacticRoute: sanitizedRoute } : {}),
     outpostWarehouse: sanitizeWarehouseInventory(working.outpostWarehouse),
     credits: sanitizedCredits,
@@ -1169,6 +1186,10 @@ export function serializeSaveData(
     ...(state.customSectorNames &&
     Object.keys(state.customSectorNames).length > 0
       ? { customSectorNames: { ...state.customSectorNames } }
+      : {}),
+    ...(state.customBodyNames &&
+    Object.keys(state.customBodyNames).length > 0
+      ? { customBodyNames: { ...state.customBodyNames } }
       : {}),
     ...(state.galacticRoute
       ? {
@@ -1515,6 +1536,9 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     claimedTerritories: restoredClaimedTerritories,
     customSectorNames: save.customSectorNames
       ? { ...save.customSectorNames }
+      : {},
+    customBodyNames: save.customBodyNames
+      ? { ...save.customBodyNames }
       : {},
     galacticRoute: sanitizeGalacticRoute(save.galacticRoute, gx, gy),
     lastRouteArrivalEvent: null,

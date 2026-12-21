@@ -28,6 +28,7 @@ export interface TouchControlsProps {
   onTriggerScan: () => void;
   onOpenDrawer: () => void;
   onToggleMap: () => void;
+  onCanvasTap?: (clientX: number, clientY: number) => void;
 }
 
 const JOYSTICK_MAX_RADIUS = 56;
@@ -80,9 +81,23 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
   onTriggerScan,
   onOpenDrawer,
   onToggleMap,
+  onCanvasTap,
 }) => {
   const activePointerIdRef = useRef<number | null>(null);
   const originRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const zoneTapRef = useRef<{
+    startX: number;
+    startY: number;
+    startTime: number;
+    moved: boolean;
+  }>({ startX: 0, startY: 0, startTime: 0, moved: false });
+  const nonJoystickTapRef = useRef<{
+    pointerId: number | null;
+    startX: number;
+    startY: number;
+    startTime: number;
+    moved: boolean;
+  }>({ pointerId: null, startX: 0, startY: 0, startTime: 0, moved: false });
   const baseElRef = useRef<HTMLDivElement | null>(null);
   const knobElRef = useRef<HTMLDivElement | null>(null);
   const idleHintRef = useRef<HTMLDivElement | null>(null);
@@ -122,6 +137,7 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
     onTriggerScan,
     onOpenDrawer,
     onToggleMap,
+    onCanvasTap,
   });
   callbacksRef.current = {
     onJoystickVector,
@@ -134,6 +150,7 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
     onTriggerScan,
     onOpenDrawer,
     onToggleMap,
+    onCanvasTap,
   };
 
   const syncMiningBeamHeld = (
@@ -345,6 +362,12 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
     e.currentTarget.setPointerCapture(e.pointerId);
     activePointerIdRef.current = e.pointerId;
     originRef.current = { x: e.clientX, y: e.clientY };
+    zoneTapRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      startTime: performance.now(),
+      moved: false,
+    };
 
     if (baseElRef.current) {
       baseElRef.current.style.opacity = '1';
@@ -365,6 +388,9 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
     const dx = e.clientX - originRef.current.x;
     const dy = e.clientY - originRef.current.y;
     const dist = Math.hypot(dx, dy);
+    if (dist > 10) {
+      zoneTapRef.current.moved = true;
+    }
 
     const clampedDist = Math.min(dist, JOYSTICK_MAX_RADIUS);
     const angle = dist > 0.001 ? Math.atan2(dy, dx) : 0;
@@ -396,31 +422,76 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
+    const isTap =
+      e.type === 'pointerup' &&
+      !zoneTapRef.current.moved &&
+      performance.now() - zoneTapRef.current.startTime < 300;
+    const tapX = e.clientX;
+    const tapY = e.clientY;
     resetJoystickVisual();
+    if (isTap) {
+      callbacksRef.current.onCanvasTap?.(tapX, tapY);
+    }
   };
 
-  // Desktop Mouse Left-Hold testing zone on the non-joystick half of the viewport
+  // Non-joystick half: desktop mouse left-hold fires mining beam (when undocked), and quick taps inspect celestial bodies
   const handleBeamMouseZonePointerDown = (
     e: React.PointerEvent<HTMLDivElement>,
   ) => {
-    if (!enabled || isDocked) return;
-    if (e.pointerType !== 'mouse' || e.button !== 0) return;
-    if (beamMouseZonePointerIdRef.current !== null) return;
+    if (!enabled) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
 
-    e.currentTarget.setPointerCapture(e.pointerId);
-    beamMouseZonePointerIdRef.current = e.pointerId;
-    syncMiningBeamHeld();
+    if (nonJoystickTapRef.current.pointerId === null) {
+      nonJoystickTapRef.current = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        startTime: performance.now(),
+        moved: false,
+      };
+    }
+
+    if (!isDocked && e.pointerType === 'mouse' && beamMouseZonePointerIdRef.current === null) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      beamMouseZonePointerIdRef.current = e.pointerId;
+      syncMiningBeamHeld();
+    } else if (!e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+  };
+
+  const handleBeamMouseZonePointerMove = (
+    e: React.PointerEvent<HTMLDivElement>,
+  ) => {
+    const tap = nonJoystickTapRef.current;
+    if (tap.pointerId !== e.pointerId || tap.moved) return;
+    if (Math.hypot(e.clientX - tap.startX, e.clientY - tap.startY) > 10) {
+      tap.moved = true;
+    }
   };
 
   const handleBeamMouseZonePointerUpOrCancel = (
     e: React.PointerEvent<HTMLDivElement>,
   ) => {
-    if (beamMouseZonePointerIdRef.current !== e.pointerId) return;
+    const tap = nonJoystickTapRef.current;
+    const isTap =
+      e.type === 'pointerup' &&
+      tap.pointerId === e.pointerId &&
+      !tap.moved &&
+      performance.now() - tap.startTime < 300;
+    if (tap.pointerId === e.pointerId) {
+      tap.pointerId = null;
+    }
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-    beamMouseZonePointerIdRef.current = null;
-    syncMiningBeamHeld();
+    if (beamMouseZonePointerIdRef.current === e.pointerId) {
+      beamMouseZonePointerIdRef.current = null;
+      syncMiningBeamHeld();
+    }
+    if (isTap) {
+      callbacksRef.current.onCanvasTap?.(e.clientX, e.clientY);
+    }
   };
 
   // Dedicated circular touch-and-hold Mining Beam button handlers
@@ -531,17 +602,18 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
 
   return (
     <div className="fixed inset-0 z-20 pointer-events-none select-none">
-      {/* Desktop Mouse Left-Hold fire zone on the opposite half from the virtual joystick (ignores touch) */}
+      {/* Non-joystick viewport half: desktop mouse left-hold beam fire + celestial body tap inspection */}
       <div
         role="presentation"
         aria-hidden="true"
         onPointerDown={handleBeamMouseZonePointerDown}
+        onPointerMove={handleBeamMouseZonePointerMove}
         onPointerUp={handleBeamMouseZonePointerUpOrCancel}
         onPointerCancel={handleBeamMouseZonePointerUpOrCancel}
         onLostPointerCapture={handleBeamMouseZonePointerUpOrCancel}
         className={`fixed inset-y-0 w-1/2 ${
           isRightHanded ? 'left-0' : 'right-0'
-        } ${enabled && !isDocked ? 'pointer-events-auto' : 'pointer-events-none'}`}
+        } ${enabled ? 'pointer-events-auto' : 'pointer-events-none'}`}
       />
 
       {/* Full-height dynamic virtual joystick half (Right by default, swappable in Options) */}

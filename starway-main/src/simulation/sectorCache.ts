@@ -178,6 +178,52 @@ function getReadThroughCacheKey(
   return `${globalSeed}|${cfg}|${key}`;
 }
 
+function applyCustomNamesToSector(
+  sector: SectorData,
+  key: string,
+  customSectorNames?: Record<string, string>,
+  customBodyNames?: Record<string, string>,
+): SectorData {
+  const customName = customSectorNames?.[key];
+  const needsSectorName = Boolean(customName) && customName !== sector.name;
+
+  let starsChanged = false;
+  let planetsChanged = false;
+  let nextStars = sector.stars;
+  let nextPlanets = sector.planets;
+
+  if (customBodyNames) {
+    const prefix = `${key}:`;
+    nextStars = sector.stars.map((s) => {
+      const override = customBodyNames[`${prefix}${s.id}`];
+      if (override && override !== s.name) {
+        starsChanged = true;
+        return { ...s, name: override };
+      }
+      return s;
+    });
+    nextPlanets = sector.planets.map((p) => {
+      const override = customBodyNames[`${prefix}${p.id}`];
+      if (override && override !== p.name) {
+        planetsChanged = true;
+        return { ...p, name: override };
+      }
+      return p;
+    });
+  }
+
+  if (!needsSectorName && !starsChanged && !planetsChanged) {
+    return sector;
+  }
+
+  return {
+    ...sector,
+    ...(needsSectorName && customName ? { name: customName } : {}),
+    ...(starsChanged ? { stars: nextStars } : {}),
+    ...(planetsChanged ? { planets: nextPlanets } : {}),
+  };
+}
+
 /**
  * Returns a sector from `state.sectors`, falling back to a bounded read-through LRU cache
  * and deterministic regeneration (with persisted sightings re-hydrated) on cache miss.
@@ -190,10 +236,12 @@ export function getOrGenerateSector(
   const key = sectorKey(gridX, gridY);
   const cached = state.sectors[key];
   if (cached) {
-    const customName = state.customSectorNames?.[key];
-    return customName && customName !== cached.name
-      ? { ...cached, name: customName }
-      : cached;
+    return applyCustomNamesToSector(
+      cached,
+      key,
+      state.customSectorNames,
+      state.customBodyNames,
+    );
   }
 
   const rtKey = getReadThroughCacheKey(state.globalSeed, state.galaxyConfig, key);
@@ -214,22 +262,23 @@ export function getOrGenerateSector(
 
   const bio = state.bioSightings[key];
   const phen = state.phenomenonSightings[key];
-  const customName = state.customSectorNames?.[key];
-  const needsCustomName =
-    Boolean(customName) && customName !== sector.name;
+  let hydrated = sector;
   if (
-    needsCustomName ||
     (bio && bio.length > 0 && sector.sightedSpecies.length === 0) ||
     (phen && phen.length > 0 && sector.sightedPhenomena.length === 0)
   ) {
-    return {
+    hydrated = {
       ...sector,
-      ...(needsCustomName && customName ? { name: customName } : {}),
       sightedSpecies: bio && bio.length > 0 ? bio : sector.sightedSpecies,
       sightedPhenomena: phen && phen.length > 0 ? phen : sector.sightedPhenomena,
     };
   }
-  return sector;
+  return applyCustomNamesToSector(
+    hydrated,
+    key,
+    state.customSectorNames,
+    state.customBodyNames,
+  );
 }
 
 /**
@@ -241,10 +290,12 @@ export function getOrGenerateSectorByKey(
 ): SectorData | null {
   const cached = state.sectors[key];
   if (cached) {
-    const customName = state.customSectorNames?.[key];
-    return customName && customName !== cached.name
-      ? { ...cached, name: customName }
-      : cached;
+    return applyCustomNamesToSector(
+      cached,
+      key,
+      state.customSectorNames,
+      state.customBodyNames,
+    );
   }
   const parts = key.split(',');
   if (parts.length !== 2) return null;

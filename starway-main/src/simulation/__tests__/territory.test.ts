@@ -12,8 +12,10 @@ import {
   findNearestRespawnAnchor,
   getClaimedTerritoryAt,
   getCurrentSector,
+  getOrGenerateSector,
   getResolvedOutpostPosition,
   isSectorClaimed,
+  renameClaimedCelestialBody,
   renameClaimedSector,
   renameClaimedTerritoryOutpost,
   resolveActiveSectorOutpost,
@@ -196,5 +198,48 @@ describe('territory claiming and frontier outposts', () => {
     );
     expect(dist2Quote.credits).toBeGreaterThan(dist1Quote.credits);
     expect(dist5Quote.credits).toBeGreaterThan(dist2Quote.credits);
+  });
+
+  it('allows renaming planets and stars in Home Capital or claimed systems, blocks unclaimed ones, and persists through save/load', () => {
+    let state = createUniverseState('TERRITORY-RENAME-BODY');
+    const capQ = state.homeBase!.q;
+    const capR = state.homeBase!.r;
+    const capSector = getCurrentSector(state);
+    const star = capSector.stars[0];
+    const planet = capSector.planets[0];
+    expect(star).toBeDefined();
+    expect(planet).toBeDefined();
+
+    // Rename star and planet in Home Capital
+    state = renameClaimedCelestialBody(state, capQ, capR, star.id, 'Helios Prime');
+    state = renameClaimedCelestialBody(state, capQ, capR, planet.id, 'Terra Nova');
+    expect(getCurrentSector(state).stars[0].name).toBe('Helios Prime');
+    expect(getCurrentSector(state).planets[0].name).toBe('Terra Nova');
+
+    // Unclaimed system body rename is blocked
+    const unclaimedQ = capQ + 2;
+    const unclaimedR = capR;
+    state = adminTeleportToSector(state, unclaimedQ, unclaimedR).nextState;
+    const unclaimedSector = getCurrentSector(state);
+    const unclaimedBody = unclaimedSector.planets[0] ?? unclaimedSector.stars[0];
+    if (unclaimedBody) {
+      const blocked = renameClaimedCelestialBody(
+        state,
+        unclaimedQ,
+        unclaimedR,
+        unclaimedBody.id,
+        'Blocked Name',
+      );
+      expect(blocked).toBe(state);
+    }
+
+    // Persists through save/load
+    const saved = serializeSaveData(state, loadFallbackOptions());
+    const { state: restored } = hydrateSaveData(saved);
+    const restoredCap = getOrGenerateSector(restored, capQ, capR);
+    expect(restored.customBodyNames?.[`${capQ},${capR}:${star.id}`]).toBe('Helios Prime');
+    expect(restored.customBodyNames?.[`${capQ},${capR}:${planet.id}`]).toBe('Terra Nova');
+    expect(restoredCap.stars[0].name).toBe('Helios Prime');
+    expect(restoredCap.planets[0].name).toBe('Terra Nova');
   });
 });

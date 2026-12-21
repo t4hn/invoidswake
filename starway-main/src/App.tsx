@@ -6,6 +6,11 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { preloadShipSprite } from './assets/shipSprites';
 import type { DrawerView } from './components/AppDrawer';
+import {
+  CelestialInspectorCard,
+  hitTestFlightCelestialBody,
+  InspectedCelestialTarget,
+} from './components/CelestialInspectorCard';
 import { FlightHudOverlays } from './components/FlightHudOverlays';
 import { MinimapRadar } from './components/MinimapRadar';
 import type { OutpostTab } from './components/ShipyardModal';
@@ -33,6 +38,7 @@ import {
   DEFAULT_SEED,
   getDiscoveryState,
   getRouteGuidance,
+  isSectorClaimed,
   plotGalacticRoute,
 } from './simulation/engine';
 import { triggerSensorPulse } from './simulation/scanner';
@@ -154,6 +160,9 @@ export default function App() {
   const [adminConsoleOpen, setAdminConsoleOpen] = useState<boolean>(false);
   const [activeWaypoint, setActiveWaypoint] =
     useState<NavigationWaypoint | null>(universeRef.current.activeWaypoint);
+  const [inspectedBody, setInspectedBody] =
+    useState<InspectedCelestialTarget | null>(null);
+  const [, setInspectorTick] = useState(0);
   const [cockpit, setCockpit] = useState<CockpitSnapshot>(() =>
     buildCockpitSnapshot(universeRef.current),
   );
@@ -345,6 +354,7 @@ export default function App() {
     handleClaimTerritory,
     handleRenameClaimedTerritory,
     handleRenameSector,
+    handleRenameCelestialBody,
     handleRenameHomeBase,
     handleBoardShip,
     handleRepairShip,
@@ -559,6 +569,31 @@ export default function App() {
       2200,
     );
   }, [showToast]);
+
+  const handleCanvasTap = useCallback((clientX: number, clientY: number) => {
+    const cur = universeRef.current;
+    const hit = hitTestFlightCelestialBody(
+      cur,
+      clientX,
+      clientY,
+      window.innerWidth,
+      window.innerHeight,
+    );
+    if (hit) {
+      spaceAudio.playUiTick();
+      setInspectedBody(hit);
+    } else {
+      setInspectedBody((prev) => (prev ? null : prev));
+    }
+  }, []);
+
+  const handleRenameInspectedBody = useCallback(
+    (bodyId: string, newName: string) => {
+      const cur = universeRef.current;
+      handleRenameCelestialBody(cur.currentGridX, cur.currentGridY, bodyId, newName);
+    },
+    [handleRenameCelestialBody],
+  );
 
   const handleToggleMap = useCallback(() => {
     spaceAudio.playUiTick();
@@ -881,6 +916,15 @@ export default function App() {
     hailedTraderId !== null ||
     hailedNpcFactionId !== null;
 
+  // Refresh live Range / Scanned telemetry at ~4Hz while floating inspector card is open
+  useEffect(() => {
+    if (!inspectedBody || anyOverlayOpen) return;
+    const timer = window.setInterval(() => {
+      setInspectorTick((t) => (t + 1) % 10000);
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [inspectedBody, anyOverlayOpen]);
+
   const titleActiveShip = getActiveOwnedShip(
     overlaySnapshot.hangarShips,
     overlaySnapshot.activeShipId,
@@ -982,7 +1026,30 @@ export default function App() {
             onTriggerScan={handleTriggerScan}
             onOpenDrawer={handleOpenDrawer}
             onToggleMap={handleToggleMap}
+            onCanvasTap={handleCanvasTap}
           />
+
+          {/* Compact Non-Blocking Floating Celestial Inspector HUD Card */}
+          {inspectedBody && !anyOverlayOpen && (
+            <div className="fixed left-3.5 sm:left-5 bottom-[max(5.2rem,calc(env(safe-area-inset-bottom,16px)+4.5rem))] z-30 pointer-events-none">
+              <CelestialInspectorCard
+                target={inspectedBody}
+                state={universeRef.current}
+                canRename={isSectorClaimed(
+                  universeRef.current,
+                  universeRef.current.currentGridX,
+                  universeRef.current.currentGridY,
+                )}
+                onSetWaypoint={handleSetWaypoint}
+                onTriggerScan={handleTriggerScan}
+                onRenameBody={handleRenameInspectedBody}
+                onClose={() => {
+                  spaceAudio.playUiTick();
+                  setInspectedBody(null);
+                }}
+              />
+            </div>
+          )}
 
           <Suspense fallback={null}>
             {/* Ship OS Tiled Bottom-Sheet App Drawer */}
@@ -1171,6 +1238,8 @@ export default function App() {
                 onSetWaypoint={handleSetWaypoint}
                 onClaimTerritory={handleClaimTerritory}
                 onRenameSector={handleRenameSector}
+                onRenameBody={handleRenameCelestialBody}
+                onTriggerScan={handleTriggerScan}
                 onRenameHomeBase={handleRenameHomeBase}
               />
             )}

@@ -81,6 +81,8 @@ export interface HeliosSaveData {
   homeBase: HomeBaseConfig | null;
   claimedTerritories?: Record<string, ClaimedTerritory>;
   customSectorNames?: Record<string, string>;
+  /** Custom player-assigned planet/star names keyed by `"q,r:bodyId"`. */
+  customBodyNames?: Record<string, string>;
   galacticRoute?: GalacticRoute | null;
   visitedAndScannedSectors: Record<string, SavedSectorDelta>;
   logbook?: Record<string, LogbookEntry>;

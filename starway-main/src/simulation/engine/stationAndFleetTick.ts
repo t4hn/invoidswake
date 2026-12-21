@@ -1,0 +1,265 @@
+import type {
+  FreeTraderVessel,
+  LocalSystemVessel,
+  OwnedShip,
+  RefineryJob,
+  SectorData,
+  ShipyardCompletedEvent,
+  ShipyardJob,
+  StationBuildCompletedEvent,
+  StationBuildJob,
+  StationDeckState,
+  UniverseState,
+  WarehouseInventory,
+} from '../../types/universe';
+import { tickFreeTraders } from '../freeTraders';
+import { getNpcFactionClaimAt, getNpcOutpostPosition } from '../npcFactions';
+import { tickRefineryJobs } from '../refinery';
+import { tickShipyardJobs } from '../shipyard';
+import { getStationModifiers, tickStationBuildJobs } from '../stationDecks';
+import {
+  applyWarehouseAdditions,
+  createAmbientNpcVesselsForSector,
+  tickLocalSystemVessels,
+} from '../systemFleet';
+import {
+  getResolvedOutpostPosition,
+  resolveActiveSectorOutpost,
+} from '../territory';
+
+export interface StationAndFleetParams {
+  state: UniverseState;
+  dt: number;
+  worldTime: number;
+  didWarp: boolean;
+  currentGridX: number;
+  currentGridY: number;
+  x: number;
+  y: number;
+  isDocked: boolean;
+  currentBeamSector: SectorData;
+  sectors: Record<string, SectorData>;
+  hangarShips: OwnedShip[];
+  credits: number;
+  eventCounter: number;
+  hull: number;
+  maxHull: number;
+  hullChanged: boolean;
+  refinerySpeedMilestoneMultiplier: number;
+}
+
+export interface StationAndFleetResult {
+  freeTraders: FreeTraderVessel[];
+  playerSystemVessels: LocalSystemVessel[];
+  ambientNpcVessels: LocalSystemVessel[];
+  outpostWarehouse: WarehouseInventory;
+  credits: number;
+  hull: number;
+  hangarShips: OwnedShip[];
+  eventCounter: number;
+  refineryJobs: RefineryJob[];
+  refineryCompletedCounter: number;
+  shipyardJobs: ShipyardJob[];
+  shipyardCompletedCounter: number;
+  lastShipyardCompletedEvent: ShipyardCompletedEvent | null;
+  stationDecks: StationDeckState;
+  stationBuildJobs: StationBuildJob[];
+  stationBuildCompletedCounter: number;
+  lastStationBuildCompletedEvent: StationBuildCompletedEvent | null;
+}
+
+export function stepStationAndFleet(
+  params: StationAndFleetParams,
+): StationAndFleetResult {
+  const {
+    state,
+    dt,
+    worldTime,
+    didWarp,
+    currentGridX,
+    currentGridY,
+    x,
+    y,
+    isDocked,
+    currentBeamSector,
+    sectors,
+    maxHull,
+    refinerySpeedMilestoneMultiplier,
+  } = params;
+
+  let hangarShips = params.hangarShips;
+  let credits = params.credits;
+  let eventCounter = params.eventCounter;
+  let hull = params.hull;
+  let hullChanged = params.hullChanged;
+
+  const freeTraders = tickFreeTraders(
+    state.freeTraders ?? [],
+    {
+      globalSeed: state.globalSeed,
+      galaxyConfig: state.galaxyConfig,
+      playerGridX: currentGridX,
+      playerGridY: currentGridY,
+      playerX: x,
+      playerY: y,
+      npcFactions: state.npcFactions,
+      sectors,
+    },
+    dt,
+  );
+
+  // Local autonomous system vessels (player-owned & NPC enclave traffic)
+  const resolvedPlayerOutpost = resolveActiveSectorOutpost(
+    currentBeamSector,
+    state.homeBase,
+    state.claimedTerritories,
+  );
+  const playerSystemAnchor = resolvedPlayerOutpost
+    ? getResolvedOutpostPosition(resolvedPlayerOutpost, worldTime)
+    : { x: 0, y: 1200 };
+
+  const playerFleetTick = tickLocalSystemVessels(
+    state.playerSystemVessels ?? [],
+    currentBeamSector,
+    playerSystemAnchor,
+    worldTime,
+    state.globalSeed,
+    dt,
+    sectors,
+  );
+  let outpostWarehouse = state.outpostWarehouse;
+  if (playerFleetTick.warehouseAdditions.length > 0) {
+    outpostWarehouse = applyWarehouseAdditions(
+      outpostWarehouse,
+      playerFleetTick.warehouseAdditions,
+    );
+  }
+  if (playerFleetTick.creditsEarned > 0) {
+    credits += playerFleetTick.creditsEarned;
+  }
+
+  const sectorNpcOwner = getNpcFactionClaimAt(
+    state.npcFactions,
+    currentGridX,
+    currentGridY,
+  );
+  let ambientNpcVessels = state.ambientNpcVessels ?? [];
+  if (didWarp) {
+    ambientNpcVessels = sectorNpcOwner
+      ? createAmbientNpcVesselsForSector(
+          sectorNpcOwner,
+          currentBeamSector,
+          worldTime,
+        )
+      : [];
+  } else if (sectorNpcOwner && ambientNpcVessels.length === 0) {
+    ambientNpcVessels = createAmbientNpcVesselsForSector(
+      sectorNpcOwner,
+      currentBeamSector,
+      worldTime,
+    );
+  } else if (!sectorNpcOwner && ambientNpcVessels.length > 0) {
+    ambientNpcVessels = [];
+  }
+
+  if (sectorNpcOwner && ambientNpcVessels.length > 0) {
+    const npcAnchor =
+      sectorNpcOwner.capitalQ === currentGridX &&
+      sectorNpcOwner.capitalR === currentGridY
+        ? getNpcOutpostPosition(sectorNpcOwner, currentBeamSector, worldTime)
+        : { x: 0, y: 0 };
+    ambientNpcVessels = tickLocalSystemVessels(
+      ambientNpcVessels,
+      currentBeamSector,
+      npcAnchor,
+      worldTime,
+      state.globalSeed,
+      dt,
+    ).vessels;
+  }
+
+  const stationMods = getStationModifiers(state);
+
+  // Passive docked hull regeneration from Repair & Upgrade Bay Mk II–III / Power Core
+  if (
+    isDocked &&
+    stationMods.dockedHullRegenPerSec > 0 &&
+    hull > 0 &&
+    hull < maxHull &&
+    dt > 0
+  ) {
+    hull = Math.min(maxHull, hull + stationMods.dockedHullRegenPerSec * dt);
+    hullChanged = true;
+  }
+
+  // Persist live hull integrity back onto the active OwnedShip in the hangar roster
+  if (hullChanged) {
+    hangarShips = hangarShips.map((s) =>
+      s.id === state.activeShipId ? { ...s, currentHull: hull } : s,
+    );
+  }
+
+  // Advance active timed Refinery & Processing jobs at the Home Outpost
+  const refineryTick = tickRefineryJobs(
+    state.refineryJobs,
+    outpostWarehouse,
+    dt,
+    {
+      speedMultiplier:
+        refinerySpeedMilestoneMultiplier *
+        stationMods.refinerySpeedMultiplier,
+      bonusOutputChance: stationMods.refineryBonusOutputChance,
+      bonusSeedCounter: state.refineryCompletedCounter + eventCounter,
+    },
+  );
+  const refineryCompletedCounter =
+    state.refineryCompletedCounter + refineryTick.completedBatchesCount;
+
+  // Advance active timed Shipyard drydock construction jobs
+  const shipyardTick = tickShipyardJobs(
+    state.shipyardJobs,
+    hangarShips,
+    eventCounter,
+    dt,
+    stationMods.shipyardSpeedMultiplier,
+  );
+  hangarShips = shipyardTick.nextHangarShips;
+  eventCounter = shipyardTick.nextEventCounter;
+  const shipyardCompletedCounter =
+    state.shipyardCompletedCounter + shipyardTick.completedCount;
+  const lastShipyardCompletedEvent =
+    shipyardTick.lastCompletedEvent ?? state.lastShipyardCompletedEvent;
+
+  // Advance active timed Station Deck construction & Mk I–III upgrade jobs
+  const stationBuildTick = tickStationBuildJobs(
+    state.stationBuildJobs,
+    state.stationDecks,
+    eventCounter,
+    dt,
+  );
+  eventCounter = stationBuildTick.nextEventCounter;
+  const stationBuildCompletedCounter =
+    state.stationBuildCompletedCounter + stationBuildTick.completedCount;
+  const lastStationBuildCompletedEvent =
+    stationBuildTick.lastCompletedEvent ?? state.lastStationBuildCompletedEvent;
+
+  return {
+    freeTraders,
+    playerSystemVessels: playerFleetTick.vessels,
+    ambientNpcVessels,
+    outpostWarehouse: refineryTick.nextWarehouse,
+    credits,
+    hull,
+    hangarShips,
+    eventCounter,
+    refineryJobs: refineryTick.nextJobs,
+    refineryCompletedCounter,
+    shipyardJobs: shipyardTick.nextJobs,
+    shipyardCompletedCounter,
+    lastShipyardCompletedEvent,
+    stationDecks: stationBuildTick.nextDecks,
+    stationBuildJobs: stationBuildTick.nextJobs,
+    stationBuildCompletedCounter,
+    lastStationBuildCompletedEvent,
+  };
+}

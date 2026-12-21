@@ -13,6 +13,7 @@ import {
   getMoonPosition,
   getPlanetPosition,
 } from './orbitalMath';
+import { SpatialHash2D } from './spatialHash';
 
 export const MAX_ACTIVE_WEAPON_PROJECTILES = 96;
 export const MAX_ACTIVE_WEAPON_IMPACTS = 40;
@@ -95,6 +96,7 @@ function findProjectileWorldImpact(
   worldTime: number,
   cachedPlanets: readonly SolidCircleTarget[],
   cachedMoons: readonly SolidCircleTarget[],
+  beltHashes: (SpatialHash2D<SolidCircleTarget> | null)[],
 ): { hitX: number; hitY: number; normalAngle: number } | null {
   for (let i = 0; i < cachedPlanets.length; i++) {
     const p = cachedPlanets[i];
@@ -128,17 +130,33 @@ function findProjectileWorldImpact(
   for (let b = 0; b < sector.asteroidBelts.length; b++) {
     const belt = sector.asteroidBelts[b];
     if (pr < belt.innerRadius - 80 || pr > belt.outerRadius + 80) continue;
-    for (let a = 0; a < belt.asteroids.length; a++) {
-      const ast = belt.asteroids[a];
-      const pos = getAsteroidTransform(ast, worldTime);
-      const dx = px - pos.x;
-      const dy = py - pos.y;
+    let hash = beltHashes[b];
+    if (!hash) {
+      hash = new SpatialHash2D<SolidCircleTarget>(180);
+      for (let a = 0; a < belt.asteroids.length; a++) {
+        const ast = belt.asteroids[a];
+        const pos = getAsteroidTransform(ast, worldTime);
+        hash.insertCircle(
+          { x: pos.x, y: pos.y, radius: ast.radius },
+          pos.x,
+          pos.y,
+          ast.radius + 3,
+        );
+      }
+      beltHashes[b] = hash;
+    }
+    const candidates = hash.queryPoint(px, py);
+    if (!candidates) continue;
+    for (let a = 0; a < candidates.length; a++) {
+      const ast = candidates[a];
+      const dx = px - ast.x;
+      const dy = py - ast.y;
       const hitR = ast.radius + 3;
       if (dx * dx + dy * dy <= hitR * hitR) {
         const normalAngle = Math.atan2(dy, dx);
         return {
-          hitX: pos.x + Math.cos(normalAngle) * ast.radius,
-          hitY: pos.y + Math.sin(normalAngle) * ast.radius,
+          hitX: ast.x + Math.cos(normalAngle) * ast.radius,
+          hitY: ast.y + Math.sin(normalAngle) * ast.radius,
           normalAngle,
         };
       }
@@ -325,6 +343,10 @@ export function stepShipWeapons(
       }
     }
 
+    const beltHashes: (SpatialHash2D<SolidCircleTarget> | null)[] = new Array(
+      sector.asteroidBelts.length,
+    ).fill(null);
+
     for (let i = 0; i < workingProjectiles.length; i++) {
       const p = workingProjectiles[i];
       const nextAge = p.age + dt;
@@ -340,6 +362,7 @@ export function stepShipWeapons(
         worldTime,
         cachedPlanets,
         cachedMoons,
+        beltHashes,
       );
       if (impact) {
         eventId += 1;

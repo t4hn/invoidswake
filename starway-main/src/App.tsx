@@ -16,59 +16,25 @@ import {
   CockpitSnapshot,
   GameScreen,
 } from './hooks/cockpitSnapshot';
+import { useAdminActions } from './hooks/useAdminActions';
 import { useAudioSync } from './hooks/useAudioSync';
 import { useAutoSave } from './hooks/useAutoSave';
 import { useCanvasResize } from './hooks/useCanvasResize';
 import { useFlightInput } from './hooks/useFlightInput';
 import { TitleTransitionState, useGameLoop } from './hooks/useGameLoop';
 import { useGameOptions } from './hooks/useGameOptions';
+import { useNpcTradeActions } from './hooks/useNpcTradeActions';
 import { useStationActions } from './hooks/useStationActions';
 import { useToast } from './hooks/useToast';
-import {
-  buyFromFreeTrader,
-  buyFromNpcOutpost,
-  commissionPlayerSystemVessel,
-  formatCredits,
-  repairShipAtNpcOutpost,
-  sellToFreeTrader,
-  sellToNpcOutpost,
-} from './simulation/engine';
-import {
-  adminAdvanceWorldTime,
-  adminApplyTestDamage,
-  AdminArchetypeQuery,
-  adminClearActiveCargo,
-  adminClearWarehouse,
-  adminCompleteActiveContracts,
-  adminCompleteAllJobs,
-  adminFindAndTeleportToArchetype,
-  adminFullRestoreShip,
-  adminGrantCredits,
-  adminMaxAllStationDecks,
-  adminRevealHexRadius,
-  adminSetGodMode,
-  adminSetTimeScale,
-  adminSpawnSalvageNearShip,
-  adminSpawnSystemVessel,
-  adminStockWarehouse,
-  adminTeleportHomeDocked,
-  adminTeleportToSector,
-  adminUnlockAllHulls,
-  adminUnlockAllLogbook,
-} from './simulation/admin';
 import { spaceAudio } from './simulation/audio';
-import { spawnDebugBioNearShip } from './simulation/ecology';
 import {
   clearGalacticRoute,
   createUniverseState,
   DEFAULT_SEED,
-  getCurrentSector,
   getDiscoveryState,
   getRouteGuidance,
   plotGalacticRoute,
 } from './simulation/engine';
-import { loadDebugSampleCargo } from './simulation/inventory';
-import { spawnDebugPhenomenaNearShip } from './simulation/phenomena';
 import { triggerSensorPulse } from './simulation/scanner';
 import { getActiveOwnedShip, getShipSpec } from './simulation/ships';
 import {
@@ -81,10 +47,7 @@ import { detectGalaxyPreset, sectorKey } from './simulation/worldGen';
 import {
   GalaxyConfig,
   NavigationWaypoint,
-  SalvageHazardKind,
-  SalvagePoiKind,
   SavedOptions,
-  SystemVesselRole,
   UniverseState,
 } from './types/universe';
 
@@ -189,16 +152,6 @@ export default function App() {
   const [systemMapOpen, setSystemMapOpen] = useState<boolean>(false);
   const [galaxyModalOpen, setGalaxyModalOpen] = useState<boolean>(false);
   const [adminConsoleOpen, setAdminConsoleOpen] = useState<boolean>(false);
-  const [hailedTraderId, setHailedTraderId] = useState<string | null>(null);
-  const [freeTraderFeedback, setFreeTraderFeedback] = useState<string | null>(
-    null,
-  );
-  const [hailedNpcFactionId, setHailedNpcFactionId] = useState<string | null>(
-    null,
-  );
-  const [npcOutpostFeedback, setNpcOutpostFeedback] = useState<string | null>(
-    null,
-  );
   const [activeWaypoint, setActiveWaypoint] =
     useState<NavigationWaypoint | null>(universeRef.current.activeWaypoint);
   const [cockpit, setCockpit] = useState<CockpitSnapshot>(() =>
@@ -800,366 +753,43 @@ export default function App() {
     [applyGalaxyConfig],
   );
 
-  // Debug / Admin spawn callbacks
-  const handleDebugSpawnBioNearShip = useCallback(() => {
-    const current = universeRef.current;
-    const sector = getCurrentSector(current);
-    const nextEcology = spawnDebugBioNearShip(
-      current.ecology,
-      sector,
-      current.ship,
-      current.worldTime,
-    );
-    const updated: UniverseState = {
-      ...current,
-      ecology: nextEcology,
-    };
-    universeRef.current = updated;
-    setOverlaySnapshot(updated);
-    setDrawerOpen(false);
-    spaceAudio.playBioSighting();
-    showToast(
-      {
-        title: 'DEBUG BIO SPAWN · 4 SPECIES NEARBY',
-        subtitle: 'Leviathan NW · Mantas NE · Swarmers SE · Jellies SW',
-        tone: 'info',
-      },
-      3000,
-    );
-  }, [showToast]);
-
-  const handleDebugSpawnPhenomenaNearShip = useCallback(() => {
-    const { nextState, spawnedLabel } = spawnDebugPhenomenaNearShip(
-      universeRef.current,
-    );
-    universeRef.current = nextState;
-    setOverlaySnapshot(nextState);
-    setDrawerOpen(false);
-    spaceAudio.playPhenomenonSighting();
-    showToast(
-      {
-        title: `DEBUG PREVIEW · ${spawnedLabel.toUpperCase()}`,
-        subtitle:
-          'Tap again in Options to cycle · Open System Map to lock comet',
-        tone: 'info',
-      },
-      3200,
-    );
-  }, [showToast]);
-
-  const handleDebugLoadSampleCargo = useCallback(() => {
-    const { nextState, addedUnits, slotsUsed, maxSlots } = loadDebugSampleCargo(
-      universeRef.current,
-    );
-    universeRef.current = nextState;
-    setOverlaySnapshot(nextState);
-    setDrawerOpen(false);
-    if (addedUnits > 0) {
-      spaceAudio.playCargoTransfer();
-      scheduleAutoSave(nextState);
-      showToast(
-        {
-          title: `SAMPLE CARGO LOADED · +${addedUnits} UNITS`,
-          subtitle: `Hold now at ${slotsUsed} / ${maxSlots} bays · Open Cargo or dock to offload`,
-          tone: 'info',
-        },
-        3000,
-      );
-    } else {
-      spaceAudio.playUiTick();
-      showToast(
-        {
-          title: 'CARGO HOLD AT CAPACITY',
-          subtitle: `All ${slotsUsed} / ${maxSlots} bays occupied · Jettison or offload at Outpost`,
-          tone: 'warning',
-        },
-        2600,
-      );
-    }
-  }, [scheduleAutoSave, showToast]);
-
-  const applyAdminState = useCallback(
-    (
-      nextState: UniverseState,
-      toastTitle: string,
-      toastSubtitle: string,
-      opts?: { persist?: boolean; closeConsole?: boolean; tone?: 'info' | 'warning' },
-    ) => {
-      universeRef.current = nextState;
-      setOverlaySnapshot(nextState);
-      setActiveWaypoint(nextState.activeWaypoint);
-      setCockpit(buildCockpitSnapshot(nextState));
-      if (opts?.persist !== false) {
-        scheduleAutoSave(nextState);
-      }
-      if (opts?.closeConsole) {
-        setAdminConsoleOpen(false);
-      }
-      spaceAudio.playUiTick();
-      showToast(
-        {
-          title: toastTitle,
-          subtitle: toastSubtitle,
-          tone: opts?.tone ?? 'info',
-        },
-        2600,
-      );
-    },
-    [scheduleAutoSave, showToast],
-  );
-
-  const handleOpenAdminConsole = useCallback(() => {
-    spaceAudio.playUiTick();
-    setDrawerOpen(false);
-    setOverlaySnapshot(universeRef.current);
-    setAdminConsoleOpen(true);
-  }, []);
-
-  // Global F9 / Backquote (~) hotkey to toggle the Admin Console while playing
-  useEffect(() => {
-    if (screen !== 'PLAYING') return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.code === 'F9' || e.code === 'Backquote') {
-        e.preventDefault();
-        setOverlaySnapshot(universeRef.current);
-        setAdminConsoleOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [screen]);
-
-  const handleAdminGrantCredits = useCallback(
-    (delta: number) => {
-      const next = adminGrantCredits(universeRef.current, delta);
-      applyAdminState(
-        next,
-        `ADMIN · +${delta.toLocaleString()} CR`,
-        `Wallet balance: ${next.credits.toLocaleString()} CR`,
-      );
-    },
-    [applyAdminState],
-  );
-
-  const handleAdminStockWarehouse = useCallback(
-    (qtyPerItem: number) => {
-      const next = adminStockWarehouse(universeRef.current, qtyPerItem);
-      applyAdminState(
-        next,
-        `ADMIN · WAREHOUSE STOCKED`,
-        `Added +${qtyPerItem} of every raw, refined & salvage item`,
-      );
-    },
-    [applyAdminState],
-  );
-
-  const handleAdminClearActiveCargo = useCallback(() => {
-    const next = adminClearActiveCargo(universeRef.current);
-    applyAdminState(next, 'ADMIN · CARGO CLEARED', 'Active ship cargo bay emptied');
-  }, [applyAdminState]);
-
-  const handleAdminClearWarehouse = useCallback(() => {
-    const next = adminClearWarehouse(universeRef.current);
-    applyAdminState(next, 'ADMIN · WAREHOUSE CLEARED', 'Outpost warehouse emptied');
-  }, [applyAdminState]);
-
-  const handleAdminCompleteAllJobs = useCallback(() => {
-    const next = adminCompleteAllJobs(universeRef.current);
-    applyAdminState(
-      next,
-      'ADMIN · ALL JOBS COMPLETED',
-      'Refinery, Shipyard, Station Builds & Observatory cooldown finished',
-    );
-  }, [applyAdminState]);
-
-  const handleAdminAdvanceWorldTime = useCallback(
-    (seconds: number) => {
-      const next = adminAdvanceWorldTime(universeRef.current, seconds);
-      applyAdminState(
-        next,
-        `ADMIN · +${seconds}s WORLD TIME`,
-        `World clock now at ${next.worldTime.toFixed(1)}s`,
-      );
-    },
-    [applyAdminState],
-  );
-
-  const handleAdminSetTimeScale = useCallback(
-    (scale: number) => {
-      const next = adminSetTimeScale(universeRef.current, scale);
-      applyAdminState(
-        next,
-        `ADMIN · TIME SCALE ${scale}×`,
-        scale > 1
-          ? 'Simulation running in fast-forward (runtime only)'
-          : 'Simulation restored to 1× normal speed',
-        { persist: false },
-      );
-    },
-    [applyAdminState],
-  );
-
-  const handleAdminTeleportToSector = useCallback(
-    (q: number, r: number) => {
-      const res = adminTeleportToSector(universeRef.current, q, r);
-      applyAdminState(
-        res.nextState,
-        `ADMIN JUMP · ${res.sector.name.toUpperCase()}`,
-        `Sector (${q}, ${r}) · ${res.sector.archetype}`,
-        { closeConsole: true },
-      );
-    },
-    [applyAdminState],
-  );
-
-  const handleAdminFindAndTeleportArchetype = useCallback(
-    (query: AdminArchetypeQuery) => {
-      const res = adminFindAndTeleportToArchetype(universeRef.current, query);
-      if (!res.found) {
-        showToast(
-          {
-            title: `ADMIN · NO ${query} FOUND`,
-            subtitle: 'No matching sector within 24 hex rings',
-            tone: 'warning',
-          },
-          2600,
-        );
-        return;
-      }
-      applyAdminState(
-        res.nextState,
-        `ADMIN JUMP · ${res.sector.name.toUpperCase()}`,
-        `Matched ${query} (${res.hops} hops away) at (${res.sector.gridX}, ${res.sector.gridY})`,
-        { closeConsole: true },
-      );
-    },
-    [applyAdminState, showToast],
-  );
-
-  const handleAdminTeleportHomeDocked = useCallback(() => {
-    const next = adminTeleportHomeDocked(universeRef.current);
-    applyAdminState(
-      next,
-      'ADMIN · DOCKED AT HOME BASE',
-      next.ship.dockedStationName ?? 'Frontier Outpost',
-      { closeConsole: true },
-    );
-  }, [applyAdminState]);
-
-  const handleAdminRevealHexRadius = useCallback(
-    (radius: number) => {
-      const next = adminRevealHexRadius(universeRef.current, radius);
-      applyAdminState(
-        next,
-        `ADMIN · REVEALED ${radius}-HEX RADIUS`,
-        'Open Galactic Star Chart to inspect scanned sectors',
-      );
-    },
-    [applyAdminState],
-  );
-
-  const handleAdminSpawnSalvage = useCallback(
-    (poiKind: SalvagePoiKind, hazardKind: SalvageHazardKind) => {
-      const next = adminSpawnSalvageNearShip(
-        universeRef.current,
-        poiKind,
-        hazardKind,
-      );
-      applyAdminState(
-        next,
-        `ADMIN · SPAWNED ${hazardKind}`,
-        `${poiKind} placed 260u ahead of ship`,
-        { closeConsole: true },
-      );
-    },
-    [applyAdminState],
-  );
-
-  const handleAdminSpawnSystemVessel = useCallback(
-    (role: SystemVesselRole) => {
-      const next = adminSpawnSystemVessel(universeRef.current, role);
-      applyAdminState(
-        next,
-        `ADMIN · SPAWNED ${role}`,
-        `Autonomous ${role.toLowerCase()} deployed ahead of ship`,
-        { closeConsole: true },
-      );
-    },
-    [applyAdminState],
-  );
-
-  const handleAdminApplyTestDamage = useCallback(
-    (fraction: number) => {
-      const next = adminApplyTestDamage(universeRef.current, fraction);
-      applyAdminState(
-        next,
-        'ADMIN · TEST HULL DAMAGE',
-        `Hull now ${Math.round(next.ship.hull)} / ${Math.round(next.ship.maxHull)}`,
-        { tone: 'warning' },
-      );
-    },
-    [applyAdminState],
-  );
-
-  const handleAdminFullRestoreShip = useCallback(() => {
-    const next = adminFullRestoreShip(universeRef.current);
-    applyAdminState(
-      next,
-      'ADMIN · SHIP RESTORED',
-      'Hull & Shields at 100%, thermal heat cleared',
-    );
-  }, [applyAdminState]);
-
-  const handleAdminSetGodMode = useCallback(
-    (enabled: boolean) => {
-      const next = adminSetGodMode(universeRef.current, enabled);
-      applyAdminState(
-        next,
-        `ADMIN · GOD MODE ${enabled ? 'ENABLED' : 'DISABLED'}`,
-        enabled ? 'Ship is immune to all damage (runtime only)' : 'Normal damage rules restored',
-        { persist: false },
-      );
-    },
-    [applyAdminState],
-  );
-
-  const handleAdminUnlockAllHulls = useCallback(() => {
-    const next = adminUnlockAllHulls(universeRef.current);
-    applyAdminState(
-      next,
-      'ADMIN · ALL HULLS UNLOCKED',
-      `Hangar now holds ${next.hangarShips.length} vessels`,
-    );
-  }, [applyAdminState]);
-
-  const handleAdminMaxAllStationDecks = useCallback(() => {
-    const next = adminMaxAllStationDecks(universeRef.current);
-    applyAdminState(
-      next,
-      'ADMIN · ALL STATION DECKS MK III',
-      'Every Home Outpost deck unlocked and maxed',
-    );
-  }, [applyAdminState]);
-
-  const handleAdminCompleteActiveContracts = useCallback(() => {
-    const next = adminCompleteActiveContracts(universeRef.current);
-    applyAdminState(
-      next,
-      'ADMIN · CONTRACTS COMPLETED',
-      'Claim payouts at the Outpost Command Bridge',
-    );
-  }, [applyAdminState]);
-
-  const handleAdminUnlockAllLogbook = useCallback(() => {
-    const next = adminUnlockAllLogbook(universeRef.current);
-    applyAdminState(
-      next,
-      'ADMIN · LOGBOOK UNLOCKED',
-      'All Field Guide entries cataloged',
-    );
-  }, [applyAdminState]);
+  // Admin / Developer QA Console actions & F9/~ hotkey
+  const {
+    handleDebugSpawnBioNearShip,
+    handleDebugSpawnPhenomenaNearShip,
+    handleDebugLoadSampleCargo,
+    handleOpenAdminConsole,
+    handleAdminGrantCredits,
+    handleAdminStockWarehouse,
+    handleAdminClearActiveCargo,
+    handleAdminClearWarehouse,
+    handleAdminCompleteAllJobs,
+    handleAdminAdvanceWorldTime,
+    handleAdminSetTimeScale,
+    handleAdminTeleportToSector,
+    handleAdminFindAndTeleportArchetype,
+    handleAdminTeleportHomeDocked,
+    handleAdminRevealHexRadius,
+    handleAdminSpawnSalvage,
+    handleAdminSpawnSystemVessel,
+    handleAdminApplyTestDamage,
+    handleAdminFullRestoreShip,
+    handleAdminSetGodMode,
+    handleAdminUnlockAllHulls,
+    handleAdminMaxAllStationDecks,
+    handleAdminCompleteActiveContracts,
+    handleAdminUnlockAllLogbook,
+  } = useAdminActions({
+    screen,
+    universeRef,
+    setOverlaySnapshot,
+    setActiveWaypoint,
+    setCockpit,
+    setDrawerOpen,
+    setAdminConsoleOpen,
+    scheduleAutoSave,
+    showToast,
+  });
 
   // Canvas resize observer with crisp devicePixelRatio scaling
   useCanvasResize(containerRef, canvasRef, viewportSizeRef);
@@ -1191,174 +821,28 @@ export default function App() {
     processFrameEvents,
   });
 
-  const handleHailFreeTrader = useCallback((traderId: string) => {
-    spaceAudio.playUiTick();
-    setFreeTraderFeedback(null);
-    setOverlaySnapshot(universeRef.current);
-    setHailedTraderId(traderId);
-  }, []);
-
-  const handleBuyFromFreeTrader = useCallback(
-    (traderId: string, itemId: string, quantity: number) => {
-      const { nextState, result } = buyFromFreeTrader(
-        universeRef.current,
-        traderId,
-        itemId,
-        quantity,
-      );
-      if (!result.success) {
-        setFreeTraderFeedback(
-          result.reason === 'INSUFFICIENT_CREDITS'
-            ? 'Insufficient credits for this purchase.'
-            : result.reason === 'CARGO_FULL'
-              ? 'Not enough free cargo hold space.'
-              : result.reason === 'OUT_OF_RANGE'
-                ? 'Trader drifted out of hail range.'
-                : 'Item unavailable.',
-        );
-        return;
-      }
-      universeRef.current = nextState;
-      setOverlaySnapshot(nextState);
-      setCockpit(buildCockpitSnapshot(nextState));
-      spaceAudio.playUiTick();
-      setFreeTraderFeedback(
-        `Purchased ${result.quantity}× ${itemId.replace(/_/g, ' ')} for ${formatCredits(Math.abs(result.creditsDelta))}.`,
-      );
-      scheduleAutoSave(nextState);
-    },
-    [scheduleAutoSave],
-  );
-
-  const handleSellToFreeTrader = useCallback(
-    (traderId: string, itemId: string, quantity: number) => {
-      const { nextState, result } = sellToFreeTrader(
-        universeRef.current,
-        traderId,
-        itemId,
-        quantity,
-      );
-      if (!result.success) {
-        setFreeTraderFeedback('Unable to complete sale.');
-        return;
-      }
-      universeRef.current = nextState;
-      setOverlaySnapshot(nextState);
-      setCockpit(buildCockpitSnapshot(nextState));
-      spaceAudio.playUiTick();
-      setFreeTraderFeedback(
-        `Sold ${result.quantity}× ${itemId.replace(/_/g, ' ')} for +${formatCredits(result.creditsDelta)}.`,
-      );
-      scheduleAutoSave(nextState);
-    },
-    [scheduleAutoSave],
-  );
-
-  const handleCommissionSystemVessel = useCallback(
-    (role: SystemVesselRole) => {
-      const live = universeRef.current;
-      const { nextState, vessel } = commissionPlayerSystemVessel(
-        live,
-        role,
-        live.currentGridX,
-        live.currentGridY,
-      );
-      if (!vessel) return;
-      universeRef.current = nextState;
-      setOverlaySnapshot(nextState);
-      setCockpit(buildCockpitSnapshot(nextState));
-      spaceAudio.playUiTick();
-      scheduleAutoSave(nextState);
-    },
-    [scheduleAutoSave],
-  );
-
-  const handleHailNpcOutpost = useCallback((factionId: string) => {
-    spaceAudio.playUiTick();
-    setNpcOutpostFeedback(null);
-    setOverlaySnapshot(universeRef.current);
-    setHailedNpcFactionId(factionId);
-  }, []);
-
-  const handleNpcOutpostRepair = useCallback(
-    (factionId: string) => {
-      const { nextState, repaired, cost } = repairShipAtNpcOutpost(
-        universeRef.current,
-        factionId,
-      );
-      if (!repaired) {
-        setNpcOutpostFeedback(
-          cost > universeRef.current.credits
-            ? 'Insufficient credits for hull repair.'
-            : 'Hull is already at full integrity.',
-        );
-        return;
-      }
-      universeRef.current = nextState;
-      setOverlaySnapshot(nextState);
-      setCockpit(buildCockpitSnapshot(nextState));
-      spaceAudio.playUiTick();
-      setNpcOutpostFeedback(
-        `Hull & shields restored to 100% for ${formatCredits(cost)}.`,
-      );
-      scheduleAutoSave(nextState);
-    },
-    [scheduleAutoSave],
-  );
-
-  const handleBuyFromNpcOutpost = useCallback(
-    (factionId: string, itemId: string, quantity: number) => {
-      const { nextState, result } = buyFromNpcOutpost(
-        universeRef.current,
-        factionId,
-        itemId,
-        quantity,
-      );
-      if (!result.success) {
-        setNpcOutpostFeedback(
-          result.reason === 'INSUFFICIENT_CREDITS'
-            ? 'Insufficient credits.'
-            : result.reason === 'CARGO_FULL'
-              ? 'Not enough free cargo hold space.'
-              : 'Item unavailable.',
-        );
-        return;
-      }
-      universeRef.current = nextState;
-      setOverlaySnapshot(nextState);
-      setCockpit(buildCockpitSnapshot(nextState));
-      spaceAudio.playUiTick();
-      setNpcOutpostFeedback(
-        `Purchased ${result.quantity}× ${itemId.replace(/_/g, ' ')} for ${formatCredits(Math.abs(result.creditsDelta))}.`,
-      );
-      scheduleAutoSave(nextState);
-    },
-    [scheduleAutoSave],
-  );
-
-  const handleSellToNpcOutpost = useCallback(
-    (factionId: string, itemId: string, quantity: number) => {
-      const { nextState, result } = sellToNpcOutpost(
-        universeRef.current,
-        factionId,
-        itemId,
-        quantity,
-      );
-      if (!result.success) {
-        setNpcOutpostFeedback('Unable to complete sale.');
-        return;
-      }
-      universeRef.current = nextState;
-      setOverlaySnapshot(nextState);
-      setCockpit(buildCockpitSnapshot(nextState));
-      spaceAudio.playUiTick();
-      setNpcOutpostFeedback(
-        `Sold ${result.quantity}× ${itemId.replace(/_/g, ' ')} for +${formatCredits(result.creditsDelta)}.`,
-      );
-      scheduleAutoSave(nextState);
-    },
-    [scheduleAutoSave],
-  );
+  // Free Trader & NPC Enclave Outpost hail/trade/repair actions
+  const {
+    hailedTraderId,
+    freeTraderFeedback,
+    hailedNpcFactionId,
+    npcOutpostFeedback,
+    handleHailFreeTrader,
+    handleCloseFreeTrader,
+    handleBuyFromFreeTrader,
+    handleSellToFreeTrader,
+    handleCommissionSystemVessel,
+    handleHailNpcOutpost,
+    handleCloseNpcOutpost,
+    handleNpcOutpostRepair,
+    handleBuyFromNpcOutpost,
+    handleSellToNpcOutpost,
+  } = useNpcTradeActions({
+    universeRef,
+    setOverlaySnapshot,
+    setCockpit,
+    scheduleAutoSave,
+  });
 
   const anyOverlayOpen =
     mapOpen ||
@@ -1572,11 +1056,7 @@ export default function App() {
                 traderId={hailedTraderId}
                 state={overlaySnapshot}
                 feedbackMessage={freeTraderFeedback}
-                onClose={() => {
-                  spaceAudio.playUiTick();
-                  setHailedTraderId(null);
-                  setFreeTraderFeedback(null);
-                }}
+                onClose={handleCloseFreeTrader}
                 onBuyItem={handleBuyFromFreeTrader}
                 onSellItem={handleSellToFreeTrader}
               />
@@ -1589,11 +1069,7 @@ export default function App() {
                 factionId={hailedNpcFactionId}
                 state={overlaySnapshot}
                 feedbackMessage={npcOutpostFeedback}
-                onClose={() => {
-                  spaceAudio.playUiTick();
-                  setHailedNpcFactionId(null);
-                  setNpcOutpostFeedback(null);
-                }}
+                onClose={handleCloseNpcOutpost}
                 onRepairHull={handleNpcOutpostRepair}
                 onBuySupply={handleBuyFromNpcOutpost}
                 onSellCargo={handleSellToNpcOutpost}

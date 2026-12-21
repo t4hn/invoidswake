@@ -174,6 +174,20 @@ import {
   getStationModifiers,
   tickStationBuildJobs,
 } from './stationDecks';
+import {
+  MAX_PARTICLES,
+  computeCelestialProximityZoomScale,
+  stepParticlesAndCamera,
+} from './engine/particlesAndCameraTick';
+import { stepCombatAndSurvivability } from './engine/combatAndSurvivabilityTick';
+import {
+  appendMiningPickup,
+  stepHarvestingAndSalvage,
+} from './engine/harvestingAndSalvageTick';
+import { stepHexBoundaryWarp } from './engine/hexWarpTick';
+import { stepStationAndFleet } from './engine/stationAndFleetTick';
+
+export { computeCelestialProximityZoomScale };
 
 export {
   createSectorHostiles,
@@ -424,7 +438,6 @@ const DOCKING_INPUT_THRESHOLD = 0.08;
 const DOCKED_BERTH_MIN_DIST = 82;
 const DOCKED_BERTH_MAX_DIST = 118;
 const DOCKED_BERTH_TARGET_DIST = 96;
-const MAX_PARTICLES = 72;
 
 export interface CreateUniverseOptions {
   /** Include the Admin/OP Valkyrie Heavy Cruiser in the starter hangar (default false). */
@@ -631,64 +644,6 @@ export function createUniverseState(
     particleAccumulator: 0,
     eventCounter: 0,
   };
-}
-
-/**
- * Computes a subtle proximity camera zoom multiplier in [0.64..1.0] when the ship approaches
- * monumental main-sequence stars, black holes, or large Gas/Ice Giants so their grand scale
- * frames comfortably on both desktop and portrait mobile screens.
- */
-export function computeCelestialProximityZoomScale(
-  shipX: number,
-  shipY: number,
-  sector: SectorData,
-  worldTime: number,
-): number {
-  let minScale = 1.0;
-
-  for (let i = 0; i < sector.stars.length; i++) {
-    const star = sector.stars[i];
-    if (star.radius < 180 && star.objectKind !== 'BLACK_HOLE') continue;
-    const pos = getStarPosition(star, worldTime);
-    const dist = Math.hypot(shipX - pos.x, shipY - pos.y);
-    const outerR = star.radius * 5.2;
-    if (dist >= outerR) continue;
-    const innerR = star.radius * 1.45;
-    const raw = Math.max(
-      0,
-      Math.min(1, 1 - (dist - innerR) / Math.max(1, outerR - innerR)),
-    );
-    const smooth = raw * raw * (3 - 2 * raw);
-    // Bigger stars (M-dwarf -> O-supergiant) ease camera out further so corona & horizon breathe
-    const sizeNorm = Math.max(0, Math.min(1, (star.radius - 220) / 580));
-    const maxPullOut = 0.16 + sizeNorm * 0.2;
-    const scale = 1 - smooth * maxPullOut;
-    if (scale < minScale) minScale = scale;
-  }
-
-  for (let i = 0; i < sector.planets.length; i++) {
-    const planet = sector.planets[i];
-    const isGiant =
-      planet.category === 'GAS_GIANT' || planet.category === 'ICE_GIANT';
-    if (!isGiant && planet.radius < 120) continue;
-    const pos = getPlanetPosition(planet, worldTime);
-    const dist = Math.hypot(shipX - pos.x, shipY - pos.y);
-    const ringBonus = planet.hasRings ? 1.25 : 1.0;
-    const outerR = planet.radius * 5.2 * ringBonus;
-    if (dist >= outerR) continue;
-    const innerR = planet.radius * 1.55;
-    const raw = Math.max(
-      0,
-      Math.min(1, 1 - (dist - innerR) / Math.max(1, outerR - innerR)),
-    );
-    const smooth = raw * raw * (3 - 2 * raw);
-    const sizeNorm = Math.max(0, Math.min(1, (planet.radius - 120) / 90));
-    const maxPullOut = 0.12 + sizeNorm * 0.08 + (planet.hasRings ? 0.05 : 0);
-    const scale = 1 - smooth * maxPullOut;
-    if (scale < minScale) minScale = scale;
-  }
-
-  return Math.max(0.64, Math.min(1.0, minScale));
 }
 
 /**
@@ -1475,1396 +1430,285 @@ export function updateSimulation(
     };
   }
 
-  // Smooth thrust visual level (0 while docked)
-  const targetThrust = isDocked ? 0 : inputMag;
-  const thrustLevel =
-    state.ship.thrustLevel +
-    (targetThrust - state.ship.thrustLevel) * Math.min(1, dt * 14);
-
-  // Decay ceremonial sector warp burst (~0.65s duration for radial streaks & FOV pull/snap)
-  let warpFlashAlpha = Math.max(0, state.warpFlashAlpha - dt * 1.55);
-  let warpFlashDirection = state.warpFlashDirection;
-  let warpFlashBlocked = state.warpFlashBlocked;
-  if (warpFlashAlpha <= 0.001) {
-    warpFlashAlpha = 0;
-    warpFlashDirection = null;
-  }
-
-  // Pronounced smooth Cruise Zoom-Out scaled dynamically to the active hull's speed envelope
-  const cruiseSpeedRatio = Math.min(1, speed / Math.max(1, activeSpec.cruiseMaxSpeed));
-  const maneuverSpeedRatio = Math.min(
-    1,
-    speed / Math.max(1, activeSpec.maneuverMaxSpeed),
-  );
-  const cruiseZoomFloor =
-    activeSpec.hullType === 'HEAVY_CRUISER'
-      ? 0.48
-      : activeSpec.hullType === 'AEGIS_CARTOGRAPHER' ||
-          activeSpec.hullType === 'TITAN_HAULER'
-        ? 0.5
-        : activeSpec.hullType === 'MERIDIAN_CORVETTE'
-          ? 0.51
-          : 0.54;
-  const baseTargetZoom = cruiseActive
-    ? 0.68 - cruiseSpeedRatio * (0.68 - cruiseZoomFloor)
-    : 1.0 - maneuverSpeedRatio * 0.06;
-  const proximityZoomScale = computeCelestialProximityZoomScale(
+  let {
+    thrustLevel,
+    warpFlashAlpha,
+    warpFlashDirection,
+    warpFlashBlocked,
+    cameraZoom,
+    particles,
+    particleAccumulator,
+    angularVelocity,
+    brakingIntensity,
+  } = stepParticlesAndCamera({
+    state,
+    dt,
+    worldTime,
+    currentSectorRef,
+    activeSpec,
+    isDocked,
+    cruiseActive,
+    inputMag,
+    ix,
+    iy,
     x,
     y,
-    currentSectorRef,
-    worldTime,
-  );
-  const targetZoom = Math.max(0.42, baseTargetZoom * proximityZoomScale);
-  const zoomRate = cruiseActive ? 2.4 : 2.8;
-  const cameraZoom =
-    state.cameraZoom +
-    (targetZoom - state.cameraZoom) * Math.min(1, dt * zoomRate);
-
-  // Update exhaust, RCS, and hull-damage particles (deterministic turbulence using worldTime)
-  let particles: ExhaustParticle[] = [];
-  for (let i = 0; i < state.particles.length; i++) {
-    const p = state.particles[i];
-    const nextLife = p.life - dt;
-    if (nextLife > 0) {
-      const dragRate =
-        p.kind === 'SMOKE' ? 0.9 : p.kind === 'RCS' ? 3.2 : 1.8;
-      particles.push({
-        x: p.x + p.vx * dt,
-        y: p.y + p.vy * dt,
-        vx: p.vx * Math.exp(-dragRate * dt),
-        vy: p.vy * Math.exp(-dragRate * dt),
-        life: nextLife,
-        maxLife: p.maxLife,
-        size: p.size,
-        cruise: p.cruise,
-        tint: p.tint,
-        ...(p.kind ? { kind: p.kind } : {}),
-      });
-    }
-  }
-
-  // Compute angular velocity & retro-braking intensity for cold-gas RCS puffs
-  const angularVelocity =
-    !isDocked && dt > 0
-      ? normalizeAngleDiff(angle, state.ship.angle) / dt
-      : 0;
-  let brakingIntensity = 0;
-  if (!isDocked && dt > 0 && state.ship.speed > 45) {
-    const speedDropRate = (state.ship.speed - speed) / dt;
-    const reverseThrustDot =
-      inputMag > 0.15
-        ? (ix * state.ship.vx + iy * state.ship.vy) /
-          Math.max(1, state.ship.speed)
-        : 0;
-    const decelSignal = Math.max(0, (speedDropRate - 90) / 420);
-    const reverseSignal =
-      reverseThrustDot < -0.25 ? Math.min(1, (-reverseThrustDot - 0.25) / 0.65) : 0;
-    brakingIntensity = Math.max(0, Math.min(1, Math.max(decelSignal, reverseSignal)));
-  }
-
-  let particleAccumulator = state.particleAccumulator;
-  const cosA = Math.cos(angle);
-  const sinA = Math.sin(angle);
-  if (thrustLevel > 0.12 && dt > 0) {
-    const ports = activeSpec.thrusterPorts;
-    const portCount = Math.max(1, ports.length);
-    const spawnRate = (cruiseActive ? 42 : 26) * (0.75 + portCount * 0.25);
-    particleAccumulator += dt * spawnRate * thrustLevel;
-    const particleTint: 'CYAN' | 'AMBER' | 'EMERALD' =
-      activeSpec.plumeStyle === 'EMERALD_TRIPLE'
-        ? 'EMERALD'
-        : cruiseActive || activeSpec.plumeStyle === 'CYAN_TWIN'
-          ? 'CYAN'
-          : 'AMBER';
-    while (particleAccumulator >= 1) {
-      particleAccumulator -= 1;
-      const port = ports[particles.length % portCount];
-      const px = x + cosA * port.x - sinA * port.y;
-      const py = y + sinA * port.x + cosA * port.y;
-      const jitter = Math.sin(worldTime * 97.3 + particles.length * 1.7) * 0.18;
-      const exhaustSpeed =
-        (cruiseActive ? 430 : 220) *
-        port.lengthScale *
-        (0.8 + thrustLevel * 0.4);
-      const backAngle = angle + Math.PI + jitter;
-      const maxLife = cruiseActive ? 0.5 : 0.34;
-      particles.push({
-        x: px,
-        y: py,
-        vx: vx * 0.25 + Math.cos(backAngle) * exhaustSpeed,
-        vy: vy * 0.25 + Math.sin(backAngle) * exhaustSpeed,
-        life: maxLife,
-        maxLife,
-        size: (cruiseActive ? 5.0 : 3.4) * port.widthScale,
-        cruise: cruiseActive,
-        tint: particleTint,
-        kind: 'EXHAUST',
-      });
-      if (particles.length > MAX_PARTICLES) {
-        particles = particles.slice(particles.length - MAX_PARTICLES);
-      }
-    }
-  } else {
-    particleAccumulator = 0;
-  }
-
-  // Cold-gas RCS thruster puffs on bow/flanks when turning sharply or retro-braking
-  if (!isDocked && dt > 0) {
-    const rcsRadius = activeSpec.collisionRadius;
-    const absTurn = Math.abs(angularVelocity);
-    if (absTurn > 1.8 && Math.sin(worldTime * 54) > 0.35) {
-      const turnDir = Math.sign(angularVelocity); // +1 CW (nose right/+Y), -1 CCW (nose left/-Y)
-      // Bow thruster fires opposite the turn direction (-turnDir) on the bow flank
-      const bowX = rcsRadius * 0.72;
-      const bowY = -turnDir * rcsRadius * 0.52;
-      const jetAngle = angle + (-turnDir * Math.PI * 0.5) + Math.sin(worldTime * 81) * 0.14;
-      const rcsSpeed = 115 + Math.min(90, absTurn * 16);
-      particles.push({
-        x: x + cosA * bowX - sinA * bowY,
-        y: y + sinA * bowX + cosA * bowY,
-        vx: vx * 0.45 + Math.cos(jetAngle) * rcsSpeed,
-        vy: vy * 0.45 + Math.sin(jetAngle) * rcsSpeed,
-        life: 0.22,
-        maxLife: 0.22,
-        size: 2.3,
-        cruise: false,
-        kind: 'RCS',
-      });
-    }
-    if (brakingIntensity > 0.28 && Math.sin(worldTime * 48 + 1.1) > 0.3) {
-      const side = Math.sin(worldTime * 73) >= 0 ? 1 : -1;
-      const bowX = rcsRadius * 0.78;
-      const bowY = side * rcsRadius * 0.45;
-      const jetAngle = angle + side * 0.28 + Math.sin(worldTime * 67) * 0.1;
-      const rcsSpeed = 135 + brakingIntensity * 95;
-      particles.push({
-        x: x + cosA * bowX - sinA * bowY,
-        y: y + sinA * bowX + cosA * bowY,
-        vx: vx * 0.4 + Math.cos(jetAngle) * rcsSpeed,
-        vy: vy * 0.4 + Math.sin(jetAngle) * rcsSpeed,
-        life: 0.24,
-        maxLife: 0.24,
-        size: 2.5,
-        cruise: false,
-        kind: 'RCS',
-      });
-    }
-  }
-
-  // Visible hull damage venting smoke wisps & electrical sparks when hull < 50% / 25%
-  const hullRatio = state.ship.hull / Math.max(1, state.ship.maxHull);
-  if (hullRatio < 0.5 && dt > 0) {
-    const critical = hullRatio < 0.25;
-    const damageRadius = activeSpec.collisionRadius * 0.58;
-    const smokeGate = critical ? 0.18 : 0.58;
-    if (Math.sin(worldTime * (critical ? 39 : 23) + 0.7) > smokeGate) {
-      const offsetX = Math.sin(worldTime * 19.3) * damageRadius * 0.7;
-      const offsetY = Math.cos(worldTime * 27.1) * damageRadius * 0.65;
-      const sx = x + cosA * offsetX - sinA * offsetY;
-      const sy = y + sinA * offsetX + cosA * offsetY;
-      const driftAngle = angle + Math.PI + Math.sin(worldTime * 31.7) * 0.85;
-      const driftSpeed = 35 + (critical ? 35 : 18);
-      particles.push({
-        x: sx,
-        y: sy,
-        vx: vx * 0.3 + Math.cos(driftAngle) * driftSpeed,
-        vy: vy * 0.3 + Math.sin(driftAngle) * driftSpeed,
-        life: critical ? 0.78 : 0.62,
-        maxLife: critical ? 0.78 : 0.62,
-        size: critical ? 5.6 : 4.2,
-        cruise: false,
-        kind: 'SMOKE',
-      });
-    }
-    const sparkGate = critical ? 0.45 : 0.78;
-    if (Math.sin(worldTime * (critical ? 71 : 41) + 2.1) > sparkGate) {
-      const offsetX = Math.cos(worldTime * 43.7) * damageRadius * 0.75;
-      const offsetY = Math.sin(worldTime * 53.3) * damageRadius * 0.7;
-      const sx = x + cosA * offsetX - sinA * offsetY;
-      const sy = y + sinA * offsetX + cosA * offsetY;
-      const sparkAngle = Math.sin(worldTime * 97.1) * Math.PI;
-      const sparkSpeed = 95 + Math.abs(Math.cos(worldTime * 61.3)) * 120;
-      particles.push({
-        x: sx,
-        y: sy,
-        vx: vx * 0.5 + Math.cos(sparkAngle) * sparkSpeed,
-        vy: vy * 0.5 + Math.sin(sparkAngle) * sparkSpeed,
-        life: 0.28,
-        maxLife: 0.28,
-        size: critical ? 2.4 : 1.9,
-        cruise: false,
-        kind: 'SPARK',
-      });
-    }
-    if (particles.length > MAX_PARTICLES) {
-      particles = particles.slice(particles.length - MAX_PARTICLES);
-    }
-  }
+    vx,
+    vy,
+    speed,
+    angle,
+  });
 
   // Check seamless 6-edge hexagonal boundary warping
-  let currentGridX = state.currentGridX;
-  let currentGridY = state.currentGridY;
-  let discovery = state.discovery;
-  let lastWarpEvent: WarpEvent | null = state.lastWarpEvent;
-  let lastWarpInterlockEvent: WarpInterlockBlockEvent | null =
-    state.lastWarpInterlockEvent ?? null;
-  let activeWaypoint = state.activeWaypoint;
-  let galacticRoute = state.galacticRoute;
-  let lastRouteArrivalEvent = state.lastRouteArrivalEvent;
-  let didWarp = false;
-
-  const exitDir: HexDirection | null = checkHexBoundaryCross(
+  const warpResult = stepHexBoundaryWarp({
+    state,
+    worldTime,
+    activeSpec,
     x,
     y,
-    state.sectorHexRadius,
-  );
-
-  if (exitDir !== null) {
-    const nextCoord = getHexNeighborInDirection(
-      currentGridX,
-      currentGridY,
-      exitDir,
-    );
-    const nextKey = sectorKey(nextCoord.q, nextCoord.r);
-    const peekTargetSector =
-      sectors[nextKey] ??
-      generateSector(
-        state.globalSeed,
-        nextCoord.q,
-        nextCoord.r,
-        state.galaxyConfig,
-      );
-
-    const canEnterTarget =
-      Boolean(state.adminGodMode) ||
-      canShipEnterHazardClass(
-        activeSpec.hazardRating,
-        peekTargetSector.hazardClass,
-      );
-
-    if (!canEnterTarget) {
-      // Option A: Hard Warp Safety Interlock — bounce gently inside hex boundary
-      const clamped = clampPointToHex(x, y, state.sectorHexRadius * 0.94);
-      x = clamped.x;
-      y = clamped.y;
-      const distFromOrigin = Math.hypot(x, y);
-      if (distFromOrigin > 1) {
-        const nx = -x / distFromOrigin;
-        const ny = -y / distFromOrigin;
-        vx = vx * 0.25 + nx * 160;
-        vy = vy * 0.25 + ny * 160;
-      } else {
-        vx *= -0.35;
-        vy *= -0.35;
-      }
-
-      warpFlashAlpha = 0.85;
-      warpFlashDirection = exitDir;
-      warpFlashBlocked = true;
-      cameraShake = Math.max(cameraShake, 3.0);
-
-      if (
-        !state.warpFlashBlocked ||
-        !lastWarpInterlockEvent ||
-        lastWarpInterlockEvent.targetQ !== nextCoord.q ||
-        lastWarpInterlockEvent.targetR !== nextCoord.r
-      ) {
-        eventCounter += 1;
-        lastWarpInterlockEvent = {
-          id: eventCounter,
-          targetQ: nextCoord.q,
-          targetR: nextCoord.r,
-          targetName: peekTargetSector.name,
-          requiredClass: peekTargetSector.hazardClass,
-          shipRating: activeSpec.hazardRating,
-          hazardProfile: peekTargetSector.hazardProfile,
-        };
-      }
-    } else {
-      didWarp = true;
-      const fromGridX = currentGridX;
-      const fromGridY = currentGridY;
-      currentGridX = nextCoord.q;
-      currentGridY = nextCoord.r;
-
-    const wrappedPos = wrapPositionAcrossHexEdge(
-      x,
-      y,
-      exitDir,
-      state.sectorHexRadius,
-      HEX_WARP_INSET,
-    );
-    x = wrappedPos.x;
-    y = wrappedPos.y;
-
-    particles = [];
-    activeWaypoint = null;
-    orbitSyncPlanetId = null;
-    orbitSyncPlanetName = null;
-    isDocked = false;
-    dockedStationName = null;
-    dockingCooldown = 0;
-
-    const { nextDiscovery, nextSectors, newlyDiscovered } =
-      applySectorDiscovery(
-        discovery,
-        sectors,
-        state.globalSeed,
-        currentGridX,
-        currentGridY,
-        state.galaxyConfig,
-      );
-    discovery = nextDiscovery;
-    sectors = pruneSectorCache(nextSectors, {
-      currentGridX,
-      currentGridY,
-      homeBase: state.homeBase,
-      claimedTerritories: state.claimedTerritories,
-      bookmarks: state.bookmarks,
-      bioSightings,
-      phenomenonSightings,
-    });
-
-    const enteredKey = sectorKey(currentGridX, currentGridY);
-    const persistedSightings = bioSightings[enteredKey];
-    const persistedPhenSightings = phenomenonSightings[enteredKey];
-    if (
-      (persistedSightings &&
-        persistedSightings.length > 0 &&
-        sectors[enteredKey].sightedSpecies.length === 0) ||
-      (persistedPhenSightings &&
-        persistedPhenSightings.length > 0 &&
-        sectors[enteredKey].sightedPhenomena.length === 0)
-    ) {
-      sectors[enteredKey] = {
-        ...sectors[enteredKey],
-        sightedSpecies:
-          persistedSightings && persistedSightings.length > 0
-            ? persistedSightings
-            : sectors[enteredKey].sightedSpecies,
-        sightedPhenomena:
-          persistedPhenSightings && persistedPhenSightings.length > 0
-            ? persistedPhenSightings
-            : sectors[enteredKey].sightedPhenomena,
-      };
-    }
-
-    const enteredSector = sectors[enteredKey];
-    ecology = createSectorEcology(enteredSector, worldTime);
-    phenomenaState = createSectorPhenomenaState(enteredSector, worldTime);
-    radarStaticIntensity = 0;
-
-    eventCounter += 1;
-    lastWarpEvent = {
-      id: eventCounter,
-      direction: exitDir,
-      fromGridX,
-      fromGridY,
-      toGridX: currentGridX,
-      toGridY: currentGridY,
-      sectorName: enteredSector.name,
-      newlyDiscovered,
-      blocked: false,
-      timestamp: worldTime,
-    };
-
-    if (galacticRoute) {
-      const reconciled = reconcileRouteAfterWarp(
-        galacticRoute,
-        currentGridX,
-        currentGridY,
-      );
-      galacticRoute = reconciled.nextRoute;
-      if (reconciled.arrived) {
-        eventCounter += 1;
-        lastRouteArrivalEvent = {
-          id: eventCounter,
-          targetQ: currentGridX,
-          targetR: currentGridY,
-          targetLabel: enteredSector.name,
-        };
-      }
-    }
-
-    // Advance active sector-survey contracts on newly discovered sectors
-    const surveyContractRes = advanceContractsOnSectorVisit(
-      activeContracts,
-      enteredSector,
-      newlyDiscovered,
-      eventCounter,
-      worldTime,
-    );
-    activeContracts = surveyContractRes.nextActiveContracts;
-    eventCounter = surveyContractRes.nextEventCounter;
-    if (surveyContractRes.completedEvent) {
-      lastContractEvent = surveyContractRes.completedEvent;
-    }
-
-    // Resolve any active Salvage-Triggered Leads whose target sector we just reached
-    const leadArrivalRes = resolveSalvageLeadsOnArrival({
-      salvageLeads,
-      arrivedQ: currentGridX,
-      arrivedR: currentGridY,
-      credits,
-      eventCounter,
-    });
-    salvageLeads = leadArrivalRes.nextSalvageLeads;
-    credits = leadArrivalRes.nextCredits;
-    eventCounter = leadArrivalRes.nextEventCounter;
-    if (leadArrivalRes.arrivedEvent) {
-      lastSalvageLeadEvent = leadArrivalRes.arrivedEvent;
-    }
-
-    warpFlashAlpha = 1;
-    warpFlashDirection = exitDir;
-    warpFlashBlocked = false;
-    cameraShake = 4.5;
-    }
-  }
-
-  const nextScannerState = didWarp
-    ? {
-        ...state.scanner,
-        activePulses: [],
-        highlights: [],
-      }
-    : state.scanner;
+    vx,
+    vy,
+    particles,
+    orbitSyncPlanetId,
+    orbitSyncPlanetName,
+    isDocked,
+    dockedStationName,
+    dockingCooldown,
+    sectors,
+    bioSightings,
+    phenomenonSightings,
+    ecology,
+    phenomenaState,
+    radarStaticIntensity,
+    activeContracts,
+    lastContractEvent,
+    salvageLeads,
+    lastSalvageLeadEvent,
+    credits,
+    eventCounter,
+    warpFlashAlpha,
+    warpFlashDirection,
+    warpFlashBlocked,
+    cameraShake,
+  });
+  const {
+    exitDir,
+    didWarp,
+    currentGridX,
+    currentGridY,
+    discovery,
+    lastWarpEvent,
+    lastWarpInterlockEvent,
+    nextScannerState,
+  } = warpResult;
+  let { activeWaypoint, galacticRoute, lastRouteArrivalEvent } = warpResult;
+  x = warpResult.x;
+  y = warpResult.y;
+  vx = warpResult.vx;
+  vy = warpResult.vy;
+  particles = warpResult.particles;
+  orbitSyncPlanetId = warpResult.orbitSyncPlanetId;
+  orbitSyncPlanetName = warpResult.orbitSyncPlanetName;
+  isDocked = warpResult.isDocked;
+  dockedStationName = warpResult.dockedStationName;
+  dockingCooldown = warpResult.dockingCooldown;
+  sectors = warpResult.sectors;
+  ecology = warpResult.ecology;
+  phenomenaState = warpResult.phenomenaState;
+  radarStaticIntensity = warpResult.radarStaticIntensity;
+  activeContracts = warpResult.activeContracts;
+  lastContractEvent = warpResult.lastContractEvent;
+  salvageLeads = warpResult.salvageLeads;
+  lastSalvageLeadEvent = warpResult.lastSalvageLeadEvent;
+  credits = warpResult.credits;
+  eventCounter = warpResult.eventCounter;
+  warpFlashAlpha = warpResult.warpFlashAlpha;
+  warpFlashDirection = warpResult.warpFlashDirection;
+  warpFlashBlocked = warpResult.warpFlashBlocked;
+  cameraShake = warpResult.cameraShake;
 
   const currentBeamSector =
     sectors[sectorKey(currentGridX, currentGridY)] ?? activeSector;
 
-  // Prune regenerated asteroid nodes & age floating pickup readouts (reset on sector warp)
-  let asteroidNodes: Record<string, AsteroidNodeRuntimeState> = {};
-  let miningPickups: MiningPickupReadout[] = [];
-  if (exitDir === null) {
-    let prunedAny = false;
-    for (const [nodeId, nodeState] of Object.entries(state.asteroidNodes)) {
-      if (
-        nodeState.depletedAtWorldTime !== null &&
-        worldTime - nodeState.depletedAtWorldTime >= ASTEROID_NODE_REGEN_DURATION
-      ) {
-        prunedAny = true;
-      } else {
-        asteroidNodes[nodeId] = nodeState;
-      }
-    }
-    if (!prunedAny) {
-      asteroidNodes = state.asteroidNodes;
-    }
-
-    for (const readout of state.miningPickups) {
-      const nextAge = readout.age + dt;
-      if (nextAge < readout.maxAge) {
-        miningPickups.push({ ...readout, age: nextAge });
-      }
-    }
-  }
-
-  let lastMiningHarvestEvent: MiningHarvestEvent | null =
-    state.lastMiningHarvestEvent;
-  let miningNodeDepletedCounter = state.miningNodeDepletedCounter;
-  let miningCargoFullCounter = state.miningCargoFullCounter;
-  let miningCycleCounter = state.miningCycleCounter;
-
-  const scannedSet = new Set(state.scannedBodies[currentBeamSector.key] ?? []);
-  const miningBeamMaxRange = getShipMiningBeamRange(
-    activeSpec,
-    MINING_BEAM_MAX_RANGE,
-  );
-  const extractionSpeedMult =
-    getShipExtractionSpeedMultiplier(activeSpec) *
-    milestoneBonuses.extractionSpeedMultiplier;
-  const rawMiningBeam =
-    exitDir !== null
-      ? createIdleMiningBeamState()
-      : computeMiningBeamState(
-          state.ship.miningBeam,
-          Boolean(input.miningBeamHeld) && !isDocked,
-          x,
-          y,
-          angle,
-          activeSpec.hullType,
-          currentBeamSector,
-          activeWaypoint,
-          asteroidNodes,
-          scannedSet,
-          worldTime,
-          dt,
-          miningBeamMaxRange,
-        );
-
-  let nextMiningBeam: MiningBeamState = rawMiningBeam;
-
-  const pushMiningPickup = (readout: Omit<MiningPickupReadout, 'id' | 'age'>) => {
-    eventCounter += 1;
-    miningPickups = [
-      ...miningPickups,
-      {
-        ...readout,
-        id: eventCounter,
-        age: 0,
-      },
-    ];
-    if (miningPickups.length > MAX_MINING_PICKUPS) {
-      miningPickups = miningPickups.slice(
-        miningPickups.length - MAX_MINING_PICKUPS,
-      );
-    }
-  };
-
-  if (
-    exitDir === null &&
-    rawMiningBeam.active &&
-    rawMiningBeam.hasImpact &&
-    rawMiningBeam.targetId
-  ) {
-    const npcTerritoryOwner = getNpcFactionClaimAt(
-      state.npcFactions,
-      currentGridX,
-      currentGridY,
-    );
-    if (npcTerritoryOwner) {
-      nextMiningBeam = {
-        ...rawMiningBeam,
-        extractionProgress: 0,
-        extractionStatus: 'TERRITORY_RESTRICTED',
-        lockedTargetCyclesRemaining: null,
-        lockedTargetMaxCycles: null,
-      };
-    } else {
-    const resolved = resolveMiningTargetInfo(
-      currentBeamSector,
-      rawMiningBeam.targetId,
-      rawMiningBeam.impactKind,
-      scannedSet,
-      asteroidNodes,
-      worldTime,
-    );
-
-    if (!resolved.mineable) {
-      nextMiningBeam = {
-        ...rawMiningBeam,
-        extractionProgress: 0,
-        extractionStatus: resolved.status,
-        lockedTargetCyclesRemaining: resolved.remainingCycles,
-        lockedTargetMaxCycles: resolved.maxCycles,
-      };
-    } else {
-      const activeShip =
-        hangarShips.find((s) => s.id === state.activeShipId) ?? hangarShips[0];
-      const fittableDeposits = activeShip
-        ? resolved.deposits.filter(
-            (dep) =>
-              getShipFreeCapacityForItem(
-                activeShip.cargo,
-                activeSpec.cargoSlots,
-                dep.resourceId,
-              ) > 0,
-          )
-        : [];
-
-      if (!activeShip || fittableDeposits.length === 0) {
-        const newlyBlocked =
-          state.ship.miningBeam.extractionStatus !== 'CARGO_FULL';
-        if (newlyBlocked) {
-          miningCargoFullCounter += 1;
-          pushMiningPickup({
-            x: x + (rawMiningBeam.endX - x) * 0.25,
-            y: y + (rawMiningBeam.endY - y) * 0.25 - 24,
-            text: 'CARGO HOLD FULL',
-            accentColor: '#FB7185',
-            maxAge: 2.0,
-            isWarning: true,
-          });
-        }
-        nextMiningBeam = {
-          ...rawMiningBeam,
-          extractionProgress: 0,
-          extractionStatus: 'CARGO_FULL',
-          lockedTargetCyclesRemaining: resolved.remainingCycles,
-          lockedTargetMaxCycles: resolved.maxCycles,
-        };
-      } else {
-        const sameTarget =
-          state.ship.miningBeam.active &&
-          state.ship.miningBeam.extractionStatus === 'EXTRACTING' &&
-          state.ship.miningBeam.targetId === rawMiningBeam.targetId;
-        const baseProgress = sameTarget
-          ? state.ship.miningBeam.extractionProgress
-          : 0;
-        let nextProgress =
-          baseProgress +
-          (dt * extractionSpeedMult) / MINING_EXTRACTION_CYCLE_DURATION;
-        let nextStatus: MiningExtractionStatus = 'EXTRACTING';
-        let nextCyclesRemaining = resolved.remainingCycles;
-
-        if (nextProgress >= 1.0) {
-          miningCycleCounter += 1;
-          const rolled = rollRichnessWeightedDeposit(
-            fittableDeposits,
-            miningCycleCounter,
-            rawMiningBeam.targetId,
-          );
-          const { nextCargo, added } = addItemToShipHold(
-            activeShip.cargo,
-            activeSpec.cargoSlots,
-            rolled.deposit.resourceId,
-            rolled.quantity,
-          );
-
-          if (added > 0) {
-            // Strictly immutable update to ONLY the active ship's cargo array
-            hangarShips = hangarShips.map((s) =>
-              s.id === activeShip.id ? { ...s, cargo: nextCargo } : s,
-            );
-            const itemDef = getInventoryItemDef(rolled.deposit.resourceId);
-            const resDef = RESOURCE_REGISTRY[rolled.deposit.resourceId];
-            const itemName = itemDef?.name ?? resDef?.name ?? rolled.deposit.resourceId;
-            const accentColor =
-              resDef?.accentColor ?? itemDef?.accentColor ?? '#FBBF24';
-
-            const minedPlanet =
-              rawMiningBeam.impactKind === 'PLANET'
-                ? currentBeamSector.planets.find(
-                    (p) => p.id === rawMiningBeam.targetId,
-                  )
-                : undefined;
-
-            eventCounter += 1;
-            lastMiningHarvestEvent = {
-              id: eventCounter,
-              itemId: rolled.deposit.resourceId,
-              itemName,
-              quantity: added,
-              targetName: resolved.targetName,
-              accentColor,
-              context: {
-                sourceKind:
-                  rawMiningBeam.impactKind === 'PLANET'
-                    ? 'PLANET'
-                    : rawMiningBeam.impactKind === 'MOON'
-                      ? 'MOON'
-                      : 'ASTEROID_BELT',
-                ...(minedPlanet ? { planetCategory: minedPlanet.category } : {}),
-                regionKind: currentBeamSector.regionKind,
-              },
-            };
-
-            const miningContractRes = advanceContractsOnHarvest(
-              activeContracts,
-              lastMiningHarvestEvent,
-              eventCounter,
-              worldTime,
-            );
-            activeContracts = miningContractRes.nextActiveContracts;
-            eventCounter = miningContractRes.nextEventCounter;
-            if (miningContractRes.completedEvent) {
-              lastContractEvent = miningContractRes.completedEvent;
-            }
-
-            pushMiningPickup({
-              x: x + (rawMiningBeam.endX - x) * 0.36,
-              y: y + (rawMiningBeam.endY - y) * 0.36 - 18,
-              text: `+${added} ${itemName}`,
-              accentColor,
-              maxAge: 1.75,
-            });
-
-            if (resolved.isAsteroidNode && resolved.maxCycles !== null) {
-              const updatedRemaining = Math.max(
-                0,
-                (resolved.remainingCycles ?? resolved.maxCycles) - 1,
-              );
-              const depletedNow = updatedRemaining <= 0;
-              asteroidNodes = {
-                ...asteroidNodes,
-                [rawMiningBeam.targetId]: {
-                  remainingCycles: updatedRemaining,
-                  depletedAtWorldTime: depletedNow ? worldTime : null,
-                },
-              };
-              nextCyclesRemaining = updatedRemaining;
-              if (depletedNow) {
-                miningNodeDepletedCounter += 1;
-                nextProgress = 0;
-                nextStatus = 'DEPLETED';
-                pushMiningPickup({
-                  x: rawMiningBeam.endX,
-                  y: rawMiningBeam.endY - 14,
-                  text: 'NODE DEPLETED',
-                  accentColor: '#94A3B8',
-                  maxAge: 1.45,
-                });
-              } else {
-                nextProgress = Math.max(0, nextProgress - 1.0);
-              }
-            } else {
-              nextProgress = Math.max(0, nextProgress - 1.0);
-            }
-
-            // Re-check if active ship's cargo hold is now full for all deposits on this target
-            if (nextStatus === 'EXTRACTING') {
-              const stillFits = resolved.deposits.some(
-                (dep) =>
-                  getShipFreeCapacityForItem(
-                    nextCargo,
-                    activeSpec.cargoSlots,
-                    dep.resourceId,
-                  ) > 0,
-              );
-              if (!stillFits) {
-                nextStatus = 'CARGO_FULL';
-                nextProgress = 0;
-                miningCargoFullCounter += 1;
-                pushMiningPickup({
-                  x: x + (rawMiningBeam.endX - x) * 0.25,
-                  y: y + (rawMiningBeam.endY - y) * 0.25 - 38,
-                  text: 'CARGO HOLD FULL',
-                  accentColor: '#FB7185',
-                  maxAge: 2.0,
-                  isWarning: true,
-                });
-              }
-            }
-          } else {
-            nextStatus = 'CARGO_FULL';
-            nextProgress = 0;
-            miningCargoFullCounter += 1;
-          }
-        }
-
-        nextMiningBeam = {
-          ...rawMiningBeam,
-          extractionProgress: Math.min(1, Math.max(0, nextProgress)),
-          extractionStatus: nextStatus,
-          lockedTargetCyclesRemaining: nextCyclesRemaining,
-          lockedTargetMaxCycles: resolved.maxCycles,
-        };
-      }
-    }
-    }
-  }
-
-  // Interactive Derelicts & Salvage POIs: Salvage Tether, Volatile/Booby-Trap Fuses & Detonations
-  let salvageStates = state.salvageStates ?? {};
-  let activeSalvageFuses =
-    exitDir !== null ? [] : (state.activeSalvageFuses ?? []);
-  let salvageBlastEffects =
-    exitDir !== null ? [] : (state.salvageBlastEffects ?? []);
-  let lastSalvageEvent = state.lastSalvageEvent ?? null;
-  let lastSalvageDetonationEvent = state.lastSalvageDetonationEvent ?? null;
-  let salvageFuseAlarmCounter = state.salvageFuseAlarmCounter ?? 0;
-  let salvageBlastDamage = 0;
-  let activeSalvageScoop: typeof state.ship.scoop | null = null;
-
-  if (exitDir === null && dt > 0) {
-    const salvageRes = stepSalvageSimulation({
-      globalSeed: state.globalSeed,
-      sector: currentBeamSector,
-      prevScoop: state.ship.scoop ?? createIdleScoopState(),
-      shipX: x,
-      shipY: y,
-      isDocked,
-      cruiseActive,
-      miningBeamActive: nextMiningBeam.active,
-      hangarShips,
-      activeShipId: state.activeShipId,
-      cargoSlots: activeSpec.cargoSlots,
-      extractionSpeedMultiplier:
-        extractionSpeedMult * milestoneBonuses.salvageSpeedMultiplier,
-      salvageStates,
-      activeSalvageFuses,
-      salvageBlastEffects,
-      eventCounter,
-      miningCargoFullCounter,
-      salvageFuseAlarmCounter,
-      dt,
-    });
-
-    activeSalvageScoop = salvageRes.salvageScoop;
-    hangarShips = salvageRes.hangarShips;
-    salvageStates = salvageRes.salvageStates;
-    activeSalvageFuses = salvageRes.activeSalvageFuses;
-    salvageBlastEffects = salvageRes.salvageBlastEffects;
-    eventCounter = salvageRes.eventCounter;
-    miningCargoFullCounter = salvageRes.miningCargoFullCounter;
-    salvageFuseAlarmCounter = salvageRes.salvageFuseAlarmCounter;
-    if (salvageRes.completionEvent) {
-      lastSalvageEvent = salvageRes.completionEvent;
-
-      // Advance active salvage contracts
-      const salvageContractRes = advanceContractsOnSalvage(
-        activeContracts,
-        salvageRes.completionEvent,
-        eventCounter,
-        worldTime,
-      );
-      activeContracts = salvageContractRes.nextActiveContracts;
-      eventCounter = salvageContractRes.nextEventCounter;
-      if (salvageContractRes.completedEvent) {
-        lastContractEvent = salvageContractRes.completedEvent;
-      }
-
-      // Decode a multi-hop Salvage Lead / Distress Signal and auto-plot via routing.ts when idle
-      const decodedLeadRes = tryDecodeSalvageLead({
-        globalSeed: state.globalSeed,
-        galaxyConfig: state.galaxyConfig,
-        currentGridX,
-        currentGridY,
-        discovery,
-        salvageLeads,
-        galacticRoute,
-        salvageEvent: salvageRes.completionEvent,
-        worldTime,
-        eventCounter,
-      });
-      salvageLeads = decodedLeadRes.nextSalvageLeads;
-      galacticRoute = decodedLeadRes.nextGalacticRoute;
-      eventCounter = decodedLeadRes.nextEventCounter;
-      if (decodedLeadRes.leadEvent) {
-        lastSalvageLeadEvent = decodedLeadRes.leadEvent;
-      }
-    }
-    if (salvageRes.detonationEvent) {
-      lastSalvageDetonationEvent = salvageRes.detonationEvent;
-    }
-    for (const readout of salvageRes.pickupReadouts) {
-      pushMiningPickup(readout);
-    }
-    if (salvageRes.blastParticles.length > 0) {
-      particles = [...particles, ...salvageRes.blastParticles];
-      if (particles.length > MAX_PARTICLES) {
-        particles = particles.slice(particles.length - MAX_PARTICLES);
-      }
-    }
-    if (salvageRes.cameraShakeBoost > 0) {
-      cameraShake = Math.max(cameraShake, salvageRes.cameraShakeBoost);
-    }
-    if (salvageRes.knockbackVx !== 0 || salvageRes.knockbackVy !== 0) {
-      vx += salvageRes.knockbackVx;
-      vy += salvageRes.knockbackVy;
-      speed = Math.hypot(vx, vy);
-    }
-    salvageBlastDamage = salvageRes.shipBlastDamage;
-
-    // Nearby derelict detonations startle Asteroid Swarmer nests
-    if (
-      salvageRes.detonationPoints.length > 0 &&
-      ecology.swarmerClusters.length > 0
-    ) {
-      let provokedAny = false;
-      const nextSwarmers = ecology.swarmerClusters.map((cluster) => {
-        if (cluster.provoked) return cluster;
-        const nearBlast = salvageRes.detonationPoints.some(
-          (pt) => Math.hypot(cluster.nestX - pt.x, cluster.nestY - pt.y) <= 950,
-        );
-        if (!nearBlast) return cluster;
-        provokedAny = true;
-        return { ...cluster, provoked: true };
-      });
-      if (provokedAny) {
-        ecology = { ...ecology, swarmerClusters: nextSwarmers };
-      }
-    }
-  }
-
-  // Proximity Scoop: Gas Atmospheres, Nebulae, Star Coronas, Exotics, Comets & Non-Lethal Bio-Sampling
-  const scoopResult =
-    exitDir !== null || activeSalvageScoop !== null
-      ? {
-          scoop: activeSalvageScoop ?? createIdleScoopState(),
-          hangarShips,
-          miningCycleCounter,
-          eventCounter,
-          miningCargoFullCounter,
-          harvestEvent: null,
-          pickupReadout: null,
-        }
-      : stepProximityScoop({
-          globalSeed: state.globalSeed,
-          sector: currentBeamSector,
-          ecology,
-          phenomenaState,
-          prevScoop: state.ship.scoop ?? createIdleScoopState(),
-          shipX: x,
-          shipY: y,
-          isDocked,
-          cruiseActive,
-          miningBeamActive: nextMiningBeam.active,
-          hangarShips,
-          activeShipId: state.activeShipId,
-          cargoSlots: activeSpec.cargoSlots,
-          miningCycleCounter,
-          eventCounter,
-          miningCargoFullCounter,
-          extractionSpeedMultiplier: extractionSpeedMult,
-          orbitSyncPlanetId,
-          scannedBodyIds: scannedSet,
-          worldTime,
-          dt,
-        });
-
-  hangarShips = scoopResult.hangarShips;
-  miningCycleCounter = scoopResult.miningCycleCounter;
-  eventCounter = scoopResult.eventCounter;
-  miningCargoFullCounter = scoopResult.miningCargoFullCounter;
-  if (scoopResult.harvestEvent) {
-    lastMiningHarvestEvent = scoopResult.harvestEvent;
-    const scoopContractRes = advanceContractsOnHarvest(
-      activeContracts,
-      scoopResult.harvestEvent,
-      eventCounter,
-      worldTime,
-    );
-    activeContracts = scoopContractRes.nextActiveContracts;
-    eventCounter = scoopContractRes.nextEventCounter;
-    if (scoopContractRes.completedEvent) {
-      lastContractEvent = scoopContractRes.completedEvent;
-    }
-  }
-  if (scoopResult.pickupReadout) {
-    pushMiningPickup(scoopResult.pickupReadout);
-  }
-
-  // --- Primary Ship Weapons Simulation (projectiles, capacitor heat, & surface impacts) ---
-  const sectorHostilesBeforeStep = didWarp
-    ? createSectorHostiles({
-        globalSeed: state.globalSeed,
-        sector: currentBeamSector,
-        npcFactions: state.npcFactions,
-        homeBase: state.homeBase,
-        claimedTerritories: state.claimedTerritories,
-        salvageStates,
-      })
-    : (state.hostiles ?? []);
-
-  const weaponStep = stepShipWeapons({
-    weaponSpec: activeSpec.weapon,
-    runtime: didWarp
-      ? {
-          ...(state.ship.weapons ?? createIdleWeaponRuntimeState()),
-          firing: false,
-          muzzleFlash: 0,
-          lockedTargetId: null,
-        }
-      : state.ship.weapons,
-    projectiles: didWarp ? [] : state.weaponProjectiles,
-    impacts: didWarp ? [] : state.weaponImpacts,
-    hostiles: sectorHostilesBeforeStep,
-    sector: currentBeamSector,
-    worldTime,
-    shipX: x,
-    shipY: y,
-    shipVx: vx,
-    shipVy: vy,
-    shipAngle: angle,
-    isDocked,
-    isDestroyed: false,
-    fireHeld: Boolean(input.weaponFireHeld) && !didWarp,
+  const harvestResult = stepHarvestingAndSalvage({
+    state,
     dt,
-    nextEventId: eventCounter,
-  });
-  eventCounter = weaponStep.nextEventId;
-  const weaponFireCounter =
-    (state.weaponFireCounter ?? 0) + weaponStep.firedCount;
-  const lastFiredWeaponKind =
-    weaponStep.firedCount > 0
-      ? activeSpec.weapon.kind
-      : (state.lastFiredWeaponKind ?? null);
-  const weaponImpactCounter =
-    (state.weaponImpactCounter ?? 0) + weaponStep.impactCount;
-  const weaponOverheatCounter =
-    (state.weaponOverheatCounter ?? 0) +
-    (weaponStep.overheatedTriggered ? 1 : 0);
-
-  // --- Frontier Hostiles AI, Combat Resolution, & Outpost Patrol Interception ---
-  const hostileStep = stepHostilesSimulation({
-    globalSeed: state.globalSeed,
-    sector: currentBeamSector,
-    hostiles: sectorHostilesBeforeStep,
-    projectiles: weaponStep.nextProjectiles,
-    impacts: weaponStep.nextImpacts,
-    particles,
-    hangarShips,
-    activeShipId: state.activeShipId,
-    activeCargoSlots: activeSpec.cargoSlots,
-    playerX: x,
-    playerY: y,
-    playerVx: vx,
-    playerVy: vy,
-    playerCollisionRadius: activeSpec.collisionRadius,
-    isDocked,
-    isDestroyed: false,
-    npcFactions: state.npcFactions,
-    playerSystemVessels: state.playerSystemVessels,
     worldTime,
-    dt,
-    nextEventId: eventCounter,
-  });
-  eventCounter = hostileStep.nextEventId;
-  hangarShips = hostileStep.nextHangarShips;
-  particles = hostileStep.nextParticles;
-  if (hostileStep.creditsEarned > 0) {
-    credits += hostileStep.creditsEarned;
-  }
-  for (let r = 0; r < hostileStep.pickupReadouts.length; r++) {
-    pushMiningPickup(hostileStep.pickupReadouts[r]);
-  }
-  const hostileAlertCounter =
-    (state.hostileAlertCounter ?? 0) + hostileStep.alertCount;
-  const hostileFireCounter =
-    (state.hostileFireCounter ?? 0) + hostileStep.hostileFireCount;
-  const hostileDestroyedCounter =
-    (state.hostileDestroyedCounter ?? 0) + hostileStep.destroyedCount;
-  const lastHostileDestroyedEvent =
-    hostileStep.lastDestroyedEvent ?? state.lastHostileDestroyedEvent ?? null;
-
-  // --- Hull & Shield Survivability, Environmental Hazards, & Shield Regeneration ---
-  const maxHull = activeSpec.maxHull;
-  const maxShield = activeSpec.maxShield;
-  let hull = Math.max(0, Math.min(maxHull, state.ship.hull));
-  let shield = Math.max(0, Math.min(maxShield, state.ship.shield));
-  let shieldRegenCooldown = Math.max(0, state.ship.shieldRegenCooldown - dt);
-  let impactDamageCooldown = Math.max(0, state.ship.impactDamageCooldown - dt);
-  let shieldHitFlash = Math.max(0, state.ship.shieldHitFlash - dt * 3.8);
-  let hullHitFlash = Math.max(0, state.ship.hullHitFlash - dt * 3.2);
-  let activeHazardCause: ShipDamageCause | null = null;
-  let shieldHitCounter = state.shieldHitCounter;
-  let hullHitCounter = state.hullHitCounter;
-  let shieldDepletedCounter = state.shieldDepletedCounter;
-  let fatalCause: ShipDamageCause | null = null;
-  let hullChanged = false;
-
-  const applyHazardStep = (
-    rawDamage: number,
-    cause: ShipDamageCause,
-    opts?: { shieldMultiplier?: number; hullMultiplier?: number; resetShieldCooldown?: boolean },
-    isDiscreteImpact = false,
-  ) => {
-    if (state.adminGodMode) return;
-    if (rawDamage <= 0 || hull <= 0) return;
-    const res = applyShipDamage(
-      hull,
-      shield,
-      activeSpec.shieldRegenDelay,
-      rawDamage,
-      opts,
-    );
-    if (res.shieldDamageDealt > 0) {
-      shieldHitFlash = Math.max(shieldHitFlash, isDiscreteImpact ? 0.95 : 0.6);
-      if (isDiscreteImpact || state.ship.shieldHitFlash < 0.2) {
-        shieldHitCounter += 1;
-      }
-    }
-    if (res.hullDamageDealt > 0) {
-      hullHitFlash = Math.max(hullHitFlash, isDiscreteImpact ? 1.0 : 0.72);
-      hullChanged = true;
-      cameraShake = Math.max(cameraShake, isDiscreteImpact ? 6.5 : 2.6);
-      if (isDiscreteImpact || state.ship.hullHitFlash < 0.2) {
-        hullHitCounter += 1;
-      }
-    }
-    if (res.shieldDepleted) {
-      shieldDepletedCounter += 1;
-      cameraShake = Math.max(cameraShake, 5.2);
-    }
-    if (res.shieldRegenCooldown > 0) {
-      shieldRegenCooldown = Math.max(shieldRegenCooldown, res.shieldRegenCooldown);
-    }
-    hull = res.hull;
-    shield = res.shield;
-    activeHazardCause = cause;
-    if (res.destroyed && !fatalCause) {
-      fatalCause = cause;
-    }
-  };
-
-  if (dt > 0) {
-    if (isDocked) {
-      // Docked at Home Outpost: immune to hazards & rapid shield capacitor recharge
-      shieldRegenCooldown = 0;
-      shield = Math.min(
-        maxShield,
-        shield + activeSpec.shieldRegenRate * DOCKED_SHIELD_RECHARGE_MULTIPLIER * dt,
-      );
-    } else if (exitDir === null) {
-      // 1. Asteroid impact damage (all impacts hurt; scales with relative impact velocity)
-      if (asteroidImpactedThisFrame && impactDamageCooldown <= 0) {
-        const impactDmg = computeAsteroidImpactDamage(maxAsteroidImpactSpeed);
-        applyHazardStep(impactDmg, 'ASTEROID_IMPACT', undefined, true);
-        impactDamageCooldown = ASTEROID_IMPACT_COOLDOWN_SECONDS;
-      }
-
-      // 2. Stellar Corona thermal damage (skimming too close to luminous stars)
-      if (thermalHeat > 0.42) {
-        const heatNorm = (thermalHeat - 0.42) / 0.58;
-        const coronaDmg = Math.pow(heatNorm, 1.45) * 42 * dt;
-        applyHazardStep(coronaDmg, 'SOLAR_CORONA');
-      }
-
-      // 3. Solar Flare / CME eruption damage
-      if (phenomenaState.flareShimmerIntensity > 0.16) {
-        const flareDmg = phenomenaState.flareShimmerIntensity * 34 * dt;
-        applyHazardStep(flareDmg, 'SOLAR_FLARE');
-      }
-
-      // 4. Magnetar & Ion Storm EM Surge (shreds shields & stalls regen; light hull bleed)
-      if (phenomenaState.emInterferenceIntensity > 0.22) {
-        const emDmg = phenomenaState.emInterferenceIntensity * 28 * dt;
-        applyHazardStep(emDmg, 'EM_STORM', {
-          shieldMultiplier: 1.75,
-          hullMultiplier: 0.16,
-          resetShieldCooldown: true,
-        });
-      }
-
-      // 5. Neutron Star relativistic pulsar beam sweep
-      if (beamSweepGlow > 0.14) {
-        const beamDmg = beamSweepGlow * 78 * dt;
-        applyHazardStep(beamDmg, 'PULSAR_BEAM');
-      }
-
-      // 6. Black Hole event horizon tidal crushing stress
-      if (blackHoleTidalStress > 0.05) {
-        const tidalDmg = blackHoleTidalStress * 68 * dt;
-        applyHazardStep(tidalDmg, 'BLACK_HOLE');
-      }
-
-      // 7. Derelict / Signal Cache volatile core or armed scuttle detonation
-      if (salvageBlastDamage > 0) {
-        applyHazardStep(salvageBlastDamage, 'DERELICT_DETONATION', undefined, true);
-      }
-
-      // 7b. Incoming hostile weapon hits
-      for (let hi = 0; hi < hostileStep.playerHits.length; hi++) {
-        const hit = hostileStep.playerHits[hi];
-        applyHazardStep(
-          hit.damage,
-          'HOSTILE_FIRE',
-          {
-            shieldMultiplier: hit.shieldMultiplier,
-            hullMultiplier: hit.hullMultiplier,
-          },
-          true,
-        );
-      }
-
-      // 8. Class II–III sector ambient environmental surge (radiation / EM / gravity)
-      const ambientHazard = evaluateAmbientSectorHazard(
-        currentBeamSector,
-        worldTime,
-      );
-      const surgeShelter =
-        ambientHazard.surgeActive || ambientHazard.surgeWarning
-          ? evaluateSurgeShelter(
-              currentBeamSector,
-              x,
-              y,
-              isDocked,
-              worldTime,
-              state.npcFactions,
-            )
-          : { sheltered: false, shelterName: null };
-      if (
-        ambientHazard.surgeActive &&
-        ambientHazard.damagePerSecond > 0 &&
-        !surgeShelter.sheltered
-      ) {
-        applyHazardStep(ambientHazard.damagePerSecond * dt, 'RADIATION_SURGE', {
-          shieldMultiplier: ambientHazard.shieldMultiplier,
-          hullMultiplier: ambientHazard.hullMultiplier,
-          resetShieldCooldown:
-            currentBeamSector.hazardProfile === 'EM_MAELSTROM',
-        });
-        if (currentBeamSector.hazardProfile === 'GRAVITY_WELL') {
-          const distCenter = Math.hypot(x, y);
-          if (distCenter > 220) {
-            const pull =
-              (currentBeamSector.hazardClass >= 3 ? 85 : 50) *
-              ambientHazard.surgeIntensity *
-              dt;
-            vx -= (x / distCenter) * pull;
-            vy -= (y / distCenter) * pull;
-          }
-        }
-      }
-
-      // Passive shield regeneration when out of danger
-      if (shieldRegenCooldown <= 0 && shield < maxShield && hull > 0) {
-        shield = Math.min(maxShield, shield + activeSpec.shieldRegenRate * dt);
-      }
-    }
-  }
-
-  const ambientHazardReadout = evaluateAmbientSectorHazard(
-    currentBeamSector,
-    worldTime,
-  );
-  const ambientSurgeWarning = !isDocked && ambientHazardReadout.surgeWarning;
-  const ambientSurgeActive = !isDocked && ambientHazardReadout.surgeActive;
-  const ambientShelterReadout =
-    ambientSurgeWarning || ambientSurgeActive
-      ? evaluateSurgeShelter(
-          currentBeamSector,
-          x,
-          y,
-          isDocked,
-          worldTime,
-          state.npcFactions,
-        )
-      : { sheltered: false, shelterName: null };
-  const ambientSurgeSheltered = ambientShelterReadout.sheltered;
-  const ambientSurgeShelterName = ambientShelterReadout.shelterName;
-
-  const freeTraders = tickFreeTraders(
-    state.freeTraders ?? [],
-    {
-      globalSeed: state.globalSeed,
-      galaxyConfig: state.galaxyConfig,
-      playerGridX: currentGridX,
-      playerGridY: currentGridY,
-      playerX: x,
-      playerY: y,
-      npcFactions: state.npcFactions,
-      sectors,
-    },
-    dt,
-  );
-
-  // Local autonomous system vessels (player-owned & NPC enclave traffic)
-  const resolvedPlayerOutpost = resolveActiveSectorOutpost(
-    currentBeamSector,
-    state.homeBase,
-    state.claimedTerritories,
-  );
-  const playerSystemAnchor = resolvedPlayerOutpost
-    ? getResolvedOutpostPosition(resolvedPlayerOutpost, worldTime)
-    : { x: 0, y: 1200 };
-
-  const playerFleetTick = tickLocalSystemVessels(
-    state.playerSystemVessels ?? [],
-    currentBeamSector,
-    playerSystemAnchor,
-    worldTime,
-    state.globalSeed,
-    dt,
-    sectors,
-  );
-  let outpostWarehouse = state.outpostWarehouse;
-  if (playerFleetTick.warehouseAdditions.length > 0) {
-    outpostWarehouse = applyWarehouseAdditions(
-      outpostWarehouse,
-      playerFleetTick.warehouseAdditions,
-    );
-  }
-  if (playerFleetTick.creditsEarned > 0) {
-    credits += playerFleetTick.creditsEarned;
-  }
-
-  const sectorNpcOwner = getNpcFactionClaimAt(
-    state.npcFactions,
+    exitDir,
     currentGridX,
     currentGridY,
-  );
-  let ambientNpcVessels = state.ambientNpcVessels ?? [];
-  if (didWarp) {
-    ambientNpcVessels = sectorNpcOwner
-      ? createAmbientNpcVesselsForSector(
-          sectorNpcOwner,
-          currentBeamSector,
-          worldTime,
-        )
-      : [];
-  } else if (sectorNpcOwner && ambientNpcVessels.length === 0) {
-    ambientNpcVessels = createAmbientNpcVesselsForSector(
-      sectorNpcOwner,
-      currentBeamSector,
-      worldTime,
-    );
-  } else if (!sectorNpcOwner && ambientNpcVessels.length > 0) {
-    ambientNpcVessels = [];
-  }
-
-  if (sectorNpcOwner && ambientNpcVessels.length > 0) {
-    const npcAnchor =
-      sectorNpcOwner.capitalQ === currentGridX &&
-      sectorNpcOwner.capitalR === currentGridY
-        ? getNpcOutpostPosition(sectorNpcOwner, currentBeamSector, worldTime)
-        : { x: 0, y: 0 };
-    ambientNpcVessels = tickLocalSystemVessels(
-      ambientNpcVessels,
-      currentBeamSector,
-      npcAnchor,
-      worldTime,
-      state.globalSeed,
-      dt,
-    ).vessels;
-  }
-
-  const stationMods = getStationModifiers(state);
-
-  // Passive docked hull regeneration from Repair & Upgrade Bay Mk II–III / Power Core
-  if (
-    isDocked &&
-    stationMods.dockedHullRegenPerSec > 0 &&
-    hull > 0 &&
-    hull < maxHull &&
-    dt > 0
-  ) {
-    hull = Math.min(maxHull, hull + stationMods.dockedHullRegenPerSec * dt);
-    hullChanged = true;
-  }
-
-  // Persist live hull integrity back onto the active OwnedShip in the hangar roster
-  if (hullChanged) {
-    hangarShips = hangarShips.map((s) =>
-      s.id === state.activeShipId ? { ...s, currentHull: hull } : s,
-    );
-  }
-
-  // Advance active timed Refinery & Processing jobs at the Home Outpost (boosted by Logbook milestones & Refinery Mk/Power)
-  const refineryTick = tickRefineryJobs(
-    state.refineryJobs,
-    outpostWarehouse,
-    dt,
-    {
-      speedMultiplier:
-        milestoneBonuses.refinerySpeedMultiplier *
-        stationMods.refinerySpeedMultiplier,
-      bonusOutputChance: stationMods.refineryBonusOutputChance,
-      bonusSeedCounter: state.refineryCompletedCounter + eventCounter,
-    },
-  );
-  const refineryCompletedCounter =
-    state.refineryCompletedCounter + refineryTick.completedBatchesCount;
-
-  // Advance active timed Shipyard drydock construction jobs
-  const shipyardTick = tickShipyardJobs(
-    state.shipyardJobs,
+    currentBeamSector,
+    activeSpec,
+    activeWaypoint,
+    isDocked,
+    cruiseActive,
+    miningBeamHeld: Boolean(input.miningBeamHeld),
+    x,
+    y,
+    vx,
+    vy,
+    speed,
+    angle,
+    orbitSyncPlanetId,
+    discovery,
+    ecology,
+    phenomenaState,
     hangarShips,
+    particles,
+    activeContracts,
+    lastContractEvent,
+    salvageLeads,
+    lastSalvageLeadEvent,
+    galacticRoute,
     eventCounter,
-    dt,
-    stationMods.shipyardSpeedMultiplier,
-  );
-  hangarShips = shipyardTick.nextHangarShips;
-  eventCounter = shipyardTick.nextEventCounter;
-  const shipyardCompletedCounter =
-    state.shipyardCompletedCounter + shipyardTick.completedCount;
-  const lastShipyardCompletedEvent =
-    shipyardTick.lastCompletedEvent ?? state.lastShipyardCompletedEvent;
+    cameraShake,
+    extractionMilestoneMultiplier: milestoneBonuses.extractionSpeedMultiplier,
+    salvageMilestoneMultiplier: milestoneBonuses.salvageSpeedMultiplier,
+  });
+  vx = harvestResult.vx;
+  vy = harvestResult.vy;
+  speed = harvestResult.speed;
+  cameraShake = harvestResult.cameraShake;
+  eventCounter = harvestResult.eventCounter;
+  hangarShips = harvestResult.hangarShips;
+  particles = harvestResult.particles;
+  ecology = harvestResult.ecology;
+  activeContracts = harvestResult.activeContracts;
+  lastContractEvent = harvestResult.lastContractEvent;
+  salvageLeads = harvestResult.salvageLeads;
+  lastSalvageLeadEvent = harvestResult.lastSalvageLeadEvent;
+  galacticRoute = harvestResult.galacticRoute;
+  const {
+    asteroidNodes,
+    lastMiningHarvestEvent,
+    miningNodeDepletedCounter,
+    miningCargoFullCounter,
+    miningCycleCounter,
+    nextMiningBeam,
+    nextScoop,
+    salvageStates,
+    activeSalvageFuses,
+    salvageBlastEffects,
+    lastSalvageEvent,
+    lastSalvageDetonationEvent,
+    salvageFuseAlarmCounter,
+    salvageBlastDamage,
+  } = harvestResult;
+  let { miningPickups } = harvestResult;
 
-  // Advance active timed Station Deck construction & Mk I–III upgrade jobs
-  const stationBuildTick = tickStationBuildJobs(
-    state.stationBuildJobs,
-    state.stationDecks,
-    eventCounter,
+  const combatResult = stepCombatAndSurvivability({
+    state,
     dt,
-  );
-  eventCounter = stationBuildTick.nextEventCounter;
-  const stationBuildCompletedCounter =
-    state.stationBuildCompletedCounter + stationBuildTick.completedCount;
-  const lastStationBuildCompletedEvent =
-    stationBuildTick.lastCompletedEvent ?? state.lastStationBuildCompletedEvent;
+    worldTime,
+    didWarp,
+    exitDir,
+    currentBeamSector,
+    activeSpec,
+    salvageStates,
+    isDocked,
+    weaponFireHeld: Boolean(input.weaponFireHeld),
+    x,
+    y,
+    vx,
+    vy,
+    angle,
+    particles,
+    hangarShips,
+    credits,
+    eventCounter,
+    cameraShake,
+    asteroidImpactedThisFrame,
+    maxAsteroidImpactSpeed,
+    thermalHeat,
+    flareShimmerIntensity: phenomenaState.flareShimmerIntensity,
+    emInterferenceIntensity: phenomenaState.emInterferenceIntensity,
+    beamSweepGlow,
+    blackHoleTidalStress,
+    salvageBlastDamage,
+  });
+  vx = combatResult.vx;
+  vy = combatResult.vy;
+  eventCounter = combatResult.eventCounter;
+  hangarShips = combatResult.hangarShips;
+  particles = combatResult.particles;
+  credits = combatResult.credits;
+  cameraShake = combatResult.cameraShake;
+  for (let r = 0; r < combatResult.pickupReadouts.length; r++) {
+    const addedPickup = appendMiningPickup(
+      miningPickups,
+      eventCounter,
+      combatResult.pickupReadouts[r],
+    );
+    miningPickups = addedPickup.miningPickups;
+    eventCounter = addedPickup.eventCounter;
+  }
+  const {
+    weaponFireCounter,
+    lastFiredWeaponKind,
+    weaponImpactCounter,
+    weaponOverheatCounter,
+    hostileAlertCounter,
+    hostileFireCounter,
+    hostileDestroyedCounter,
+    lastHostileDestroyedEvent,
+    maxHull,
+    maxShield,
+    shield,
+    shieldRegenCooldown,
+    impactDamageCooldown,
+    shieldHitFlash,
+    hullHitFlash,
+    activeHazardCause,
+    shieldHitCounter,
+    hullHitCounter,
+    shieldDepletedCounter,
+    fatalCause,
+    ambientSurgeWarning,
+    ambientSurgeActive,
+    ambientSurgeSheltered,
+    ambientSurgeShelterName,
+  } = combatResult;
+  let { hull, hullChanged } = combatResult;
+
+  const stationFleetResult = stepStationAndFleet({
+    state,
+    dt,
+    worldTime,
+    didWarp,
+    currentGridX,
+    currentGridY,
+    x,
+    y,
+    isDocked,
+    currentBeamSector,
+    sectors,
+    hangarShips,
+    credits,
+    eventCounter,
+    hull,
+    maxHull,
+    hullChanged,
+    refinerySpeedMilestoneMultiplier: milestoneBonuses.refinerySpeedMultiplier,
+  });
+  hangarShips = stationFleetResult.hangarShips;
+  credits = stationFleetResult.credits;
+  hull = stationFleetResult.hull;
+  eventCounter = stationFleetResult.eventCounter;
+  const {
+    freeTraders,
+    playerSystemVessels,
+    ambientNpcVessels,
+    outpostWarehouse,
+    refineryJobs,
+    refineryCompletedCounter,
+    shipyardJobs,
+    shipyardCompletedCounter,
+    lastShipyardCompletedEvent,
+    stationDecks,
+    stationBuildJobs,
+    stationBuildCompletedCounter,
+    lastStationBuildCompletedEvent,
+  } = stationFleetResult;
 
   const stepped: UniverseState = {
     ...state,
@@ -2872,19 +1716,19 @@ export function updateSimulation(
     currentGridX,
     currentGridY,
     hangarShips,
-    outpostWarehouse: refineryTick.nextWarehouse,
+    outpostWarehouse,
     credits,
     activeContracts,
     lastContractEvent,
     salvageLeads,
     lastSalvageLeadEvent,
-    refineryJobs: refineryTick.nextJobs,
+    refineryJobs,
     refineryCompletedCounter,
-    shipyardJobs: shipyardTick.nextJobs,
+    shipyardJobs,
     shipyardCompletedCounter,
     lastShipyardCompletedEvent,
-    stationDecks: stationBuildTick.nextDecks,
-    stationBuildJobs: stationBuildTick.nextJobs,
+    stationDecks,
+    stationBuildJobs,
     stationBuildCompletedCounter,
     lastStationBuildCompletedEvent,
     activeWaypoint,
@@ -2908,9 +1752,9 @@ export function updateSimulation(
     ecology,
     freeTraders,
     npcFactions: state.npcFactions ?? [],
-    playerSystemVessels: playerFleetTick.vessels,
+    playerSystemVessels,
     ambientNpcVessels,
-    hostiles: hostileStep.nextHostiles,
+    hostiles: combatResult.hostiles,
     hostileAlertCounter,
     hostileFireCounter,
     hostileDestroyedCounter,
@@ -2939,8 +1783,8 @@ export function updateSimulation(
     miningNodeDepletedCounter,
     miningCargoFullCounter,
     miningCycleCounter,
-    weaponProjectiles: hostileStep.nextProjectiles,
-    weaponImpacts: hostileStep.nextImpacts,
+    weaponProjectiles: combatResult.weaponProjectiles,
+    weaponImpacts: combatResult.weaponImpacts,
     weaponFireCounter,
     lastFiredWeaponKind,
     weaponImpactCounter,
@@ -2980,8 +1824,8 @@ export function updateSimulation(
       isDestroyed: false,
       respawnTimer: 0,
       miningBeam: nextMiningBeam,
-      scoop: scoopResult.scoop,
-      weapons: weaponStep.nextRuntime,
+      scoop: nextScoop,
+      weapons: combatResult.weaponsRuntime,
     },
   };
 

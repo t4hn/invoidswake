@@ -80,6 +80,7 @@ export type ShipHullType =
   | 'MERIDIAN_CORVETTE'
   | 'AEGIS_CARTOGRAPHER'
   | 'TITAN_HAULER'
+  | 'SOLARIS_FRIGATE'
   | 'HEAVY_CRUISER';
 
 export type ShipLiveryId =

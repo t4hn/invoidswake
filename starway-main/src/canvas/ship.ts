@@ -57,6 +57,11 @@ const HULL_NAV_STROBES: Readonly<Record<ShipHullType, NavStrobeLayout>> = {
     starboard: { x: 34.0, y: 18.5 },
     stern: { x: -51.0, y: 0 },
   },
+  SOLARIS_FRIGATE: {
+    port: { x: -8.0, y: -21.5 },
+    starboard: { x: -8.0, y: 21.5 },
+    stern: { x: -31.5, y: 0 },
+  },
   HEAVY_CRUISER: {
     port: { x: 1.5, y: -24.8 },
     starboard: { x: 1.5, y: 24.8 },

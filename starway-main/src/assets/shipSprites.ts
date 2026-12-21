@@ -3,6 +3,7 @@ import atlasFreighterSrc from './atlas-freighter.webp';
 import heavyCruiserSrc from './heavy-cruiser.webp';
 import heliosSurveyorSrc from './helios-surveyor.webp';
 import meridianCorvetteSrc from './meridian-corvette.webp';
+import solarisFrigateSrc from './solaris-frigate.webp';
 import titanHaulerSrc from './titan-hauler.webp';
 import vanguardDartSrc from './vanguard-dart.webp';
 import { ShipHullType, ShipLiveryId } from '../types/universe';
@@ -32,6 +33,7 @@ export const SHIP_SPRITE_SOURCES: Readonly<Record<ShipHullType, string>> = {
   MERIDIAN_CORVETTE: meridianCorvetteSrc,
   AEGIS_CARTOGRAPHER: aegisCartographerSrc,
   TITAN_HAULER: titanHaulerSrc,
+  SOLARIS_FRIGATE: solarisFrigateSrc,
   HEAVY_CRUISER: heavyCruiserSrc,
 };
 
@@ -46,6 +48,7 @@ export const SHIP_SPRITE_DRAW_WIDTH: Readonly<Record<ShipHullType, number>> = {
   MERIDIAN_CORVETTE: 38,
   AEGIS_CARTOGRAPHER: 56,
   TITAN_HAULER: 46,
+  SOLARIS_FRIGATE: 45,
   HEAVY_CRUISER: 52,
 };
 
@@ -491,6 +494,7 @@ export function preloadAllShipSprites(): void {
     'MERIDIAN_CORVETTE',
     'AEGIS_CARTOGRAPHER',
     'TITAN_HAULER',
+    'SOLARIS_FRIGATE',
     'HEAVY_CRUISER',
   ];
   for (const hull of hulls) {

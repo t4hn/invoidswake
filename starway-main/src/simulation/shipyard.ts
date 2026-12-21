@@ -145,6 +145,42 @@ export const SHIPYARD_BLUEPRINTS: readonly ShipBlueprintSpec[] = [
       'Massive elongated multi-crew bulk freighter with a 10-container twin spine, aft bridge tower, 24 cargo slots, and peak strip-mining throughput.',
     traitBadge: '24 Cargo Slots · +25% Mining Speed',
   },
+  {
+    hullType: 'SOLARIS_FRIGATE',
+    tier: 'LATE',
+    tierLabel: 'Tier III · Strike Frigate',
+    buildDurationSeconds: 70,
+    costs: [
+      { itemId: 'structural_plating', quantity: 14 },
+      { itemId: 'reinforced_alloy', quantity: 14 },
+      { itemId: 'conduit_coil', quantity: 8 },
+      { itemId: 'avionics_core', quantity: 6 },
+      { itemId: 'flux_cell', quantity: 6 },
+      { itemId: 'quantum_matrix', quantity: 3 },
+    ],
+    summary:
+      'Armored twin-sponson strike frigate engineered for frontier combat superiority, heavy gimbaled strike cannons, and rapid shield recovery.',
+    traitBadge: 'Heavy Firepower · 480 Shields',
+  },
+  {
+    hullType: 'HEAVY_CRUISER',
+    tier: 'LATE',
+    tierLabel: 'Tier IV · Endgame Flagship',
+    buildDurationSeconds: 180,
+    costs: [
+      { itemId: 'structural_plating', quantity: 45 },
+      { itemId: 'reinforced_alloy', quantity: 40 },
+      { itemId: 'conduit_coil', quantity: 30 },
+      { itemId: 'avionics_core', quantity: 24 },
+      { itemId: 'cryo_coolant', quantity: 24 },
+      { itemId: 'flux_cell', quantity: 22 },
+      { itemId: 'bio_catalyst', quantity: 14 },
+      { itemId: 'quantum_matrix', quantity: 16 },
+    ],
+    summary:
+      'Apex obsidian-armored heavy cruiser with 2,500 Hull/Shield reserves, 3,200 u/s Cruise drive, triple heavy plasma array, and 24 cargo slots.',
+    traitBadge: 'Apex Flagship · 2,500 Hull & Shields',
+  },
 ];
 
 const BLUEPRINT_BY_HULL: Readonly<

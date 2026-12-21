@@ -13,6 +13,7 @@ export const SHIP_HULL_ORDER: readonly ShipHullType[] = [
   'MERIDIAN_CORVETTE',
   'AEGIS_CARTOGRAPHER',
   'TITAN_HAULER',
+  'SOLARIS_FRIGATE',
   'HEAVY_CRUISER',
 ];
 
@@ -417,6 +418,70 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
       firepower: 74,
     },
   },
+  SOLARIS_FRIGATE: {
+    hullType: 'SOLARIS_FRIGATE',
+    modelName: 'Solaris Strike Frigate',
+    roleLabel: 'Tier III · Strike Frigate',
+    tagline:
+      'Armored twin-sponson combat frigate built for high-intensity sector defense, heavy forward firepower, and resilient shields.',
+    defaultName: 'Solaris Frigate',
+    accentColor: '#F97316',
+    secondaryAccent: '#FB7185',
+    plumeStyle: 'BALANCED_DUAL',
+    maneuverMaxSpeed: 520,
+    cruiseMaxSpeed: 1860,
+    maneuverAccel: 1020,
+    cruiseAccel: 2240,
+    maneuverTurnSpeed: 9.8,
+    cruiseTurnSpeed: 7.2,
+    maneuverDamping: 1.45,
+    cruiseDamping: 0.78,
+    maneuverCoastDrag: 1.8,
+    cruiseCoastDrag: 0.88,
+    collisionRadius: 21,
+    radarRangeMultiplier: 1.25,
+    sightingRangeMultiplier: 1.25,
+    cargoSlots: 10,
+    maxHull: 460,
+    maxShield: 480,
+    hazardRating: 2,
+    shieldRegenRate: 30,
+    shieldRegenDelay: 3.0,
+    thrusterPorts: [
+      { x: -30.5, y: -6.8, widthScale: 0.92, lengthScale: 1.18 },
+      { x: -30.5, y: 6.8, widthScale: 0.92, lengthScale: 1.18 },
+    ],
+    weapon: {
+      kind: 'TWIN_AUTOCANNON',
+      name: 'Quad Heavy Strike Cannons',
+      shortLabel: 'Strike Cannon',
+      mountMode: 'FORWARD_GIMBAL',
+      damagePerShot: 24,
+      fireRatePerSec: 4.5,
+      projectileSpeed: 1620,
+      projectileRange: 1220,
+      heatPerShot: 0.058,
+      coolRatePerSec: 0.44,
+      shieldMultiplier: 1.15,
+      hullMultiplier: 1.2,
+      accentColor: '#F97316',
+      coreColor: '#FFEDD5',
+      boltLength: 26,
+      boltWidth: 3.1,
+      hardpoints: [
+        { x: 20, y: -10.5 },
+        { x: 20, y: 10.5 },
+      ],
+    },
+    statRatings: {
+      maneuverability: 78,
+      cruiseSpeed: 82,
+      sensorRange: 74,
+      cargoCapacity: 52,
+      durability: 84,
+      firepower: 92,
+    },
+  },
   HEAVY_CRUISER: {
     hullType: 'HEAVY_CRUISER',
     modelName: 'Valkyrie Heavy Cruiser',
@@ -494,6 +559,7 @@ export function isValidShipHullType(value: unknown): value is ShipHullType {
     value === 'MERIDIAN_CORVETTE' ||
     value === 'AEGIS_CARTOGRAPHER' ||
     value === 'TITAN_HAULER' ||
+    value === 'SOLARIS_FRIGATE' ||
     value === 'HEAVY_CRUISER'
   );
 }
@@ -523,6 +589,8 @@ export function getDefaultShipIdForHull(hullType: ShipHullType): string {
       return 'ship-aegis-cartographer';
     case 'TITAN_HAULER':
       return 'ship-titan-hauler';
+    case 'SOLARIS_FRIGATE':
+      return 'ship-solaris-frigate';
     case 'HEAVY_CRUISER':
       return 'ship-heavy-cruiser';
   }

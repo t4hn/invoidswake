@@ -134,6 +134,8 @@ describe('Earned Ship Progression, Timed Shipyard Construction & Atlas Freighter
       'MERIDIAN_CORVETTE',
       'AEGIS_CARTOGRAPHER',
       'TITAN_HAULER',
+      'SOLARIS_FRIGATE',
+      'HEAVY_CRUISER',
     ]);
     expect(canQueueShipConstruction(base, 'VANGUARD_DART')).toBe(false);
     expect(countBuildableShipBlueprints(base)).toBe(0);

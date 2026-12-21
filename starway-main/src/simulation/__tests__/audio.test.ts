@@ -811,4 +811,201 @@ describe('Adaptive Ambient Soundscape & Engine Audio', () => {
       engine.stopContinuousAudio(true);
     });
   });
+
+  describe('SpaceAudioEngine — Overhauled Multi-Layered SFX & Bus', () => {
+    class FullDspMockAudioContext extends MockAudioContext {
+      compressors: Array<MockAudioNode & {
+        threshold: MockAudioParam;
+        knee: MockAudioParam;
+        ratio: MockAudioParam;
+        attack: MockAudioParam;
+        release: MockAudioParam;
+      }> = [];
+      convolvers: Array<MockAudioNode & { buffer: AudioBuffer | null }> = [];
+      waveShapers: Array<MockAudioNode & { curve: Float32Array | null; oversample: OverSampleType }> = [];
+
+      createDynamicsCompressor() {
+        const node = Object.assign(new MockAudioNode(), {
+          threshold: new MockAudioParam(),
+          knee: new MockAudioParam(),
+          ratio: new MockAudioParam(),
+          attack: new MockAudioParam(),
+          release: new MockAudioParam(),
+        });
+        this.compressors.push(node);
+        return node;
+      }
+
+      createConvolver() {
+        const node = Object.assign(new MockAudioNode(), {
+          buffer: null as AudioBuffer | null,
+        });
+        this.convolvers.push(node);
+        return node;
+      }
+
+      createWaveShaper() {
+        const node = Object.assign(new MockAudioNode(), {
+          curve: null as Float32Array | null,
+          oversample: 'none' as OverSampleType,
+        });
+        this.waveShapers.push(node);
+        return node;
+      }
+    }
+
+    it('lazily initializes master limiter, space reverb convolver, and soft-clipper on first SFX and plays every cue cleanly', () => {
+      const contexts: FullDspMockAudioContext[] = [];
+      class InstalledFullCtx extends FullDspMockAudioContext {
+        constructor() {
+          super();
+          contexts.push(this);
+        }
+      }
+      globalThis.window = {
+        AudioContext: InstalledFullCtx,
+      } as unknown as Window & typeof globalThis;
+
+      const engine = new SpaceAudioEngine();
+      engine.unlock();
+      const ctx = contexts[0];
+
+      // SFX bus must not be eagerly built on unlock alone
+      expect(ctx.compressors.length).toBe(0);
+      expect(ctx.convolvers.length).toBe(0);
+      expect(ctx.waveShapers.length).toBe(0);
+
+      // First SFX builds the shared bus once with finite stereo reverb IR & soft-clip curve
+      engine.playShipDestroyed();
+      expect(ctx.compressors.length).toBe(1);
+      expect(ctx.convolvers.length).toBe(1);
+      expect(ctx.waveShapers.length).toBe(1);
+      expect(ctx.convolvers[0].buffer).not.toBeNull();
+      expect(ctx.waveShapers[0].curve).not.toBeNull();
+      // Multi-layered explosion uses both tones and noise bursts
+      expect(ctx.oscillators.length).toBeGreaterThanOrEqual(2);
+      expect(ctx.bufferSources.length).toBeGreaterThanOrEqual(4);
+
+      // Exercise every SFX cue across the engine without throwing
+      ctx.currentTime += 1.0;
+      engine.playLaunch();
+      engine.playCruiseToggle(true);
+      engine.playCruiseToggle(false);
+      engine.playSectorWarp(true);
+      engine.playSectorWarp(false);
+      engine.playBoundaryBounce();
+      engine.playWarpInterlock();
+      engine.playAsteroidBump();
+      engine.playBioSighting();
+      engine.playBioShockwave();
+      engine.playPhenomenonSighting();
+      engine.playEmPulse();
+      engine.playDocking(true);
+      engine.playDocking(false);
+      engine.playSensorPulse();
+      engine.playScanLock(true);
+      engine.playScanLock(false);
+      engine.playCargoTransfer();
+      engine.playCargoJettison();
+      engine.playMiningHarvest();
+      engine.playAsteroidDepleted();
+      engine.playCargoHoldFull();
+      engine.playShieldHit();
+      engine.playHullHit();
+      engine.playShieldDepleted();
+      engine.playRepairComplete();
+      engine.playMilestoneChime();
+      engine.playRouteArrival();
+      engine.playSalvageRecovered();
+      engine.playSalvageFuseAlarm();
+      engine.playDerelictDetonation();
+      engine.playWeaponFire('PULSE_LASER');
+      engine.playWeaponFire('TWIN_AUTOCANNON');
+      engine.playWeaponFire('POINT_DEFENSE_TURRET');
+      engine.playWeaponFire('HEAVY_PLASMA_ARRAY');
+      engine.playWeaponImpact();
+      engine.playWeaponOverheat();
+      engine.playHostileAlert();
+      engine.playHostileFire();
+      engine.playHostileDestroyed();
+      engine.playUiTick();
+
+      // Shared SFX bus nodes are reused (never duplicated per cue)
+      expect(ctx.compressors.length).toBe(1);
+      expect(ctx.convolvers.length).toBe(1);
+      expect(ctx.waveShapers.length).toBe(1);
+    });
+
+    it('throttles rapid repeated high-frequency cues and supports minimal AudioContext fallback', () => {
+      const contexts: MockAudioContext[] = [];
+      class MinimalCtx extends MockAudioContext {
+        constructor() {
+          super();
+          // @ts-expect-error simulating minimal AudioContext without StereoPannerNode
+          this.createStereoPanner = undefined;
+          contexts.push(this);
+        }
+      }
+      globalThis.window = {
+        AudioContext: MinimalCtx,
+      } as unknown as Window & typeof globalThis;
+
+      const engine = new SpaceAudioEngine();
+      engine.playUiTick();
+      const ctx = contexts[0];
+      const oscAfterFirst = ctx.oscillators.length;
+      const noiseAfterFirst = ctx.bufferSources.length;
+
+      // Immediate second call within 25ms throttle window is ignored
+      ctx.currentTime += 0.01;
+      engine.playUiTick();
+      expect(ctx.oscillators.length).toBe(oscAfterFirst);
+      expect(ctx.bufferSources.length).toBe(noiseAfterFirst);
+
+      // Once throttle window elapses, next tick fires normally
+      ctx.currentTime += 0.05;
+      engine.playUiTick();
+      expect(ctx.oscillators.length).toBeGreaterThan(oscAfterFirst);
+      expect(ctx.bufferSources.length).toBeGreaterThan(noiseAfterFirst);
+    });
+
+    it('modulates and cleanly tears down the upgraded mining beam with impact crackle', () => {
+      const contexts: MockAudioContext[] = [];
+      class InstalledCtx extends MockAudioContext {
+        constructor() {
+          super();
+          contexts.push(this);
+        }
+      }
+      globalThis.window = {
+        AudioContext: InstalledCtx,
+      } as unknown as Window & typeof globalThis;
+
+      const engine = new SpaceAudioEngine();
+      engine.setMiningBeamAudio(true, false);
+      const ctx = contexts[0];
+
+      // Base + harmonic + flutter LFO oscillators, plus crackle noise buffer source
+      expect(ctx.oscillators.length).toBe(3);
+      expect(ctx.bufferSources.length).toBe(1);
+
+      // Switching to surface impact modulates filter, flutter depth, and crackle gain
+      engine.setMiningBeamAudio(true, true);
+      const crackleGainNode = ctx.gains[ctx.gains.length - 1];
+      expect(crackleGainNode.gain.setTargetCalls.length).toBeGreaterThan(0);
+      expect(
+        crackleGainNode.gain.setTargetCalls[crackleGainNode.gain.setTargetCalls.length - 1]
+          .value,
+      ).toBeGreaterThan(0.01);
+
+      // Deactivating stops all beam oscillators and crackle noise source
+      engine.setMiningBeamAudio(false, false);
+      for (const osc of ctx.oscillators) {
+        expect(osc.stopped).toBe(true);
+      }
+      for (const src of ctx.bufferSources) {
+        expect(src.stopped).toBe(true);
+      }
+    });
+  });
 });

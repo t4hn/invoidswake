@@ -284,6 +284,7 @@ export function useAudioSync({
         routeArrivalEvt.id !== cursors.routeArrivalId
       ) {
         cursors.routeArrivalId = routeArrivalEvt.id;
+        spaceAudio.playRouteArrival();
         setCockpit(buildCockpitSnapshot(nextState));
         setOverlaySnapshot(nextState);
         scheduleAutoSave(nextState);
@@ -302,7 +303,7 @@ export function useAudioSync({
       if (contractEvt && contractEvt.id !== cursors.contractEventId) {
         cursors.contractEventId = contractEvt.id;
         if (contractEvt.kind === 'COMPLETED') {
-          spaceAudio.playRepairComplete();
+          spaceAudio.playMilestoneChime();
           setCockpit(buildCockpitSnapshot(nextState));
           setOverlaySnapshot(nextState);
           scheduleAutoSave(nextState);
@@ -338,7 +339,7 @@ export function useAudioSync({
             4200,
           );
         } else {
-          spaceAudio.playRepairComplete();
+          spaceAudio.playMilestoneChime();
           showToast(
             {
               title: `LEAD SECTOR REACHED · +${formatCredits(leadEvt.bonusCredits ?? 0)}`,
@@ -354,7 +355,7 @@ export function useAudioSync({
       const milestoneEvt = nextState.lastLogbookMilestoneEvent;
       if (milestoneEvt && milestoneEvt.id !== cursors.logbookMilestoneEventId) {
         cursors.logbookMilestoneEventId = milestoneEvt.id;
-        spaceAudio.playRepairComplete();
+        spaceAudio.playMilestoneChime();
         setCockpit(buildCockpitSnapshot(nextState));
         setOverlaySnapshot(nextState);
         scheduleAutoSave(nextState);
@@ -371,7 +372,7 @@ export function useAudioSync({
       // Shipyard vessel construction completion audio, auto-save, feedback & toast
       if (nextState.shipyardCompletedCounter !== cursors.shipyardCompleted) {
         cursors.shipyardCompleted = nextState.shipyardCompletedCounter;
-        spaceAudio.playRepairComplete();
+        spaceAudio.playMilestoneChime();
         scheduleAutoSave(nextState);
         const completedEvt = nextState.lastShipyardCompletedEvent;
         const completedName = completedEvt?.shipName ?? 'New Vessel';
@@ -397,7 +398,7 @@ export function useAudioSync({
         nextState.stationBuildCompletedCounter !== cursors.stationBuildCompleted
       ) {
         cursors.stationBuildCompleted = nextState.stationBuildCompletedCounter;
-        spaceAudio.playRepairComplete();
+        spaceAudio.playMilestoneChime();
         scheduleAutoSave(nextState);
         const evt = nextState.lastStationBuildCompletedEvent;
         const deckName = evt
@@ -655,7 +656,7 @@ export function useAudioSync({
       const interlockEvt = nextState.lastWarpInterlockEvent;
       if (interlockEvt && interlockEvt.id !== cursors.warpInterlockEventId) {
         cursors.warpInterlockEventId = interlockEvt.id;
-        spaceAudio.playBoundaryBounce();
+        spaceAudio.playWarpInterlock();
         showToast(
           {
             title: `WARP INTERLOCK · ${formatHazardClassLabel(interlockEvt.requiredClass).toUpperCase()}`,

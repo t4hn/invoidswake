@@ -9,6 +9,10 @@ import {
 } from '../types/universe';
 import { SeededRng } from '../simulation/prng';
 import { getPhenomenonPosition } from '../simulation/worldGen';
+import {
+  getCometSprite,
+  preloadAllCometSprites,
+} from '../assets/cometSprites';
 
 interface CachedPlanetesimal {
   orbitRadius: number;
@@ -694,12 +698,36 @@ export function drawEccentricComets(
     ctx.arc(0, 0, comaR, 0, Math.PI * 2);
     ctx.fill();
 
-    // 4. Frosted Icy Nucleus
+    // 4. Frosted Icy Nucleus (Nano Banana top-down sprite with crisp vector fallback)
+    preloadAllCometSprites();
     ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = '#E0F2FE';
-    ctx.beginPath();
-    ctx.arc(0, 0, Math.max(r * 0.78, 3.2 / zoom), 0, Math.PI * 2);
-    ctx.fill();
+    const nucleusSprite = getCometSprite(data.seed);
+    if (nucleusSprite) {
+      const spanPx = Math.max(r * 2.4, 7.5 / zoom);
+      const drawW =
+        nucleusSprite.aspectRatio >= 1
+          ? spanPx
+          : spanPx * nucleusSprite.aspectRatio;
+      const drawH =
+        nucleusSprite.aspectRatio >= 1
+          ? spanPx * nucleusSprite.heightToWidth
+          : spanPx;
+      ctx.save();
+      ctx.rotate(data.seed * 0.017 + worldTime * 0.24);
+      ctx.drawImage(
+        nucleusSprite.canvas,
+        -drawW * 0.5,
+        -drawH * 0.5,
+        drawW,
+        drawH,
+      );
+      ctx.restore();
+    } else {
+      ctx.fillStyle = '#E0F2FE';
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(r * 0.78, 3.2 / zoom), 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Label
     if (showLabels) {

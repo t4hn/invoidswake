@@ -22,11 +22,13 @@ import {
   formatBioSpeciesName,
   formatPhenomenonKindName,
   getAsteroidTransform,
+  getCometClusterMotion,
   getMoonPosition,
   getOutpostPosition,
   getPhenomenonAccentColor,
   getPhenomenonPosition,
   getPlanetPosition,
+  getPoiPosition,
   getSectorOutpost,
   getStarPosition,
   resolveWaypointTarget,
@@ -457,8 +459,9 @@ export function renderSystemMapFrame({
 
           // Deep-Space Natural & Salvage POIs
           for (const poi of curSector.pois) {
-            const px = toScreenX(poi.x);
-            const py = toScreenY(poi.y);
+            const poiPos = getPoiPosition(poi, state.worldTime);
+            const px = toScreenX(poiPos.x);
+            const py = toScreenY(poiPos.y);
             const salvagePoi = isSalvagePoiKind(poi.kind);
             const salvageStatus = salvagePoi
               ? getSalvagePoiStatus(state.salvageStates, curSector.key, poi.id)
@@ -467,6 +470,47 @@ export function renderSystemMapFrame({
             const isWp =
               state.activeWaypoint?.targetKind === 'POI' &&
               state.activeWaypoint.targetId === poi.id;
+
+            if (poi.kind === 'COMET_CLUSTER') {
+              const motion = getCometClusterMotion(poi, state.worldTime);
+              const trailLen = Math.max(18, Math.min(44, pr * 3.4));
+              const cosH = Math.cos(motion.heading);
+              const sinH = Math.sin(motion.heading);
+              const tx = px - cosH * trailLen;
+              const ty = py - sinH * trailLen;
+
+              // Trailing icy drift stream on schematic map
+              const trailGrad = ctx.createLinearGradient(px, py, tx, ty);
+              trailGrad.addColorStop(0, 'rgba(125, 211, 252, 0.72)');
+              trailGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.28)');
+              trailGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+              ctx.save();
+              ctx.strokeStyle = trailGrad;
+              ctx.lineWidth = Math.max(2, pr * 0.45);
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(px, py);
+              ctx.lineTo(tx, ty);
+              ctx.stroke();
+
+              // Subtle forward drift chevron
+              const tipX = px + cosH * (pr + 6);
+              const tipY = py + sinH * (pr + 6);
+              ctx.strokeStyle = 'rgba(186, 230, 253, 0.75)';
+              ctx.lineWidth = 1.25;
+              ctx.beginPath();
+              ctx.moveTo(
+                tipX - cosH * 4.5 - sinH * 3.5,
+                tipY - sinH * 4.5 + cosH * 3.5,
+              );
+              ctx.lineTo(tipX, tipY);
+              ctx.lineTo(
+                tipX - cosH * 4.5 + sinH * 3.5,
+                tipY - sinH * 4.5 - cosH * 3.5,
+              );
+              ctx.stroke();
+              ctx.restore();
+            }
 
             ctx.save();
             ctx.translate(px, py);

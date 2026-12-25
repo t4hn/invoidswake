@@ -14,6 +14,7 @@ import {
   getAsteroidTransform,
   getOutpostPosition,
   getPlanetPosition,
+  getPoiPosition,
   getSectorOutpost,
   sectorKey,
 } from './orbitalMath';
@@ -220,7 +221,8 @@ function pickLocalWorkTarget(
       });
     }
     for (const poi of sector.pois) {
-      candidates.push({ x: poi.x + 120, y: poi.y - 90 });
+      const poiPos = getPoiPosition(poi, worldTime);
+      candidates.push({ x: poiPos.x + 120, y: poiPos.y - 90 });
     }
     if (candidates.length > 0) {
       return rng.pick(candidates);

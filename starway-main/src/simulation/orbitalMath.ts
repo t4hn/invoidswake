@@ -1,4 +1,5 @@
 import {
+  DeepSpacePoiData,
   EccentricCometData,
   HomeBaseConfig,
   MoonData,
@@ -139,6 +140,97 @@ export function getPhenomenonPosition(
     }
   }
   return { x: phenomenon.x, y: phenomenon.y };
+}
+
+export interface CometClusterMotion {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  heading: number;
+  speed: number;
+}
+
+/**
+ * Deterministic deep-space drift trajectory for a COMET_CLUSTER POI at worldTime.
+ * Sweeps smoothly along a wide, gently eccentric closed arc through (poi.x, poi.y) at t = 0,
+ * keeping the swarm well inside the sector boundary while providing exact analytical velocity
+ * so visual comet streaming and tail orientation stay physically aligned with the swarm's drift.
+ */
+export function getCometClusterMotion(
+  poi: Pick<DeepSpacePoiData, 'x' | 'y' | 'seed'>,
+  worldTime: number,
+): CometClusterMotion {
+  const seed = Math.abs(Math.floor(poi.seed)) || 1;
+  const dir = (seed & 1) === 0 ? 1 : -1;
+  const targetLinearSpeed = 26 + ((seed >>> 1) % 17); // 26..42 world units/sec
+  const baseRadius = Math.hypot(poi.x, poi.y);
+
+  if (baseRadius < 500) {
+    // Fallback loop anchored through (poi.x, poi.y) at t = 0 if spawned near sector origin
+    const loopR = 900;
+    const cx = poi.x - loopR;
+    const cy = poi.y;
+    const omega = dir * (targetLinearSpeed / loopR);
+    const theta = worldTime * omega;
+    const cosT = Math.cos(theta);
+    const sinT = Math.sin(theta);
+    const vx = -loopR * omega * sinT;
+    const vy = loopR * omega * cosT;
+    return {
+      x: cx + cosT * loopR,
+      y: cy + sinT * loopR,
+      vx,
+      vy,
+      heading: Math.atan2(vy, vx),
+      speed: Math.hypot(vx, vy),
+    };
+  }
+
+  const baseAngle = Math.atan2(poi.y, poi.x);
+  const rawEcc = 0.14 + (((seed >>> 5) % 11) / 100); // 0.14..0.24
+  // Clamp radial excursion so the swarm stays comfortably within [900, 9200]
+  const maxSafeEcc = Math.min(
+    rawEcc,
+    Math.max(0, (9200 - baseRadius) / baseRadius),
+    Math.max(0, (baseRadius - 900) / baseRadius),
+  );
+  const omega = dir * (targetLinearSpeed / baseRadius);
+  const phase = worldTime * omega;
+  const theta = baseAngle + phase;
+  const sinP = Math.sin(phase);
+  const cosP = Math.cos(phase);
+  const cosT = Math.cos(theta);
+  const sinT = Math.sin(theta);
+
+  const r = baseRadius * (1 + maxSafeEcc * sinP);
+  const drDt = baseRadius * maxSafeEcc * omega * cosP;
+  const vx = drDt * cosT - r * omega * sinT;
+  const vy = drDt * sinT + r * omega * cosT;
+
+  return {
+    x: r * cosT,
+    y: r * sinT,
+    vx,
+    vy,
+    heading: Math.atan2(vy, vx),
+    speed: Math.hypot(vx, vy),
+  };
+}
+
+/**
+ * Deterministic world position for any Deep Space POI at worldTime.
+ * COMET_CLUSTER swarms drift smoothly through deep space; all other POIs remain anchored.
+ */
+export function getPoiPosition(
+  poi: Pick<DeepSpacePoiData, 'kind' | 'x' | 'y' | 'seed'>,
+  worldTime: number,
+): Vec2 {
+  if (poi.kind === 'COMET_CLUSTER') {
+    const m = getCometClusterMotion(poi, worldTime);
+    return { x: m.x, y: m.y };
+  }
+  return { x: poi.x, y: poi.y };
 }
 
 const PLANET_HABITABILITY_SCORE: Record<PlanetCategory, number> = {
@@ -340,7 +432,7 @@ export function resolveWaypointTarget(
   if (waypoint.targetKind === 'POI') {
     const poi = sector.pois.find((p) => p.id === waypoint.targetId);
     if (!poi) return null;
-    return { pos: { x: poi.x, y: poi.y }, radius: poi.radius };
+    return { pos: getPoiPosition(poi, worldTime), radius: poi.radius };
   }
 
   if (waypoint.targetKind === 'COMET') {

@@ -15,6 +15,7 @@ import {
   getOutpostPosition,
   getPhenomenonPosition,
   getPlanetPosition,
+  getPoiPosition,
   getSectorOutpost,
   getStarPosition,
   resolveWaypointTarget,
@@ -125,8 +126,9 @@ function computeTitleShowcaseCamera(
     targetRadius = Math.max(sector.stars[0].radius * 1.45, 95);
     isStarTarget = true;
   } else if (sector.pois.length > 0) {
-    targetX = sector.pois[0].x;
-    targetY = sector.pois[0].y;
+    const poiPos = getPoiPosition(sector.pois[0], worldTime);
+    targetX = poiPos.x;
+    targetY = poiPos.y;
     targetRadius = Math.max(sector.pois[0].radius, 80);
   }
 
@@ -830,6 +832,7 @@ export function renderUniverse(
             : poi.kind === 'COMET_CLUSTER'
               ? 'COMETS'
               : 'POCKET';
+      const poiPos = getPoiPosition(poi, state.worldTime);
       drawOffscreenTargetIndicator(
         ctx,
         cssWidth,
@@ -837,8 +840,8 @@ export function renderUniverse(
         camX,
         camY,
         zoom,
-        poi.x,
-        poi.y,
+        poiPos.x,
+        poiPos.y,
         shortLabel,
         poi.color,
         indicatorTopMargin,

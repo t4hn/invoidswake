@@ -1043,6 +1043,7 @@ export default function App() {
                 onSetWaypoint={handleSetWaypoint}
                 onTriggerScan={handleTriggerScan}
                 onRenameBody={handleRenameInspectedBody}
+                onSelectBody={setInspectedBody}
                 onClose={() => {
                   spaceAudio.playUiTick();
                   setInspectedBody(null);

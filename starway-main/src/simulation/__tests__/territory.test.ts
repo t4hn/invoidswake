@@ -207,14 +207,25 @@ describe('territory claiming and frontier outposts', () => {
     const capSector = getCurrentSector(state);
     const star = capSector.stars[0];
     const planet = capSector.planets[0];
+    const planetWithMoon = capSector.planets.find((p) => p.moons.length > 0);
+    const moon = planetWithMoon?.moons[0];
     expect(star).toBeDefined();
     expect(planet).toBeDefined();
 
-    // Rename star and planet in Home Capital
+    // Rename star, planet, and moon (if present) in Home Capital
     state = renameClaimedCelestialBody(state, capQ, capR, star.id, 'Helios Prime');
     state = renameClaimedCelestialBody(state, capQ, capR, planet.id, 'Terra Nova');
+    if (moon) {
+      state = renameClaimedCelestialBody(state, capQ, capR, moon.id, 'Selene Minor');
+    }
     expect(getCurrentSector(state).stars[0].name).toBe('Helios Prime');
     expect(getCurrentSector(state).planets[0].name).toBe('Terra Nova');
+    if (moon && planetWithMoon) {
+      const updatedParent = getCurrentSector(state).planets.find(
+        (p) => p.id === planetWithMoon.id,
+      );
+      expect(updatedParent?.moons[0].name).toBe('Selene Minor');
+    }
 
     // Unclaimed system body rename is blocked
     const unclaimedQ = capQ + 2;
@@ -241,5 +252,12 @@ describe('territory claiming and frontier outposts', () => {
     expect(restored.customBodyNames?.[`${capQ},${capR}:${planet.id}`]).toBe('Terra Nova');
     expect(restoredCap.stars[0].name).toBe('Helios Prime');
     expect(restoredCap.planets[0].name).toBe('Terra Nova');
+    if (moon && planetWithMoon) {
+      expect(restored.customBodyNames?.[`${capQ},${capR}:${moon.id}`]).toBe('Selene Minor');
+      const restoredParent = restoredCap.planets.find(
+        (p) => p.id === planetWithMoon.id,
+      );
+      expect(restoredParent?.moons[0].name).toBe('Selene Minor');
+    }
   });
 });

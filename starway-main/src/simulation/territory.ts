@@ -436,11 +436,22 @@ export function renameClaimedCelestialBody(
       return { ...s, name: cleaned };
     });
     const nextPlanets = existingSector.planets.map((p) => {
-      if (p.id !== bodyId) return p;
-      foundInSector = true;
-      if (p.name === cleaned) return p;
-      changed = true;
-      return { ...p, name: cleaned };
+      if (p.id === bodyId) {
+        foundInSector = true;
+        if (p.name === cleaned) return p;
+        changed = true;
+        return { ...p, name: cleaned };
+      }
+      let moonChanged = false;
+      const nextMoons = p.moons.map((m) => {
+        if (m.id !== bodyId) return m;
+        foundInSector = true;
+        if (m.name === cleaned) return m;
+        moonChanged = true;
+        changed = true;
+        return { ...m, name: cleaned };
+      });
+      return moonChanged ? { ...p, moons: nextMoons } : p;
     });
     if (!foundInSector) return state;
     if (changed) {

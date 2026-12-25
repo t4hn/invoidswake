@@ -9,12 +9,14 @@ import {
   X,
 } from 'lucide-react';
 import {
+  MoonData,
   NavigationWaypoint,
   PlanetData,
   StarData,
   UniverseState,
 } from '../types/universe';
 import { getCurrentSector } from '../simulation/engine';
+import { getMoonPosition } from '../simulation/orbitalMath';
 import { RESOURCE_REGISTRY } from '../simulation/resources';
 import { collectSectorScanContacts } from '../simulation/scanner';
 import {
@@ -25,13 +27,13 @@ import {
 } from '../simulation/worldGen';
 
 export interface InspectedCelestialTarget {
-  kind: 'STAR' | 'PLANET';
+  kind: 'STAR' | 'PLANET' | 'MOON';
   id: string;
 }
 
 /**
- * Hit-tests planets and stars in the active sector against a viewport tap/click position.
- * Returns the closest planet or star within its visual radius (plus generous touch padding), or null.
+ * Hit-tests planets, orbiting moons, and stars in the active sector against a viewport tap/click position.
+ * Returns the closest body within its visual radius (plus generous touch padding), or null.
  */
 export function hitTestFlightCelestialBody(
   state: UniverseState,
@@ -57,6 +59,15 @@ export function hitTestFlightCelestialBody(
     if (dist <= hitR && (!best || dist < best.dist)) {
       best = { target: { kind: 'PLANET', id: planet.id }, dist };
     }
+
+    for (const moon of planet.moons) {
+      const mPos = getMoonPosition(moon, pos, state.worldTime);
+      const mDist = Math.hypot(worldX - mPos.x, worldY - mPos.y);
+      const mHitR = Math.max(moon.radius + padWorld, minHitWorld);
+      if (mDist <= mHitR && (!best || mDist < best.dist)) {
+        best = { target: { kind: 'MOON', id: moon.id }, dist: mDist };
+      }
+    }
   }
 
   for (const star of sector.stars) {
@@ -78,6 +89,7 @@ export interface CelestialInspectorCardProps {
   onSetWaypoint: (waypoint: NavigationWaypoint | null) => void;
   onTriggerScan?: () => void;
   onRenameBody: (bodyId: string, newName: string) => void;
+  onSelectBody?: (target: InspectedCelestialTarget) => void;
   onClose: () => void;
   className?: string;
 }
@@ -111,6 +123,7 @@ export const CelestialInspectorCard: React.FC<CelestialInspectorCardProps> = ({
   onSetWaypoint,
   onTriggerScan,
   onRenameBody,
+  onSelectBody,
   onClose,
   className = '',
 }) => {
@@ -124,7 +137,20 @@ export const CelestialInspectorCard: React.FC<CelestialInspectorCardProps> = ({
       ? sector.planets.find((p) => p.id === target.id) ?? null
       : null;
 
-  const body = star ?? planet;
+  let moon: MoonData | null = null;
+  let parentPlanet: PlanetData | null = null;
+  if (target.kind === 'MOON') {
+    for (const p of sector.planets) {
+      const found = p.moons.find((m) => m.id === target.id);
+      if (found) {
+        moon = found;
+        parentPlanet = p;
+        break;
+      }
+    }
+  }
+
+  const body = star ?? planet ?? moon;
 
   const [editing, setEditing] = useState(false);
   const [nameDraft, setNameDraft] = useState(body?.name ?? '');
@@ -148,7 +174,13 @@ export const CelestialInspectorCard: React.FC<CelestialInspectorCardProps> = ({
 
   const worldPos = star
     ? getStarPosition(star, state.worldTime)
-    : getPlanetPosition(planet!, state.worldTime);
+    : planet
+      ? getPlanetPosition(planet, state.worldTime)
+      : getMoonPosition(
+          moon!,
+          getPlanetPosition(parentPlanet!, state.worldTime),
+          state.worldTime,
+        );
   const centerDist = Math.hypot(
     worldPos.x - state.ship.x,
     worldPos.y - state.ship.y,
@@ -161,11 +193,15 @@ export const CelestialInspectorCard: React.FC<CelestialInspectorCardProps> = ({
 
   const accentColor = star
     ? star.glowColor || star.color
-    : planet?.atmosphereColor || planet?.color || '#38BDF8';
+    : planet
+      ? planet.atmosphereColor || planet.color || '#38BDF8'
+      : moon?.color || '#CBD5E1';
 
   const classification = star
     ? formatStarClassification(star)
-    : formatPlanetCategory(planet!.category);
+    : planet
+      ? formatPlanetCategory(planet.category)
+      : `Moon of ${parentPlanet!.name}`;
 
   const handleToggleWaypoint = () => {
     if (isCurrentWaypoint) {
@@ -189,7 +225,8 @@ export const CelestialInspectorCard: React.FC<CelestialInspectorCardProps> = ({
     setEditing(false);
   };
 
-  const deposits = scanContact?.deposits ?? planet?.deposits ?? [];
+  const deposits =
+    scanContact?.deposits ?? planet?.deposits ?? moon?.deposits ?? [];
 
   return (
     <div
@@ -332,6 +369,36 @@ export const CelestialInspectorCard: React.FC<CelestialInspectorCardProps> = ({
               </div>
             </>
           )}
+          {moon && parentPlanet && (
+            <>
+              <div className="rounded-md bg-slate-900/70 border border-slate-800/80 px-2 py-1">
+                <div className="text-[9.5px] text-slate-500 uppercase">Orbit</div>
+                <div className="text-slate-200 tabular-nums">
+                  {formatUnits(moon.orbitRadius)}
+                </div>
+              </div>
+              <div className="rounded-md bg-slate-900/70 border border-slate-800/80 px-2 py-1 min-w-0">
+                <div className="text-[9.5px] text-slate-500 uppercase">
+                  Parent
+                </div>
+                {onSelectBody ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSelectBody({ kind: 'PLANET', id: parentPlanet.id })
+                    }
+                    className="text-sky-300 hover:text-sky-200 hover:underline truncate block w-full text-left cursor-pointer"
+                  >
+                    {parentPlanet.name}
+                  </button>
+                ) : (
+                  <div className="text-slate-200 truncate">
+                    {parentPlanet.name}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
           {star && (
             <>
               <div className="rounded-md bg-slate-900/70 border border-slate-800/80 px-2 py-1">
@@ -368,7 +435,9 @@ export const CelestialInspectorCard: React.FC<CelestialInspectorCardProps> = ({
               <span className="text-slate-200 text-right">
                 {planet
                   ? getPlanetHarvestMethod(planet)
-                  : getStarHarvestMethod(star!) ?? 'N/A'}
+                  : moon
+                    ? 'Orbital Extraction Probes (Orbit Sync)'
+                    : getStarHarvestMethod(star!) ?? 'N/A'}
               </span>
             </div>
 
@@ -378,14 +447,25 @@ export const CelestialInspectorCard: React.FC<CelestialInspectorCardProps> = ({
                   Orbiting Moons
                 </div>
                 <div className="flex flex-wrap gap-1">
-                  {planet.moons.map((m) => (
-                    <span
-                      key={m.id}
-                      className="px-1.5 py-0.5 rounded bg-slate-900/80 border border-slate-800 font-mono text-[10px] text-slate-300"
-                    >
-                      {m.name}
-                    </span>
-                  ))}
+                  {planet.moons.map((m) =>
+                    onSelectBody ? (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => onSelectBody({ kind: 'MOON', id: m.id })}
+                        className="px-1.5 py-0.5 rounded bg-slate-900/80 border border-slate-700/90 hover:border-sky-400/70 hover:text-sky-200 font-mono text-[10px] text-slate-300 transition-colors cursor-pointer"
+                      >
+                        {m.name}
+                      </button>
+                    ) : (
+                      <span
+                        key={m.id}
+                        className="px-1.5 py-0.5 rounded bg-slate-900/80 border border-slate-800 font-mono text-[10px] text-slate-300"
+                      >
+                        {m.name}
+                      </span>
+                    ),
+                  )}
                 </div>
               </div>
             )}

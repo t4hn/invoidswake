@@ -204,9 +204,23 @@ function applyCustomNamesToSector(
     });
     nextPlanets = sector.planets.map((p) => {
       const override = customBodyNames[`${prefix}${p.id}`];
-      if (override && override !== p.name) {
+      const renamePlanet = Boolean(override && override !== p.name);
+      let moonsChanged = false;
+      const nextMoons = p.moons.map((m) => {
+        const moonOverride = customBodyNames[`${prefix}${m.id}`];
+        if (moonOverride && moonOverride !== m.name) {
+          moonsChanged = true;
+          return { ...m, name: moonOverride };
+        }
+        return m;
+      });
+      if (renamePlanet || moonsChanged) {
         planetsChanged = true;
-        return { ...p, name: override };
+        return {
+          ...p,
+          ...(renamePlanet && override ? { name: override } : {}),
+          ...(moonsChanged ? { moons: nextMoons } : {}),
+        };
       }
       return p;
     });

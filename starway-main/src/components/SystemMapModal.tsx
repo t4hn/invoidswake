@@ -591,7 +591,11 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
     }
 
     if (bestTarget) {
-      if (bestTarget.kind === 'PLANET' || bestTarget.kind === 'STAR') {
+      if (
+        bestTarget.kind === 'PLANET' ||
+        bestTarget.kind === 'STAR' ||
+        bestTarget.kind === 'MOON'
+      ) {
         setInspectedBody({ kind: bestTarget.kind, id: bestTarget.id });
       } else {
         setInspectedBody(null);
@@ -806,7 +810,7 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
 
             {/* Top-left scale hint */}
             <div className="pointer-events-none absolute top-3 left-3 font-mono text-[10px] text-slate-400/90 bg-ui-base/80 border border-slate-800/80 px-2.5 py-1 rounded-md">
-              Hex R 14,000 u · Tap planet/star to inspect
+              Hex R 14,000 u · Tap planet/moon/star to inspect
             </div>
 
             {/* Compact Floating Celestial Inspector Card */}
@@ -824,6 +828,7 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
                   onRenameBody={(bodyId, newName) => {
                     onRenameBody?.(sector.gridX, sector.gridY, bodyId, newName);
                   }}
+                  onSelectBody={setInspectedBody}
                   onClose={() => setInspectedBody(null)}
                 />
               </div>

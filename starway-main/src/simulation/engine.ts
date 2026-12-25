@@ -1828,6 +1828,7 @@ export function updateSimulation(
       miningBeam: nextMiningBeam,
       scoop: nextScoop,
       weapons: combatResult.weaponsRuntime,
+      passiveMiningEnabled: state.ship.passiveMiningEnabled,
     },
   };
 

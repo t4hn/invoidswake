@@ -31,10 +31,16 @@ import {
   preloadAllAsteroidSprites,
 } from '../assets/asteroidSprites';
 import {
+  getCometSprite,
+  preloadAllCometSprites,
+} from '../assets/cometSprites';
+import {
   formatStarClassification,
   getAsteroidTransform,
+  getCometClusterMotion,
   getMoonPosition,
   getPlanetPosition,
+  getPoiPosition,
   getStarPosition,
 } from '../simulation/worldGen';
 
@@ -49,11 +55,50 @@ interface CachedBeltRock {
 }
 
 interface CachedComet {
-  ox: number;
-  oy: number;
-  size: number;
+  /** 0 = distant background, 1 = mid-plane, 2 = foreground hero */
+  layer: 0 | 1 | 2;
+  /** Depth parallax factor [0.42..1.18] controlling size, speed, and alpha */
+  depth: number;
+  /** Lateral offset perpendicular to swarm drift heading */
+  lateral: number;
+  /** Gentle lateral sinusoidal sway amplitude & frequency */
+  swayAmp: number;
+  swayFreq: number;
+  swayPhase: number;
+  /** Initial normalized progress along the streaming corridor [0..1) */
+  streamPhase: number;
+  /** Corridor traversals per second (scales with depth for parallax) */
+  streamSpeed: number;
+  /** Visual nucleus radius in world units */
+  nucleusRadius: number;
+  /** Primary ion tail length in world units */
   tailLen: number;
-  driftPhase: number;
+  /** Subtle per-comet tail angle offset in radians */
+  tailSpread: number;
+  /** Initial sprite rotation & tumble speed */
+  initialRot: number;
+  spinSpeed: number;
+  /** Sprite variant index & deterministic mirror flag */
+  variant: number;
+  mirrorX: boolean;
+  /** Slight tint accent ('cyan' | 'aqua' | 'silver') */
+  tintKind: 0 | 1 | 2;
+}
+
+interface CachedCometMote {
+  lateral: number;
+  streamPhase: number;
+  streamSpeed: number;
+  size: number;
+  twinklePhase: number;
+  twinkleSpeed: number;
+  alpha: number;
+}
+
+interface CachedCometCluster {
+  comets: CachedComet[];
+  motes: CachedCometMote[];
+  corridorLength: number;
 }
 
 interface DerelictDebrisChunk {
@@ -126,7 +171,7 @@ interface PlanetSurfaceFeatures {
 const beltRockCache = new Map<number, CachedBeltRock[]>();
 const asteroidShapeCache = new Map<number, Vec2[]>();
 const planetSurfaceCache = new Map<number, PlanetSurfaceFeatures>();
-const cometClusterCache = new Map<number, CachedComet[]>();
+const cometClusterCache = new Map<number, CachedCometCluster>();
 const derelictDebrisCache = new Map<number, DerelictDebrisChunk[]>();
 
 function getDerelictDebrisChunks(seed: number, radius: number): DerelictDebrisChunk[] {
@@ -911,26 +956,106 @@ function getPlanetSurfaceFeatures(planet: PlanetData): PlanetSurfaceFeatures {
   return features;
 }
 
-function getCometCluster(seed: number, clusterRadius: number): CachedComet[] {
+function getCometCluster(seed: number, clusterRadius: number): CachedCometCluster {
   const existing = cometClusterCache.get(seed);
   if (existing) return existing;
 
   const rng = new SeededRng(seed);
-  const count = rng.int(4, 6);
+  const corridorLength = Math.max(360, clusterRadius * 2.55);
   const comets: CachedComet[] = [];
-  for (let i = 0; i < count; i++) {
-    const a = rng.range(0, Math.PI * 2);
-    const d = rng.range(18, clusterRadius * 0.85);
+
+  // Layer 0: Distant background swarm members (smaller, slower, misty depth)
+  const bgCount = rng.int(5, 7);
+  for (let i = 0; i < bgCount; i++) {
+    const depth = rng.range(0.42, 0.62);
     comets.push({
-      ox: Math.cos(a) * d,
-      oy: Math.sin(a) * d,
-      size: rng.range(5.5, 11),
-      tailLen: rng.range(75, 165),
-      driftPhase: rng.range(0, Math.PI * 2),
+      layer: 0,
+      depth,
+      lateral: rng.range(-clusterRadius * 0.94, clusterRadius * 0.94),
+      swayAmp: rng.range(4, 10),
+      swayFreq: rng.range(0.28, 0.55),
+      swayPhase: rng.range(0, Math.PI * 2),
+      streamPhase: rng.range(0, 1),
+      streamSpeed: rng.range(0.052, 0.078) * depth,
+      nucleusRadius: rng.range(5.5, 8.8),
+      tailLen: rng.range(70, 125),
+      tailSpread: rng.range(-0.07, 0.07),
+      initialRot: rng.range(0, Math.PI * 2),
+      spinSpeed: rng.range(-0.45, 0.45),
+      variant: rng.int(0, 2),
+      mirrorX: rng.chance(0.5),
+      tintKind: rng.int(0, 2) as 0 | 1 | 2,
     });
   }
-  cometClusterCache.set(seed, comets);
-  return comets;
+
+  // Layer 1: Mid-plane streaming comets (rich sprites, clear dual tails)
+  const midCount = rng.int(5, 7);
+  for (let i = 0; i < midCount; i++) {
+    const depth = rng.range(0.7, 0.9);
+    comets.push({
+      layer: 1,
+      depth,
+      lateral: rng.range(-clusterRadius * 0.82, clusterRadius * 0.82),
+      swayAmp: rng.range(6, 14),
+      swayFreq: rng.range(0.35, 0.68),
+      swayPhase: rng.range(0, Math.PI * 2),
+      streamPhase: (i / midCount + rng.range(-0.08, 0.08) + 1) % 1,
+      streamSpeed: rng.range(0.075, 0.112) * depth,
+      nucleusRadius: rng.range(9.5, 14.5),
+      tailLen: rng.range(120, 205),
+      tailSpread: rng.range(-0.06, 0.06),
+      initialRot: rng.range(0, Math.PI * 2),
+      spinSpeed: rng.range(-0.55, 0.55),
+      variant: rng.int(0, 2),
+      mirrorX: rng.chance(0.5),
+      tintKind: rng.int(0, 2) as 0 | 1 | 2,
+    });
+  }
+
+  // Layer 2: Hero foreground comet nuclei (largest, crispest painted detail, fastest parallax)
+  const heroCount = rng.int(2, 3);
+  for (let i = 0; i < heroCount; i++) {
+    const depth = rng.range(0.98, 1.16);
+    comets.push({
+      layer: 2,
+      depth,
+      lateral: rng.range(-clusterRadius * 0.56, clusterRadius * 0.56),
+      swayAmp: rng.range(7, 15),
+      swayFreq: rng.range(0.32, 0.58),
+      swayPhase: rng.range(0, Math.PI * 2),
+      streamPhase: (i / heroCount + rng.range(0.05, 0.25)) % 1,
+      streamSpeed: rng.range(0.095, 0.13) * depth,
+      nucleusRadius: rng.range(15.5, 22),
+      tailLen: rng.range(190, 295),
+      tailSpread: rng.range(-0.045, 0.045),
+      initialRot: rng.range(0, Math.PI * 2),
+      spinSpeed: rng.range(-0.38, 0.38),
+      variant: (i + rng.int(0, 2)) % 3,
+      mirrorX: rng.chance(0.5),
+      tintKind: rng.int(0, 2) as 0 | 1 | 2,
+    });
+  }
+
+  comets.sort((a, b) => a.depth - b.depth);
+
+  // Sparkling sublimating frost & dust motes streaming through the corridor
+  const moteCount = rng.int(24, 34);
+  const motes: CachedCometMote[] = [];
+  for (let i = 0; i < moteCount; i++) {
+    motes.push({
+      lateral: rng.range(-clusterRadius * 1.05, clusterRadius * 1.05),
+      streamPhase: rng.range(0, 1),
+      streamSpeed: rng.range(0.08, 0.2),
+      size: rng.range(1.1, 2.7),
+      twinklePhase: rng.range(0, Math.PI * 2),
+      twinkleSpeed: rng.range(2.2, 5.4),
+      alpha: rng.range(0.28, 0.78),
+    });
+  }
+
+  const cluster: CachedCometCluster = { comets, motes, corridorLength };
+  cometClusterCache.set(seed, cluster);
+  return cluster;
 }
 
 export function drawAsteroidBelts(
@@ -3335,6 +3460,7 @@ export function drawDeepSpacePois(
   const invZoom = 1 / Math.max(zoom, 0.25);
 
   for (const poi of pois) {
+    const poiPos = getPoiPosition(poi, worldTime);
     const salvagePoi = isSalvagePoiKind(poi.kind);
     const salvageStatus = salvagePoi ? (sectorSalvageStates?.[poi.id] ?? null) : null;
     const activeFuse = activeSalvageFuses?.find((f) => f.poiId === poi.id) ?? null;
@@ -3382,36 +3508,244 @@ export function drawDeepSpacePois(
       ctx.stroke();
       ctx.globalAlpha = 1;
     } else if (poi.kind === 'COMET_CLUSTER') {
-      const comets = getCometCluster(poi.seed, poi.radius);
-      const streamAngle = -0.62;
-      const cosT = Math.cos(streamAngle);
-      const sinT = Math.sin(streamAngle);
+      const cullMargin = poi.radius * 2.2 + 340;
+      const cullHalfW = cssWidth / (2 * zoom) + cullMargin;
+      const cullHalfH = cssHeight / (2 * zoom) + cullMargin;
+      if (
+        Math.abs(poiPos.x - camX) <= cullHalfW &&
+        Math.abs(poiPos.y - camY) <= cullHalfH
+      ) {
+        preloadAllCometSprites();
+        const cluster = getCometCluster(poi.seed, poi.radius);
+        const motion = getCometClusterMotion(poi, worldTime);
+        const heading = motion.heading;
+        const cosH = Math.cos(heading);
+        const sinH = Math.sin(heading);
+        // Perpendicular lateral axis
+        const perpX = -sinH;
+        const perpY = cosH;
 
-      for (const comet of comets) {
-        const wobble = Math.sin(worldTime * 0.7 + comet.driftPhase) * 14;
-        const cx = poi.x + comet.ox + cosT * wobble;
-        const cy = poi.y + comet.oy + sinT * wobble;
-        const tx = cx - cosT * comet.tailLen;
-        const ty = cy - sinT * comet.tailLen;
+        // 1. Volumetric Cryo-Haze & Drifting Ice-Dust Stream Envelope
+        ctx.save();
+        ctx.translate(poiPos.x, poiPos.y);
+        ctx.rotate(heading);
+        ctx.globalCompositeOperation = 'lighter';
+        const breathe = 1 + Math.sin(worldTime * poi.pulseSpeed * 0.65 + poi.pulseOffset) * 0.045;
+        const hazeRx = cluster.corridorLength * 0.62 * breathe;
+        const hazeRy = poi.radius * 1.08 * breathe;
 
-        // Luminous ion & dust tail
-        const tailGrad = ctx.createLinearGradient(cx, cy, tx, ty);
-        tailGrad.addColorStop(0, 'rgba(224, 242, 254, 0.72)');
-        tailGrad.addColorStop(0.35, 'rgba(125, 211, 252, 0.28)');
-        tailGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
-        ctx.strokeStyle = tailGrad;
-        ctx.lineWidth = comet.size * 1.35;
-        ctx.lineCap = 'round';
+        ctx.save();
+        ctx.scale(1, hazeRy / Math.max(1, hazeRx));
+        const hazeGrad = ctx.createRadialGradient(
+          -hazeRx * 0.14,
+          0,
+          hazeRx * 0.05,
+          -hazeRx * 0.08,
+          0,
+          hazeRx,
+        );
+        hazeGrad.addColorStop(0, 'rgba(125, 211, 252, 0.11)');
+        hazeGrad.addColorStop(0.45, 'rgba(56, 189, 248, 0.055)');
+        hazeGrad.addColorStop(0.78, 'rgba(14, 116, 144, 0.02)');
+        hazeGrad.addColorStop(1, 'rgba(14, 116, 144, 0)');
+        ctx.fillStyle = hazeGrad;
         ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.lineTo(tx, ty);
-        ctx.stroke();
-
-        // Bright icy coma
-        ctx.fillStyle = '#E0F2FE';
-        ctx.beginPath();
-        ctx.arc(cx, cy, comet.size * 0.7, 0, Math.PI * 2);
+        ctx.arc(-hazeRx * 0.08, 0, hazeRx, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+        ctx.restore();
+
+        // 2. Multi-Layer Streaming Comets (Background -> Mid-Plane -> Foreground Hero)
+        const span = cluster.corridorLength;
+        const smoothEdgeFade = (u: number): number => {
+          const edge = 0.14;
+          if (u < edge) {
+            const t = u / edge;
+            return t * t * (3 - 2 * t);
+          }
+          if (u > 1 - edge) {
+            const t = (1 - u) / edge;
+            return t * t * (3 - 2 * t);
+          }
+          return 1;
+        };
+
+        for (const comet of cluster.comets) {
+          const u =
+            (((comet.streamPhase + worldTime * comet.streamSpeed) % 1) + 1) % 1;
+          const fade = smoothEdgeFade(u);
+          if (fade <= 0.01) continue;
+
+          const along = (u - 0.5) * span;
+          const sway =
+            Math.sin(worldTime * comet.swayFreq + comet.swayPhase) * comet.swayAmp;
+          const lat = comet.lateral + sway;
+          const cx = poiPos.x + cosH * along + perpX * lat;
+          const cy = poiPos.y + sinH * along + perpY * lat;
+
+          const r = comet.nucleusRadius;
+          const layerAlpha =
+            comet.layer === 0 ? 0.52 : comet.layer === 1 ? 0.84 : 1.0;
+          const alpha = fade * layerAlpha;
+
+          // Tail trails opposite the drift heading (+ slight per-comet angular spread)
+          const tailAngle = heading + Math.PI + comet.tailSpread;
+          const dustLen = comet.tailLen * (comet.layer === 2 ? 1.08 : 0.92);
+          const ionLen = comet.tailLen * (comet.layer === 2 ? 1.22 : 1.0);
+
+          ctx.save();
+          ctx.translate(cx, cy);
+
+          // 2a. Dual Volumetric Tails (Broad silver-blue Dust Tail + Crisp Cyan Ion Streamer)
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.rotate(tailAngle);
+
+          // Broad curved dust fan
+          const dustGrad = ctx.createLinearGradient(0, 0, dustLen, 0);
+          const dustPeak =
+            comet.tintKind === 2
+              ? `rgba(241, 245, 249, ${(0.34 * alpha).toFixed(3)})`
+              : `rgba(224, 242, 254, ${(0.36 * alpha).toFixed(3)})`;
+          dustGrad.addColorStop(0, dustPeak);
+          dustGrad.addColorStop(0.38, `rgba(125, 211, 252, ${(0.16 * alpha).toFixed(3)})`);
+          dustGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+          ctx.fillStyle = dustGrad;
+          ctx.beginPath();
+          ctx.moveTo(0, -r * 0.72);
+          ctx.quadraticCurveTo(dustLen * 0.48, -r * 1.65, dustLen, -r * 2.75);
+          ctx.lineTo(dustLen, r * 2.45);
+          ctx.quadraticCurveTo(dustLen * 0.48, r * 1.45, 0, r * 0.72);
+          ctx.closePath();
+          ctx.fill();
+
+          // Narrow high-energy ion tail
+          const ionGrad = ctx.createLinearGradient(0, 0, ionLen, 0);
+          const ionMid =
+            comet.tintKind === 1
+              ? `rgba(45, 212, 191, ${(0.44 * alpha).toFixed(3)})`
+              : `rgba(56, 189, 248, ${(0.48 * alpha).toFixed(3)})`;
+          ionGrad.addColorStop(0, `rgba(224, 242, 254, ${(0.72 * alpha).toFixed(3)})`);
+          ionGrad.addColorStop(0.28, ionMid);
+          ionGrad.addColorStop(0.72, `rgba(14, 165, 233, ${(0.14 * alpha).toFixed(3)})`);
+          ionGrad.addColorStop(1, 'rgba(14, 165, 233, 0)');
+          ctx.fillStyle = ionGrad;
+          ctx.beginPath();
+          ctx.moveTo(0, -r * 0.42);
+          ctx.lineTo(ionLen, -r * 1.05);
+          ctx.lineTo(ionLen, r * 1.05);
+          ctx.lineTo(0, r * 0.42);
+          ctx.closePath();
+          ctx.fill();
+
+          // Animated central plasma filament for mid/hero comets
+          if (comet.layer >= 1) {
+            const wave =
+              Math.sin(worldTime * 4.2 + comet.swayPhase) * r * 0.24;
+            ctx.strokeStyle = `rgba(186, 230, 253, ${(0.48 * alpha).toFixed(3)})`;
+            ctx.lineWidth = Math.max(1.1, r * 0.14);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.quadraticCurveTo(ionLen * 0.42, wave, ionLen * 0.84, -wave * 0.55);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // 2b. Soft Coma Halo Behind Nucleus
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const comaR = r * (comet.layer === 2 ? 2.45 : 2.1);
+          const comaGrad = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, comaR);
+          comaGrad.addColorStop(0, `rgba(224, 242, 254, ${(0.62 * alpha).toFixed(3)})`);
+          comaGrad.addColorStop(0.4, `rgba(125, 211, 252, ${(0.28 * alpha).toFixed(3)})`);
+          comaGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+          ctx.fillStyle = comaGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, comaR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          // 2c. Tumbling Nano Banana Comet Nucleus Sprite (with vector fallback while loading)
+          const sprite = getCometSprite(comet.variant);
+          const rot = comet.initialRot + worldTime * comet.spinSpeed;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.rotate(rot);
+          if (comet.mirrorX) {
+            ctx.scale(-1, 1);
+          }
+
+          if (sprite) {
+            const spanPx = r * 2.25;
+            const drawW =
+              sprite.aspectRatio >= 1 ? spanPx : spanPx * sprite.aspectRatio;
+            const drawH =
+              sprite.aspectRatio >= 1 ? spanPx * sprite.heightToWidth : spanPx;
+            const imgSource =
+              comet.layer === 0 ? sprite.miniCanvas : sprite.canvas;
+            ctx.drawImage(imgSource, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
+          } else {
+            // Crisp faceted icy nucleus fallback while WebP sprites decode
+            ctx.fillStyle = '#BAE6FD';
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 0.85, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#F0F9FF';
+            ctx.beginPath();
+            ctx.arc(-r * 0.22, -r * 0.22, r * 0.36, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+
+          // 2d. Leading-Edge Sublimation Rim Glint for Hero Comets
+          if (comet.layer === 2) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.rotate(heading);
+            const rimGrad = ctx.createRadialGradient(
+              r * 0.45,
+              0,
+              r * 0.08,
+              r * 0.35,
+              0,
+              r * 1.25,
+            );
+            rimGrad.addColorStop(0, `rgba(240, 249, 255, ${(0.55 * alpha).toFixed(3)})`);
+            rimGrad.addColorStop(0.5, `rgba(125, 211, 252, ${(0.18 * alpha).toFixed(3)})`);
+            rimGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+            ctx.fillStyle = rimGrad;
+            ctx.beginPath();
+            ctx.arc(r * 0.35, 0, r * 1.25, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          ctx.restore();
+        }
+
+        // 3. Sparkling Sublimating Frost & Ice Motes Streaming Through the Corridor
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (const mote of cluster.motes) {
+          const u =
+            (((mote.streamPhase + worldTime * mote.streamSpeed) % 1) + 1) % 1;
+          const fade = smoothEdgeFade(u);
+          if (fade <= 0.02) continue;
+
+          const along = (u - 0.5) * span;
+          const mx = poiPos.x + cosH * along + perpX * mote.lateral;
+          const my = poiPos.y + sinH * along + perpY * mote.lateral;
+          const twinkle =
+            0.55 + 0.45 * Math.sin(worldTime * mote.twinkleSpeed + mote.twinklePhase);
+          const ma = mote.alpha * fade * twinkle;
+
+          ctx.fillStyle = `rgba(224, 242, 254, ${ma.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(mx, my, mote.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
       }
     } else if (poi.kind === 'DENSE_NEBULA_POCKET') {
       // DENSE_NEBULA_POCKET: swirling localized gas knot
@@ -3744,7 +4078,7 @@ export function drawDeepSpacePois(
     // Label beneath POI (avoid top edge band)
     if (showEdgeAvoidance) {
       const labelWorldY =
-        poi.y +
+        poiPos.y +
         (poi.kind === 'DENSE_NEBULA_POCKET'
           ? poi.radius * 0.75
           : poi.kind === 'ANCIENT_RUINS'
@@ -3753,7 +4087,7 @@ export function drawDeepSpacePois(
               ? poi.radius * 1.35
               : poi.radius) +
         20 / zoom;
-      const labelScreenX = cssWidth * 0.5 + (poi.x - camX) * zoom;
+      const labelScreenX = cssWidth * 0.5 + (poiPos.x - camX) * zoom;
       const labelScreenY = cssHeight * 0.5 + (labelWorldY - camY) * zoom;
       const blockedByTopEdge =
         labelScreenY < topEdgeSafeY &&
@@ -3767,7 +4101,7 @@ export function drawDeepSpacePois(
         ctx.font = `500 ${11 / zoom}px "IBM Plex Mono", monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
-        ctx.fillText(poi.name, poi.x, labelWorldY);
+        ctx.fillText(poi.name, poiPos.x, labelWorldY);
 
         if (salvagePoi) {
           const isScanned = scannedSet?.has(poi.id) ?? false;
@@ -3792,7 +4126,7 @@ export function drawDeepSpacePois(
           if (subText) {
             ctx.fillStyle = subColor;
             ctx.font = `600 ${9.5 / zoom}px "IBM Plex Mono", monospace`;
-            ctx.fillText(subText, poi.x, labelWorldY + 13 / zoom);
+            ctx.fillText(subText, poiPos.x, labelWorldY + 13 / zoom);
           }
         }
       }

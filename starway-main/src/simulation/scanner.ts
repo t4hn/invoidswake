@@ -59,6 +59,7 @@ import {
   getPhenomenonAccentColor,
   getPhenomenonPosition,
   getPlanetPosition,
+  getPoiPosition,
   getStarPosition,
   sectorKey,
 } from './worldGen';
@@ -307,7 +308,8 @@ export function collectSectorScanContacts(
 
   // 4. Deep Space & Salvage POIs
   for (const poi of sector.pois) {
-    const centerDist = Math.hypot(poi.x - shipX, poi.y - shipY);
+    const poiPos = getPoiPosition(poi, state.worldTime);
+    const centerDist = Math.hypot(poiPos.x - shipX, poiPos.y - shipY);
     const edgeDist = Math.max(0, centerDist - poi.radius);
     const archetypeId = getPoiArchetypeId(poi.kind);
     const spec = getLogbookSpec(archetypeId);
@@ -336,8 +338,8 @@ export function collectSectorScanContacts(
       name: poi.name,
       classification: spec.title,
       archetypeId,
-      x: poi.x,
-      y: poi.y,
+      x: poiPos.x,
+      y: poiPos.y,
       visualRadius: poi.radius,
       distance: edgeDist,
       inRange: edgeDist <= sensorRange,

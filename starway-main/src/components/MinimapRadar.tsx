@@ -30,6 +30,7 @@ import {
   getPhenomenonAccentColor,
   getPhenomenonPosition,
   getPlanetPosition,
+  getPoiPosition,
   getSectorOutpost,
   getStarPosition,
   resolveWaypointTarget,
@@ -282,8 +283,9 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = React.memo(({
             : null;
           if (salvageStatus !== null) continue;
 
-          const dx = (poi.x - sx0) * scale;
-          const dy = (poi.y - sy0) * scale;
+          const poiPos = getPoiPosition(poi, state.worldTime);
+          const dx = (poiPos.x - sx0) * scale;
+          const dy = (poiPos.y - sy0) * scale;
           if (dx * dx + dy * dy <= maxR * maxR) {
             const hasFuse = state.activeSalvageFuses?.some(
               (f) => f.poiId === poi.id,

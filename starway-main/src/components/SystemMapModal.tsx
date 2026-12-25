@@ -60,6 +60,7 @@ import {
   getPhenomenonAccentColor,
   getPhenomenonPosition,
   getPlanetPosition,
+  getPoiPosition,
   getSectorOutpost,
   getStarPosition,
   resolveWaypointTarget,
@@ -529,7 +530,8 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
 
     // POIs
     for (const poi of curSector.pois) {
-      const d = Math.hypot(toScreenX(poi.x) - tapX, toScreenY(poi.y) - tapY);
+      const poiPos = getPoiPosition(poi, state.worldTime);
+      const d = Math.hypot(toScreenX(poiPos.x) - tapX, toScreenY(poiPos.y) - tapY);
       if (d < bestDist) {
         bestDist = d;
         bestTarget = {

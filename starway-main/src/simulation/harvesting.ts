@@ -21,6 +21,7 @@ import {
   getMoonPosition,
   getPhenomenonPosition,
   getPlanetPosition,
+  getPoiPosition,
   getStarPosition,
 } from './orbitalMath';
 import {
@@ -331,8 +332,9 @@ export function findActiveScoopCandidate(
 
   // 5. Deep Space POIs (Dense Nebula Pockets, Comet Clusters, & Scanned Rogue Planets)
   for (const poi of sector.pois) {
-    const dx = shipX - poi.x;
-    const dy = shipY - poi.y;
+    const poiPos = getPoiPosition(poi, worldTime);
+    const dx = shipX - poiPos.x;
+    const dy = shipY - poiPos.y;
     const dSq = dx * dx + dy * dy;
 
     if (poi.kind === 'ROGUE_PLANET') {
@@ -346,8 +348,8 @@ export function findActiveScoopCandidate(
               targetId: `probe-poi-${poi.id}`,
               sourceName: poi.name,
               accentColor: poi.color || '#F59E0B',
-              sourceX: poi.x,
-              sourceY: poi.y,
+              sourceX: poiPos.x,
+              sourceY: poiPos.y,
               sourceRadius: poi.radius,
               deposits,
               cycleDuration: ORBITAL_PROBE_ROGUE_CYCLE_DURATION,
@@ -374,8 +376,8 @@ export function findActiveScoopCandidate(
               targetId: `relic-poi-${poi.id}`,
               sourceName: poi.name,
               accentColor: '#C084FC',
-              sourceX: poi.x,
-              sourceY: poi.y,
+              sourceX: poiPos.x,
+              sourceY: poiPos.y,
               sourceRadius: poi.radius,
               deposits,
               cycleDuration: 2.15,
@@ -404,8 +406,8 @@ export function findActiveScoopCandidate(
           targetId: `poi-${poi.id}`,
           sourceName: poi.name,
           accentColor: isComet ? '#67E8F9' : '#60A5FA',
-          sourceX: poi.x,
-          sourceY: poi.y,
+          sourceX: poiPos.x,
+          sourceY: poiPos.y,
           deposits,
           cycleDuration: 1.9,
           priority: 2,

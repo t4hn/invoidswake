@@ -562,6 +562,7 @@ export function renderUniverse(
       cssWidth,
       cssHeight,
       showFlightLabels,
+      primaryStarPos,
     );
   }
 

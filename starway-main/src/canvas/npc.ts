@@ -12,7 +12,9 @@ import {
   LocalSystemVessel,
   NpcFaction,
   SectorData,
+  Vec2,
 } from '../types/universe';
+import { getCachedNpcOutpostSprite } from './npcOutpostSprites';
 
 export function drawFreeTraders(
   ctx: CanvasRenderingContext2D,
@@ -152,11 +154,12 @@ export function drawNpcFactionOutpost(
   cssWidth: number,
   cssHeight: number,
   showFlightLabels: boolean,
+  primaryStarPos: Vec2 = { x: 0, y: 0 },
 ): void {
   const pos = getNpcOutpostPosition(faction, sector, worldTime);
   const sx = (pos.x - camX) * zoom + cssWidth * 0.5;
   const sy = (pos.y - camY) * zoom + cssHeight * 0.5;
-  const margin = 220;
+  const margin = 260;
   if (
     sx < -margin ||
     sx > cssWidth + margin ||
@@ -173,10 +176,53 @@ export function drawNpcFactionOutpost(
     NPC_OUTPOST_HAIL_RANGE * NPC_OUTPOST_HAIL_RANGE;
   const pulse = 0.5 + 0.5 * Math.sin(worldTime * 2.6);
   const stationR = Math.max(12, faction.outpost.stationRadius * zoom);
-  const hailR = Math.max(stationR + 14, NPC_OUTPOST_HAIL_RANGE * zoom);
+  const hailR = Math.max(stationR + 18, NPC_OUTPOST_HAIL_RANGE * zoom);
+  const starAngle = Math.atan2(
+    primaryStarPos.y - pos.y,
+    primaryStarPos.x - pos.x,
+  );
 
   ctx.save();
   ctx.translate(sx, sy);
+
+  // Subtle rotating radar sweep wedge inside the hail perimeter
+  ctx.save();
+  const sweepAngle = worldTime * 0.55;
+  const sweepSpan = 0.55;
+  const sweepGrad = ctx.createRadialGradient(0, 0, stationR * 0.4, 0, 0, hailR);
+  const sweepAlpha = inHailRange ? 0.14 : 0.06;
+  sweepGrad.addColorStop(0, `rgba(${faction.colorRgb}, 0)`);
+  sweepGrad.addColorStop(0.75, `rgba(${faction.colorRgb}, ${sweepAlpha})`);
+  sweepGrad.addColorStop(1, `rgba(${faction.colorRgb}, ${sweepAlpha * 0.35})`);
+  ctx.fillStyle = sweepGrad;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.arc(0, 0, hailR, sweepAngle - sweepSpan, sweepAngle);
+  ctx.closePath();
+  ctx.fill();
+
+  // Leading sweep edge line
+  ctx.strokeStyle = `rgba(${faction.colorRgb}, ${inHailRange ? 0.36 : 0.16})`;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(Math.cos(sweepAngle) * stationR * 1.1, Math.sin(sweepAngle) * stationR * 1.1);
+  ctx.lineTo(Math.cos(sweepAngle) * hailR, Math.sin(sweepAngle) * hailR);
+  ctx.stroke();
+  ctx.restore();
+
+  // Expanding comms / hail wave arcs when player is in hail range
+  if (inHailRange) {
+    for (let w = 0; w < 2; w++) {
+      const phase = (worldTime * 0.55 + w * 0.5) % 1;
+      const waveR = stationR * 1.15 + phase * (hailR - stationR * 1.15);
+      const waveAlpha = (1 - phase) * 0.34;
+      ctx.strokeStyle = `rgba(${faction.colorRgb}, ${waveAlpha.toFixed(3)})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, waveR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
 
   // Hail / docking perimeter ring
   ctx.strokeStyle = inHailRange
@@ -184,58 +230,118 @@ export function drawNpcFactionOutpost(
     : `rgba(${faction.colorRgb}, ${0.22 + pulse * 0.14})`;
   ctx.lineWidth = inHailRange ? 1.8 : 1.1;
   ctx.setLineDash([6, 6]);
+  ctx.lineDashOffset = -worldTime * 10;
   ctx.beginPath();
   ctx.arc(0, 0, hailR, 0, Math.PI * 2);
   ctx.stroke();
   ctx.setLineDash([]);
 
   // Soft ambient glow
-  const glow = ctx.createRadialGradient(0, 0, stationR * 0.2, 0, 0, stationR * 2.2);
-  glow.addColorStop(0, `rgba(${faction.colorRgb}, 0.35)`);
+  const glow = ctx.createRadialGradient(0, 0, stationR * 0.2, 0, 0, stationR * 2.35);
+  glow.addColorStop(0, `rgba(${faction.colorRgb}, 0.32)`);
+  glow.addColorStop(0.55, `rgba(${faction.colorRgb}, 0.09)`);
   glow.addColorStop(1, `rgba(${faction.colorRgb}, 0)`);
   ctx.fillStyle = glow;
   ctx.beginPath();
-  ctx.arc(0, 0, stationR * 2.2, 0, Math.PI * 2);
+  ctx.arc(0, 0, stationR * 2.35, 0, Math.PI * 2);
   ctx.fill();
 
-  // Rudimentary octagonal frontier station silhouette
-  ctx.save();
-  ctx.rotate(worldTime * 0.08);
-  ctx.beginPath();
-  const sides = 6;
-  for (let i = 0; i < sides; i++) {
-    const a = (i * Math.PI * 2) / sides;
-    const vx = Math.cos(a) * stationR;
-    const vy = Math.sin(a) * stationR;
-    if (i === 0) ctx.moveTo(vx, vy);
-    else ctx.lineTo(vx, vy);
+  const cachedSprite = getCachedNpcOutpostSprite(faction);
+
+  if (cachedSprite) {
+    const { canvas, size, baseRadius, anchors } = cachedSprite;
+    const drawSize = (size / baseRadius) * stationR;
+    const rot = worldTime * anchors.spinRate;
+
+    ctx.save();
+    ctx.rotate(rot);
+
+    // Cached high-detail faction hull sprite (single drawImage per frame)
+    ctx.drawImage(canvas, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+
+    // Sequential approach runway guide lights along docking lanes
+    const pipCount = 3;
+    for (let rIdx = 0; rIdx < anchors.runways.length; rIdx++) {
+      const lane = anchors.runways[rIdx];
+      for (let p = 0; p < pipCount; p++) {
+        const t = ((worldTime * 1.15 + p / pipCount + rIdx * 0.17) % 1);
+        const px = (lane.from.x + (lane.to.x - lane.from.x) * t) * stationR;
+        const py = (lane.from.y + (lane.to.y - lane.from.y) * t) * stationR;
+        const alpha = Math.sin(t * Math.PI) * (inHailRange ? 0.95 : 0.65);
+        ctx.fillStyle = `rgba(${faction.colorRgb}, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, Math.max(1.2, stationR * 0.036), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Blinking nav strobes on boom/pylon tips
+    for (let i = 0; i < anchors.strobes.length; i++) {
+      const st = anchors.strobes[i];
+      const strobe = 0.28 + 0.72 * Math.pow(0.5 + 0.5 * Math.sin(worldTime * 3.4 + i * 1.6), 2);
+      const sxTip = st.x * stationR;
+      const syTip = st.y * stationR;
+      ctx.fillStyle = `rgba(${faction.colorRgb}, ${(strobe * 0.45).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(sxTip, syTip, Math.max(2.6, stationR * 0.095), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(248, 250, 252, ${(strobe * 0.92).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(sxTip, syTip, Math.max(1.1, stationR * 0.032), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Pulsing central beacon core with hot inner pip
+    const coreR = Math.max(3.5, stationR * anchors.coreRadius);
+    const coreGlow = ctx.createRadialGradient(0, 0, coreR * 0.1, 0, 0, coreR * 1.55);
+    coreGlow.addColorStop(0, `rgba(255, 255, 255, ${(0.75 + pulse * 0.25).toFixed(3)})`);
+    coreGlow.addColorStop(0.38, `rgba(${faction.colorRgb}, ${(0.78 + pulse * 0.22).toFixed(3)})`);
+    coreGlow.addColorStop(1, `rgba(${faction.colorRgb}, 0)`);
+    ctx.fillStyle = coreGlow;
+    ctx.beginPath();
+    ctx.arc(0, 0, coreR * 1.55, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+
+    // Directional star-facing light/shadow wash (keeps orbit shading live)
+    ctx.save();
+    ctx.rotate(starAngle);
+    const lightR = stationR * anchors.extentScale * 0.88;
+    const shadeGrad = ctx.createLinearGradient(lightR, 0, -lightR, 0);
+    shadeGrad.addColorStop(0, 'rgba(254, 249, 195, 0.12)');
+    shadeGrad.addColorStop(0.45, 'rgba(15, 23, 42, 0)');
+    shadeGrad.addColorStop(1, 'rgba(2, 6, 23, 0.34)');
+    ctx.fillStyle = shadeGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, lightR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  } else {
+    // Minimal fallback for non-DOM environments
+    ctx.save();
+    ctx.rotate(worldTime * 0.08);
+    ctx.beginPath();
+    const sides = 6;
+    for (let i = 0; i < sides; i++) {
+      const a = (i * Math.PI * 2) / sides;
+      const vx = Math.cos(a) * stationR;
+      const vy = Math.sin(a) * stationR;
+      if (i === 0) ctx.moveTo(vx, vy);
+      else ctx.lineTo(vx, vy);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#0E1729';
+    ctx.fill();
+    ctx.strokeStyle = faction.colorHex;
+    ctx.lineWidth = Math.max(1.5, 2.2 * zoom);
+    ctx.stroke();
+    ctx.restore();
   }
-  ctx.closePath();
-  ctx.fillStyle = '#0E1729';
-  ctx.fill();
-  ctx.strokeStyle = faction.colorHex;
-  ctx.lineWidth = Math.max(1.5, 2.2 * zoom);
-  ctx.stroke();
-
-  // Cross-truss arms & central beacon core
-  ctx.strokeStyle = `rgba(${faction.colorRgb}, 0.65)`;
-  ctx.lineWidth = Math.max(1.2, 1.8 * zoom);
-  ctx.beginPath();
-  ctx.moveTo(-stationR * 0.72, 0);
-  ctx.lineTo(stationR * 0.72, 0);
-  ctx.moveTo(0, -stationR * 0.72);
-  ctx.lineTo(0, stationR * 0.72);
-  ctx.stroke();
-
-  ctx.fillStyle = faction.colorHex;
-  ctx.beginPath();
-  ctx.arc(0, 0, Math.max(3.5, stationR * 0.24), 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
 
   // Transponder label
   if (showFlightLabels || inHailRange) {
-    const labelY = stationR + 18;
+    const labelY = stationR * 1.48 + 14;
     ctx.font = '700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';

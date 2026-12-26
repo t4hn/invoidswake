@@ -120,12 +120,18 @@ export function getHullEnginePitchScale(hullType: ShipHullType): number {
   switch (hullType) {
     case 'VANGUARD_DART':
       return 1.18;
+    case 'MAGPIE_SKIFF':
+      return 1.06;
     case 'HELIOS_SURVEYOR':
       return 1.0;
     case 'VIPER_INTERCEPTOR':
       return 0.94;
     case 'AEGIS_CARTOGRAPHER':
       return 0.88;
+    case 'VESTA_MINER':
+      return 0.92;
+    case 'COURIER_FREIGHTER':
+      return 0.9;
     case 'MERIDIAN_CORVETTE':
       return 0.82;
     case 'SOLARIS_FRIGATE':

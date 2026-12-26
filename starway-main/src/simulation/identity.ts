@@ -102,7 +102,7 @@ export const PLAYER_ORIGIN_CATALOG: readonly PlayerOriginMeta[] = [
     tagline:
       'Hardened asteroid miners and foundry crews carving out rich border belts.',
     defaultPolityType: 'FRONTIER_SYNDICATE',
-    recommendedHull: 'CERES_PROSPECTOR',
+    recommendedHull: 'VESTA_MINER',
     suggestedLiveryId: 'FOUNDRY_HAZARD',
   },
   {
@@ -112,7 +112,7 @@ export const PLAYER_ORIGIN_CATALOG: readonly PlayerOriginMeta[] = [
     tagline:
       'Independent cargo captains running lean frontier trade corridors.',
     defaultPolityType: 'MERCHANT_LINE',
-    recommendedHull: 'ATLAS_FREIGHTER',
+    recommendedHull: 'COURIER_FREIGHTER',
     suggestedLiveryId: 'SOLAR_VANGUARD',
   },
   {
@@ -122,7 +122,7 @@ export const PLAYER_ORIGIN_CATALOG: readonly PlayerOriginMeta[] = [
     tagline:
       'Resourceful wreck-divers chasing drifting derelicts and dead signals.',
     defaultPolityType: 'NOMAD_FLOTILLA',
-    recommendedHull: 'HELIOS_SURVEYOR',
+    recommendedHull: 'MAGPIE_SKIFF',
     suggestedLiveryId: 'CRIMSON_CORSAIR',
   },
 ];

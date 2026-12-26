@@ -64,10 +64,10 @@ export const ORIGIN_LOADOUT_CATALOG: readonly OriginLoadoutSpec[] = [
   {
     id: 'BELT_SYNDICATE',
     name: 'Belt Syndicate',
-    roleBadge: 'Industrial · Mining',
+    roleBadge: 'Light Mining · Ore',
     tagline:
-      'Hardened asteroid miners and foundry crews carving out rich border seams with a dedicated rig.',
-    startingHull: 'CERES_PROSPECTOR',
+      'Hardened asteroid miners and foundry crews carving out rich border seams with a light mining hull.',
+    startingHull: 'VESTA_MINER',
     startingCredits: 150,
     warehouseBundle: {
       iron_ore: 24,
@@ -79,15 +79,15 @@ export const ORIGIN_LOADOUT_CATALOG: readonly OriginLoadoutSpec[] = [
     initialScanRadius: 1,
     startsWithSalvageLead: false,
     recommendedStartingTheme: 'FRONTIER_BELT',
-    highlights: ['Ceres Prospector', '+150 CR', 'Ore & alloy cache'],
+    highlights: ['Vesta Miner', '+150 CR', 'Ore & alloy cache'],
   },
   {
     id: 'FREE_HAULERS',
     name: 'Free Haulers',
-    roleBadge: 'Heavy · Trade',
+    roleBadge: 'Light Freight · Trade',
     tagline:
-      'Independent cargo captains opening frontier trade lanes with a 16-slot freighter and working capital.',
-    startingHull: 'ATLAS_FREIGHTER',
+      'Independent cargo captains opening frontier trade lanes with a 10-slot light freighter and working capital.',
+    startingHull: 'COURIER_FREIGHTER',
     startingCredits: 500,
     warehouseBundle: {
       structural_plating: 4,
@@ -99,15 +99,15 @@ export const ORIGIN_LOADOUT_CATALOG: readonly OriginLoadoutSpec[] = [
     initialScanRadius: 1,
     startsWithSalvageLead: false,
     recommendedStartingTheme: 'BALANCED',
-    highlights: ['Atlas Freighter', '+500 CR', 'Trade supplies'],
+    highlights: ['Courier Freighter', '+500 CR', 'Trade supplies'],
   },
   {
     id: 'VOID_SALVAGERS',
     name: 'Void Salvagers',
     roleBadge: 'Salvage · Leads',
     tagline:
-      'Resourceful wreck-divers launching with a scrap stockpile and a fresh decoded wreckage lead.',
-    startingHull: 'HELIOS_SURVEYOR',
+      'Resourceful wreck-divers launching in a grapple-skiff with a scrap stockpile and a fresh decoded wreckage lead.',
+    startingHull: 'MAGPIE_SKIFF',
     startingCredits: 200,
     warehouseBundle: {
       hull_scrap: 12,
@@ -117,7 +117,7 @@ export const ORIGIN_LOADOUT_CATALOG: readonly OriginLoadoutSpec[] = [
     initialScanRadius: 1,
     startsWithSalvageLead: true,
     recommendedStartingTheme: 'QUIET_VOID',
-    highlights: ['Helios Surveyor', '+200 CR', 'Salvage cache + Lead'],
+    highlights: ['Magpie Skiff', '+200 CR', 'Salvage cache + Lead'],
   },
 ];
 

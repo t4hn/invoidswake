@@ -129,7 +129,11 @@ describe('Earned Ship Progression, Timed Shipyard Construction & Atlas Freighter
     const dartBp = getShipBlueprint('VANGUARD_DART')!;
 
     expect(SHIPYARD_BLUEPRINTS.map((bp) => bp.hullType)).toEqual([
+      'HELIOS_SURVEYOR',
       'VANGUARD_DART',
+      'COURIER_FREIGHTER',
+      'VESTA_MINER',
+      'MAGPIE_SKIFF',
       'ATLAS_FREIGHTER',
       'CERES_PROSPECTOR',
       'MERIDIAN_CORVETTE',
@@ -140,6 +144,7 @@ describe('Earned Ship Progression, Timed Shipyard Construction & Atlas Freighter
       'HEAVY_CRUISER',
     ]);
     expect(canQueueShipConstruction(base, 'VANGUARD_DART')).toBe(false);
+    expect(canQueueShipConstruction(base, 'HELIOS_SURVEYOR')).toBe(false);
     expect(countBuildableShipBlueprints(base)).toBe(0);
 
     // Split costs across Outpost Warehouse and active docked ship hold

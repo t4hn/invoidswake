@@ -63,10 +63,24 @@ export interface TickShipyardJobsResult {
 
 /**
  * Craftable ship blueprints displayed in the Outpost Shipyard Drydock.
- * Ordered cleanly from Early-tier nimble scout -> Mid-tier heavy hauler -> Late-tier deep explorer.
- * (Helios Surveyor is the default starter vessel; Valkyrie Heavy Cruiser is the toggleable Admin/Test hull.)
+ * Ordered cleanly from Early-tier starter hulls -> Mid-tier specialist hulls -> Late-tier deep explorers.
+ * (Owned starter vessels display as Owned in the drydock; Valkyrie Heavy Cruiser is the toggleable Admin/Test hull.)
  */
 export const SHIPYARD_BLUEPRINTS: readonly ShipBlueprintSpec[] = [
+  {
+    hullType: 'HELIOS_SURVEYOR',
+    tier: 'EARLY',
+    tierLabel: 'Tier I · Balanced Explorer',
+    buildDurationSeconds: 28,
+    costs: [
+      { itemId: 'structural_plating', quantity: 8 },
+      { itemId: 'conduit_coil', quantity: 4 },
+      { itemId: 'cryo_coolant', quantity: 3 },
+    ],
+    summary:
+      'Versatile twin-nacelle survey frame with dependable thrust, smooth Cruise cadence, and strong sensors.',
+    traitBadge: 'Balanced All-Rounder',
+  },
   {
     hullType: 'VANGUARD_DART',
     tier: 'EARLY',
@@ -80,6 +94,48 @@ export const SHIPYARD_BLUEPRINTS: readonly ShipBlueprintSpec[] = [
     summary:
       'Rapid-response planetary scout built for tight asteroid weaving, swift braking, and nimble recon.',
     traitBadge: 'Top Maneuverability',
+  },
+  {
+    hullType: 'COURIER_FREIGHTER',
+    tier: 'EARLY',
+    tierLabel: 'Tier I · Light Freighter',
+    buildDurationSeconds: 30,
+    costs: [
+      { itemId: 'structural_plating', quantity: 8 },
+      { itemId: 'conduit_coil', quantity: 4 },
+      { itemId: 'cryo_coolant', quantity: 3 },
+    ],
+    summary:
+      'Compact twin-bay cargo runner built to open early frontier trade lanes with 10 cargo slots and a defensive turret.',
+    traitBadge: '10 Cargo Slots',
+  },
+  {
+    hullType: 'VESTA_MINER',
+    tier: 'EARLY',
+    tierLabel: 'Tier I · Light Miner',
+    buildDurationSeconds: 30,
+    costs: [
+      { itemId: 'structural_plating', quantity: 8 },
+      { itemId: 'conduit_coil', quantity: 4 },
+      { itemId: 'cryo_coolant', quantity: 3 },
+    ],
+    summary:
+      'Compact industrial asteroid miner with dual ore pods, 8 cargo slots, +15% mining speed, and +10% beam reach.',
+    traitBadge: '+15% Mining · +10% Reach',
+  },
+  {
+    hullType: 'MAGPIE_SKIFF',
+    tier: 'EARLY',
+    tierLabel: 'Tier I · Salvage Skiff',
+    buildDurationSeconds: 26,
+    costs: [
+      { itemId: 'structural_plating', quantity: 7 },
+      { itemId: 'conduit_coil', quantity: 4 },
+      { itemId: 'cryo_coolant', quantity: 3 },
+    ],
+    summary:
+      'Nimble articulated grapple-skiff with extended sensors, 7 cargo slots, and faster salvage/scoop recovery.',
+    traitBadge: '+10% Extraction · 1.12× Radar',
   },
   {
     hullType: 'ATLAS_FREIGHTER',

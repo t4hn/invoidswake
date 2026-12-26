@@ -104,7 +104,7 @@ describe('player origins & starting archetypes', () => {
     expect(preserved['17,16']).toBe('VISITED');
   });
 
-  it('starts Belt Syndicate in Ceres Prospector with industrial ore and alloy bundle', () => {
+  it('starts Belt Syndicate in Vesta Light Miner with industrial ore and alloy bundle', () => {
     const state = createUniverseState('BELT-TEST-02', {
       playerIdentity: {
         originId: 'BELT_SYNDICATE',
@@ -113,16 +113,16 @@ describe('player origins & starting archetypes', () => {
     });
     const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
 
-    expect(activeShip.hullType).toBe('CERES_PROSPECTOR');
+    expect(activeShip.hullType).toBe('VESTA_MINER');
     expect(activeShip.liveryId).toBe('FOUNDRY_HAZARD');
-    expect(state.ship.maxHull).toBe(SHIP_HULL_CATALOG.CERES_PROSPECTOR.maxHull);
+    expect(state.ship.maxHull).toBe(SHIP_HULL_CATALOG.VESTA_MINER.maxHull);
     expect(state.credits).toBe(150);
     expect(state.outpostWarehouse.iron_ore).toBe(24);
     expect(state.outpostWarehouse.titanium_ore).toBe(12);
     expect(state.outpostWarehouse.reinforced_alloy).toBe(2);
   });
 
-  it('starts Free Haulers in Atlas Freighter with trade capital and supplies, and persists across save/load', () => {
+  it('starts Free Haulers in Courier Light Freighter with trade capital and supplies, and persists across save/load', () => {
     const state = createUniverseState('HAULER-TEST-03', {
       playerIdentity: {
         empireName: 'Solstice Free Haulers',
@@ -134,7 +134,7 @@ describe('player origins & starting archetypes', () => {
     });
     const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
 
-    expect(activeShip.hullType).toBe('ATLAS_FREIGHTER');
+    expect(activeShip.hullType).toBe('COURIER_FREIGHTER');
     expect(activeShip.customName).toBe('MSV Amber Drift');
     expect(state.credits).toBe(500);
     expect(state.outpostWarehouse.structural_plating).toBe(4);
@@ -152,7 +152,7 @@ describe('player origins & starting archetypes', () => {
       restored.activeShipId,
     );
     expect(restored.playerIdentity.originId).toBe('FREE_HAULERS');
-    expect(restoredShip.hullType).toBe('ATLAS_FREIGHTER');
+    expect(restoredShip.hullType).toBe('COURIER_FREIGHTER');
     expect(restoredShip.customName).toBe('MSV Amber Drift');
     expect(restored.credits).toBe(500);
     expect(restored.outpostWarehouse.helium).toBe(10);

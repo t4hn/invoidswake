@@ -172,6 +172,9 @@ export function computeAsteroidImpactDamage(impactSpeed: number): number {
 const HULL_REPAIR_CLASS_SCALE: Readonly<Record<ShipHullType, number>> = {
   VANGUARD_DART: 1.0,
   HELIOS_SURVEYOR: 1.35,
+  COURIER_FREIGHTER: 1.35,
+  VESTA_MINER: 1.35,
+  MAGPIE_SKIFF: 1.25,
   ATLAS_FREIGHTER: 1.6,
   CERES_PROSPECTOR: 1.7,
   MERIDIAN_CORVETTE: 1.75,

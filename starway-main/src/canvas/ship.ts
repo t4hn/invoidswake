@@ -37,6 +37,21 @@ const HULL_NAV_STROBES: Readonly<Record<ShipHullType, NavStrobeLayout>> = {
     starboard: { x: -6.5, y: 19.8 },
     stern: { x: -23.5, y: 0 },
   },
+  COURIER_FREIGHTER: {
+    port: { x: 8.0, y: -8.5 },
+    starboard: { x: 8.0, y: 8.5 },
+    stern: { x: -24.5, y: 0 },
+  },
+  VESTA_MINER: {
+    port: { x: 4.0, y: -11.5 },
+    starboard: { x: 4.0, y: 11.5 },
+    stern: { x: -23.0, y: 0 },
+  },
+  MAGPIE_SKIFF: {
+    port: { x: 20.0, y: -14.5 },
+    starboard: { x: 20.0, y: 14.5 },
+    stern: { x: -20.5, y: 0 },
+  },
   ATLAS_FREIGHTER: {
     port: { x: 25.5, y: -11.5 },
     starboard: { x: 25.5, y: 11.5 },

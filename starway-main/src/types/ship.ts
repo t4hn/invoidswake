@@ -76,6 +76,9 @@ export interface DockingEvent {
 export type ShipHullType =
   | 'VANGUARD_DART'
   | 'HELIOS_SURVEYOR'
+  | 'COURIER_FREIGHTER'
+  | 'VESTA_MINER'
+  | 'MAGPIE_SKIFF'
   | 'ATLAS_FREIGHTER'
   | 'CERES_PROSPECTOR'
   | 'MERIDIAN_CORVETTE'

@@ -13,6 +13,7 @@ import {
   adminRevealHexRadius,
   adminSetGodMode,
   adminSetTimeScale,
+  adminSpawnFaunaNearShip,
   adminSpawnSalvageNearShip,
   adminSpawnSystemVessel,
   adminStockWarehouse,
@@ -21,6 +22,7 @@ import {
   adminUnlockAllHulls,
   adminUnlockAllLogbook,
   type AdminArchetypeQuery,
+  type AdminFaunaSpawnChoice,
 } from '../simulation/admin';
 import { spaceAudio } from '../simulation/audio';
 import { spawnDebugBioNearShip } from '../simulation/ecology';
@@ -448,6 +450,23 @@ export function useAdminActions({
     );
   }, [universeRef, applyAdminState]);
 
+  const handleAdminSpawnFaunaNearShip = useCallback(
+    (choice: AdminFaunaSpawnChoice) => {
+      const next = adminSpawnFaunaNearShip(universeRef.current, choice);
+      const label =
+        choice === 'ALL'
+          ? '3 FAUNA SPAWNED NEAR SHIP'
+          : `${choice.replace('_', ' ')} SPAWNED`;
+      applyAdminState(
+        next,
+        `ADMIN · ${label}`,
+        'Aggressive VOID_FAUNA deployed ahead of bow',
+        { persist: false, closeConsole: true, tone: 'warning' },
+      );
+    },
+    [universeRef, applyAdminState],
+  );
+
   return {
     handleDebugSpawnBioNearShip,
     handleDebugSpawnPhenomenaNearShip,
@@ -466,6 +485,7 @@ export function useAdminActions({
     handleAdminRevealHexRadius,
     handleAdminSpawnSalvage,
     handleAdminSpawnSystemVessel,
+    handleAdminSpawnFaunaNearShip,
     handleAdminApplyTestDamage,
     handleAdminFullRestoreShip,
     handleAdminSetGodMode,

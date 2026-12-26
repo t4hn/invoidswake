@@ -52,7 +52,10 @@ export type LogbookArchetypeId =
   | 'BIO_VOID_LEVIATHAN'
   | 'BIO_CORONA_MANTA'
   | 'BIO_ASTEROID_SWARMER'
-  | 'BIO_AETHER_JELLY';
+  | 'BIO_AETHER_JELLY'
+  | 'BIO_RIFT_STALKER'
+  | 'BIO_CRAG_LEECH'
+  | 'BIO_SPORE_MEDUSA';
 
 export interface ProspectedSiteRecord {
   bodyId: string;

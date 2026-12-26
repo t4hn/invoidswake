@@ -18,9 +18,25 @@ export interface LeviathanSpore {
   size: number;
 }
 
+export type BioVariantRarity = 'COMMON' | 'UNCOMMON' | 'RARE' | 'APEX';
+
+export interface BioColorVariantSpec {
+  id: string;
+  label: string;
+  rarity: BioVariantRarity;
+  weight: number;
+  primaryColor: string;
+  accentColor: string;
+  /** Harvest yield multiplier when sampling/collecting from this variant. */
+  yieldMultiplier: number;
+}
+
 export interface LeviathanEntity {
   id: string;
   species: 'VOID_LEVIATHAN';
+  colorVariantId?: string;
+  variantLabel?: string;
+  variantRarity?: BioVariantRarity;
   x: number;
   y: number;
   vx: number;
@@ -46,6 +62,9 @@ export interface LeviathanEntity {
 export interface MantaEntity {
   id: string;
   species: 'CORONA_MANTA';
+  colorVariantId?: string;
+  variantLabel?: string;
+  variantRarity?: BioVariantRarity;
   hostStarId: string;
   /** Optional virtual orbit anchor used for debug spawns in starless sectors. */
   anchorX?: number;
@@ -85,6 +104,9 @@ export interface SwarmerBoid {
 export interface SwarmerClusterEntity {
   id: string;
   species: 'ASTEROID_SWARMER';
+  colorVariantId?: string;
+  variantLabel?: string;
+  variantRarity?: BioVariantRarity;
   hostBeltId: string;
   hostAsteroidId: string;
   nestX: number;
@@ -98,6 +120,9 @@ export interface SwarmerClusterEntity {
 export interface JellyEntity {
   id: string;
   species: 'AETHER_JELLY';
+  colorVariantId?: string;
+  variantLabel?: string;
+  variantRarity?: BioVariantRarity;
   x: number;
   y: number;
   vx: number;

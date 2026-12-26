@@ -1,6 +1,7 @@
 import {
   ClaimedTerritory,
   ExhaustParticle,
+  FaunaColorVariantSpec,
   HomeBaseConfig,
   HostileArchetypeId,
   HostileArchetypeSpec,
@@ -222,6 +223,193 @@ export function getHostileSpec(
   return HOSTILE_ARCHETYPE_CATALOG[archetypeId];
 }
 
+export const FAUNA_COLOR_VARIANTS: Readonly<
+  Partial<Record<HostileArchetypeId, readonly FaunaColorVariantSpec[]>>
+> = {
+  RIFT_STALKER: [
+    {
+      id: 'RIFT_ABYSSAL',
+      label: 'Abyssal',
+      rarity: 'COMMON',
+      weight: 60,
+      hueRotateDeg: 0,
+      saturate: 1.0,
+      brightness: 1.0,
+      accentColor: '#2DD4BF',
+      coreColor: '#CCFBF1',
+      bountyMultiplier: 1.0,
+    },
+    {
+      id: 'RIFT_AMBER',
+      label: 'Emberfin',
+      rarity: 'UNCOMMON',
+      weight: 26,
+      hueRotateDeg: 145,
+      saturate: 1.25,
+      brightness: 1.08,
+      accentColor: '#FB923C',
+      coreColor: '#FFEDD5',
+      bountyMultiplier: 1.25,
+    },
+    {
+      id: 'RIFT_CRIMSON',
+      label: 'Bloodrift',
+      rarity: 'RARE',
+      weight: 10,
+      hueRotateDeg: 175,
+      saturate: 1.45,
+      brightness: 1.12,
+      accentColor: '#F43F5E',
+      coreColor: '#FFE4E6',
+      bountyMultiplier: 1.65,
+    },
+    {
+      id: 'RIFT_SPECTRAL',
+      label: 'Spectral',
+      rarity: 'APEX',
+      weight: 4,
+      hueRotateDeg: -95,
+      saturate: 0.75,
+      brightness: 1.38,
+      accentColor: '#E0F2FE',
+      coreColor: '#FFFFFF',
+      bountyMultiplier: 2.5,
+    },
+  ],
+  CRAG_LEECH: [
+    {
+      id: 'LEECH_SULFUR',
+      label: 'Sulfur',
+      rarity: 'COMMON',
+      weight: 60,
+      hueRotateDeg: 0,
+      saturate: 1.0,
+      brightness: 1.0,
+      accentColor: '#A3E635',
+      coreColor: '#ECFCCB',
+      bountyMultiplier: 1.0,
+    },
+    {
+      id: 'LEECH_COBALT',
+      label: 'Cobalt',
+      rarity: 'UNCOMMON',
+      weight: 26,
+      hueRotateDeg: 145,
+      saturate: 1.22,
+      brightness: 1.06,
+      accentColor: '#38BDF8',
+      coreColor: '#E0F2FE',
+      bountyMultiplier: 1.25,
+    },
+    {
+      id: 'LEECH_MAGMA',
+      label: 'Magma',
+      rarity: 'RARE',
+      weight: 10,
+      hueRotateDeg: -52,
+      saturate: 1.45,
+      brightness: 1.14,
+      accentColor: '#F97316',
+      coreColor: '#FFEDD5',
+      bountyMultiplier: 1.65,
+    },
+    {
+      id: 'LEECH_AUREATE',
+      label: 'Aureate',
+      rarity: 'APEX',
+      weight: 4,
+      hueRotateDeg: -22,
+      saturate: 1.55,
+      brightness: 1.32,
+      accentColor: '#FDE047',
+      coreColor: '#FEFCE8',
+      bountyMultiplier: 2.5,
+    },
+  ],
+  SPORE_MEDUSA: [
+    {
+      id: 'MEDUSA_ORCHID',
+      label: 'Orchid',
+      rarity: 'COMMON',
+      weight: 60,
+      hueRotateDeg: 0,
+      saturate: 1.0,
+      brightness: 1.0,
+      accentColor: '#E879F9',
+      coreColor: '#FAE8FF',
+      bountyMultiplier: 1.0,
+    },
+    {
+      id: 'MEDUSA_AZURE',
+      label: 'Azure',
+      rarity: 'UNCOMMON',
+      weight: 26,
+      hueRotateDeg: -85,
+      saturate: 1.2,
+      brightness: 1.08,
+      accentColor: '#38BDF8',
+      coreColor: '#E0F2FE',
+      bountyMultiplier: 1.25,
+    },
+    {
+      id: 'MEDUSA_JADE',
+      label: 'Jade',
+      rarity: 'RARE',
+      weight: 10,
+      hueRotateDeg: -155,
+      saturate: 1.35,
+      brightness: 1.1,
+      accentColor: '#34D399',
+      coreColor: '#D1FAE5',
+      bountyMultiplier: 1.65,
+    },
+    {
+      id: 'MEDUSA_SOLARIS',
+      label: 'Solaris',
+      rarity: 'APEX',
+      weight: 4,
+      hueRotateDeg: 110,
+      saturate: 1.4,
+      brightness: 1.34,
+      accentColor: '#FBBF24',
+      coreColor: '#FEF9C3',
+      bountyMultiplier: 2.5,
+    },
+  ],
+};
+
+/**
+ * Selects a weighted random colour variant for a VOID_FAUNA archetype.
+ */
+export function pickFaunaColorVariant(
+  archetypeId: HostileArchetypeId,
+  rng: SeededRng,
+): FaunaColorVariantSpec | null {
+  const pool = FAUNA_COLOR_VARIANTS[archetypeId];
+  if (!pool || pool.length === 0) return null;
+  let totalWeight = 0;
+  for (let i = 0; i < pool.length; i++) {
+    totalWeight += pool[i].weight;
+  }
+  if (totalWeight <= 0) return pool[0];
+  let roll = rng.range(0, totalWeight);
+  for (let i = 0; i < pool.length; i++) {
+    roll -= pool[i].weight;
+    if (roll <= 0) return pool[i];
+  }
+  return pool[pool.length - 1];
+}
+
+export function getHostileColorVariant(
+  archetypeId: HostileArchetypeId,
+  variantId?: string,
+): FaunaColorVariantSpec | null {
+  if (!variantId) return null;
+  const pool = FAUNA_COLOR_VARIANTS[archetypeId];
+  if (!pool) return null;
+  return pool.find((v) => v.id === variantId) ?? null;
+}
+
 export function isSectorEligibleForRaiders(params: {
   sector: Pick<SectorData, 'gridX' | 'gridY' | 'key'>;
   npcFactions?: readonly NpcFaction[];
@@ -271,16 +459,23 @@ function buildHostileInstance(
   initialAngle: number,
   orbitDirection: 1 | -1,
   anchorPoiId?: string | null,
+  colorVariantId?: string,
 ): HostileShip {
   const spec = getHostileSpec(archetypeId);
+  const variant = getHostileColorVariant(archetypeId, colorVariantId);
   const x = anchorX + Math.cos(initialAngle) * orbitRadius;
   const y = anchorY + Math.sin(initialAngle) * orbitRadius;
   const tangentAngle = initialAngle + (Math.PI / 2) * orbitDirection;
+  const displayName =
+    variant && variant.rarity !== 'COMMON'
+      ? `${variant.label} ${spec.name}`
+      : spec.name;
   return {
     id,
     archetypeId,
     factionId: spec.factionId,
-    name: spec.name,
+    name: displayName,
+    colorVariantId: variant?.id,
     x,
     y,
     vx: 0,
@@ -496,6 +691,7 @@ export function createSectorHostiles(
         const count =
           sector.hazardClass >= 2 || faunaRng.chance(0.45) ? 2 : 1;
         for (let k = 0; k < count; k++) {
+          const variant = pickFaunaColorVariant('CRAG_LEECH', faunaRng);
           hostiles.push(
             buildHostileInstance(
               `fauna-leech-${sector.key}-${k}`,
@@ -505,6 +701,8 @@ export function createSectorHostiles(
               185 + k * 55,
               baseAngle + (k * Math.PI) / count,
               orbitDir,
+              null,
+              variant?.id,
             ),
           );
         }
@@ -516,6 +714,7 @@ export function createSectorHostiles(
         const count =
           dist >= 4 && faunaRng.chance(0.4) ? 2 : 1;
         for (let k = 0; k < count; k++) {
+          const variant = pickFaunaColorVariant('SPORE_MEDUSA', faunaRng);
           hostiles.push(
             buildHostileInstance(
               `fauna-medusa-${sector.key}-${k}`,
@@ -525,6 +724,8 @@ export function createSectorHostiles(
               210 + k * 85,
               baseAngle + k * 2.1,
               orbitDir,
+              null,
+              variant?.id,
             ),
           );
         }
@@ -537,6 +738,7 @@ export function createSectorHostiles(
         const packSize =
           dist >= 4 && faunaRng.chance(0.35) ? 3 : 2;
         for (let k = 0; k < packSize; k++) {
+          const variant = pickFaunaColorVariant('RIFT_STALKER', faunaRng);
           hostiles.push(
             buildHostileInstance(
               `fauna-stalker-${sector.key}-${k}`,
@@ -546,6 +748,8 @@ export function createSectorHostiles(
               240 + k * 55,
               baseAngle + (k * Math.PI * 2) / packSize,
               orbitDir,
+              null,
+              variant?.id,
             ),
           );
         }
@@ -696,6 +900,9 @@ export function stepHostilesSimulation(
   for (let i = 0; i < prevHostiles.length; i++) {
     const h = prevHostiles[i];
     const spec = getHostileSpec(h.archetypeId);
+    const variant = getHostileColorVariant(h.archetypeId, h.colorVariantId);
+    const accentColor = variant?.accentColor ?? spec.accentColor;
+    const coreColor = variant?.coreColor ?? spec.coreColor;
 
     let hull = h.hull;
     let shield = h.shield;
@@ -840,8 +1047,8 @@ export function stepHostilesSimulation(
           normalAngle: Math.atan2(dyToPlayer, dxToPlayer),
           age: 0,
           duration: WEAPON_IMPACT_EFFECT_DURATION + 0.12,
-          accentColor: spec.accentColor,
-          coreColor: spec.coreColor,
+          accentColor,
+          coreColor,
           radius: 18,
         });
       }
@@ -864,8 +1071,8 @@ export function stepHostilesSimulation(
               normalAngle: 0,
               age: 0,
               duration: 0.62,
-              accentColor: spec.accentColor,
-              coreColor: spec.coreColor,
+              accentColor,
+              coreColor,
               radius: pulseRadius * 0.85,
             });
 
@@ -924,8 +1131,8 @@ export function stepHostilesSimulation(
             hullMultiplier: 1.0,
             age: 0,
             maxAge,
-            accentColor: spec.accentColor,
-            coreColor: spec.coreColor,
+            accentColor,
+            coreColor,
             boltLength:
               h.archetypeId === 'RAIDER_CORVETTE'
                 ? 22
@@ -1148,8 +1355,13 @@ export function stepHostilesSimulation(
     }
 
     const spec = getHostileSpec(h.archetypeId);
+    const variant = getHostileColorVariant(h.archetypeId, h.colorVariantId);
+    const killBounty = Math.round(
+      spec.bountyCredits * (variant?.bountyMultiplier ?? 1),
+    );
+    const blastAccent = variant?.accentColor ?? spec.accentColor;
     destroyedCount += 1;
-    creditsEarned += spec.bountyCredits;
+    creditsEarned += killBounty;
 
     // Explosion sparks
     for (let k = 0; k < 14; k++) {
@@ -1178,12 +1390,12 @@ export function stepHostilesSimulation(
       normalAngle: 0,
       age: 0,
       duration: 0.48,
-      accentColor: spec.accentColor,
+      accentColor: blastAccent,
       coreColor: '#FEF3C7',
       radius: spec.collisionRadius * 2.4,
     });
 
-    // Optional salvage/component drop (~55% scouts/drones, ~72% fauna, 100% corvettes/medusas)
+    // Optional salvage/component drop (~55% scouts/drones, ~72% fauna, 100% corvettes/medusas/apex)
     const lootRng = new SeededRng(
       hashStringToSeed(`${globalSeed}::LOOT::${h.id}::${eventId}`),
     );
@@ -1192,12 +1404,17 @@ export function stepHostilesSimulation(
     let lootQuantity = 0;
 
     const guaranteedLoot =
-      h.archetypeId === 'RAIDER_CORVETTE' || h.archetypeId === 'SPORE_MEDUSA';
+      h.archetypeId === 'RAIDER_CORVETTE' ||
+      h.archetypeId === 'SPORE_MEDUSA' ||
+      variant?.rarity === 'APEX';
     const dropChance = h.factionId === 'VOID_FAUNA' ? 0.72 : 0.55;
     if (guaranteedLoot || lootRng.chance(dropChance)) {
       const pool = guaranteedLoot ? LOOT_POOL_HEAVY : LOOT_POOL_LIGHT;
       const pickedId = lootRng.pick(pool);
-      const qty = h.archetypeId === 'RAIDER_CORVETTE' ? 2 : 1;
+      const qty =
+        h.archetypeId === 'RAIDER_CORVETTE' || variant?.rarity === 'APEX'
+          ? 2
+          : 1;
       const activeIdx = nextHangarShips.findIndex(
         (s) => s.id === params.activeShipId,
       );
@@ -1225,8 +1442,8 @@ export function stepHostilesSimulation(
       id: eventId,
       hostileId: h.id,
       archetypeId: h.archetypeId,
-      name: spec.name,
-      bountyCredits: spec.bountyCredits,
+      name: h.name,
+      bountyCredits: killBounty,
       lootItemId,
       lootItemName,
       lootQuantity,
@@ -1240,9 +1457,9 @@ export function stepHostilesSimulation(
       x: h.x,
       y: h.y - 16,
       text: lootItemName
-        ? `+${spec.bountyCredits} Cr · +${lootQuantity} ${lootItemName}`
-        : `+${spec.bountyCredits} Cr Bounty`,
-      accentColor: '#FBBF24',
+        ? `+${killBounty} Cr · +${lootQuantity} ${lootItemName}`
+        : `+${killBounty} Cr Bounty`,
+      accentColor: variant && variant.rarity !== 'COMMON' ? blastAccent : '#FBBF24',
       age: 0,
       maxAge: 2.2,
     });

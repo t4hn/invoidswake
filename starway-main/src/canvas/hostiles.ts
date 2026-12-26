@@ -1,11 +1,12 @@
 import { getHostileSprite } from '../assets/hostileSprites';
-import { getHostileSpec } from '../simulation/hostiles';
+import { getHostileColorVariant, getHostileSpec } from '../simulation/hostiles';
 import { UniverseState } from '../types/universe';
 
 /**
  * Draws live frontier hostiles (Sentinel Defense Drones, Raider Scouts, Raider Corvettes,
  * and aggressive VOID_FAUNA: Rift Stalkers, Ore Leeches, Spore Medusas) with Nano Banana sprites,
- * thruster/bio plumes, ALERT & AoE charge telegraphs, target-lock reticles, and micro-bars.
+ * weighted colour-morph tinting, thruster/bio plumes, ALERT & AoE charge telegraphs,
+ * target-lock reticles, and micro-bars.
  */
 export function drawHostilesLayer(
   ctx: CanvasRenderingContext2D,
@@ -34,6 +35,11 @@ export function drawHostilesLayer(
     }
 
     const spec = getHostileSpec(h.archetypeId);
+    const variant = getHostileColorVariant(h.archetypeId, h.colorVariantId);
+    const accentColor = variant?.accentColor ?? spec.accentColor;
+    const coreColor = variant?.coreColor ?? spec.coreColor;
+    const isRareMorph = Boolean(variant && variant.rarity !== 'COMMON');
+    const isApexMorph = variant?.rarity === 'APEX';
     const sprite = getHostileSprite(h.archetypeId);
     const speed = Math.hypot(h.vx, h.vy);
     const isLocked = lockedId === h.id;
@@ -44,13 +50,14 @@ export function drawHostilesLayer(
     ctx.save();
     ctx.translate(h.x, h.y);
 
-    // 0. Subtle bioluminescent habitat aura for VOID_FAUNA
+    // 0. Subtle bioluminescent habitat aura for VOID_FAUNA (extra bright on rare/apex morphs)
     if (isFauna) {
-      const auraPulse = 0.5 + 0.5 * Math.sin(state.worldTime * 4.5 + i);
-      const auraR = spec.collisionRadius * (1.75 + auraPulse * 0.25);
+      const auraPulse = 0.5 + 0.5 * Math.sin(state.worldTime * (isApexMorph ? 6.5 : 4.5) + i);
+      const auraScale = isApexMorph ? 2.15 : isRareMorph ? 1.95 : 1.75;
+      const auraR = spec.collisionRadius * (auraScale + auraPulse * 0.25);
       const grad = ctx.createRadialGradient(0, 0, spec.collisionRadius * 0.3, 0, 0, auraR);
-      grad.addColorStop(0, `${spec.accentColor}33`);
-      grad.addColorStop(1, `${spec.accentColor}00`);
+      grad.addColorStop(0, `${accentColor}${isApexMorph ? '55' : '33'}`);
+      grad.addColorStop(1, `${accentColor}00`);
       ctx.save();
       ctx.fillStyle = grad;
       ctx.beginPath();
@@ -64,7 +71,7 @@ export function drawHostilesLayer(
       const pulse = 0.5 + 0.5 * Math.sin(state.worldTime * 18);
       ctx.save();
       ctx.globalAlpha = 0.45 + pulse * 0.45;
-      ctx.strokeStyle = isFauna ? spec.accentColor : '#F87171';
+      ctx.strokeStyle = isFauna ? accentColor : '#F87171';
       ctx.lineWidth = 1.8 / Math.max(0.45, zoom);
       ctx.beginPath();
       ctx.arc(0, 0, spec.collisionRadius + 10 + pulse * 6, 0, Math.PI * 2);
@@ -78,14 +85,14 @@ export function drawHostilesLayer(
       const telegraphR = spec.collisionRadius + (maxPulseR - spec.collisionRadius) * pulseCharge;
       ctx.save();
       ctx.globalAlpha = 0.25 + pulseCharge * 0.55;
-      ctx.strokeStyle = spec.accentColor;
+      ctx.strokeStyle = accentColor;
       ctx.lineWidth = (1.6 + pulseCharge * 2.2) / Math.max(0.45, zoom);
       ctx.setLineDash([8, 6]);
       ctx.beginPath();
       ctx.arc(0, 0, maxPulseR, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = `${spec.accentColor}1C`;
+      ctx.fillStyle = `${accentColor}1C`;
       ctx.beginPath();
       ctx.arc(0, 0, telegraphR, 0, Math.PI * 2);
       ctx.fill();
@@ -97,7 +104,7 @@ export function drawHostilesLayer(
       const r = spec.collisionRadius + 12;
       const bracketLen = 7;
       ctx.save();
-      ctx.strokeStyle = isFauna ? spec.accentColor : 'rgba(251, 113, 133, 0.88)';
+      ctx.strokeStyle = isFauna ? accentColor : 'rgba(251, 113, 133, 0.88)';
       ctx.lineWidth = 1.6 / Math.max(0.45, zoom);
       for (let c = 0; c < 4; c++) {
         const cornerA = (c * Math.PI) / 2 + Math.PI / 4;
@@ -129,9 +136,9 @@ export function drawHostilesLayer(
         0,
       );
       if (isFauna) {
-        grad.addColorStop(0, `${spec.coreColor}CC`);
-        grad.addColorStop(0.45, `${spec.accentColor}88`);
-        grad.addColorStop(1, `${spec.accentColor}00`);
+        grad.addColorStop(0, `${coreColor}CC`);
+        grad.addColorStop(0.45, `${accentColor}88`);
+        grad.addColorStop(1, `${accentColor}00`);
       } else {
         grad.addColorStop(0, 'rgba(254, 202, 202, 0.85)');
         grad.addColorStop(0.45, 'rgba(239, 68, 68, 0.55)');
@@ -151,13 +158,22 @@ export function drawHostilesLayer(
       const drawH = drawW * sprite.heightToWidth;
       ctx.save();
       ctx.rotate(Math.PI / 2);
+      if (
+        variant &&
+        (variant.hueRotateDeg !== 0 ||
+          variant.saturate !== 1 ||
+          variant.brightness !== 1) &&
+        typeof ctx.filter === 'string'
+      ) {
+        ctx.filter = `hue-rotate(${variant.hueRotateDeg}deg) saturate(${variant.saturate}) brightness(${variant.brightness})`;
+      }
       ctx.drawImage(sprite.canvas, -drawW / 2, -drawH / 2, drawW, drawH);
       ctx.restore();
     } else {
       // Crisp vector silhouette fallback while sprite finishes decoding
       const r = spec.collisionRadius;
       ctx.fillStyle = '#1E1B24';
-      ctx.strokeStyle = spec.accentColor;
+      ctx.strokeStyle = accentColor;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       if (h.archetypeId === 'SENTINEL_DRONE') {
@@ -198,7 +214,7 @@ export function drawHostilesLayer(
     if (h.hullHitFlash > 0.04) {
       ctx.save();
       ctx.globalAlpha = h.hullHitFlash * 0.78;
-      ctx.strokeStyle = isFauna ? spec.accentColor : '#FB7185';
+      ctx.strokeStyle = isFauna ? accentColor : '#FB7185';
       ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.arc(0, 0, spec.collisionRadius + 1, 0, Math.PI * 2);
@@ -225,26 +241,29 @@ export function drawHostilesLayer(
       ctx.fillRect(-barW / 2, topY, barW * shieldPct, barH);
 
       // Hull bar
-      ctx.fillStyle = isFauna ? `${spec.accentColor}40` : 'rgba(244, 63, 94, 0.25)';
+      ctx.fillStyle = isFauna ? `${accentColor}40` : 'rgba(244, 63, 94, 0.25)';
       ctx.fillRect(-barW / 2, topY + barH + 1.5, barW, barH);
-      ctx.fillStyle = isFauna ? spec.accentColor : '#F43F5E';
+      ctx.fillStyle = isFauna ? accentColor : '#F43F5E';
       ctx.fillRect(-barW / 2, topY + barH + 1.5, barW * hullPct, barH);
     }
 
-    // 6. Subtle Hostile Callout Label
+    // 6. Subtle Hostile Callout Label (shows variant prefix for uncommon/rare/apex morphs)
     if (showFlightLabels && zoom > 0.35) {
       ctx.save();
       ctx.font = '600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = isFauna
         ? h.aiState === 'ENGAGE' || h.aiState === 'ALERT'
-          ? spec.coreColor
-          : spec.accentColor
+          ? coreColor
+          : accentColor
         : h.aiState === 'ENGAGE' || h.aiState === 'ALERT'
           ? 'rgba(254, 202, 202, 0.92)'
           : 'rgba(248, 113, 113, 0.74)';
+      const labelText = isRareMorph
+        ? `${variant!.rarity === 'APEX' ? '★ ' : ''}${variant!.label} ${spec.shortLabel}`.toUpperCase()
+        : spec.shortLabel.toUpperCase();
       ctx.fillText(
-        spec.shortLabel.toUpperCase(),
+        labelText,
         0,
         spec.collisionRadius + 14,
       );

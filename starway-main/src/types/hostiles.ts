@@ -59,11 +59,32 @@ export interface HostileArchetypeSpec {
   drawWidth: number;
 }
 
+export type FaunaVariantRarity = 'COMMON' | 'UNCOMMON' | 'RARE' | 'APEX';
+
+export interface FaunaColorVariantSpec {
+  id: string;
+  label: string;
+  rarity: FaunaVariantRarity;
+  /** Relative selection weight inside its species pool. */
+  weight: number;
+  /** Canvas hue-rotate filter in degrees applied to the base sprite. */
+  hueRotateDeg: number;
+  /** Canvas saturate filter multiplier applied to the base sprite. */
+  saturate: number;
+  /** Canvas brightness filter multiplier applied to the base sprite. */
+  brightness: number;
+  accentColor: string;
+  coreColor: string;
+  bountyMultiplier: number;
+}
+
 export interface HostileShip {
   id: string;
   archetypeId: HostileArchetypeId;
   factionId: HostileFactionId;
   name: string;
+  /** Optional weighted colour morph ID for VOID_FAUNA creatures. */
+  colorVariantId?: string;
   x: number;
   y: number;
   vx: number;

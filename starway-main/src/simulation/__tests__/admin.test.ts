@@ -13,6 +13,7 @@ import {
   adminRevealHexRadius,
   adminSetGodMode,
   adminSetTimeScale,
+  adminSpawnFaunaNearShip,
   adminSpawnSalvageNearShip,
   adminStockWarehouse,
   adminTeleportHomeDocked,
@@ -171,6 +172,15 @@ describe('admin simulation helpers', () => {
 
     state = adminUnlockAllLogbook(state);
     expect(Object.keys(state.logbook).length).toBe(LOGBOOK_CATALOG.length);
+    expect(state.logbook.BIO_RIFT_STALKER).toBeDefined();
+    expect(state.logbook.BIO_CRAG_LEECH).toBeDefined();
+    expect(state.logbook.BIO_SPORE_MEDUSA).toBeDefined();
+
+    state = adminSpawnFaunaNearShip(state, 'RIFT_STALKER');
+    expect(state.hostiles?.some((h) => h.archetypeId === 'RIFT_STALKER')).toBe(true);
+    const beforeAll = state.hostiles?.length ?? 0;
+    state = adminSpawnFaunaNearShip(state, 'ALL');
+    expect((state.hostiles?.length ?? 0) - beforeAll).toBe(3);
 
     const diag = getAdminDiagnostics(state);
     expect(diag.sectorKey).toBe(`${state.currentGridX},${state.currentGridY}`);

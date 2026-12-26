@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import {
   AdminArchetypeQuery,
+  AdminFaunaSpawnChoice,
   getAdminDiagnostics,
 } from '../simulation/admin';
 import { formatCredits } from '../simulation/contracts';
@@ -53,6 +54,7 @@ export interface AdminConsoleModalProps {
   onSpawnSystemVessel: (role: SystemVesselRole) => void;
   onSpawnPhenomenaNearShip: () => void;
   onSpawnBioNearShip: () => void;
+  onSpawnFaunaNearShip: (choice: AdminFaunaSpawnChoice) => void;
   onApplyTestDamage: (fraction: number) => void;
   onFullRestoreShip: () => void;
   onSetGodMode: (enabled: boolean) => void;
@@ -98,6 +100,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({
   onSpawnSystemVessel,
   onSpawnPhenomenaNearShip,
   onSpawnBioNearShip,
+  onSpawnFaunaNearShip,
   onApplyTestDamage,
   onFullRestoreShip,
   onSetGodMode,
@@ -522,6 +525,42 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({
                   >
                     <FlaskConical className="w-4 h-4" />
                     Spawn Bio Near Ship
+                  </button>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-800/80 space-y-2">
+                <div className="font-display text-xs uppercase tracking-wider text-slate-400">
+                  Aggressive Space Fauna Spawners
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onSpawnFaunaNearShip('RIFT_STALKER')}
+                    className="h-10 px-3 rounded-lg border border-teal-400/50 bg-teal-950/35 hover:bg-teal-900/45 text-teal-200 font-display text-xs font-medium cursor-pointer"
+                  >
+                    Rift Stalker
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSpawnFaunaNearShip('CRAG_LEECH')}
+                    className="h-10 px-3 rounded-lg border border-lime-400/50 bg-lime-950/30 hover:bg-lime-900/40 text-lime-200 font-display text-xs font-medium cursor-pointer"
+                  >
+                    Ore Leech
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSpawnFaunaNearShip('SPORE_MEDUSA')}
+                    className="h-10 px-3 rounded-lg border border-fuchsia-400/50 bg-fuchsia-950/35 hover:bg-fuchsia-900/45 text-fuchsia-200 font-display text-xs font-medium cursor-pointer"
+                  >
+                    Spore Medusa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSpawnFaunaNearShip('ALL')}
+                    className="h-10 px-3 rounded-lg border border-rose-400/50 bg-rose-950/35 hover:bg-rose-900/45 text-rose-200 font-display text-xs font-semibold cursor-pointer"
+                  >
+                    Spawn All 3
                   </button>
                 </div>
               </div>

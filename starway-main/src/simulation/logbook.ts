@@ -2,6 +2,7 @@ import {
   BioSpeciesKind,
   CosmicPhenomenonKind,
   DeepSpacePoiKind,
+  HostileArchetypeId,
   LogbookArchetypeId,
   LogbookCategory,
   LogbookEntry,
@@ -547,7 +548,7 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     typicalResources: ['water_ice', 'methane_ice', 'ammonia_ice'],
   },
 
-  // ===================== SPACEBORNE LIFE (4) =====================
+  // ===================== SPACEBORNE LIFE (7) =====================
   {
     id: 'BIO_VOID_LEVIATHAN',
     category: 'SPACEBORNE_LIFE',
@@ -591,6 +592,39 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
       'Translucent pelagic drifters pulsating through starless voids and exotic remnants, secreting bio-electric Aether Gel and discharging defensive pulses that briefly rattle radar arrays.',
     fieldHint: 'Sweep starless Deep Space or Exotic Remnant sectors.',
     typicalResources: ['aether_gel'],
+  },
+  {
+    id: 'BIO_RIFT_STALKER',
+    category: 'SPACEBORNE_LIFE',
+    title: 'Rift Stalker',
+    subtitle: 'Hostile Void Pack Predator',
+    accentColor: '#2DD4BF',
+    description:
+      'Agile obsidian-chitin hunters prowling unclaimed outer voids in tight packs. When provoked, they ignite bioluminescent fins and lunge at extreme velocity to ram hulls with serrated mandibles.',
+    fieldHint: 'Unclaimed Galactic Voids, Deep Space, and Ring 4+ frontier sectors.',
+    typicalResources: [],
+  },
+  {
+    id: 'BIO_CRAG_LEECH',
+    category: 'SPACEBORNE_LIFE',
+    title: 'Ore Leech',
+    subtitle: 'Hostile Belt Ambush Predator',
+    accentColor: '#A3E635',
+    description:
+      'Armored volcanic-chitin scavengers encrusted with glowing amber-lime ore spines. They lurk silently along asteroid belts, ambushing passersby with close-range lunges and three-barb acidic scatter fans.',
+    fieldHint: 'Unclaimed Asteroid Belts, Belt Clusters, and Forge Systems.',
+    typicalResources: [],
+  },
+  {
+    id: 'BIO_SPORE_MEDUSA',
+    category: 'SPACEBORNE_LIFE',
+    title: 'Spore Medusa',
+    subtitle: 'Hostile Bio-Electric Apex',
+    accentColor: '#E879F9',
+    description:
+      'An aggressive pelagic cousin of the Aether Jelly crowned with thorny chitin ridges. When approached, it charges a visible mantle ring before releasing a devastating shield-shredding bio-electric shockwave.',
+    fieldHint: 'Unclaimed Bio Sanctuaries, Exotic Systems, Ion Storms, and Nebula Clouds.',
+    typicalResources: [],
   },
 ];
 
@@ -704,6 +738,21 @@ export function getBioArchetypeId(species: BioSpeciesKind): LogbookArchetypeId {
       return 'BIO_ASTEROID_SWARMER';
     case 'AETHER_JELLY':
       return 'BIO_AETHER_JELLY';
+  }
+}
+
+export function getFaunaArchetypeId(
+  archetypeId: HostileArchetypeId,
+): LogbookArchetypeId | null {
+  switch (archetypeId) {
+    case 'RIFT_STALKER':
+      return 'BIO_RIFT_STALKER';
+    case 'CRAG_LEECH':
+      return 'BIO_CRAG_LEECH';
+    case 'SPORE_MEDUSA':
+      return 'BIO_SPORE_MEDUSA';
+    default:
+      return null;
   }
 }
 

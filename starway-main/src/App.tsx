@@ -844,6 +844,7 @@ export default function App() {
     handleAdminRevealHexRadius,
     handleAdminSpawnSalvage,
     handleAdminSpawnSystemVessel,
+    handleAdminSpawnFaunaNearShip,
     handleAdminApplyTestDamage,
     handleAdminFullRestoreShip,
     handleAdminSetGodMode,
@@ -1310,6 +1311,7 @@ export default function App() {
                   setAdminConsoleOpen(false);
                   handleDebugSpawnBioNearShip();
                 }}
+                onSpawnFaunaNearShip={handleAdminSpawnFaunaNearShip}
                 onApplyTestDamage={handleAdminApplyTestDamage}
                 onFullRestoreShip={handleAdminFullRestoreShip}
                 onSetGodMode={handleAdminSetGodMode}

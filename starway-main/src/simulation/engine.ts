@@ -125,7 +125,11 @@ import {
   resolveSalvageLeadsOnArrival,
   tryDecodeSalvageLead,
 } from './leads';
-import { getLogbookMilestoneBonuses } from './logbook';
+import {
+  getFaunaArchetypeId,
+  getLogbookMilestoneBonuses,
+  recordLogbookDiscovery,
+} from './logbook';
 import { createInitialCrewRoster } from './crew';
 import {
   buyFromFreeTrader,
@@ -1812,8 +1816,34 @@ export function updateSimulation(
     lastStationBuildCompletedEvent,
   } = stationFleetResult;
 
+  let nextLogbook = state.logbook;
+  if (
+    lastHostileDestroyedEvent &&
+    lastHostileDestroyedEvent !== state.lastHostileDestroyedEvent
+  ) {
+    const faunaLogbookId = getFaunaArchetypeId(
+      lastHostileDestroyedEvent.archetypeId,
+    );
+    if (faunaLogbookId) {
+      const logSector =
+        sectors[sectorKey(currentGridX, currentGridY)] ?? currentBeamSector;
+      const recorded = recordLogbookDiscovery(nextLogbook, {
+        archetypeId: faunaLogbookId,
+        bodyId: lastHostileDestroyedEvent.hostileId,
+        bodyName: lastHostileDestroyedEvent.name,
+        sectorKey: logSector.key,
+        sectorName: logSector.name,
+        gridX: currentGridX,
+        gridY: currentGridY,
+        deposits: [],
+      });
+      nextLogbook = recorded.nextLogbook;
+    }
+  }
+
   const stepped: UniverseState = {
     ...state,
+    logbook: nextLogbook,
     worldTime,
     currentGridX,
     currentGridY,

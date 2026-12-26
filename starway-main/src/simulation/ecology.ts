@@ -1,4 +1,5 @@
 import {
+  BioColorVariantSpec,
   BioEffectRing,
   BioSpeciesKind,
   JellyEntity,
@@ -45,6 +46,192 @@ function normalizeAngleDiff(target: number, current: number): number {
   return diff;
 }
 
+export const BIO_COLOR_VARIANTS: Readonly<
+  Record<BioSpeciesKind, readonly BioColorVariantSpec[]>
+> = {
+  VOID_LEVIATHAN: [
+    {
+      id: 'LEV_ABYSSAL',
+      label: 'Abyssal',
+      rarity: 'COMMON',
+      weight: 60,
+      primaryColor: '#0F766E',
+      accentColor: '#5EEAD4',
+      yieldMultiplier: 1.0,
+    },
+    {
+      id: 'LEV_SAPPHIRE',
+      label: 'Sapphire',
+      rarity: 'UNCOMMON',
+      weight: 26,
+      primaryColor: '#1D4ED8',
+      accentColor: '#67E8F9',
+      yieldMultiplier: 1.25,
+    },
+    {
+      id: 'LEV_AMETHYST',
+      label: 'Amethyst',
+      rarity: 'RARE',
+      weight: 10,
+      primaryColor: '#6D28D9',
+      accentColor: '#E879F9',
+      yieldMultiplier: 1.65,
+    },
+    {
+      id: 'LEV_ASTRAL',
+      label: 'Astral',
+      rarity: 'APEX',
+      weight: 4,
+      primaryColor: '#CBD5E1',
+      accentColor: '#FDE047',
+      yieldMultiplier: 2.5,
+    },
+  ],
+  CORONA_MANTA: [
+    {
+      id: 'MANTA_SOLAR',
+      label: 'Solar',
+      rarity: 'COMMON',
+      weight: 60,
+      primaryColor: '#FEF08A',
+      accentColor: '#F59E0B',
+      yieldMultiplier: 1.0,
+    },
+    {
+      id: 'MANTA_AMBER',
+      label: 'Amber',
+      rarity: 'UNCOMMON',
+      weight: 26,
+      primaryColor: '#FDE68A',
+      accentColor: '#FB923C',
+      yieldMultiplier: 1.25,
+    },
+    {
+      id: 'MANTA_ROSE',
+      label: 'Rose',
+      rarity: 'RARE',
+      weight: 10,
+      primaryColor: '#FBCFE8',
+      accentColor: '#F472B6',
+      yieldMultiplier: 1.65,
+    },
+    {
+      id: 'MANTA_WHITEOUT',
+      label: 'Whiteout',
+      rarity: 'APEX',
+      weight: 4,
+      primaryColor: '#F8FAFC',
+      accentColor: '#38BDF8',
+      yieldMultiplier: 2.5,
+    },
+  ],
+  ASTEROID_SWARMER: [
+    {
+      id: 'SWARM_EMERALD',
+      label: 'Emerald',
+      rarity: 'COMMON',
+      weight: 60,
+      primaryColor: '#BEF264',
+      accentColor: '#4ADE80',
+      yieldMultiplier: 1.0,
+    },
+    {
+      id: 'SWARM_CYANITE',
+      label: 'Cyanite',
+      rarity: 'UNCOMMON',
+      weight: 26,
+      primaryColor: '#67E8F9',
+      accentColor: '#38BDF8',
+      yieldMultiplier: 1.25,
+    },
+    {
+      id: 'SWARM_PYRITE',
+      label: 'Pyrite',
+      rarity: 'RARE',
+      weight: 10,
+      primaryColor: '#FDE047',
+      accentColor: '#F97316',
+      yieldMultiplier: 1.65,
+    },
+    {
+      id: 'SWARM_PRISM',
+      label: 'Prism',
+      rarity: 'APEX',
+      weight: 4,
+      primaryColor: '#F5D0FE',
+      accentColor: '#FFFFFF',
+      yieldMultiplier: 2.5,
+    },
+  ],
+  AETHER_JELLY: [
+    {
+      id: 'JELLY_ORCHID',
+      label: 'Orchid',
+      rarity: 'COMMON',
+      weight: 60,
+      primaryColor: '#C084FC',
+      accentColor: '#E879F9',
+      yieldMultiplier: 1.0,
+    },
+    {
+      id: 'JELLY_INDIGO',
+      label: 'Indigo',
+      rarity: 'UNCOMMON',
+      weight: 26,
+      primaryColor: '#A78BFA',
+      accentColor: '#818CF8',
+      yieldMultiplier: 1.25,
+    },
+    {
+      id: 'JELLY_BOREAL',
+      label: 'Boreal',
+      rarity: 'RARE',
+      weight: 10,
+      primaryColor: '#67E8F9',
+      accentColor: '#2DD4BF',
+      yieldMultiplier: 1.65,
+    },
+    {
+      id: 'JELLY_RADIANT',
+      label: 'Radiant',
+      rarity: 'APEX',
+      weight: 4,
+      primaryColor: '#FEF08A',
+      accentColor: '#F472B6',
+      yieldMultiplier: 2.5,
+    },
+  ],
+};
+
+/**
+ * Selects a weighted random colour variant for a non-hostile bio species.
+ */
+export function pickBioColorVariant(
+  species: BioSpeciesKind,
+  rng: SeededRng,
+): BioColorVariantSpec {
+  const pool = BIO_COLOR_VARIANTS[species];
+  let totalWeight = 0;
+  for (let i = 0; i < pool.length; i++) {
+    totalWeight += pool[i].weight;
+  }
+  let roll = rng.range(0, totalWeight);
+  for (let i = 0; i < pool.length; i++) {
+    roll -= pool[i].weight;
+    if (roll <= 0) return pool[i];
+  }
+  return pool[pool.length - 1];
+}
+
+export function getBioColorVariant(
+  species: BioSpeciesKind,
+  variantId?: string,
+): BioColorVariantSpec | null {
+  if (!variantId) return null;
+  const pool = BIO_COLOR_VARIANTS[species];
+  return pool.find((v) => v.id === variantId) ?? null;
+}
+
 /**
  * Pure deterministic factory that spawns the live autonomous ecosystem for a sector.
  */
@@ -61,13 +248,6 @@ export function createSectorEcology(
     const rng = new SeededRng(spawn.seed);
 
     if (spawn.species === 'VOID_LEVIATHAN') {
-      const paletteChoices: readonly [string, string][] = [
-        ['#0F766E', '#5EEAD4'],
-        ['#1D4ED8', '#67E8F9'],
-        ['#4338CA', '#A5B4FC'],
-        ['#0E7490', '#34D399'],
-      ];
-
       for (let i = 0; i < spawn.count; i++) {
         const originAngle = rng.range(0, Math.PI * 2) + i * Math.PI;
         const originDist = rng.range(2250, 7000);
@@ -76,7 +256,7 @@ export function createSectorEcology(
         const pathAngle = originAngle + Math.PI * 0.5 + rng.range(-0.45, 0.45);
         const scale = rng.range(1.05, 1.42);
         const segSpacing = 28 * scale;
-        const [primaryColor, accentColor] = rng.pick(paletteChoices);
+        const variant = pickBioColorVariant('VOID_LEVIATHAN', rng);
 
         const segments: Vec2[] = [];
         for (let s = 0; s < LEVIATHAN_SEGMENT_COUNT; s++) {
@@ -89,6 +269,9 @@ export function createSectorEcology(
         leviathans.push({
           id: `${spawn.id}-${i}`,
           species: 'VOID_LEVIATHAN',
+          colorVariantId: variant.id,
+          variantLabel: variant.label,
+          variantRarity: variant.rarity,
           x: startX,
           y: startY,
           vx: Math.cos(pathAngle) * 50,
@@ -102,8 +285,8 @@ export function createSectorEcology(
           waveAmp: rng.range(180, 320),
           phase: rng.range(0, Math.PI * 2),
           scale,
-          primaryColor,
-          accentColor,
+          primaryColor: variant.primaryColor,
+          accentColor: variant.accentColor,
           segments,
           spores: [],
           sporeAccumulator: 0,
@@ -119,11 +302,6 @@ export function createSectorEcology(
       const sPos = getStarPosition(hostStar, worldTime);
       const orbitDir: 1 | -1 = rng.chance(0.5) ? 1 : -1;
       const baseAngle = rng.range(0, Math.PI * 2);
-      const wingPalettes: readonly [string, string][] = [
-        ['#FEF08A', '#F59E0B'],
-        ['#FDE68A', '#FB923C'],
-        ['#FED7AA', '#F472B6'],
-      ];
 
       for (let i = 0; i < spawn.count; i++) {
         const orbitRadius = hostStar.radius * rng.range(2.05, 3.45);
@@ -132,11 +310,14 @@ export function createSectorEcology(
         const x = sPos.x + Math.cos(orbitAngle) * orbitRadius;
         const y = sPos.y + Math.sin(orbitAngle) * orbitRadius;
         const tangentAngle = orbitAngle + orbitDir * (Math.PI * 0.5);
-        const [color, wingColor] = rng.pick(wingPalettes);
+        const variant = pickBioColorVariant('CORONA_MANTA', rng);
 
         mantas.push({
           id: `${spawn.id}-${i}`,
           species: 'CORONA_MANTA',
+          colorVariantId: variant.id,
+          variantLabel: variant.label,
+          variantRarity: variant.rarity,
           hostStarId: hostStar.id,
           x,
           y,
@@ -153,8 +334,8 @@ export function createSectorEcology(
           bankAngle: 0,
           wingPhase: rng.range(0, Math.PI * 2),
           scale: rng.range(0.92, 1.32),
-          color,
-          wingColor,
+          color: variant.primaryColor,
+          wingColor: variant.accentColor,
         });
       }
     } else if (spawn.species === 'ASTEROID_SWARMER') {
@@ -171,6 +352,7 @@ export function createSectorEcology(
         const tr = getAsteroidTransform(hostAst, worldTime);
         const boidCount = rng.int(14, 16);
         const boids: SwarmerBoid[] = [];
+        const variant = pickBioColorVariant('ASTEROID_SWARMER', rng);
 
         for (let b = 0; b < boidCount; b++) {
           const offsetAngle =
@@ -196,14 +378,17 @@ export function createSectorEcology(
         swarmerClusters.push({
           id: `${spawn.id}-cluster-${c}`,
           species: 'ASTEROID_SWARMER',
+          colorVariantId: variant.id,
+          variantLabel: variant.label,
+          variantRarity: variant.rarity,
           hostBeltId: belt.id,
           hostAsteroidId: hostAst.id,
           nestX: tr.x,
           nestY: tr.y,
           provoked: false,
           boids,
-          color: '#BEF264',
-          glowColor: '#4ADE80',
+          color: variant.primaryColor,
+          glowColor: variant.accentColor,
         });
       }
     } else if (spawn.species === 'AETHER_JELLY') {
@@ -211,11 +396,6 @@ export function createSectorEcology(
       const bloomDist = rng.range(2500, 6750);
       const bloomX = Math.cos(bloomAngle) * bloomDist;
       const bloomY = Math.sin(bloomAngle) * bloomDist;
-      const jellyPalettes: readonly [string, string][] = [
-        ['#C084FC', '#E879F9'],
-        ['#A78BFA', '#818CF8'],
-        ['#67E8F9', '#C084FC'],
-      ];
 
       for (let i = 0; i < spawn.count; i++) {
         const spreadAng = rng.range(0, Math.PI * 2);
@@ -229,11 +409,14 @@ export function createSectorEcology(
           hy = (hy / homeDist) * clampedDist;
         }
         const driftAngle = rng.range(0, Math.PI * 2);
-        const [color, filamentColor] = rng.pick(jellyPalettes);
+        const variant = pickBioColorVariant('AETHER_JELLY', rng);
 
         jellies.push({
           id: `${spawn.id}-${i}`,
           species: 'AETHER_JELLY',
+          colorVariantId: variant.id,
+          variantLabel: variant.label,
+          variantRarity: variant.rarity,
           x: hx,
           y: hy,
           vx: Math.cos(driftAngle) * 28,
@@ -249,8 +432,8 @@ export function createSectorEcology(
           scale: rng.range(0.92, 1.36),
           shockCooldown: 0,
           chargeGlow: 0,
-          color,
-          filamentColor,
+          color: variant.primaryColor,
+          filamentColor: variant.accentColor,
         });
       }
     }

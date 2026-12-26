@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { createUniverseState, getCurrentSector } from '../engine';
 import {
   createSectorHostiles,
+  getHostileColorVariant,
   getHostileSpec,
   isSectorEligibleForRaiders,
+  pickFaunaColorVariant,
   stepHostilesSimulation,
 } from '../hostiles';
 import { START_GRID_X, START_GRID_Y } from '../orbitalMath';
+import { SeededRng } from '../prng';
 import { getShipSpec } from '../ships';
 import { createIdleWeaponRuntimeState, stepShipWeapons } from '../weapons';
 import { generateSector } from '../worldGen';
@@ -589,5 +592,96 @@ describe('Phase 2: Frontier Hostiles, Territory Rules & Combat Loop', () => {
       pulseHits += res.playerHits.length;
     }
     expect(pulseHits).toBeGreaterThan(0);
+  });
+
+  it('assigns weighted colour variants to VOID_FAUNA and applies bounty multipliers on kill', () => {
+    const rng = new SeededRng(424242);
+    const counts = { COMMON: 0, UNCOMMON: 0, RARE: 0, APEX: 0 };
+    for (let i = 0; i < 2000; i++) {
+      const v = pickFaunaColorVariant('RIFT_STALKER', rng);
+      expect(v).not.toBeNull();
+      counts[v!.rarity] += 1;
+    }
+    expect(counts.COMMON).toBeGreaterThan(counts.UNCOMMON);
+    expect(counts.UNCOMMON).toBeGreaterThan(counts.RARE);
+    expect(counts.RARE).toBeGreaterThan(counts.APEX);
+    expect(counts.APEX).toBeGreaterThan(0);
+
+    // Verify APEX variant pays 2.5x bounty and reports its variant display name
+    const state = createUniverseState('HOSTILES-VARIANT-01');
+    const sector = getCurrentSector(state);
+    const spec = getHostileSpec('RIFT_STALKER');
+    const apex = getHostileColorVariant('RIFT_STALKER', 'RIFT_SPECTRAL')!;
+    const res = stepHostilesSimulation({
+      globalSeed: state.globalSeed,
+      sector,
+      hostiles: [
+        {
+          id: 'test-apex-1',
+          archetypeId: 'RIFT_STALKER',
+          factionId: 'VOID_FAUNA',
+          name: `${apex.label} ${spec.name}`,
+          colorVariantId: apex.id,
+          x: 5100,
+          y: 5000,
+          vx: 0,
+          vy: 0,
+          angle: 0,
+          hull: 1,
+          maxHull: spec.maxHull,
+          shield: 0,
+          maxShield: spec.maxShield,
+          shieldRegenCooldown: 0,
+          shieldHitFlash: 0,
+          hullHitFlash: 0,
+          aiState: 'ENGAGE',
+          alertTimer: 0,
+          weaponCooldown: 5,
+          anchorX: 5100,
+          anchorY: 5000,
+          orbitRadius: 150,
+          orbitDirection: 1,
+        },
+      ],
+      projectiles: [
+        {
+          id: 99,
+          owner: 'PLAYER',
+          weaponKind: 'PULSE_LASER',
+          x: 5100,
+          y: 5000,
+          vx: 0,
+          vy: 0,
+          angle: 0,
+          damage: 10,
+          shieldMultiplier: 1,
+          hullMultiplier: 1,
+          age: 0,
+          maxAge: 1,
+          accentColor: '#38BDF8',
+          coreColor: '#FFFFFF',
+          boltLength: 14,
+          boltWidth: 2,
+        },
+      ],
+      impacts: [],
+      particles: [],
+      hangarShips: state.hangarShips,
+      activeShipId: state.activeShipId,
+      activeCargoSlots: 6,
+      playerX: 5000,
+      playerY: 5000,
+      playerVx: 0,
+      playerVy: 0,
+      playerCollisionRadius: 17,
+      isDocked: false,
+      isDestroyed: false,
+      worldTime: 10,
+      dt: 0.05,
+      nextEventId: 500,
+    });
+    expect(res.destroyedCount).toBe(1);
+    expect(res.creditsEarned).toBe(Math.round(spec.bountyCredits * apex.bountyMultiplier));
+    expect(res.lastDestroyedEvent?.name).toBe(`Spectral Rift Stalker`);
   });
 });

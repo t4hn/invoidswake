@@ -1,6 +1,7 @@
 import {
   DeepSpacePoiData,
   DiscoveryState,
+  HostileShip,
   LocalSystemVessel,
   LogbookEntry,
   SalvageHazardKind,
@@ -21,6 +22,7 @@ import {
 import { createSectorEcology } from './ecology';
 import { createIdleScoopState } from './harvesting';
 import { hexDistance } from './hexMath';
+import { getHostileSpec, pickFaunaColorVariant } from './hostiles';
 import { LOGBOOK_CATALOG } from './logbook';
 import { createIdleMiningBeamState } from './mining';
 import {
@@ -33,6 +35,7 @@ import {
   START_GRID_Y,
 } from './orbitalMath';
 import { createSectorPhenomenaState } from './phenomena';
+import { hashStringToSeed, SeededRng } from './prng';
 import { REFINED_MATERIAL_REGISTRY, tickRefineryJobs } from './refinery';
 import { RESOURCE_LIST } from './resources';
 import { reconcileRouteAfterWarp } from './routing';
@@ -701,6 +704,89 @@ export function adminSpawnSystemVessel(
     ...state,
     eventCounter: nextEventCounter,
     playerSystemVessels: [...(state.playerSystemVessels ?? []), vessel],
+  };
+}
+
+export type AdminFaunaSpawnChoice =
+  | 'RIFT_STALKER'
+  | 'CRAG_LEECH'
+  | 'SPORE_MEDUSA'
+  | 'ALL';
+
+/**
+ * Instantly spawns aggressive VOID_FAUNA near the player ship for QA / combat testing.
+ */
+export function adminSpawnFaunaNearShip(
+  state: UniverseState,
+  choice: AdminFaunaSpawnChoice = 'ALL',
+): UniverseState {
+  const archetypes: Array<'RIFT_STALKER' | 'CRAG_LEECH' | 'SPORE_MEDUSA'> =
+    choice === 'ALL'
+      ? ['RIFT_STALKER', 'CRAG_LEECH', 'SPORE_MEDUSA']
+      : [choice];
+
+  let nextEventCounter = state.eventCounter;
+  const spawned: HostileShip[] = [];
+  const baseAngle = state.ship.angle;
+
+  for (let i = 0; i < archetypes.length; i++) {
+    const archetypeId = archetypes[i];
+    const spec = getHostileSpec(archetypeId);
+    nextEventCounter += 1;
+    const rng = new SeededRng(
+      hashStringToSeed(`${state.globalSeed}::ADMIN_FAUNA::${archetypeId}::${nextEventCounter}`),
+    );
+    const variant = pickFaunaColorVariant(archetypeId, rng);
+    const displayName =
+      variant && variant.rarity !== 'COMMON'
+        ? `${variant.label} ${spec.name}`
+        : spec.name;
+    const spreadAngle =
+      archetypes.length === 1
+        ? baseAngle
+        : baseAngle + (i - (archetypes.length - 1) * 0.5) * 0.85;
+    const dist = archetypes.length === 1 ? 300 : 340 + i * 25;
+    const sx = state.ship.x + Math.cos(spreadAngle) * dist;
+    const sy = state.ship.y + Math.sin(spreadAngle) * dist;
+
+    spawned.push({
+      id: `admin-fauna-${archetypeId.toLowerCase()}-${nextEventCounter}`,
+      archetypeId,
+      factionId: spec.factionId,
+      name: displayName,
+      colorVariantId: variant?.id,
+      x: sx,
+      y: sy,
+      vx: 0,
+      vy: 0,
+      angle: Math.atan2(state.ship.y - sy, state.ship.x - sx),
+      hull: spec.maxHull,
+      maxHull: spec.maxHull,
+      shield: spec.maxShield,
+      maxShield: spec.maxShield,
+      shieldRegenCooldown: 0,
+      shieldHitFlash: 0,
+      hullHitFlash: 0,
+      aiState: 'PATROL',
+      alertTimer: 0,
+      weaponCooldown: 0.4,
+      lungeTimer: 0,
+      lungeCooldown: 0.6,
+      pulseCooldown: 1.0,
+      pulseCharge: 0,
+      hitCooldown: 0,
+      anchorX: sx,
+      anchorY: sy,
+      orbitRadius: 160,
+      orbitDirection: i % 2 === 0 ? 1 : -1,
+      anchorPoiId: null,
+    });
+  }
+
+  return {
+    ...state,
+    eventCounter: nextEventCounter,
+    hostiles: [...(state.hostiles ?? []), ...spawned],
   };
 }
 

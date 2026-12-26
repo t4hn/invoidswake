@@ -11,6 +11,7 @@ import {
   SectorEcologyState,
   SectorPhenomenaState,
 } from '../types/universe';
+import { getBioColorVariant } from './ecology';
 import {
   addItemToShipHold,
   getInventoryItemDef,
@@ -80,6 +81,8 @@ export interface ScoopCandidate {
   planetCategory?: PlanetCategory;
   /** Optional bio species for xenobiology sampling. */
   bioSpecies?: BioSpeciesKind;
+  /** Optional harvest yield multiplier granted by rare/apex colour variants. */
+  yieldMultiplier?: number;
 }
 
 function toScannedSet(
@@ -142,6 +145,14 @@ export function findActiveScoopCandidate(
 
   // 1. Non-lethal Spaceborne Life sampling (highest priority — rare & dynamic!)
   for (const lev of ecology.leviathans) {
+    const levVariant = getBioColorVariant('VOID_LEVIATHAN', lev.colorVariantId);
+    const levPrefix =
+      levVariant && levVariant.rarity !== 'COMMON'
+        ? `${levVariant.rarity === 'APEX' ? '★ ' : ''}${levVariant.label} `
+        : '';
+    const levAccent = lev.accentColor || '#2DD4BF';
+    const levYield = levVariant?.yieldMultiplier ?? 1.0;
+
     // Check drifting luminous spore wake first
     for (const spore of lev.spores) {
       const dx = shipX - spore.x;
@@ -152,8 +163,8 @@ export function findActiveScoopCandidate(
           {
             mode: 'BIO_SAMPLE',
             targetId: `bio-leviathan-${lev.id}`,
-            sourceName: 'Void Leviathan Wake',
-            accentColor: '#2DD4BF',
+            sourceName: `${levPrefix}Void Leviathan Wake`,
+            accentColor: levAccent,
             sourceX: spore.x,
             sourceY: spore.y,
             deposits: generateBioSpecimenDeposits(
@@ -165,6 +176,7 @@ export function findActiveScoopCandidate(
             cycleDuration: 0.9 * bioCycleScale,
             priority: 0,
             bioSpecies: 'VOID_LEVIATHAN',
+            yieldMultiplier: levYield,
           },
           dSq,
         );
@@ -179,8 +191,8 @@ export function findActiveScoopCandidate(
         {
           mode: 'BIO_SAMPLE',
           targetId: `bio-leviathan-${lev.id}`,
-          sourceName: 'Void Leviathan',
-          accentColor: '#2DD4BF',
+          sourceName: `${levPrefix}Void Leviathan`,
+          accentColor: levAccent,
           sourceX: lev.x,
           sourceY: lev.y,
           deposits: generateBioSpecimenDeposits(
@@ -192,6 +204,7 @@ export function findActiveScoopCandidate(
           cycleDuration: 1.75 * bioCycleScale,
           priority: 0,
           bioSpecies: 'VOID_LEVIATHAN',
+          yieldMultiplier: levYield,
         },
         dSq,
       );
@@ -203,12 +216,17 @@ export function findActiveScoopCandidate(
     const dy = shipY - manta.y;
     const dSq = dx * dx + dy * dy;
     if (dSq <= MANTA_SAMPLE_RADIUS * MANTA_SAMPLE_RADIUS) {
+      const mantaVariant = getBioColorVariant('CORONA_MANTA', manta.colorVariantId);
+      const mantaPrefix =
+        mantaVariant && mantaVariant.rarity !== 'COMMON'
+          ? `${mantaVariant.rarity === 'APEX' ? '★ ' : ''}${mantaVariant.label} `
+          : '';
       consider(
         {
           mode: 'BIO_SAMPLE',
           targetId: `bio-manta-${manta.id}`,
-          sourceName: 'Corona Manta',
-          accentColor: '#FBBF24',
+          sourceName: `${mantaPrefix}Corona Manta`,
+          accentColor: manta.wingColor || '#FBBF24',
           sourceX: manta.x,
           sourceY: manta.y,
           deposits: generateBioSpecimenDeposits(
@@ -220,6 +238,7 @@ export function findActiveScoopCandidate(
           cycleDuration: 1.75 * bioCycleScale,
           priority: 0,
           bioSpecies: 'CORONA_MANTA',
+          yieldMultiplier: mantaVariant?.yieldMultiplier ?? 1.0,
         },
         dSq,
       );
@@ -231,12 +250,17 @@ export function findActiveScoopCandidate(
     const dy = shipY - jelly.y;
     const dSq = dx * dx + dy * dy;
     if (dSq <= JELLY_SAMPLE_RADIUS * JELLY_SAMPLE_RADIUS) {
+      const jellyVariant = getBioColorVariant('AETHER_JELLY', jelly.colorVariantId);
+      const jellyPrefix =
+        jellyVariant && jellyVariant.rarity !== 'COMMON'
+          ? `${jellyVariant.rarity === 'APEX' ? '★ ' : ''}${jellyVariant.label} `
+          : '';
       consider(
         {
           mode: 'BIO_SAMPLE',
           targetId: `bio-jelly-${jelly.id}`,
-          sourceName: 'Aether Jelly',
-          accentColor: '#C084FC',
+          sourceName: `${jellyPrefix}Aether Jelly`,
+          accentColor: jelly.filamentColor || '#C084FC',
           sourceX: jelly.x,
           sourceY: jelly.y,
           deposits: generateBioSpecimenDeposits(
@@ -248,6 +272,7 @@ export function findActiveScoopCandidate(
           cycleDuration: 1.85 * bioCycleScale,
           priority: 0,
           bioSpecies: 'AETHER_JELLY',
+          yieldMultiplier: jellyVariant?.yieldMultiplier ?? 1.0,
         },
         dSq,
       );
@@ -815,12 +840,17 @@ export function stepProximityScoop(
       miningCycleCounter,
       candidate.targetId,
     );
-    // Keep exotic & xenobiology harvests crisp & rare (1-3 units per cycle)
+    // Keep exotic & xenobiology harvests crisp & rare (1-3 units base), scaled up by rare/apex colour morphs
     const def = RESOURCE_REGISTRY[rolled.deposit.resourceId];
-    const tunedQty =
+    const baseQty =
       def && (def.category === 'EXOTIC_MATTER' || def.category === 'XENOBIOLOGY')
         ? Math.max(1, Math.min(3, Math.ceil(rolled.quantity * 0.5)))
         : rolled.quantity;
+    const yieldMult = candidate.yieldMultiplier ?? 1.0;
+    const tunedQty =
+      yieldMult > 1.0
+        ? Math.max(baseQty + 1, Math.round(baseQty * yieldMult))
+        : baseQty;
 
     const { nextCargo, added } = addItemToShipHold(
       activeShip.cargo,

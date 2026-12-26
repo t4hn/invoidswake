@@ -787,92 +787,6 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Station Directory Intro Banner */}
-      {(() => {
-        const playerPrimary = resolvePlayerPrimaryColor(state);
-        const polity = getPolityTypeSpec(state.playerIdentity.polityType);
-        return (
-      <div
-        className="rounded-xl border bg-ui-band/75 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
-        style={{
-          borderColor: `${playerPrimary}55`,
-          boxShadow: `inset 0 0 22px ${playerPrimary}10`,
-        }}
-      >
-        <div className="flex items-center gap-3 min-w-0">
-          <EmpireEmblemBadge
-            heraldry={state.playerIdentity.heraldry}
-            size="sm"
-            label={`${state.playerIdentity.empireName} emblem`}
-          />
-          <div className="min-w-0">
-            <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber-300/90 truncate">
-              [{state.playerIdentity.shortCode}]{' '}
-              {state.playerIdentity.empireName} · {polity.label} ·{' '}
-              {unlockedIds.length}/{orderedIds.length} Decks Online
-            </div>
-            <div className="text-[11px] text-slate-300 truncate mt-0.5">
-              {stationLabel} · Cmdr. {state.playerIdentity.commanderName}{' '}
-              <span className="font-mono text-slate-400">
-                &ldquo;{state.playerIdentity.commanderCallsign}&rdquo;
-              </span>
-              {state.playerIdentity.motto ? (
-                <span className="italic text-slate-400">
-                  {' '}
-                  · &ldquo;{state.playerIdentity.motto}&rdquo;
-                </span>
-              ) : null}
-            </div>
-            {editMode && (
-              <p className="text-xs text-slate-300 mt-0.5">
-                Drag decks or use arrows to reorder your tower, and customize station trim &amp; deck colors below.
-              </p>
-            )}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={() => {
-              setEditMode((prev) => !prev);
-              setDraggingDeckId(null);
-              setDropIndicator(null);
-            }}
-            aria-pressed={editMode}
-            className={`px-2.5 py-1 rounded-lg border font-mono text-[10px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-              editMode
-                ? 'border-sky-400/70 bg-sky-950/60 text-sky-100'
-                : 'border-slate-700/85 bg-ui-card hover:bg-ui-hover text-slate-300 hover:text-slate-100'
-            }`}
-          >
-            <Palette className="w-3 h-3" />
-            <span>{editMode ? 'Done Editing' : 'Edit Layout / Paint'}</span>
-            <span
-              className="w-2.5 h-2.5 rounded-full border border-white/30"
-              style={{ backgroundColor: primaryStationColor }}
-            />
-          </button>
-          {editMode && isCustomOrder && (
-            <button
-              type="button"
-              onClick={() => onChangeDeckOrder([...DEFAULT_STATION_DECK_ORDER])}
-              className="px-2.5 py-1 rounded-lg border border-slate-700/85 bg-ui-card hover:bg-ui-hover text-slate-300 hover:text-slate-100 font-mono text-[10px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            >
-              <RotateCcw className="w-3 h-3" />
-              Reset Order
-            </button>
-          )}
-          {!state.ship.isDocked && (
-            <span className="px-2.5 py-1 rounded-lg border border-amber-500/40 bg-amber-950/45 font-mono text-[10px] uppercase tracking-wider text-amber-200">
-              Read-Only · Dock to Construct
-            </span>
-          )}
-        </div>
-      </div>
-        );
-      })()}
-
       {/* Expandable Station Livery & Per-Deck Color Customizer (Edit Mode only) */}
       {editMode && (
         <div className="rounded-2xl border border-slate-700/85 bg-ui-card/90 p-4 space-y-4">
@@ -1530,6 +1444,92 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
           </button>
         </div>
       )}
+
+      {/* Station Directory Intro Banner */}
+      {(() => {
+        const playerPrimary = resolvePlayerPrimaryColor(state);
+        const polity = getPolityTypeSpec(state.playerIdentity.polityType);
+        return (
+      <div
+        className="rounded-xl border bg-ui-band/75 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+        style={{
+          borderColor: `${playerPrimary}55`,
+          boxShadow: `inset 0 0 22px ${playerPrimary}10`,
+        }}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <EmpireEmblemBadge
+            heraldry={state.playerIdentity.heraldry}
+            size="sm"
+            label={`${state.playerIdentity.empireName} emblem`}
+          />
+          <div className="min-w-0">
+            <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber-300/90 truncate">
+              [{state.playerIdentity.shortCode}]{' '}
+              {state.playerIdentity.empireName} · {polity.label} ·{' '}
+              {unlockedIds.length}/{orderedIds.length} Decks Online
+            </div>
+            <div className="text-[11px] text-slate-300 truncate mt-0.5">
+              {stationLabel} · Cmdr. {state.playerIdentity.commanderName}{' '}
+              <span className="font-mono text-slate-400">
+                &ldquo;{state.playerIdentity.commanderCallsign}&rdquo;
+              </span>
+              {state.playerIdentity.motto ? (
+                <span className="italic text-slate-400">
+                  {' '}
+                  · &ldquo;{state.playerIdentity.motto}&rdquo;
+                </span>
+              ) : null}
+            </div>
+            {editMode && (
+              <p className="text-xs text-slate-300 mt-0.5">
+                Drag decks or use arrows to reorder your tower, and customize station trim &amp; deck colors above.
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => {
+              setEditMode((prev) => !prev);
+              setDraggingDeckId(null);
+              setDropIndicator(null);
+            }}
+            aria-pressed={editMode}
+            className={`px-2.5 py-1 rounded-lg border font-mono text-[10px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              editMode
+                ? 'border-sky-400/70 bg-sky-950/60 text-sky-100'
+                : 'border-slate-700/85 bg-ui-card hover:bg-ui-hover text-slate-300 hover:text-slate-100'
+            }`}
+          >
+            <Palette className="w-3 h-3" />
+            <span>{editMode ? 'Done Editing' : 'Edit Layout / Paint'}</span>
+            <span
+              className="w-2.5 h-2.5 rounded-full border border-white/30"
+              style={{ backgroundColor: primaryStationColor }}
+            />
+          </button>
+          {editMode && isCustomOrder && (
+            <button
+              type="button"
+              onClick={() => onChangeDeckOrder([...DEFAULT_STATION_DECK_ORDER])}
+              className="px-2.5 py-1 rounded-lg border border-slate-700/85 bg-ui-card hover:bg-ui-hover text-slate-300 hover:text-slate-100 font-mono text-[10px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <RotateCcw className="w-3 h-3" />
+              Reset Order
+            </button>
+          )}
+          {!state.ship.isDocked && (
+            <span className="px-2.5 py-1 rounded-lg border border-amber-500/40 bg-amber-950/45 font-mono text-[10px] uppercase tracking-wider text-amber-200">
+              Read-Only · Dock to Construct
+            </span>
+          )}
+        </div>
+      </div>
+        );
+      })()}
 
       {/* Deck Construction Catalog Modal */}
       {buildMenuOpen && purchasableLockedIds.length > 0 && (

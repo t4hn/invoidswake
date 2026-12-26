@@ -683,5 +683,69 @@ describe('Phase 2: Frontier Hostiles, Territory Rules & Combat Loop', () => {
     expect(res.destroyedCount).toBe(1);
     expect(res.creditsEarned).toBe(Math.round(spec.bountyCredits * apex.bountyMultiplier));
     expect(res.lastDestroyedEvent?.name).toBe(`Spectral Rift Stalker`);
+
+    // Verify rarity-scaled damage (APEX Spore Medusa AoE pulse = 1.85x base)
+    const medusaSpec = getHostileSpec('SPORE_MEDUSA');
+    const medusaApex = getHostileColorVariant('SPORE_MEDUSA', 'MEDUSA_SOLARIS')!;
+    let medusa: HostileShip[] = [
+      {
+        id: 'test-medusa-apex',
+        archetypeId: 'SPORE_MEDUSA',
+        factionId: 'VOID_FAUNA',
+        name: `${medusaApex.label} ${medusaSpec.name}`,
+        colorVariantId: medusaApex.id,
+        x: 5200,
+        y: 5000,
+        vx: 0,
+        vy: 0,
+        angle: Math.PI,
+        hull: medusaSpec.maxHull,
+        maxHull: medusaSpec.maxHull,
+        shield: medusaSpec.maxShield,
+        maxShield: medusaSpec.maxShield,
+        shieldRegenCooldown: 0,
+        shieldHitFlash: 0,
+        hullHitFlash: 0,
+        aiState: 'ENGAGE',
+        alertTimer: 0,
+        weaponCooldown: 5,
+        pulseCooldown: 0,
+        pulseCharge: 0,
+        anchorX: 5200,
+        anchorY: 5000,
+        orbitRadius: 200,
+        orbitDirection: 1,
+      },
+    ];
+    let apexPulseDamage = 0;
+    for (let i = 0; i < 25; i++) {
+      const mRes = stepHostilesSimulation({
+        globalSeed: state.globalSeed,
+        sector,
+        hostiles: medusa,
+        projectiles: [],
+        impacts: [],
+        particles: [],
+        hangarShips: state.hangarShips,
+        activeShipId: state.activeShipId,
+        activeCargoSlots: 6,
+        playerX: 5000,
+        playerY: 5000,
+        playerVx: 0,
+        playerVy: 0,
+        playerCollisionRadius: 17,
+        isDocked: false,
+        isDestroyed: false,
+        worldTime: 40 + i * 0.05,
+        dt: 0.05,
+        nextEventId: 600 + i,
+      });
+      medusa = mRes.nextHostiles;
+      if (mRes.playerHits.length > 0) {
+        apexPulseDamage = mRes.playerHits[0].damage;
+        break;
+      }
+    }
+    expect(apexPulseDamage).toBe(Math.round((medusaSpec.pulseDamage ?? 28) * medusaApex.damageMultiplier));
   });
 });

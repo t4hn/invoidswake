@@ -75,6 +75,8 @@ export interface FaunaColorVariantSpec {
   brightness: number;
   accentColor: string;
   coreColor: string;
+  /** Multiplier applied to weapon, lunge/bite, and AoE pulse damage for this variant. */
+  damageMultiplier: number;
   bountyMultiplier: number;
 }
 

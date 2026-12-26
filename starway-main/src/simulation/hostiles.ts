@@ -192,28 +192,28 @@ export const HOSTILE_ARCHETYPE_CATALOG: Readonly<
     name: 'Spore Medusa',
     shortLabel: 'Spore Medusa',
     behaviorKind: 'PULSE_AOE',
-    maxHull: 145,
-    maxShield: 110,
-    shieldRegenRate: 11,
+    maxHull: 210,
+    maxShield: 160,
+    shieldRegenRate: 14,
     shieldRegenDelay: 4.4,
     maxSpeed: 135,
     turnSpeed: 3.4,
-    collisionRadius: 22,
-    aggroRange: 760,
-    disengageRange: 1550,
-    preferredCombatRange: 250,
-    weaponDamage: 8,
-    weaponFireRate: 0.9,
-    weaponSpeed: 640,
-    weaponRange: 640,
+    collisionRadius: 32,
+    aggroRange: 800,
+    disengageRange: 1620,
+    preferredCombatRange: 290,
+    weaponDamage: 12,
+    weaponFireRate: 1.1,
+    weaponSpeed: 680,
+    weaponRange: 720,
     salvoBarrels: 1,
-    pulseRadius: 270,
-    pulseDamage: 18,
-    pulseCooldown: 4.2,
-    bountyCredits: 195,
+    pulseRadius: 325,
+    pulseDamage: 28,
+    pulseCooldown: 3.6,
+    bountyCredits: 275,
     accentColor: '#E879F9',
     coreColor: '#FAE8FF',
-    drawWidth: 48,
+    drawWidth: 70,
   },
 };
 
@@ -237,6 +237,7 @@ export const FAUNA_COLOR_VARIANTS: Readonly<
       brightness: 1.0,
       accentColor: '#2DD4BF',
       coreColor: '#CCFBF1',
+      damageMultiplier: 1.0,
       bountyMultiplier: 1.0,
     },
     {
@@ -249,6 +250,7 @@ export const FAUNA_COLOR_VARIANTS: Readonly<
       brightness: 1.08,
       accentColor: '#FB923C',
       coreColor: '#FFEDD5',
+      damageMultiplier: 1.2,
       bountyMultiplier: 1.25,
     },
     {
@@ -261,6 +263,7 @@ export const FAUNA_COLOR_VARIANTS: Readonly<
       brightness: 1.12,
       accentColor: '#F43F5E',
       coreColor: '#FFE4E6',
+      damageMultiplier: 1.45,
       bountyMultiplier: 1.65,
     },
     {
@@ -273,6 +276,7 @@ export const FAUNA_COLOR_VARIANTS: Readonly<
       brightness: 1.38,
       accentColor: '#E0F2FE',
       coreColor: '#FFFFFF',
+      damageMultiplier: 1.85,
       bountyMultiplier: 2.5,
     },
   ],
@@ -287,6 +291,7 @@ export const FAUNA_COLOR_VARIANTS: Readonly<
       brightness: 1.0,
       accentColor: '#A3E635',
       coreColor: '#ECFCCB',
+      damageMultiplier: 1.0,
       bountyMultiplier: 1.0,
     },
     {
@@ -299,6 +304,7 @@ export const FAUNA_COLOR_VARIANTS: Readonly<
       brightness: 1.06,
       accentColor: '#38BDF8',
       coreColor: '#E0F2FE',
+      damageMultiplier: 1.2,
       bountyMultiplier: 1.25,
     },
     {
@@ -311,6 +317,7 @@ export const FAUNA_COLOR_VARIANTS: Readonly<
       brightness: 1.14,
       accentColor: '#F97316',
       coreColor: '#FFEDD5',
+      damageMultiplier: 1.45,
       bountyMultiplier: 1.65,
     },
     {
@@ -323,6 +330,7 @@ export const FAUNA_COLOR_VARIANTS: Readonly<
       brightness: 1.32,
       accentColor: '#FDE047',
       coreColor: '#FEFCE8',
+      damageMultiplier: 1.85,
       bountyMultiplier: 2.5,
     },
   ],
@@ -337,6 +345,7 @@ export const FAUNA_COLOR_VARIANTS: Readonly<
       brightness: 1.0,
       accentColor: '#E879F9',
       coreColor: '#FAE8FF',
+      damageMultiplier: 1.0,
       bountyMultiplier: 1.0,
     },
     {
@@ -349,6 +358,7 @@ export const FAUNA_COLOR_VARIANTS: Readonly<
       brightness: 1.08,
       accentColor: '#38BDF8',
       coreColor: '#E0F2FE',
+      damageMultiplier: 1.2,
       bountyMultiplier: 1.25,
     },
     {
@@ -361,6 +371,7 @@ export const FAUNA_COLOR_VARIANTS: Readonly<
       brightness: 1.1,
       accentColor: '#34D399',
       coreColor: '#D1FAE5',
+      damageMultiplier: 1.45,
       bountyMultiplier: 1.65,
     },
     {
@@ -373,6 +384,7 @@ export const FAUNA_COLOR_VARIANTS: Readonly<
       brightness: 1.34,
       accentColor: '#FBBF24',
       coreColor: '#FEF9C3',
+      damageMultiplier: 1.85,
       bountyMultiplier: 2.5,
     },
   ],
@@ -903,6 +915,7 @@ export function stepHostilesSimulation(
     const variant = getHostileColorVariant(h.archetypeId, h.colorVariantId);
     const accentColor = variant?.accentColor ?? spec.accentColor;
     const coreColor = variant?.coreColor ?? spec.coreColor;
+    const damageMultiplier = variant?.damageMultiplier ?? 1.0;
 
     let hull = h.hull;
     let shield = h.shield;
@@ -1035,7 +1048,7 @@ export function stepHostilesSimulation(
         hitCooldown = 0.95;
         lungeTimer = 0;
         playerHits.push({
-          damage: spec.lungeDamage ?? 14,
+          damage: Math.round((spec.lungeDamage ?? 14) * damageMultiplier),
           shieldMultiplier: 1.15,
           hullMultiplier: 1.1,
         });
@@ -1078,7 +1091,7 @@ export function stepHostilesSimulation(
 
             if (!isDocked && !isDestroyed && distToPlayer <= pulseRadius) {
               playerHits.push({
-                damage: spec.pulseDamage ?? 18,
+                damage: Math.round((spec.pulseDamage ?? 18) * damageMultiplier),
                 shieldMultiplier: 1.25,
                 hullMultiplier: 0.85,
               });
@@ -1126,7 +1139,7 @@ export function stepHostilesSimulation(
             vx: cosF * spec.weaponSpeed,
             vy: sinF * spec.weaponSpeed,
             angle: fireAngle,
-            damage: spec.weaponDamage,
+            damage: Math.round(spec.weaponDamage * damageMultiplier),
             shieldMultiplier: h.factionId === 'VOID_FAUNA' ? 1.15 : 1.0,
             hullMultiplier: 1.0,
             age: 0,

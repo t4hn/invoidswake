@@ -3,6 +3,7 @@ import crewQuartersDeckSrc from './decks/crew-quarters.webp';
 import powerCoreDeckSrc from './decks/power-core.webp';
 import refineryDeckSrc from './decks/refinery.webp';
 import repairUpgradeDeckSrc from './decks/repair-upgrade.webp';
+import shipyardDeckSrc from './decks/shipyard.webp';
 import storageDeckSrc from './decks/storage.webp';
 import { StationDeckLevelId } from '../types/universe';
 
@@ -17,7 +18,7 @@ export const DECK_BACKDROP_IMAGES: Readonly<
   STORAGE: storageDeckSrc,
   REPAIR_UPGRADE: repairUpgradeDeckSrc,
   REFINERY: refineryDeckSrc,
-  SHIPYARD: null,
+  SHIPYARD: shipyardDeckSrc,
   OBSERVATORY: null,
   HYDROPONICS: null,
   POWER_CORE: powerCoreDeckSrc,

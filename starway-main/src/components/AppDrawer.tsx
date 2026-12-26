@@ -147,6 +147,7 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
 
   const sector = getCurrentSector(state);
   const isFullScreenApp = view !== 'HOME';
+  const isDocked = Boolean(state.ship.isDocked && state.ship.dockedStationName);
 
   return (
     <div
@@ -156,7 +157,7 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
       className={`fixed inset-0 z-35 flex ${
         isFullScreenApp
           ? 'bg-ui-base'
-          : 'items-end sm:items-center justify-center bg-ui-inset/65 backdrop-blur-[2px] p-0 sm:p-4'
+          : 'items-stretch sm:items-center justify-center bg-ui-base sm:bg-ui-inset/65 sm:backdrop-blur-[2px] p-0 sm:p-4'
       }`}
       onPointerDownCapture={() => {
         receivedPointerDownWhileOpenRef.current = true;
@@ -178,26 +179,34 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
         className={
           isFullScreenApp
             ? 'w-full h-[100dvh] bg-ui-base text-slate-100 overflow-hidden flex flex-col'
-            : 'w-full max-w-lg rounded-t-3xl sm:rounded-2xl border-t sm:border border-slate-700/70 bg-ui-header/90 backdrop-blur-xl text-slate-100 shadow-2xl overflow-hidden flex flex-col max-h-[88dvh]'
+            : 'relative w-full h-[100dvh] sm:h-auto sm:max-h-[88dvh] sm:max-w-lg rounded-none sm:rounded-3xl border-0 sm:border sm:border-slate-700/70 bg-ui-base sm:bg-ui-header/95 sm:backdrop-blur-xl text-slate-100 sm:shadow-2xl overflow-hidden flex flex-col'
         }
       >
+        {!isFullScreenApp && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-64 opacity-40"
+            style={{
+              background: isDocked
+                ? 'radial-gradient(ellipse 80% 70% at 50% -10%, rgba(16, 185, 129, 0.24), transparent 72%)'
+                : 'radial-gradient(ellipse 80% 70% at 50% -10%, rgba(56, 189, 248, 0.18), transparent 72%)',
+            }}
+          />
+        )}
+
         <div
           className={
             isFullScreenApp
               ? 'pt-[max(0.85rem,env(safe-area-inset-top,14px))] pb-3.5 px-4 sm:px-6 border-b border-slate-800/90 bg-ui-header/95 shrink-0'
-              : 'pt-2.5 pb-3 px-5 border-b border-slate-800/80 shrink-0'
+              : 'relative z-10 pt-[max(0.8rem,env(safe-area-inset-top,14px))] sm:pt-3.5 pb-3 px-4 sm:px-5 border-b border-slate-800/70 shrink-0'
           }
         >
-          {!isFullScreenApp && (
-            <div className="w-10 h-1 rounded-full bg-slate-600/60 mx-auto mb-3 sm:hidden" />
-          )}
-
           <div
             className={`flex items-center justify-between gap-3 ${
               isFullScreenApp ? 'w-full max-w-3xl mx-auto' : ''
             }`}
           >
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0">
               {view !== 'HOME' && (
                 <button
                   type="button"
@@ -208,8 +217,14 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
                   <ChevronLeft className="w-5 h-5" />
                 </button>
               )}
-              <div className="min-w-0">
-                <h2 className="font-display text-base sm:text-lg font-semibold tracking-tight text-slate-50 truncate">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <h2
+                  className={
+                    view === 'HOME'
+                      ? 'font-mono text-xs sm:text-[13px] font-semibold uppercase tracking-[0.16em] text-slate-100 truncate'
+                      : 'font-display text-base sm:text-lg font-semibold tracking-tight text-slate-50 truncate'
+                  }
+                >
                   {view === 'HOME'
                     ? 'Ship OS'
                     : view === 'TELEMETRY'
@@ -218,6 +233,24 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
                         ? 'Subspace Comms'
                         : 'Flight Options'}
                 </h2>
+                {view === 'HOME' && (
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border font-mono text-[9.5px] font-medium uppercase tracking-wider shrink-0 ${
+                      isDocked
+                        ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-300'
+                        : 'border-sky-500/35 bg-sky-500/10 text-sky-300'
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        isDocked
+                          ? 'bg-emerald-400 animate-pulse'
+                          : 'bg-sky-400'
+                      }`}
+                    />
+                    {isDocked ? 'Docked' : 'In Flight'}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -225,7 +258,7 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close Ship OS drawer"
-              className="w-9 h-9 rounded-lg border border-slate-800/90 bg-ui-control/80 hover:bg-ui-hover text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              className="w-9 h-9 rounded-xl border border-slate-700/70 bg-ui-control/75 hover:bg-ui-hover text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -236,14 +269,14 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
           className={
             isFullScreenApp
               ? 'flex-1 min-h-0 overflow-y-auto touch-pan-y px-4 sm:px-6 py-5 pb-[max(2rem,env(safe-area-inset-bottom,32px))]'
-              : 'overflow-y-auto touch-pan-y px-5 py-5 pb-[max(1.5rem,env(safe-area-inset-bottom,24px))]'
+              : 'relative z-10 flex-1 min-h-0 overflow-y-auto touch-pan-y flex flex-col px-4 sm:px-5 pt-4 pb-[max(1.1rem,env(safe-area-inset-bottom,18px))]'
           }
         >
           <div
             className={
               isFullScreenApp
                 ? 'w-full max-w-3xl mx-auto space-y-5'
-                : 'space-y-5'
+                : 'flex-1 flex flex-col gap-4'
             }
           >
             {view === 'HOME' && (
@@ -251,6 +284,8 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
                 state={state}
                 sector={sector}
                 unscannedInRangeCount={unscannedInRangeCount}
+                lastSavedAt={lastSavedAt}
+                nowTick={nowTick}
                 onOpenStarChart={onOpenStarChart}
                 onOpenSystemMap={onOpenSystemMap}
                 onOpenTelemetry={() => setView('TELEMETRY')}

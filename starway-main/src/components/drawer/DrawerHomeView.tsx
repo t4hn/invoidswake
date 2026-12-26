@@ -7,18 +7,43 @@ import { getLogbookProgressStats } from '../../simulation/logbook';
 import { getActiveOwnedShip } from '../../simulation/ships';
 import {
   formatTransponderShipName,
-  getPolityTypeSpec,
   resolvePlayerPrimaryColor,
 } from '../../simulation/identity';
 import { formatRegionLabel } from '../../simulation/worldGen';
 import { EmpireEmblemBadge } from '../galaxySetup/EmpireEmblemBadge';
-import { formatSignedCoord } from './DrawerShared';
-import { ShipOsAppIcon } from './ShipOsAppIcon';
+import { formatLastSavedLabel, formatSignedCoord } from './DrawerShared';
+import { ShipOsAppIcon, ShipOsAppId } from './ShipOsAppIcon';
+
+export const DEFAULT_SHIP_OS_APP_ORDER: readonly ShipOsAppId[] = [
+  'STAR_CHART',
+  'SYSTEM_MAP',
+  'TELEMETRY',
+  'OPTIONS',
+  'SCANNER',
+  'LOGBOOK',
+  'CARGO',
+  'COMMS',
+];
+
+interface ShipOsAppTileConfig {
+  label: string;
+  hoverBorderClass: string;
+  focusRingClass: string;
+  hoverGlowClass: string;
+  caption?: string;
+  captionColorClass?: string;
+  badgeCount?: number;
+  badgeClass?: string;
+  onClick: () => void;
+}
 
 export interface DrawerHomeViewProps {
   state: UniverseState;
   sector: SectorData;
   unscannedInRangeCount: number;
+  lastSavedAt: number | null;
+  nowTick: number;
+  appOrder?: readonly ShipOsAppId[];
   onOpenStarChart: () => void;
   onOpenSystemMap: () => void;
   onOpenTelemetry: () => void;
@@ -33,6 +58,9 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
   state,
   sector,
   unscannedInRangeCount,
+  lastSavedAt,
+  nowTick,
+  appOrder = DEFAULT_SHIP_OS_APP_ORDER,
   onOpenStarChart,
   onOpenSystemMap,
   onOpenTelemetry,
@@ -47,7 +75,6 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
     state.activeShipId,
   );
   const playerPrimary = resolvePlayerPrimaryColor(state);
-  const polity = getPolityTypeSpec(state.playerIdentity.polityType);
   let visitedCount = 0;
   for (const val of Object.values(state.discovery)) {
     if (val === 'VISITED') visitedCount++;
@@ -62,230 +89,258 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
     (l) => !l.resolved,
   ).length;
   const commsBadgeCount = readyContractsCount + unresolvedLeadsCount;
+  const isDocked = Boolean(state.ship.isDocked && state.ship.dockedStationName);
+
+  const appConfigs: Record<ShipOsAppId, ShipOsAppTileConfig> = {
+    STAR_CHART: {
+      label: 'Star Chart',
+      hoverBorderClass: 'group-hover:border-sky-400/75',
+      focusRingClass: 'group-focus-visible:ring-sky-400',
+      hoverGlowClass: 'group-hover:shadow-[0_0_20px_rgba(56,189,248,0.22)]',
+      onClick: onOpenStarChart,
+    },
+    SYSTEM_MAP: {
+      label: 'System Map',
+      hoverBorderClass: 'group-hover:border-cyan-400/75',
+      focusRingClass: 'group-focus-visible:ring-cyan-400',
+      hoverGlowClass: 'group-hover:shadow-[0_0_20px_rgba(34,211,238,0.22)]',
+      onClick: onOpenSystemMap,
+    },
+    TELEMETRY: {
+      label: 'Telemetry',
+      hoverBorderClass: 'group-hover:border-emerald-400/75',
+      focusRingClass: 'group-focus-visible:ring-emerald-400',
+      hoverGlowClass: 'group-hover:shadow-[0_0_20px_rgba(52,211,153,0.22)]',
+      onClick: onOpenTelemetry,
+    },
+    OPTIONS: {
+      label: 'Options',
+      hoverBorderClass: 'group-hover:border-sky-400/70',
+      focusRingClass: 'group-focus-visible:ring-sky-400',
+      hoverGlowClass: 'group-hover:shadow-[0_0_20px_rgba(56,189,248,0.18)]',
+      onClick: onOpenOptions,
+    },
+    SCANNER: {
+      label: 'Scanner',
+      hoverBorderClass: 'group-hover:border-cyan-400/75',
+      focusRingClass: 'group-focus-visible:ring-cyan-400',
+      hoverGlowClass: 'group-hover:shadow-[0_0_20px_rgba(34,211,238,0.22)]',
+      badgeCount: unscannedInRangeCount,
+      badgeClass: 'bg-cyan-400 text-[#050A14]',
+      onClick: onOpenScanner,
+    },
+    LOGBOOK: {
+      label: 'Logbook',
+      hoverBorderClass: 'group-hover:border-amber-400/75',
+      focusRingClass: 'group-focus-visible:ring-amber-400',
+      hoverGlowClass: 'group-hover:shadow-[0_0_20px_rgba(251,191,36,0.2)]',
+      caption: `${logbookStats.discoveredCount}/${logbookStats.totalCount}`,
+      captionColorClass: 'text-amber-300/75',
+      onClick: onOpenLogbook,
+    },
+    CARGO: {
+      label: 'Cargo',
+      hoverBorderClass: 'group-hover:border-orange-400/75',
+      focusRingClass: 'group-focus-visible:ring-orange-400',
+      hoverGlowClass: 'group-hover:shadow-[0_0_20px_rgba(251,146,60,0.2)]',
+      caption: `${usedCargoSlots}/${maxCargoSlots}`,
+      captionColorClass: 'text-orange-300/75',
+      onClick: onOpenCargo,
+    },
+    COMMS: {
+      label: 'Comms',
+      hoverBorderClass: 'group-hover:border-purple-400/75',
+      focusRingClass: 'group-focus-visible:ring-purple-400',
+      hoverGlowClass: 'group-hover:shadow-[0_0_20px_rgba(192,132,252,0.22)]',
+      caption: `${state.activeContracts.length}/3`,
+      captionColorClass: 'text-purple-300/75',
+      badgeCount: commsBadgeCount,
+      badgeClass: 'bg-emerald-400 text-[#050A14]',
+      onClick: onOpenComms,
+    },
+  };
 
   return (
-    <>
+    <div className="flex-1 flex flex-col gap-4">
+      {/* Compact Commander Identity & Credits Strip */}
       <div
-        className="rounded-xl border bg-ui-card/85 px-3.5 py-2.5 flex items-center gap-3"
-        style={{
-          borderColor: `${playerPrimary}55`,
-          boxShadow: `inset 0 0 20px ${playerPrimary}10`,
-        }}
+        className="rounded-2xl border bg-ui-card/75 backdrop-blur-sm px-3 py-2 flex items-center justify-between gap-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
+        style={{ borderColor: `${playerPrimary}45` }}
       >
-        <EmpireEmblemBadge
-          heraldry={state.playerIdentity.heraldry}
-          size="sm"
-          label={`${state.playerIdentity.empireName} emblem`}
-        />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span
-              className="px-1 py-0.2 rounded font-mono text-[9.5px] font-semibold border shrink-0"
-              style={{
-                color: state.playerIdentity.heraldry.accentColor,
-                borderColor: `${playerPrimary}80`,
-                backgroundColor: `${playerPrimary}1F`,
-              }}
-            >
-              [{state.playerIdentity.shortCode}]
-            </span>
-            <span className="font-display text-xs sm:text-sm font-semibold text-slate-100 truncate">
-              {state.playerIdentity.empireName}
-            </span>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <EmpireEmblemBadge
+            heraldry={state.playerIdentity.heraldry}
+            size="sm"
+            label={`${state.playerIdentity.empireName} emblem`}
+          />
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span
+                className="px-1.5 py-[1px] rounded font-mono text-[9.5px] font-semibold border shrink-0 leading-tight"
+                style={{
+                  color: state.playerIdentity.heraldry.accentColor,
+                  borderColor: `${playerPrimary}70`,
+                  backgroundColor: `${playerPrimary}1A`,
+                }}
+              >
+                {state.playerIdentity.shortCode}
+              </span>
+              <span className="font-display text-xs sm:text-sm font-semibold text-slate-100 truncate">
+                {state.playerIdentity.empireName}
+              </span>
+            </div>
+            <div className="font-mono text-[10px] text-slate-400 truncate mt-0.5">
+              &ldquo;{state.playerIdentity.commanderCallsign}&rdquo;
+            </div>
           </div>
-          <div className="font-mono text-[10.5px] text-slate-400 truncate mt-0.5">
-            {polity.label} · Cmdr. {state.playerIdentity.commanderName} (
-            &ldquo;{state.playerIdentity.commanderCallsign}&rdquo;)
-          </div>
+        </div>
+
+        <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-amber-500/30 bg-amber-950/30 font-mono text-xs font-medium text-amber-300 tabular-nums shrink-0">
+          <Coins className="w-3.5 h-3.5 shrink-0 text-amber-400/90" />
+          <span>{formatCredits(state.credits)}</span>
         </div>
       </div>
 
-      {state.ship.isDocked && state.ship.dockedStationName && (
-        <div className="rounded-xl border border-emerald-500/45 bg-emerald-950/35 px-4 py-3 flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg border border-emerald-400/45 bg-emerald-500/15 flex items-center justify-center shrink-0">
-            <Anchor className="w-4 h-4 text-emerald-300" />
-          </div>
+      {/* Unified Navigation & Vessel Status Widget */}
+      <div
+        className={`rounded-2xl border p-4 backdrop-blur-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] ${
+          isDocked
+            ? 'border-emerald-500/35 bg-gradient-to-br from-emerald-950/30 via-ui-card/85 to-ui-card/80'
+            : 'border-slate-700/60 bg-ui-card/80'
+        }`}
+      >
+        <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="font-mono text-[10px] tracking-wider text-emerald-300 uppercase">
-              Docked · Station-Keeping Active
-            </div>
-            <div className="font-display text-sm font-semibold text-emerald-50 truncate">
-              {state.ship.dockedStationName}
-            </div>
-          </div>
-        </div>
-      )}
+            {isDocked ? (
+              <div className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-medium text-emerald-300 tracking-wide">
+                <Anchor className="w-3 h-3 shrink-0" />
+                <span className="truncate">{state.ship.dockedStationName}</span>
+              </div>
+            ) : (
+              <div className="font-mono text-[10.5px] text-sky-400 tabular-nums">
+                SECTOR ({state.currentGridX}, {state.currentGridY}) ·{' '}
+                {formatRegionLabel(sector.regionKind)}
+              </div>
+            )}
 
-      <div className="rounded-xl border border-slate-800/90 bg-ui-card/85 p-4">
-        <div className="flex items-baseline justify-between gap-3">
-          <div className="min-w-0">
-            <div className="font-mono text-xs text-sky-400 tabular-nums">
-              SECTOR ({state.currentGridX}, {state.currentGridY}) ·{' '}
-              {formatRegionLabel(sector.regionKind)}
-            </div>
-            <div className="font-display text-lg font-semibold text-slate-50 truncate mt-0.5">
+            <div className="font-display text-xl font-semibold tracking-tight text-slate-50 truncate mt-0.5">
               {sector.name}
             </div>
+
+            {isDocked && (
+              <div className="font-mono text-[10.5px] text-slate-400 tabular-nums mt-0.5">
+                Sector ({state.currentGridX}, {state.currentGridY}) ·{' '}
+                {formatRegionLabel(sector.regionKind)}
+              </div>
+            )}
           </div>
-          <div className="text-right shrink-0">
-            <div className="text-[11px] text-slate-500">Charted</div>
-            <div className="font-mono text-sm font-medium text-slate-200 tabular-nums">
-              {visitedCount} {visitedCount === 1 ? 'sector' : 'sectors'}
+
+          <div className="text-right shrink-0 pt-0.5">
+            <div className="font-mono text-[9.5px] uppercase tracking-wider text-slate-500">
+              Charted
+            </div>
+            <div className="font-mono text-sm font-medium text-slate-200 tabular-nums mt-0.5">
+              {visitedCount}
             </div>
           </div>
         </div>
 
-        <div className="mt-3 pt-3 border-t border-slate-800/80 grid grid-cols-3 gap-2 font-mono text-xs tabular-nums">
+        <div className="mt-3.5 pt-3 border-t border-slate-800/75 grid grid-cols-2 gap-3 font-mono tabular-nums">
           <div className="min-w-0">
-            <div className="text-[10px] text-slate-500">Vessel</div>
-            <div className="text-slate-200 mt-0.5 truncate">
+            <div className="text-[9.5px] uppercase tracking-wider text-slate-500">
+              Vessel
+            </div>
+            <div className="text-xs text-slate-200 mt-0.5 truncate">
               {formatTransponderShipName(
                 state.playerIdentity,
                 activeOwnedShip.customName,
               )}
             </div>
           </div>
-          <div className="text-center min-w-0">
-            <div className="text-[10px] text-slate-500">Local Pos</div>
-            <div className="text-slate-200 mt-0.5 truncate">
-              ({formatSignedCoord(state.ship.x)},{' '}
-              {formatSignedCoord(state.ship.y)})
-            </div>
-          </div>
           <div className="text-right min-w-0">
-            <div className="text-[10px] text-slate-500">Credits</div>
-            <div className="text-amber-300 mt-0.5 truncate inline-flex items-center justify-end gap-1">
-              <Coins className="w-3 h-3 shrink-0" />
-              <span>{formatCredits(state.credits)}</span>
+            <div className="text-[9.5px] uppercase tracking-wider text-slate-500">
+              Local Pos
+            </div>
+            <div className="text-xs text-slate-200 mt-0.5 truncate">
+              {formatSignedCoord(state.ship.x)},{' '}
+              {formatSignedCoord(state.ship.y)}
             </div>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-4 gap-3">
-        <button
-          type="button"
-          onClick={onOpenStarChart}
-          className="group flex flex-col items-center gap-2 focus-visible:outline-none cursor-pointer"
-        >
-          <div className="relative w-full aspect-square rounded-2xl border border-sky-500/45 bg-[#07101E] overflow-hidden group-hover:border-sky-400/80 group-hover:scale-[1.03] group-active:scale-95 transition-all duration-150 shadow-md group-focus-visible:ring-2 group-focus-visible:ring-sky-400">
-            <ShipOsAppIcon appId="STAR_CHART" />
-          </div>
-          <span className="font-display text-[11px] sm:text-xs font-medium text-slate-200 text-center leading-tight whitespace-nowrap">
-            Star Chart
+      {/* Ship Systems App Launcher Grid */}
+      <div className="pt-1">
+        <div className="flex items-center justify-between px-0.5 mb-2.5">
+          <span className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500">
+            Systems
           </span>
-        </button>
+          <span className="font-mono text-[10px] text-slate-600 tabular-nums">
+            {appOrder.length} apps
+          </span>
+        </div>
 
-        <button
-          type="button"
-          onClick={onOpenSystemMap}
-          className="group flex flex-col items-center gap-2 focus-visible:outline-none cursor-pointer"
-        >
-          <div className="relative w-full aspect-square rounded-2xl border border-cyan-500/45 bg-[#07101E] overflow-hidden group-hover:border-cyan-400/80 group-hover:scale-[1.03] group-active:scale-95 transition-all duration-150 shadow-md group-focus-visible:ring-2 group-focus-visible:ring-cyan-400">
-            <ShipOsAppIcon appId="SYSTEM_MAP" />
-          </div>
-          <span className="font-display text-[11px] sm:text-xs font-medium text-slate-200 text-center leading-tight whitespace-nowrap">
-            System Map
-          </span>
-        </button>
+        <div className="grid grid-cols-4 gap-x-3 gap-y-4">
+          {appOrder.map((appId) => {
+            const item = appConfigs[appId];
+            if (!item) return null;
+            const hasBadge =
+              typeof item.badgeCount === 'number' && item.badgeCount > 0;
 
-        <button
-          type="button"
-          onClick={onOpenTelemetry}
-          className="group flex flex-col items-center gap-2 focus-visible:outline-none cursor-pointer"
-        >
-          <div className="relative w-full aspect-square rounded-2xl border border-emerald-500/40 bg-[#07101E] overflow-hidden group-hover:border-emerald-400/80 group-hover:scale-[1.03] group-active:scale-95 transition-all duration-150 shadow-md group-focus-visible:ring-2 group-focus-visible:ring-emerald-400">
-            <ShipOsAppIcon appId="TELEMETRY" />
-          </div>
-          <span className="font-display text-[11px] sm:text-xs font-medium text-slate-200 text-center leading-tight whitespace-nowrap">
-            Telemetry
-          </span>
-        </button>
+            return (
+              <button
+                key={appId}
+                type="button"
+                onClick={item.onClick}
+                className="group flex flex-col items-center gap-1.5 focus-visible:outline-none cursor-pointer"
+              >
+                <div className="relative w-full">
+                  <div
+                    className={`relative w-full aspect-square rounded-2xl border border-slate-700/55 bg-[#07101E] overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_4px_12px_rgba(0,0,0,0.28)] group-hover:scale-[1.04] group-active:scale-95 transition-all duration-150 group-focus-visible:ring-2 ${item.hoverBorderClass} ${item.hoverGlowClass} ${item.focusRingClass}`}
+                  >
+                    <ShipOsAppIcon appId={appId} />
+                  </div>
+                  {hasBadge && (
+                    <span
+                      className={`absolute -top-1 -right-1 min-w-[19px] h-[19px] px-1 rounded-full font-mono text-[10px] font-bold flex items-center justify-center tabular-nums shadow-md ring-2 ring-ui-base ${item.badgeClass ?? 'bg-cyan-400 text-[#050A14]'}`}
+                    >
+                      {item.badgeCount}
+                    </span>
+                  )}
+                </div>
 
-        <button
-          type="button"
-          onClick={onOpenOptions}
-          className="group flex flex-col items-center gap-2 focus-visible:outline-none cursor-pointer"
-        >
-          <div className="relative w-full aspect-square rounded-2xl border border-slate-700/85 bg-[#07101E] overflow-hidden group-hover:border-sky-400/70 group-hover:scale-[1.03] group-active:scale-95 transition-all duration-150 shadow-md group-focus-visible:ring-2 group-focus-visible:ring-sky-400">
-            <ShipOsAppIcon appId="OPTIONS" />
-          </div>
-          <span className="font-display text-[11px] sm:text-xs font-medium text-slate-200 text-center leading-tight whitespace-nowrap">
-            Options
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenScanner}
-          className="group flex flex-col items-center gap-2 focus-visible:outline-none cursor-pointer"
-        >
-          <div className="relative w-full aspect-square rounded-2xl border border-cyan-500/45 bg-[#07101E] overflow-hidden group-hover:border-cyan-400/80 group-hover:scale-[1.03] group-active:scale-95 transition-all duration-150 shadow-md group-focus-visible:ring-2 group-focus-visible:ring-cyan-400">
-            <ShipOsAppIcon appId="SCANNER" />
-            {unscannedInRangeCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-md bg-cyan-400 text-[#050A14] font-mono text-[10px] font-semibold flex items-center justify-center tabular-nums shadow">
-                {unscannedInRangeCount}
-              </span>
-            )}
-          </div>
-          <span className="font-display text-[11px] sm:text-xs font-medium text-slate-200 text-center leading-tight whitespace-nowrap">
-            Scanner
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenLogbook}
-          className="group flex flex-col items-center gap-2 focus-visible:outline-none cursor-pointer"
-        >
-          <div className="relative w-full aspect-square rounded-2xl border border-amber-500/45 bg-[#07101E] overflow-hidden group-hover:border-amber-400/80 group-hover:scale-[1.03] group-active:scale-95 transition-all duration-150 shadow-md group-focus-visible:ring-2 group-focus-visible:ring-amber-400">
-            <ShipOsAppIcon appId="LOGBOOK" />
-            <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-[1px] rounded bg-[#050C17]/85 border border-amber-500/35 font-mono text-[9px] text-amber-200 tabular-nums leading-tight">
-              {logbookStats.discoveredCount}/{logbookStats.totalCount}
-            </span>
-          </div>
-          <span className="font-display text-[11px] sm:text-xs font-medium text-slate-200 text-center leading-tight whitespace-nowrap">
-            Logbook
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenCargo}
-          className="group flex flex-col items-center gap-2 focus-visible:outline-none cursor-pointer"
-        >
-          <div className="relative w-full aspect-square rounded-2xl border border-orange-500/45 bg-[#07101E] overflow-hidden group-hover:border-orange-400/80 group-hover:scale-[1.03] group-active:scale-95 transition-all duration-150 shadow-md group-focus-visible:ring-2 group-focus-visible:ring-orange-400">
-            <ShipOsAppIcon appId="CARGO" />
-            <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-[1px] rounded bg-[#050C17]/85 border border-orange-500/35 font-mono text-[9px] text-orange-200 tabular-nums leading-tight">
-              {usedCargoSlots}/{maxCargoSlots}
-            </span>
-          </div>
-          <span className="font-display text-[11px] sm:text-xs font-medium text-slate-200 text-center leading-tight whitespace-nowrap">
-            Cargo
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenComms}
-          className="group flex flex-col items-center gap-2 focus-visible:outline-none cursor-pointer"
-        >
-          <div className="relative w-full aspect-square rounded-2xl border border-purple-500/45 bg-[#07101E] overflow-hidden group-hover:border-purple-400/80 group-hover:scale-[1.03] group-active:scale-95 transition-all duration-150 shadow-md group-focus-visible:ring-2 group-focus-visible:ring-purple-400">
-            <ShipOsAppIcon appId="COMMS" />
-            <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-[1px] rounded bg-[#050C17]/85 border border-purple-500/35 font-mono text-[9px] text-purple-200 tabular-nums leading-tight">
-              {state.activeContracts.length}/3
-            </span>
-            {commsBadgeCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-md bg-emerald-400 text-[#050A14] font-mono text-[10px] font-semibold flex items-center justify-center tabular-nums shadow">
-                {commsBadgeCount}
-              </span>
-            )}
-          </div>
-          <span className="font-display text-[11px] sm:text-xs font-medium text-slate-200 text-center leading-tight whitespace-nowrap">
-            Comms
-          </span>
-        </button>
+                <div className="flex flex-col items-center leading-tight min-w-0 w-full">
+                  <span className="font-display text-[11px] sm:text-xs font-medium text-slate-200 group-hover:text-white text-center truncate w-full transition-colors">
+                    {item.label}
+                  </span>
+                  {item.caption && (
+                    <span
+                      className={`font-mono text-[9.5px] tabular-nums mt-0.5 ${item.captionColorClass ?? 'text-slate-500'}`}
+                    >
+                      {item.caption}
+                    </span>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </div>
-    </>
+
+      {/* Bottom OS Status Strip */}
+      <div className="mt-auto pt-3 border-t border-slate-800/70 flex items-center justify-between gap-2 font-mono text-[10px] text-slate-500">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span
+            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+              lastSavedAt ? 'bg-emerald-400/80' : 'bg-slate-600'
+            }`}
+          />
+          <span className="truncate">
+            {formatLastSavedLabel(lastSavedAt, nowTick)}
+          </span>
+        </div>
+        <span className="hidden sm:inline text-slate-600">ESC to close</span>
+      </div>
+    </div>
   );
 };

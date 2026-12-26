@@ -67,6 +67,11 @@ const HULL_NAV_STROBES: Readonly<Record<ShipHullType, NavStrobeLayout>> = {
     starboard: { x: -8.0, y: 21.5 },
     stern: { x: -31.5, y: 0 },
   },
+  VIPER_INTERCEPTOR: {
+    port: { x: -11.1, y: -21.9 },
+    starboard: { x: -11.1, y: 21.9 },
+    stern: { x: -32.2, y: 0 },
+  },
   HEAVY_CRUISER: {
     port: { x: 1.5, y: -24.8 },
     starboard: { x: 1.5, y: 24.8 },
@@ -506,6 +511,25 @@ export function drawShipHullMiniSilhouette(
     ctx.lineTo(-2.6, 5.6);
     ctx.lineTo(0.8, 5.6);
     ctx.lineTo(3.0, 2.1);
+  } else if (hullType === 'VIPER_INTERCEPTOR') {
+    // Sleek elongated Viper-class silhouette with twin sweeping crescent blades
+    ctx.moveTo(7.4, 0);
+    ctx.lineTo(3.8, -1.3);
+    ctx.lineTo(0.8, -1.8);
+    ctx.lineTo(2.4, -3.9);
+    ctx.lineTo(-0.8, -5.6);
+    ctx.lineTo(-4.0, -4.9);
+    ctx.lineTo(-5.8, -2.5);
+    ctx.lineTo(-4.2, -1.3);
+    ctx.lineTo(-6.2, -1.1);
+    ctx.lineTo(-6.2, 1.1);
+    ctx.lineTo(-4.2, 1.3);
+    ctx.lineTo(-5.8, 2.5);
+    ctx.lineTo(-4.0, 4.9);
+    ctx.lineTo(-0.8, 5.6);
+    ctx.lineTo(2.4, 3.9);
+    ctx.lineTo(0.8, 1.8);
+    ctx.lineTo(3.8, 1.3);
   } else if (hullType === 'HEAVY_CRUISER') {
     // Void Sovereign / Valkyrie Heavy Cruiser — crescent-winged obsidian warship silhouette
     ctx.moveTo(7.0, 0);
@@ -1413,19 +1437,23 @@ export function drawExhaustAndShip(
       cruiseGate;
     const pulse = 0.88 + 0.12 * Math.sin(worldTime * 19.5);
     const isHeavyCruiser = activeSpec.hullType === 'HEAVY_CRUISER';
+    const isEmeraldHull =
+      isHeavyCruiser || activeSpec.hullType === 'VIPER_INTERCEPTOR';
     const bowRadius = isHeavyCruiser
       ? 46
       : activeSpec.hullType === 'TITAN_HAULER'
         ? 56
         : activeSpec.hullType === 'MERIDIAN_CORVETTE'
           ? 46
-          : activeSpec.hullType === 'ATLAS_FREIGHTER'
-            ? 34
-            : activeSpec.hullType === 'AEGIS_CARTOGRAPHER'
-              ? 32
-              : 28;
-    const primaryRgb = isHeavyCruiser ? '74, 222, 128' : '125, 211, 252';
-    const coreRgb = isHeavyCruiser ? '220, 252, 231' : '224, 242, 254';
+          : activeSpec.hullType === 'VIPER_INTERCEPTOR'
+            ? 38
+            : activeSpec.hullType === 'ATLAS_FREIGHTER'
+              ? 34
+              : activeSpec.hullType === 'AEGIS_CARTOGRAPHER'
+                ? 32
+                : 28;
+    const primaryRgb = isEmeraldHull ? '74, 222, 128' : '125, 211, 252';
+    const coreRgb = isEmeraldHull ? '220, 252, 231' : '224, 242, 254';
     const arcHalfSpan = 0.78 - hyperRatio * 0.14;
 
     ctx.save();
@@ -1481,7 +1509,8 @@ export function drawExhaustAndShip(
     const baseLen = (ship.cruiseActive ? 54 : 28) * ship.thrustLevel;
     const baseWidth = ship.cruiseActive ? 7.2 : 5.0;
     const plumeTone: 'CYAN' | 'AMBER' | 'EMERALD' =
-      activeSpec.plumeStyle === 'EMERALD_TRIPLE'
+      activeSpec.plumeStyle === 'EMERALD_TRIPLE' ||
+      activeSpec.plumeStyle === 'EMERALD_TWIN'
         ? 'EMERALD'
         : ship.cruiseActive || activeSpec.plumeStyle === 'CYAN_TWIN'
           ? 'CYAN'

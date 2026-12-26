@@ -15,6 +15,7 @@ export const SHIP_HULL_ORDER: readonly ShipHullType[] = [
   'AEGIS_CARTOGRAPHER',
   'TITAN_HAULER',
   'SOLARIS_FRIGATE',
+  'VIPER_INTERCEPTOR',
   'HEAVY_CRUISER',
 ];
 
@@ -551,6 +552,70 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
       firepower: 92,
     },
   },
+  VIPER_INTERCEPTOR: {
+    hullType: 'VIPER_INTERCEPTOR',
+    modelName: 'Viper Interceptor',
+    roleLabel: 'Tier III · Viper-Class Interceptor',
+    tagline:
+      'Crescent-winged obsidian heavy interceptor pairing razor agility, Class III shielding, a 2,350 u/s Cruise drive, and twin plasma lances.',
+    defaultName: 'Viper Interceptor',
+    accentColor: '#4ADE80',
+    secondaryAccent: '#A3E635',
+    plumeStyle: 'EMERALD_TWIN',
+    maneuverMaxSpeed: 600,
+    cruiseMaxSpeed: 2350,
+    maneuverAccel: 1280,
+    cruiseAccel: 2680,
+    maneuverTurnSpeed: 11.8,
+    cruiseTurnSpeed: 8.6,
+    maneuverDamping: 1.65,
+    cruiseDamping: 0.85,
+    maneuverCoastDrag: 2.05,
+    cruiseCoastDrag: 0.96,
+    collisionRadius: 20,
+    radarRangeMultiplier: 1.35,
+    sightingRangeMultiplier: 1.3,
+    cargoSlots: 8,
+    maxHull: 380,
+    maxShield: 560,
+    hazardRating: 3,
+    shieldRegenRate: 38,
+    shieldRegenDelay: 2.8,
+    thrusterPorts: [
+      { x: -32.6, y: -3.35, widthScale: 0.72, lengthScale: 1.15 },
+      { x: -32.6, y: 3.45, widthScale: 0.72, lengthScale: 1.15 },
+    ],
+    weapon: {
+      kind: 'HEAVY_PLASMA_ARRAY',
+      name: 'Twin Viper Plasma Lances',
+      shortLabel: 'Plasma Lance',
+      mountMode: 'FORWARD_GIMBAL',
+      damagePerShot: 32,
+      fireRatePerSec: 4.6,
+      projectileSpeed: 1680,
+      projectileRange: 1340,
+      heatPerShot: 0.056,
+      coolRatePerSec: 0.48,
+      shieldMultiplier: 1.2,
+      hullMultiplier: 1.18,
+      accentColor: '#4ADE80',
+      coreColor: '#ECFDF5',
+      boltLength: 28,
+      boltWidth: 3.3,
+      hardpoints: [
+        { x: 22, y: -6.8 },
+        { x: 22, y: 6.8 },
+      ],
+    },
+    statRatings: {
+      maneuverability: 90,
+      cruiseSpeed: 94,
+      sensorRange: 82,
+      cargoCapacity: 44,
+      durability: 82,
+      firepower: 96,
+    },
+  },
   HEAVY_CRUISER: {
     hullType: 'HEAVY_CRUISER',
     modelName: 'Valkyrie Heavy Cruiser',
@@ -630,6 +695,7 @@ export function isValidShipHullType(value: unknown): value is ShipHullType {
     value === 'AEGIS_CARTOGRAPHER' ||
     value === 'TITAN_HAULER' ||
     value === 'SOLARIS_FRIGATE' ||
+    value === 'VIPER_INTERCEPTOR' ||
     value === 'HEAVY_CRUISER'
   );
 }
@@ -663,6 +729,8 @@ export function getDefaultShipIdForHull(hullType: ShipHullType): string {
       return 'ship-titan-hauler';
     case 'SOLARIS_FRIGATE':
       return 'ship-solaris-frigate';
+    case 'VIPER_INTERCEPTOR':
+      return 'ship-viper-interceptor';
     case 'HEAVY_CRUISER':
       return 'ship-heavy-cruiser';
   }

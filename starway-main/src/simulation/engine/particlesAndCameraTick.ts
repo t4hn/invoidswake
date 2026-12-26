@@ -225,7 +225,8 @@ export function stepParticlesAndCamera(
     const spawnRate = (cruiseActive ? 42 : 26) * (0.75 + portCount * 0.25);
     particleAccumulator += dt * spawnRate * thrustLevel;
     const particleTint: 'CYAN' | 'AMBER' | 'EMERALD' =
-      activeSpec.plumeStyle === 'EMERALD_TRIPLE'
+      activeSpec.plumeStyle === 'EMERALD_TRIPLE' ||
+      activeSpec.plumeStyle === 'EMERALD_TWIN'
         ? 'EMERALD'
         : cruiseActive || activeSpec.plumeStyle === 'CYAN_TWIN'
           ? 'CYAN'

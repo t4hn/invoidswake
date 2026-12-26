@@ -179,6 +179,25 @@ export const SHIPYARD_BLUEPRINTS: readonly ShipBlueprintSpec[] = [
     traitBadge: 'Heavy Firepower · 480 Shields',
   },
   {
+    hullType: 'VIPER_INTERCEPTOR',
+    tier: 'LATE',
+    tierLabel: 'Tier III · Viper-Class Interceptor',
+    buildDurationSeconds: 110,
+    costs: [
+      { itemId: 'structural_plating', quantity: 22 },
+      { itemId: 'reinforced_alloy', quantity: 24 },
+      { itemId: 'conduit_coil', quantity: 16 },
+      { itemId: 'avionics_core', quantity: 12 },
+      { itemId: 'cryo_coolant', quantity: 12 },
+      { itemId: 'flux_cell', quantity: 12 },
+      { itemId: 'bio_catalyst', quantity: 6 },
+      { itemId: 'quantum_matrix', quantity: 8 },
+    ],
+    summary:
+      'Expensive crescent-winged obsidian Viper-class interceptor combining razor-sharp agility, 2,350 u/s Cruise drive, deep Class III shielding, and twin heavy plasma lances.',
+    traitBadge: '2,350 u/s Cruise · Twin Plasma Lances',
+  },
+  {
     hullType: 'HEAVY_CRUISER',
     tier: 'LATE',
     tierLabel: 'Tier IV · Endgame Flagship',

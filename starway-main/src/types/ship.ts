@@ -82,6 +82,7 @@ export type ShipHullType =
   | 'AEGIS_CARTOGRAPHER'
   | 'TITAN_HAULER'
   | 'SOLARIS_FRIGATE'
+  | 'VIPER_INTERCEPTOR'
   | 'HEAVY_CRUISER';
 
 export type ShipLiveryId =
@@ -239,6 +240,7 @@ export interface ShipSpec {
     | 'BALANCED_DUAL'
     | 'INDUSTRIAL_QUAD'
     | 'HEAVY_TRIPLE'
+    | 'EMERALD_TWIN'
     | 'EMERALD_TRIPLE';
   maneuverMaxSpeed: number;
   cruiseMaxSpeed: number;

@@ -1,4 +1,5 @@
 import React from 'react';
+import { Sprout } from 'lucide-react';
 import { STATION_DECK_ICONS } from '../../assets/deckIcons';
 import { StationDeckLevelId } from '../../types/universe';
 
@@ -11,9 +12,20 @@ export const StationDeckIcon: React.FC<StationDeckIconProps> = ({
   deckId,
   className = 'w-full h-full object-cover',
 }) => {
+  const src = STATION_DECK_ICONS[deckId];
+  if (!src) {
+    return (
+      <span
+        aria-hidden="true"
+        className={`${className} inline-flex items-center justify-center bg-emerald-950/80 text-emerald-300`}
+      >
+        <Sprout className="w-[70%] h-[70%]" />
+      </span>
+    );
+  }
   return (
     <img
-      src={STATION_DECK_ICONS[deckId]}
+      src={src}
       alt=""
       aria-hidden="true"
       decoding="async"

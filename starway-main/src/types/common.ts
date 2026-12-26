@@ -114,6 +114,7 @@ export type StationDeckLevelId =
   | 'REPAIR_UPGRADE'
   | 'REFINERY'
   | 'OBSERVATORY'
+  | 'HYDROPONICS'
   | 'POWER_CORE'
   | 'CREW_QUARTERS'
   | 'STORAGE';

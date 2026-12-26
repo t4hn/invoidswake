@@ -26,7 +26,8 @@ export type ResourceId =
   | 'leviathan_spores'
   | 'manta_scale'
   | 'hive_resin'
-  | 'aether_gel';
+  | 'aether_gel'
+  | 'verdant_spores';
 
 export type RefinedMaterialId =
   | 'structural_plating'
@@ -69,6 +70,7 @@ export type InventoryItemCategory =
   | ResourceCategory
   | 'REFINED_MATERIAL'
   | 'SALVAGE'
+  | 'HYDROPONICS'
   | 'SHIP_MODULE';
 
 export interface CargoSlotStack {

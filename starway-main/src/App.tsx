@@ -328,6 +328,7 @@ export default function App() {
 
   const {
     bridgeFeedback,
+    hydroponicsFeedback,
     storageFeedback,
     refineryFeedback,
     repairUpgradeFeedback,
@@ -348,6 +349,10 @@ export default function App() {
     handleSetStationDeckColor,
     handleResetStationColors,
     handleRunObservatorySweep,
+    handlePlantHydroponicsCrop,
+    handleUprootHydroponicsBed,
+    handleHarvestHydroponicsBed,
+    handleHarvestAllHydroponics,
     handleHireCrewSpecialist,
     handleAssignCrewSpecialist,
     handleDismissCrewSpecialist,
@@ -853,6 +858,8 @@ export default function App() {
     handleAdminMaxAllStationDecks,
     handleAdminCompleteActiveContracts,
     handleAdminUnlockAllLogbook,
+    handleAdminGrantFarmingXp,
+    handleAdminMaxFarmingLevel,
   } = useAdminActions({
     screen,
     universeRef,
@@ -1195,6 +1202,7 @@ export default function App() {
                 state={overlaySnapshot}
                 deckOrder={stationDeckOrder}
                 lastBridgeFeedback={bridgeFeedback}
+                lastHydroponicsFeedback={hydroponicsFeedback}
                 lastTransferFeedback={storageFeedback}
                 lastRefineryFeedback={refineryFeedback}
                 lastRepairUpgradeFeedback={repairUpgradeFeedback}
@@ -1220,6 +1228,10 @@ export default function App() {
                 onSetStationDeckColor={handleSetStationDeckColor}
                 onResetStationColors={handleResetStationColors}
                 onRunObservatorySweep={handleRunObservatorySweep}
+                onPlantHydroponicsCrop={handlePlantHydroponicsCrop}
+                onUprootHydroponicsBed={handleUprootHydroponicsBed}
+                onHarvestHydroponicsBed={handleHarvestHydroponicsBed}
+                onHarvestAllHydroponics={handleHarvestAllHydroponics}
                 onHireCrew={handleHireCrewSpecialist}
                 onAssignCrew={handleAssignCrewSpecialist}
                 onDismissCrew={handleDismissCrewSpecialist}
@@ -1323,6 +1335,8 @@ export default function App() {
                 onMaxAllStationDecks={handleAdminMaxAllStationDecks}
                 onCompleteActiveContracts={handleAdminCompleteActiveContracts}
                 onUnlockAllLogbook={handleAdminUnlockAllLogbook}
+                onGrantFarmingXp={handleAdminGrantFarmingXp}
+                onMaxFarmingLevel={handleAdminMaxFarmingLevel}
               />
             )}
           </Suspense>

@@ -22,6 +22,7 @@ import {
   canShipEnterHazardClass,
   BASE_HULL_HAZARD_RATING,
 } from './hazards';
+import { getHydroponicsItemTradeValue } from './hydroponics';
 import {
   addItemToShipHold,
   getShipCargoCapacity,
@@ -101,6 +102,7 @@ const ITEM_BASE_VALUES: Readonly<Record<string, number>> = {
   manta_scale: 135,
   hive_resin: 110,
   aether_gel: 150,
+  verdant_spores: 95,
   // Refined materials
   structural_plating: 95,
   conduit_coil: 105,
@@ -164,7 +166,7 @@ const WANTED_ITEM_POOL = [
 ] as const;
 
 export function getItemBaseTradeValue(itemId: string): number {
-  return ITEM_BASE_VALUES[itemId] ?? 40;
+  return ITEM_BASE_VALUES[itemId] ?? getHydroponicsItemTradeValue(itemId) ?? 40;
 }
 
 export function getTraderSellPriceForItem(

@@ -9,7 +9,9 @@ import {
   adminFindAndTeleportToArchetype,
   adminFullRestoreShip,
   adminGrantCredits,
+  adminGrantFarmingXp,
   adminMaxAllStationDecks,
+  adminMaxFarmingLevel,
   adminRevealHexRadius,
   adminSetGodMode,
   adminSetTimeScale,
@@ -259,7 +261,7 @@ export function useAdminActions({
     applyAdminState(
       next,
       'ADMIN · ALL JOBS COMPLETED',
-      'Refinery, Shipyard, Station Builds & Observatory cooldown finished',
+      'Refinery, Shipyard, Station Builds, Hydroponics & Observatory finished',
     );
   }, [universeRef, applyAdminState]);
 
@@ -452,6 +454,27 @@ export function useAdminActions({
     );
   }, [universeRef, applyAdminState]);
 
+  const handleAdminGrantFarmingXp = useCallback(
+    (deltaXp: number) => {
+      const next = adminGrantFarmingXp(universeRef.current, deltaXp);
+      applyAdminState(
+        next,
+        `ADMIN · +${deltaXp} FARMING XP`,
+        `Hydroponics XP now ${next.hydroponicsState.farmingXp.toLocaleString()}`,
+      );
+    },
+    [universeRef, applyAdminState],
+  );
+
+  const handleAdminMaxFarmingLevel = useCallback(() => {
+    const next = adminMaxFarmingLevel(universeRef.current);
+    applyAdminState(
+      next,
+      'ADMIN · FARMING MASTERY LV 10',
+      'Maximum Hydroponics Rare/Golden odds & double-harvest perk active',
+    );
+  }, [universeRef, applyAdminState]);
+
   const handleAdminSpawnFaunaNearShip = useCallback(
     (choice: AdminFaunaSpawnChoice) => {
       const next = adminSpawnFaunaNearShip(universeRef.current, choice);
@@ -509,5 +532,7 @@ export function useAdminActions({
     handleAdminMaxAllStationDecks,
     handleAdminCompleteActiveContracts,
     handleAdminUnlockAllLogbook,
+    handleAdminGrantFarmingXp,
+    handleAdminMaxFarmingLevel,
   };
 }

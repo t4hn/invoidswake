@@ -19,6 +19,7 @@ export const DECK_BACKDROP_IMAGES: Readonly<
   REFINERY: refineryDeckSrc,
   SHIPYARD: null,
   OBSERVATORY: null,
+  HYDROPONICS: null,
   POWER_CORE: powerCoreDeckSrc,
   CREW_QUARTERS: crewQuartersDeckSrc,
 };

@@ -325,6 +325,54 @@ export const STATION_DECK_CATALOG: Readonly<
       },
     ],
   },
+  HYDROPONICS: {
+    id: 'HYDROPONICS',
+    name: 'Hydroponics Biodome',
+    shortName: 'Hydroponics',
+    subtitle: 'Orbital Cultivation & Rare Specimen Growth',
+    description:
+      'Cultivate frontier flora from Water Ice, Verdant Spores, and mineral nutrients. Build Farming Mastery to harvest Rare and Golden specimens worth top Credits.',
+    category: 'SCIENCE',
+    startsUnlocked: false,
+    tiers: [
+      {
+        level: 1,
+        label: 'Mk I',
+        credits: 550,
+        materials: [
+          { itemId: 'water_ice', quantity: 10 },
+          { itemId: 'iron_ore', quantity: 8 },
+          { itemId: 'verdant_spores', quantity: 2 },
+        ],
+        buildDurationSeconds: 120,
+        effectSummary: '2 Grow Beds · Tier 1 crops · Base growth speed',
+      },
+      {
+        level: 2,
+        label: 'Mk II',
+        credits: 1400,
+        materials: [
+          { itemId: 'structural_plating', quantity: 5 },
+          { itemId: 'cryo_coolant', quantity: 4 },
+          { itemId: 'verdant_spores', quantity: 4 },
+        ],
+        buildDurationSeconds: 240,
+        effectSummary: '4 Grow Beds · Tier 1–2 crops · +25% speed · +4% Rare / +1% Golden',
+      },
+      {
+        level: 3,
+        label: 'Mk III',
+        credits: 3100,
+        materials: [
+          { itemId: 'reinforced_alloy', quantity: 6 },
+          { itemId: 'bio_catalyst', quantity: 3 },
+          { itemId: 'verdant_spores', quantity: 6 },
+        ],
+        buildDurationSeconds: 360,
+        effectSummary: '6 Grow Beds · All crop tiers · +55% speed · +9% Rare / +2.5% Golden',
+      },
+    ],
+  },
   POWER_CORE: {
     id: 'POWER_CORE',
     name: 'Power Core & Grid',
@@ -1183,6 +1231,7 @@ export const DEFAULT_STATION_DECK_COLORS: Readonly<
   REPAIR_UPGRADE: '#34D399',
   REFINERY: '#FB923C',
   OBSERVATORY: '#818CF8',
+  HYDROPONICS: '#10B981',
   POWER_CORE: '#FACC15',
   CREW_QUARTERS: '#C084FC',
   STORAGE: '#2DD4BF',

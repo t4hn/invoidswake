@@ -598,6 +598,65 @@ export const DeckVisualBackdrop: React.FC<DeckVisualBackdropProps> = ({
           />
         ) : deckId === 'OBSERVATORY' ? (
           <ObservatoryCutawaySvg recharging={signals.observatoryRecharging} />
+        ) : deckId === 'HYDROPONICS' ? (
+          <svg
+            viewBox="0 0 800 260"
+            preserveAspectRatio="xMaxYMid slice"
+            className="w-full h-full"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="hydro-bg" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#05110e" />
+                <stop offset="55%" stopColor="#09241c" />
+                <stop offset="100%" stopColor="#0f3a2a" />
+              </linearGradient>
+              <radialGradient id="hydro-lamp" cx="68%" cy="22%" r="55%">
+                <stop offset="0%" stopColor="#34d399" stopOpacity="0.34" />
+                <stop offset="55%" stopColor="#10b981" stopOpacity="0.12" />
+                <stop offset="100%" stopColor="#05110e" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+            <rect width="800" height="260" fill="url(#hydro-bg)" />
+            <path
+              d="M 365 215 C 385 52, 520 22, 655 28 C 742 32, 788 86, 794 215 Z"
+              fill="#061712"
+              stroke="#1e4d3b"
+              strokeWidth="3"
+            />
+            <path
+              d="M 365 215 C 385 52, 520 22, 655 28 C 742 32, 788 86, 794 215 Z"
+              fill="url(#hydro-lamp)"
+            />
+            <g stroke="#1b4332" strokeWidth="2" fill="none" opacity="0.8">
+              <path d="M 465 215 Q 485 95 560 32" />
+              <path d="M 590 215 Q 608 100 652 29" />
+              <path d="M 705 215 Q 720 112 736 52" />
+            </g>
+            <rect x="0" y="24" width="350" height="212" fill="#091512" />
+            <line x1="350" y1="24" x2="350" y2="236" stroke="#1e4d3b" strokeWidth="4" />
+            {/* Terraced Hydroponics Grow Trays */}
+            <g fill="#0f2920" stroke="#34d399" strokeOpacity="0.45" strokeWidth="1.5">
+              <rect x="410" y="182" width="160" height="22" rx="4" />
+              <rect x="595" y="182" width="160" height="22" rx="4" />
+              <rect x="455" y="142" width="255" height="18" rx="4" />
+            </g>
+            {/* Glowing Flora Silhouettes */}
+            <g fill="#34d399" opacity="0.72">
+              <ellipse cx="445" cy="176" rx="14" ry="8" />
+              <ellipse cx="490" cy="174" rx="18" ry="10" />
+              <ellipse cx="535" cy="176" rx="14" ry="8" />
+              <ellipse cx="635" cy="175" rx="16" ry="9" />
+              <ellipse cx="685" cy="173" rx="20" ry="11" />
+              <ellipse cx="730" cy="176" rx="13" ry="8" />
+            </g>
+            <g fill="#facc15" opacity="0.75">
+              <circle cx="520" cy="134" r="5" />
+              <circle cx="585" cy="132" r="6.5" />
+              <circle cx="650" cy="134" r="5" />
+            </g>
+            <line x1="0" y1="236" x2="800" y2="236" stroke="#1e3a30" strokeWidth="3" />
+          </svg>
         ) : (
           <ShipyardCutawaySvg building={signals.shipyardBuilding} />
         )}

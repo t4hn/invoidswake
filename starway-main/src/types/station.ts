@@ -134,3 +134,30 @@ export interface ClaimedTerritory {
   anchorY?: number;
   specialization: TerritoryOutpostSpecialization;
 }
+
+export type HydroponicsCropId =
+  | 'lumen_kelp'
+  | 'sunberry_cluster'
+  | 'cinder_mint'
+  | 'aether_moss'
+  | 'astral_orchid'
+  | 'void_lotus';
+
+export type HydroponicsQualityTier = 'STANDARD' | 'RARE' | 'GOLDEN';
+
+export interface HydroponicsGrowBed {
+  bedIndex: number;
+  cropId: HydroponicsCropId;
+  totalDurationSeconds: number;
+  elapsedSeconds: number;
+}
+
+export interface HydroponicsState {
+  beds: HydroponicsGrowBed[];
+  farmingXp: number;
+  totalHarvests: number;
+  rareHarvests: number;
+  goldenHarvests: number;
+  harvestRollCounter: number;
+}
+

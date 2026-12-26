@@ -1,6 +1,7 @@
 import { MutableRefObject, useCallback, useRef, useState } from 'react';
 import type {
   BridgeFeedback,
+  HydroponicsFeedback,
   RefineryFeedback,
   RepairUpgradeFeedback,
   ShipyardFeedback,
@@ -22,8 +23,11 @@ import {
   formatCredits,
   formatRefineryDuration,
   getRefinedMaterialDef,
+  harvestAllReadyHydroponicsBeds,
+  harvestHydroponicsBed,
   hireCrewSpecialist,
   installShipUpgrade,
+  plantHydroponicsCrop,
   queueRefineryJob,
   queueShipConstruction,
   queueStationBuildJob,
@@ -48,7 +52,9 @@ import {
   STATION_DECK_CATALOG,
   togglePinSurveyContract,
   undockShip,
+  uprootHydroponicsBed,
 } from '../simulation/engine';
+import { HYDROPONICS_CROP_MAP } from '../simulation/hydroponics';
 import {
   getInventoryItemDef,
   jettisonShipCargoSlot,
@@ -64,6 +70,7 @@ import {
 import { sectorKey } from '../simulation/worldGen';
 import {
   CrewAssignableDeckId,
+  HydroponicsCropId,
   NavigationWaypoint,
   PowerGridTargetId,
   ShipHullType,
@@ -122,8 +129,13 @@ export function useStationActions({
     useState<BridgeFeedback | null>(null);
   const bridgeFeedbackIdRef = useRef<number>(0);
 
+  const [hydroponicsFeedback, setHydroponicsFeedback] =
+    useState<HydroponicsFeedback | null>(null);
+  const hydroponicsFeedbackIdRef = useRef<number>(0);
+
   const clearStationFeedback = useCallback(() => {
     setBridgeFeedback(null);
+    setHydroponicsFeedback(null);
     setStorageFeedback(null);
     setRefineryFeedback(null);
     setRepairUpgradeFeedback(null);
@@ -1096,8 +1108,153 @@ export function useStationActions({
     scheduleAutoSave(res.nextState);
   }, [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave]);
 
+  const handlePlantHydroponicsCrop = useCallback(
+    (bedIndex: number, cropId: HydroponicsCropId) => {
+      const prev = universeRef.current;
+      const res = plantHydroponicsCrop(prev, bedIndex, cropId);
+      if (!res.planted) {
+        spaceAudio.playCargoHoldFull();
+        hydroponicsFeedbackIdRef.current += 1;
+        setHydroponicsFeedback({
+          id: hydroponicsFeedbackIdRef.current,
+          tone: 'info',
+          headline: 'Unable to Plant',
+          detail: res.reason ?? 'Check required materials and deck tier.',
+        });
+        return;
+      }
+
+      const crop = HYDROPONICS_CROP_MAP[cropId];
+      spaceAudio.playUiTick();
+      universeRef.current = res.nextState;
+      setOverlaySnapshot(res.nextState);
+      setCockpit(buildCockpitSnapshot(res.nextState));
+      scheduleAutoSave(res.nextState);
+
+      hydroponicsFeedbackIdRef.current += 1;
+      setHydroponicsFeedback({
+        id: hydroponicsFeedbackIdRef.current,
+        tone: 'info',
+        headline: `Planted ${crop.name} in Bed ${bedIndex + 1}`,
+        detail: 'Growth continues in real time while you explore.',
+      });
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave],
+  );
+
+  const handleUprootHydroponicsBed = useCallback(
+    (bedIndex: number) => {
+      const prev = universeRef.current;
+      const res = uprootHydroponicsBed(prev, bedIndex);
+      if (!res.uprooted || !res.cropId) return;
+
+      const crop = HYDROPONICS_CROP_MAP[res.cropId];
+      spaceAudio.playUiTick();
+      universeRef.current = res.nextState;
+      setOverlaySnapshot(res.nextState);
+      setCockpit(buildCockpitSnapshot(res.nextState));
+      scheduleAutoSave(res.nextState);
+
+      hydroponicsFeedbackIdRef.current += 1;
+      setHydroponicsFeedback({
+        id: hydroponicsFeedbackIdRef.current,
+        tone: 'info',
+        headline: `Uprooted ${crop.name} from Bed ${bedIndex + 1}`,
+        detail: 'Planted materials refunded to your Outpost Warehouse.',
+      });
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave],
+  );
+
+  const applyHarvestFeedback = useCallback(
+    (res: ReturnType<typeof harvestHydroponicsBed>) => {
+      if (res.harvested.length === 0) return;
+
+      const hasGolden = res.harvested.some((h) => h.quality === 'GOLDEN');
+      const hasRare = res.harvested.some((h) => h.quality === 'RARE');
+      const tone: HydroponicsFeedback['tone'] = hasGolden
+        ? 'golden'
+        : hasRare
+          ? 'rare'
+          : 'standard';
+
+      if (hasGolden || res.newLevel > res.previousLevel) {
+        spaceAudio.playRepairComplete();
+      } else {
+        spaceAudio.playCargoTransfer();
+      }
+
+      universeRef.current = res.nextState;
+      setOverlaySnapshot(res.nextState);
+      setCockpit(buildCockpitSnapshot(res.nextState));
+      scheduleAutoSave(res.nextState);
+
+      const levelNote =
+        res.newLevel > res.previousLevel
+          ? ` · Farming Lv ${res.newLevel}!`
+          : '';
+
+      let headline: string;
+      let detail: string;
+      if (res.harvested.length === 1) {
+        const h = res.harvested[0];
+        const def = getInventoryItemDef(h.itemId);
+        const itemLabel = def?.name ?? h.itemId;
+        headline =
+          h.quality === 'GOLDEN'
+            ? `★ Golden Harvest! ${h.quantity}× ${itemLabel}`
+            : h.quality === 'RARE'
+              ? `Rare Harvest · ${h.quantity}× ${itemLabel}`
+              : `Harvested ${h.quantity}× ${itemLabel}`;
+        detail = `Deposited to Warehouse · +${res.totalXpGained} Farming XP${levelNote}`;
+      } else {
+        const goldenCount = res.harvested.filter((h) => h.quality === 'GOLDEN').length;
+        const rareCount = res.harvested.filter((h) => h.quality === 'RARE').length;
+        const totalUnits = res.harvested.reduce((sum, h) => sum + h.quantity, 0);
+        headline = `Harvested ${res.harvested.length} Beds (${totalUnits} units)`;
+        detail = `${goldenCount > 0 ? `★ ${goldenCount} Golden · ` : ''}${
+          rareCount > 0 ? `${rareCount} Rare · ` : ''
+        }+${res.totalXpGained} Farming XP${levelNote}`;
+      }
+
+      hydroponicsFeedbackIdRef.current += 1;
+      setHydroponicsFeedback({
+        id: hydroponicsFeedbackIdRef.current,
+        tone,
+        headline,
+        detail,
+      });
+
+      if (hasGolden || res.newLevel > res.previousLevel) {
+        showToast(
+          {
+            title: headline.toUpperCase(),
+            subtitle: detail,
+            tone: 'info',
+          },
+          3400,
+        );
+      }
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast],
+  );
+
+  const handleHarvestHydroponicsBed = useCallback(
+    (bedIndex: number) => {
+      const res = harvestHydroponicsBed(universeRef.current, bedIndex);
+      applyHarvestFeedback(res);
+    },
+    [universeRef, applyHarvestFeedback],
+  );
+
+  const handleHarvestAllHydroponics = useCallback(() => {
+    const res = harvestAllReadyHydroponicsBeds(universeRef.current);
+    applyHarvestFeedback(res);
+  }, [universeRef, applyHarvestFeedback]);
+
   return {
     bridgeFeedback,
+    hydroponicsFeedback,
     storageFeedback,
     refineryFeedback,
     repairUpgradeFeedback,
@@ -1118,6 +1275,10 @@ export function useStationActions({
     handleSetStationDeckColor,
     handleResetStationColors,
     handleRunObservatorySweep,
+    handlePlantHydroponicsCrop,
+    handleUprootHydroponicsBed,
+    handleHarvestHydroponicsBed,
+    handleHarvestAllHydroponics,
     handleHireCrewSpecialist,
     handleAssignCrewSpecialist,
     handleDismissCrewSpecialist,

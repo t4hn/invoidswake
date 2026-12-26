@@ -8,12 +8,13 @@ import shipyardIconSrc from './deck-icons/shipyard.webp';
 import storageIconSrc from './deck-icons/storage.webp';
 import { StationDeckLevelId } from '../types/universe';
 
-export const STATION_DECK_ICONS: Readonly<Record<StationDeckLevelId, string>> = {
+export const STATION_DECK_ICONS: Readonly<Record<StationDeckLevelId, string | null>> = {
   BRIDGE: bridgeIconSrc,
   SHIPYARD: shipyardIconSrc,
   REPAIR_UPGRADE: repairUpgradeIconSrc,
   REFINERY: refineryIconSrc,
   OBSERVATORY: observatoryIconSrc,
+  HYDROPONICS: null,
   POWER_CORE: powerCoreIconSrc,
   CREW_QUARTERS: crewQuartersIconSrc,
   STORAGE: storageIconSrc,

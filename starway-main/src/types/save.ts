@@ -20,6 +20,7 @@ import type { HomeBaseConfig, OwnedShip, ShipyardJob } from './ship';
 import type {
   ClaimedTerritory,
   CrewRosterState,
+  HydroponicsState,
   ObservatoryState,
   StationBuildJob,
   StationColorPalette,
@@ -75,6 +76,7 @@ export interface HeliosSaveData {
   stationBuildJobs?: StationBuildJob[];
   stationPowerAllocation?: StationPowerAllocation;
   observatoryState?: ObservatoryState;
+  hydroponicsState?: HydroponicsState;
   stationColors?: StationColorPalette;
   crewRoster?: CrewRosterState;
   freeTraders?: FreeTraderVessel[];

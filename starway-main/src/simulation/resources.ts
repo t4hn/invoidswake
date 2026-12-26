@@ -260,6 +260,18 @@ export const RESOURCE_REGISTRY: Readonly<Record<ResourceId, ResourceDefinition>>
     description:
       'Super-capacitive translucent tissue sampled from Aether Jellies drifting through starless voids.',
   },
+  verdant_spores: {
+    id: 'verdant_spores',
+    name: 'Verdant Spores',
+    shortCode: 'Org',
+    category: 'XENOBIOLOGY',
+    rarity: 'RARE',
+    unitVolume: 0.4,
+    maxStackSize: 60,
+    accentColor: '#34D399',
+    description:
+      'Rare viable organic spores and botanical cultures harvested exclusively from habitable Terran and Oceanic worlds. Essential seedstock for Hydroponics Deck cultivation.',
+  },
 };
 
 export const RESOURCE_LIST: readonly ResourceDefinition[] = Object.values(
@@ -422,6 +434,7 @@ const PLANET_RESOURCE_POOLS: Readonly<
     { resourceId: 'aluminium_ore', weight: 2.6, richBias: 0.1 },
     { resourceId: 'titanium_ore', weight: 1.5, richBias: 0.02 },
     { resourceId: 'gold_ore', weight: 0.9, richBias: -0.06 },
+    { resourceId: 'verdant_spores', weight: 0.75, richBias: -0.14 },
   ],
   OCEANIC: [
     { resourceId: 'water_ice', weight: 3.6, richBias: 0.22 },
@@ -429,6 +442,7 @@ const PLANET_RESOURCE_POOLS: Readonly<
     { resourceId: 'ammonia_ice', weight: 1.8, richBias: 0.04 },
     { resourceId: 'aluminium_ore', weight: 1.3, richBias: -0.04 },
     { resourceId: 'platinum_ore', weight: 0.7, richBias: -0.1 },
+    { resourceId: 'verdant_spores', weight: 0.75, richBias: -0.14 },
   ],
   GAS_GIANT: [
     { resourceId: 'hydrogen', weight: 3.6, richBias: 0.22 },

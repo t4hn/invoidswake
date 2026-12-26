@@ -12,6 +12,7 @@ import {
   Rocket,
   Shield,
   Sparkles,
+  Sprout,
   Terminal,
   Trash2,
   Wrench,
@@ -25,6 +26,7 @@ import {
   getAdminDiagnostics,
 } from '../simulation/admin';
 import { formatCredits } from '../simulation/contracts';
+import { getFarmingLevelInfo } from '../simulation/hydroponics';
 import { SAVE_STORAGE_KEY } from '../simulation/storage';
 import {
   SalvageHazardKind,
@@ -65,6 +67,8 @@ export interface AdminConsoleModalProps {
   onMaxAllStationDecks: () => void;
   onCompleteActiveContracts: () => void;
   onUnlockAllLogbook: () => void;
+  onGrantFarmingXp: (deltaXp: number) => void;
+  onMaxFarmingLevel: () => void;
 }
 
 const ARCHETYPE_BUTTONS: ReadonlyArray<{
@@ -112,6 +116,8 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({
   onMaxAllStationDecks,
   onCompleteActiveContracts,
   onUnlockAllLogbook,
+  onGrantFarmingXp,
+  onMaxFarmingLevel,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('WORLD');
   const [targetQ, setTargetQ] = useState<string>(String(state.currentGridX));
@@ -681,6 +687,22 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({
                     className="sm:col-span-2 h-10 px-3 rounded-lg border border-purple-500/45 bg-purple-950/30 hover:bg-purple-900/40 text-purple-200 font-display text-xs font-medium cursor-pointer"
                   >
                     Unlock All Field Guide Logbook Entries
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onGrantFarmingXp(250)}
+                    className="h-10 px-3 rounded-lg border border-emerald-500/45 bg-emerald-950/30 hover:bg-emerald-900/40 text-emerald-200 font-display text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Sprout className="w-3.5 h-3.5" />
+                    +250 Farming XP (Lv {getFarmingLevelInfo(state.hydroponicsState.farmingXp).level})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onMaxFarmingLevel}
+                    className="h-10 px-3 rounded-lg border border-amber-400/50 bg-amber-950/30 hover:bg-amber-900/40 text-amber-200 font-display text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Sprout className="w-3.5 h-3.5" />
+                    Max Farming Mastery (Lv 10)
                   </button>
                 </div>
               </div>

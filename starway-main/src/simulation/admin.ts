@@ -23,6 +23,11 @@ import { createSectorEcology } from './ecology';
 import { createIdleScoopState } from './harvesting';
 import { hexDistance } from './hexMath';
 import { getHostileSpec, pickFaunaColorVariant } from './hostiles';
+import {
+  FARMING_LEVEL_XP_THRESHOLDS,
+  isHydroponicsBedReady,
+  tickHydroponicsState,
+} from './hydroponics';
 import { LOGBOOK_CATALOG } from './logbook';
 import { createIdleMiningBeamState } from './mining';
 import {
@@ -223,6 +228,18 @@ export function adminCompleteAllJobs(state: UniverseState): UniverseState {
     };
   }
 
+  if (nextState.hydroponicsState.beds.length > 0) {
+    const hydroTick = tickHydroponicsState(
+      nextState.hydroponicsState,
+      hugeDt,
+      1,
+    );
+    nextState = {
+      ...nextState,
+      hydroponicsState: hydroTick.nextState,
+    };
+  }
+
   nextState = {
     ...nextState,
     observatoryState: {
@@ -300,7 +317,51 @@ export function adminAdvanceWorldTime(
     };
   }
 
+  if (nextState.hydroponicsState.beds.length > 0) {
+    const hydroTick = tickHydroponicsState(
+      nextState.hydroponicsState,
+      seconds,
+      1,
+    );
+    nextState = {
+      ...nextState,
+      hydroponicsState: hydroTick.nextState,
+    };
+  }
+
   return nextState;
+}
+
+/**
+ * Grants Farming XP toward Hydroponics Deck mastery.
+ */
+export function adminGrantFarmingXp(
+  state: UniverseState,
+  deltaXp: number,
+): UniverseState {
+  if (!Number.isFinite(deltaXp) || deltaXp <= 0) return state;
+  return {
+    ...state,
+    hydroponicsState: {
+      ...state.hydroponicsState,
+      farmingXp: state.hydroponicsState.farmingXp + Math.floor(deltaXp),
+    },
+  };
+}
+
+/**
+ * Sets Hydroponics Farming Mastery to maximum Level 10.
+ */
+export function adminMaxFarmingLevel(state: UniverseState): UniverseState {
+  const maxXp =
+    FARMING_LEVEL_XP_THRESHOLDS[FARMING_LEVEL_XP_THRESHOLDS.length - 1] ?? 3660;
+  return {
+    ...state,
+    hydroponicsState: {
+      ...state.hydroponicsState,
+      farmingXp: Math.max(state.hydroponicsState.farmingXp, maxXp),
+    },
+  };
 }
 
 /**
@@ -1016,7 +1077,8 @@ export function getAdminDiagnostics(state: UniverseState): AdminDiagnostics {
     activeJobsCount:
       state.refineryJobs.length +
       state.shipyardJobs.length +
-      state.stationBuildJobs.length,
+      state.stationBuildJobs.length +
+      state.hydroponicsState.beds.filter((b) => !isHydroponicsBedReady(b)).length,
     warehouseItemTypes,
     warehouseTotalUnits,
     worldTime: state.worldTime,

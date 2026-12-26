@@ -1,5 +1,6 @@
 import type {
   FreeTraderVessel,
+  HydroponicsState,
   LocalSystemVessel,
   OwnedShip,
   RefineryJob,
@@ -13,6 +14,7 @@ import type {
   WarehouseInventory,
 } from '../../types/universe';
 import { tickFreeTraders } from '../freeTraders';
+import { getHydroponicsOdds, tickHydroponicsState } from '../hydroponics';
 import { getNpcFactionClaimAt, getNpcOutpostPosition } from '../npcFactions';
 import { tickRefineryJobs } from '../refinery';
 import { tickShipyardJobs } from '../shipyard';
@@ -66,6 +68,7 @@ export interface StationAndFleetResult {
   stationBuildJobs: StationBuildJob[];
   stationBuildCompletedCounter: number;
   lastStationBuildCompletedEvent: StationBuildCompletedEvent | null;
+  hydroponicsState: HydroponicsState;
 }
 
 export function stepStationAndFleet(
@@ -243,6 +246,14 @@ export function stepStationAndFleet(
   const lastStationBuildCompletedEvent =
     stationBuildTick.lastCompletedEvent ?? state.lastStationBuildCompletedEvent;
 
+  // Advance active Hydroponics Deck grow beds
+  const hydroOdds = getHydroponicsOdds(state);
+  const hydroTick = tickHydroponicsState(
+    state.hydroponicsState,
+    dt,
+    hydroOdds.effectiveSpeedMultiplier,
+  );
+
   return {
     freeTraders,
     playerSystemVessels: playerFleetTick.vessels,
@@ -261,5 +272,6 @@ export function stepStationAndFleet(
     stationBuildJobs: stationBuildTick.nextJobs,
     stationBuildCompletedCounter,
     lastStationBuildCompletedEvent,
+    hydroponicsState: hydroTick.nextState,
   };
 }

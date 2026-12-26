@@ -52,6 +52,13 @@ export interface StationModifiers {
   observatoryCooldownSeconds: number;
   observatorySweepCreditCost: number;
   observatoryLeadDecodeChance: number;
+  // Hydroponics
+  hydroponicsUnlocked: boolean;
+  hydroponicsBedCount: number;
+  hydroponicsMaxCropTier: 1 | 2 | 3;
+  hydroponicsSpeedMultiplier: number;
+  hydroponicsRareBonus: number;
+  hydroponicsGoldenBonus: number;
   // Power Core
   powerCoreUnlocked: boolean;
   powerBudget: number;
@@ -70,6 +77,7 @@ export function createInitialStationDecks(): StationDeckState {
     REPAIR_UPGRADE: 1,
     REFINERY: 0,
     OBSERVATORY: 0,
+    HYDROPONICS: 0,
     POWER_CORE: 0,
     CREW_QUARTERS: 0,
     SHIPYARD: 0,
@@ -154,6 +162,7 @@ export function getStationModifiers(
   const refineryLvl = decks.REFINERY ?? 0;
   const shipyardLvl = decks.SHIPYARD ?? 0;
   const obsLvl = decks.OBSERVATORY ?? 0;
+  const hydroLvl = decks.HYDROPONICS ?? 0;
   const powerLvl = decks.POWER_CORE ?? 0;
   const crewLvl = decks.CREW_QUARTERS ?? 0;
 
@@ -231,6 +240,19 @@ export function getStationModifiers(
     baseLeadChance + power.OBSERVATORY * 0.15 + crewBonuses.observatoryLeadBonus,
   );
 
+  // Hydroponics Biodome
+  const hydroponicsUnlocked = hydroLvl >= 1;
+  const hydroponicsBedCount =
+    hydroLvl >= 3 ? 6 : hydroLvl === 2 ? 4 : hydroLvl === 1 ? 2 : 0;
+  const hydroponicsMaxCropTier: 1 | 2 | 3 =
+    hydroLvl >= 3 ? 3 : hydroLvl === 2 ? 2 : 1;
+  const hydroponicsSpeedMultiplier =
+    hydroLvl >= 3 ? 1.55 : hydroLvl === 2 ? 1.25 : 1.0;
+  const hydroponicsRareBonus =
+    hydroLvl >= 3 ? 0.09 : hydroLvl === 2 ? 0.04 : 0;
+  const hydroponicsGoldenBonus =
+    hydroLvl >= 3 ? 0.025 : hydroLvl === 2 ? 0.01 : 0;
+
   return {
     contractBoardSize,
     maxActiveContracts,
@@ -249,6 +271,12 @@ export function getStationModifiers(
     observatoryCooldownSeconds,
     observatorySweepCreditCost,
     observatoryLeadDecodeChance,
+    hydroponicsUnlocked,
+    hydroponicsBedCount,
+    hydroponicsMaxCropTier,
+    hydroponicsSpeedMultiplier,
+    hydroponicsRareBonus,
+    hydroponicsGoldenBonus,
     powerCoreUnlocked: powerLvl >= 1,
     powerBudget,
     powerAllocated,

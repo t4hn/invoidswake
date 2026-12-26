@@ -18,6 +18,10 @@ import {
   REFINED_MATERIAL_REGISTRY,
 } from './refinery';
 import {
+  HYDROPONICS_ITEM_REGISTRY,
+  isValidHydroponicsItemId,
+} from './hydroponics';
+import {
   isValidSalvageItemId,
   SALVAGE_ITEM_REGISTRY,
 } from './salvageCatalog';
@@ -42,6 +46,7 @@ export const INVENTORY_FILTER_CATEGORIES: readonly {
 }[] = [
   { id: 'ALL', label: 'All' },
   { id: 'REFINED_MATERIAL', label: 'Refined' },
+  { id: 'HYDROPONICS', label: 'Hydroponics' },
   { id: 'SALVAGE', label: 'Salvage' },
   { id: 'RAW_ORE', label: 'Ores' },
   { id: 'ICE', label: 'Ices' },
@@ -67,6 +72,9 @@ export function getInventoryItemDef(
   if (isValidSalvageItemId(itemId)) {
     return SALVAGE_ITEM_REGISTRY[itemId];
   }
+  if (isValidHydroponicsItemId(itemId)) {
+    return HYDROPONICS_ITEM_REGISTRY[itemId];
+  }
   return null;
 }
 
@@ -79,6 +87,7 @@ export function formatInventoryCategory(
 ): string {
   if (category === 'REFINED_MATERIAL') return 'Refined Material';
   if (category === 'SALVAGE') return 'Salvage';
+  if (category === 'HYDROPONICS') return 'Hydroponics';
   if (category === 'SHIP_MODULE') return 'Ship Module';
   return formatResourceCategory(category);
 }

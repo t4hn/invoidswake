@@ -25,6 +25,7 @@ import {
   ensureSectorCached,
 } from './engine';
 import { clampPointToHex, SECTOR_HEX_APOTHEM } from './hexMath';
+import { sanitizeHydroponicsState } from './hydroponics';
 import {
   sanitizeCargoSlots,
   sanitizeWarehouseInventory,
@@ -935,6 +936,9 @@ export function migrateSaveData(
   const sanitizedObservatoryState = sanitizeObservatoryState(
     working.observatoryState,
   );
+  const sanitizedHydroponicsState = sanitizeHydroponicsState(
+    working.hydroponicsState,
+  );
   const sanitizedPlayerIdentity = sanitizePlayerIdentity(working.playerIdentity);
   const sanitizedStationColors = sanitizeStationColors(working.stationColors);
   const sanitizedCrewRoster = sanitizeCrewRoster(
@@ -1084,6 +1088,7 @@ export function migrateSaveData(
       : {}),
     stationPowerAllocation: sanitizedStationPowerAllocation,
     observatoryState: sanitizedObservatoryState,
+    hydroponicsState: sanitizedHydroponicsState,
     stationColors: sanitizedStationColors,
     crewRoster: sanitizedCrewRoster,
     freeTraders: sanitizedFreeTraders,
@@ -1269,6 +1274,10 @@ export function serializeSaveData(
             ),
           }
         : null,
+    },
+    hydroponicsState: {
+      ...state.hydroponicsState,
+      beds: state.hydroponicsState.beds.map((b) => ({ ...b })),
     },
     stationColors: sanitizeStationColors(state.stationColors),
     crewRoster: {
@@ -1590,6 +1599,7 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
       sanitizeStationDecks(save.stationDecks),
     ),
     observatoryState: sanitizeObservatoryState(save.observatoryState),
+    hydroponicsState: sanitizeHydroponicsState(save.hydroponicsState),
     stationColors: sanitizeStationColors(save.stationColors),
     crewRoster: sanitizeCrewRoster(save.crewRoster, globalSeed),
     sectors: nextSectors,

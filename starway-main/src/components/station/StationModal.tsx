@@ -10,6 +10,7 @@ import {
 import homeStationIconSrc from '../../assets/deck-icons/home-station.webp';
 import {
   CrewAssignableDeckId,
+  HydroponicsCropId,
   PowerGridTargetId,
   ShipHullType,
   ShipLiveryId,
@@ -35,6 +36,10 @@ import {
 } from '../../simulation/stationLayout';
 import { BridgeDeckView, BridgeFeedback } from './BridgeDeckView';
 import { CrewQuartersDeckView } from './CrewQuartersDeckView';
+import {
+  HydroponicsDeckView,
+  HydroponicsFeedback,
+} from './HydroponicsDeckView';
 import { ObservatoryDeckView } from './ObservatoryDeckView';
 import { PowerCoreDeckView } from './PowerCoreDeckView';
 import {
@@ -56,6 +61,7 @@ import {
 export type OutpostTab = StationDeckId;
 export type {
   BridgeFeedback,
+  HydroponicsFeedback,
   RefineryFeedback,
   RepairUpgradeFeedback,
   ShipyardFeedback,
@@ -68,6 +74,7 @@ export interface StationModalProps {
   state: UniverseState;
   deckOrder?: readonly StationDeckLevelId[];
   lastBridgeFeedback?: BridgeFeedback | null;
+  lastHydroponicsFeedback?: HydroponicsFeedback | null;
   lastTransferFeedback?: StorageTransferFeedback | null;
   lastRefineryFeedback?: RefineryFeedback | null;
   lastRepairUpgradeFeedback?: RepairUpgradeFeedback | null;
@@ -89,6 +96,10 @@ export interface StationModalProps {
   onSetStationDeckColor?: (deckId: StationDeckLevelId, hex: string | null) => void;
   onResetStationColors?: () => void;
   onRunObservatorySweep?: () => void;
+  onPlantHydroponicsCrop?: (bedIndex: number, cropId: HydroponicsCropId) => void;
+  onUprootHydroponicsBed?: (bedIndex: number) => void;
+  onHarvestHydroponicsBed?: (bedIndex: number) => void;
+  onHarvestAllHydroponics?: () => void;
   onHireCrew?: (applicantId: string) => void;
   onAssignCrew?: (
     specialistId: string,
@@ -145,6 +156,10 @@ const DECK_META: Record<
     label: 'Subspace Observatory',
     shortLabel: 'Observatory',
   },
+  HYDROPONICS: {
+    label: 'Hydroponics Biodome',
+    shortLabel: 'Hydroponics',
+  },
   POWER_CORE: {
     label: 'Power Core & Grid',
     shortLabel: 'Power Grid',
@@ -165,6 +180,7 @@ export const StationModal: React.FC<StationModalProps> = ({
   state,
   deckOrder = DEFAULT_STATION_DECK_ORDER,
   lastBridgeFeedback = null,
+  lastHydroponicsFeedback = null,
   lastTransferFeedback = null,
   lastRefineryFeedback = null,
   lastRepairUpgradeFeedback = null,
@@ -186,6 +202,10 @@ export const StationModal: React.FC<StationModalProps> = ({
   onSetStationDeckColor,
   onResetStationColors,
   onRunObservatorySweep,
+  onPlantHydroponicsCrop,
+  onUprootHydroponicsBed,
+  onHarvestHydroponicsBed,
+  onHarvestAllHydroponics,
   onHireCrew,
   onAssignCrew,
   onDismissCrew,
@@ -564,6 +584,23 @@ export const StationModal: React.FC<StationModalProps> = ({
                 onPlotRoute(q, r, label);
                 onClose();
               }}
+            />
+          )}
+
+          {effectiveActiveDeck === 'HYDROPONICS' && (
+            <HydroponicsDeckView
+              state={state}
+              deckCode={formatStationDeckCode(
+                Math.max(0, unlockedDeckOrder.indexOf('HYDROPONICS')),
+              )}
+              lastFeedback={lastHydroponicsFeedback}
+              onPlantCrop={(bedIndex, cropId) =>
+                onPlantHydroponicsCrop?.(bedIndex, cropId)
+              }
+              onUprootBed={(bedIndex) => onUprootHydroponicsBed?.(bedIndex)}
+              onHarvestBed={(bedIndex) => onHarvestHydroponicsBed?.(bedIndex)}
+              onHarvestAllReady={() => onHarvestAllHydroponics?.()}
+              onOpenStorage={() => setActiveDeck('STORAGE')}
             />
           )}
 

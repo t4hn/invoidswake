@@ -16,6 +16,7 @@ import {
   Radar,
   Rocket,
   RotateCcw,
+  Sprout,
   Timer,
   Users,
   Wrench,
@@ -25,6 +26,10 @@ import {
 import { StationDeckLevelId, UniverseState } from '../../types/universe';
 import { formatCredits } from '../../simulation/contracts';
 import { calculateHullRepairCost } from '../../simulation/health';
+import {
+  getFarmingLevelInfo,
+  isHydroponicsBedReady,
+} from '../../simulation/hydroponics';
 import {
   getInventoryItemDef,
   getShipCargoCapacity,
@@ -467,6 +472,40 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
           tone: 'purple',
         },
       ],
+    },
+    HYDROPONICS: {
+      id: 'HYDROPONICS',
+      title: STATION_DECK_CATALOG.HYDROPONICS.name,
+      subtitle: STATION_DECK_CATALOG.HYDROPONICS.subtitle,
+      description: STATION_DECK_CATALOG.HYDROPONICS.description,
+      accentBorder: 'border-emerald-500/35 hover:border-emerald-400/70',
+      accentBg: 'bg-ui-card/85 hover:bg-ui-band/90',
+      accentText: 'text-emerald-300',
+      iconBg: 'border-emerald-500/40 bg-emerald-950/50 text-emerald-300',
+      icon: Sprout,
+      badges: (() => {
+        const hydro = state.hydroponicsState;
+        const readyBeds = hydro.beds.filter((b) => isHydroponicsBedReady(b)).length;
+        const lvl = getFarmingLevelInfo(hydro.farmingXp).level;
+        return [
+          {
+            label: `Beds ${hydro.beds.length}/${stationMods.hydroponicsBedCount}`,
+            tone: hydro.beds.length > 0 ? ('emerald' as const) : ('neutral' as const),
+          },
+          ...(readyBeds > 0
+            ? [
+                {
+                  label: `${readyBeds} Ready to Harvest`,
+                  tone: 'amber' as const,
+                },
+              ]
+            : []),
+          {
+            label: `Farming Lv ${lvl}`,
+            tone: lvl > 1 ? ('sky' as const) : ('neutral' as const),
+          },
+        ];
+      })(),
     },
     POWER_CORE: {
       id: 'POWER_CORE',

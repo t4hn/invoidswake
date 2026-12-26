@@ -54,6 +54,7 @@ import type {
 import type {
   ClaimedTerritory,
   CrewRosterState,
+  HydroponicsState,
   ObservatoryState,
   StationBuildCompletedEvent,
   StationBuildJob,
@@ -136,6 +137,8 @@ export interface UniverseState {
   stationPowerAllocation: StationPowerAllocation;
   /** Subspace Observatory cooldown and latest deep-space sweep telemetry. */
   observatoryState: ObservatoryState;
+  /** Hydroponics Deck grow beds and farming mastery progression. */
+  hydroponicsState: HydroponicsState;
   /** Custom primary & per-deck hex accent colors for the Orbital Outpost and Tower UI. */
   stationColors: StationColorPalette;
   /** Crew Quarters roster of recruited specialists and available frontier applicants. */

@@ -38,6 +38,13 @@ import {
   evaluateSurgeShelter,
 } from './hazards';
 import {
+  createInitialHydroponicsState,
+  harvestAllReadyHydroponicsBeds,
+  harvestHydroponicsBed,
+  plantHydroponicsCrop,
+  uprootHydroponicsBed,
+} from './hydroponics';
+import {
   addItemToShipHold,
   getInventoryItemDef,
   getShipFreeCapacityForItem,
@@ -683,6 +690,7 @@ export function createUniverseState(
     lastStationBuildCompletedEvent: null,
     stationPowerAllocation: createInitialStationPowerAllocation(),
     observatoryState: createInitialObservatoryState(),
+    hydroponicsState: createInitialHydroponicsState(),
     stationColors: initialStationColors,
     crewRoster: createInitialCrewRoster(globalSeed),
     activeWaypoint: null,
@@ -1944,6 +1952,7 @@ export function updateSimulation(
     stationBuildJobs,
     stationBuildCompletedCounter,
     lastStationBuildCompletedEvent,
+    hydroponicsState,
   } = stationFleetResult;
 
   let nextLogbook = state.logbook;
@@ -1994,6 +2003,7 @@ export function updateSimulation(
     stationBuildJobs,
     stationBuildCompletedCounter,
     lastStationBuildCompletedEvent,
+    hydroponicsState,
     activeWaypoint,
     galacticRoute,
     lastRouteArrivalEvent,
@@ -2137,12 +2147,16 @@ export {
   getNpcOutpostRepairQuote,
   getPlayerSystemVesselsInSector,
   getTraderSellPriceForItem,
+  harvestAllReadyHydroponicsBeds,
+  harvestHydroponicsBed,
   isSectorClaimedByNpc,
+  plantHydroponicsCrop,
   repairShipAtNpcOutpost,
   sellToFreeTrader,
   sellToNpcOutpost,
   SYSTEM_VESSEL_CATALOG,
   SYSTEM_VESSEL_ORDER,
+  uprootHydroponicsBed,
 };
 
 

@@ -1,6 +1,7 @@
 export {
   StationModal as ShipyardModal,
   type BridgeFeedback,
+  type HydroponicsFeedback,
   type OutpostTab,
   type RefineryFeedback,
   type RepairUpgradeFeedback,

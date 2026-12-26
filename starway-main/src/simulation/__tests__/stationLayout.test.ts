@@ -38,6 +38,7 @@ describe('Outpost Station Deck Layout & Reordering', () => {
       'SHIPYARD',
       'REPAIR_UPGRADE',
       'OBSERVATORY',
+      'HYDROPONICS',
       'POWER_CORE',
       'CREW_QUARTERS',
     ]);
@@ -62,6 +63,7 @@ describe('Outpost Station Deck Layout & Reordering', () => {
       'REPAIR_UPGRADE',
       'REFINERY',
       'OBSERVATORY',
+      'HYDROPONICS',
       'POWER_CORE',
       'CREW_QUARTERS',
     ]);
@@ -79,6 +81,7 @@ describe('Outpost Station Deck Layout & Reordering', () => {
       'REPAIR_UPGRADE',
       'REFINERY',
       'OBSERVATORY',
+      'HYDROPONICS',
       'POWER_CORE',
       'CREW_QUARTERS',
     ]);
@@ -98,6 +101,7 @@ describe('Outpost Station Deck Layout & Reordering', () => {
       'SHIPYARD',
       'REPAIR_UPGRADE',
       'OBSERVATORY',
+      'HYDROPONICS',
       'POWER_CORE',
       'CREW_QUARTERS',
     ]);

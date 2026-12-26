@@ -37,6 +37,10 @@ export const SENTINEL_DRONE_POI_CHANCE = 0.35;
 export const RAIDER_PATROL_BASE_CHANCE = 0.12;
 /** Slightly elevated (still uncommon) chance in deep outer frontier (Ring 4+ or Class II–III). */
 export const RAIDER_PATROL_DEEP_CHANCE = 0.18;
+/** Uncommon chance an eligible unclaimed sector spawns aggressive space fauna. */
+export const FAUNA_BASE_CHANCE = 0.16;
+/** Elevated chance in matching niche habitats (voids, belt clusters, bio sanctuaries, ion storms). */
+export const FAUNA_NICHE_CHANCE = 0.28;
 /** Brief telegraph duration before an alerted hostile opens fire. */
 export const HOSTILE_ALERT_TELEGRAPH_SECONDS = 0.85;
 /** Defensive range around player PATROL corvettes for intercepting nearby hostiles. */
@@ -50,6 +54,7 @@ export const HOSTILE_ARCHETYPE_CATALOG: Readonly<
     factionId: 'DERELICT_AUTOMATA',
     name: 'Sentinel Defense Drone',
     shortLabel: 'Sentinel Drone',
+    behaviorKind: 'ORBIT_SHOOT',
     maxHull: 65,
     maxShield: 45,
     shieldRegenRate: 6,
@@ -75,6 +80,7 @@ export const HOSTILE_ARCHETYPE_CATALOG: Readonly<
     factionId: 'FRONTIER_RAIDERS',
     name: 'Frontier Raider Scout',
     shortLabel: 'Raider Scout',
+    behaviorKind: 'ORBIT_SHOOT',
     maxHull: 95,
     maxShield: 70,
     shieldRegenRate: 8,
@@ -100,6 +106,7 @@ export const HOSTILE_ARCHETYPE_CATALOG: Readonly<
     factionId: 'FRONTIER_RAIDERS',
     name: 'Frontier Raider Corvette',
     shortLabel: 'Raider Corvette',
+    behaviorKind: 'ORBIT_SHOOT',
     maxHull: 210,
     maxShield: 160,
     shieldRegenRate: 13,
@@ -119,6 +126,93 @@ export const HOSTILE_ARCHETYPE_CATALOG: Readonly<
     accentColor: '#DC2626',
     coreColor: '#FECACA',
     drawWidth: 44,
+  },
+  RIFT_STALKER: {
+    id: 'RIFT_STALKER',
+    factionId: 'VOID_FAUNA',
+    name: 'Rift Stalker',
+    shortLabel: 'Rift Stalker',
+    behaviorKind: 'RAM_LUNGE',
+    maxHull: 80,
+    maxShield: 40,
+    shieldRegenRate: 6,
+    shieldRegenDelay: 5.0,
+    maxSpeed: 295,
+    turnSpeed: 7.0,
+    collisionRadius: 18,
+    aggroRange: 920,
+    disengageRange: 1750,
+    preferredCombatRange: 210,
+    weaponDamage: 6,
+    weaponFireRate: 0.75,
+    weaponSpeed: 780,
+    weaponRange: 520,
+    salvoBarrels: 1,
+    lungeSpeed: 540,
+    lungeDamage: 16,
+    lungeCooldown: 3.1,
+    bountyCredits: 145,
+    accentColor: '#2DD4BF',
+    coreColor: '#CCFBF1',
+    drawWidth: 42,
+  },
+  CRAG_LEECH: {
+    id: 'CRAG_LEECH',
+    factionId: 'VOID_FAUNA',
+    name: 'Ore Leech',
+    shortLabel: 'Ore Leech',
+    behaviorKind: 'AMBUSHER',
+    maxHull: 125,
+    maxShield: 30,
+    shieldRegenRate: 4,
+    shieldRegenDelay: 5.5,
+    maxSpeed: 245,
+    turnSpeed: 5.8,
+    collisionRadius: 18,
+    aggroRange: 560,
+    disengageRange: 1380,
+    preferredCombatRange: 230,
+    weaponDamage: 6,
+    weaponFireRate: 1.05,
+    weaponSpeed: 720,
+    weaponRange: 540,
+    salvoBarrels: 3,
+    lungeSpeed: 420,
+    lungeDamage: 14,
+    lungeCooldown: 3.8,
+    bountyCredits: 155,
+    accentColor: '#A3E635',
+    coreColor: '#ECFCCB',
+    drawWidth: 38,
+  },
+  SPORE_MEDUSA: {
+    id: 'SPORE_MEDUSA',
+    factionId: 'VOID_FAUNA',
+    name: 'Spore Medusa',
+    shortLabel: 'Spore Medusa',
+    behaviorKind: 'PULSE_AOE',
+    maxHull: 145,
+    maxShield: 110,
+    shieldRegenRate: 11,
+    shieldRegenDelay: 4.4,
+    maxSpeed: 135,
+    turnSpeed: 3.4,
+    collisionRadius: 22,
+    aggroRange: 760,
+    disengageRange: 1550,
+    preferredCombatRange: 250,
+    weaponDamage: 8,
+    weaponFireRate: 0.9,
+    weaponSpeed: 640,
+    weaponRange: 640,
+    salvoBarrels: 1,
+    pulseRadius: 270,
+    pulseDamage: 18,
+    pulseCooldown: 4.2,
+    bountyCredits: 195,
+    accentColor: '#E879F9',
+    coreColor: '#FAE8FF',
+    drawWidth: 48,
   },
 };
 
@@ -202,6 +296,11 @@ function buildHostileInstance(
     aiState: 'PATROL',
     alertTimer: 0,
     weaponCooldown: 0.4,
+    lungeTimer: 0,
+    lungeCooldown: 0.6,
+    pulseCooldown: 1.2,
+    pulseCharge: 0,
+    hitCooldown: 0,
     anchorX,
     anchorY,
     orbitRadius,
@@ -215,7 +314,8 @@ function buildHostileInstance(
  * - Ring 0–1: always 100% safe.
  * - Ring 2+ unresolved salvage/derelict POIs: 35% chance to spawn 1–2 Sentinel Defense Drones.
  * - Ring 2+ UNCLAIMED sectors only (never NPC faction or player-claimed space):
- *   rare 12%–18% chance to spawn a small Frontier Raider patrol (1–2 ships).
+ *   rare 12%–18% chance to spawn a small Frontier Raider patrol (1–2 ships),
+ *   and uncommon habitat-driven aggressive VOID_FAUNA packs (Rift Stalkers, Ore Leeches, Spore Medusas).
  */
 export function createSectorHostiles(
   params: CreateSectorHostilesParams,
@@ -274,7 +374,7 @@ export function createSectorHostiles(
     }
   }
 
-  // 2. Rare Frontier Raider Patrols (strictly unclaimed frontier sectors)
+  // 2. Rare Frontier Raider Patrols & aggressive VOID_FAUNA (strictly unclaimed frontier sectors)
   if (
     isSectorEligibleForRaiders({
       sector,
@@ -345,6 +445,110 @@ export function createSectorHostiles(
             orbitDir,
           ),
         );
+      }
+    }
+
+    // 3. Aggressive Space Fauna (VOID_FAUNA) tied to sector habitats
+    const faunaRng = new SeededRng(
+      hashStringToSeed(`${globalSeed}::FAUNA::${sector.key}`),
+    );
+    const hasIonStorm = sector.phenomena.some((p) => p.kind === 'ION_STORM');
+    const hasNebulaTag = sector.tags.includes('NEBULA_CLOUD');
+    const isMedusaHabitat =
+      sector.archetype === 'BIO_SANCTUARY' ||
+      sector.kind === 'EXOTIC_SYSTEM' ||
+      hasIonStorm ||
+      hasNebulaTag;
+    const isLeechHabitat =
+      sector.asteroidBelts.length > 0 &&
+      (sector.archetype === 'BELT_CLUSTER' ||
+        sector.archetype === 'FORGE_SYSTEM');
+    const isStalkerHabitat =
+      sector.regionKind === 'GALACTIC_VOID' ||
+      sector.kind === 'DEEP_SPACE' ||
+      dist >= 4;
+
+    const faunaChance =
+      isMedusaHabitat || isLeechHabitat || isStalkerHabitat
+        ? FAUNA_NICHE_CHANCE
+        : FAUNA_BASE_CHANCE;
+
+    if (faunaRng.chance(faunaChance)) {
+      const candidates: HostileArchetypeId[] = [];
+      if (isStalkerHabitat) candidates.push('RIFT_STALKER');
+      if (sector.asteroidBelts.length > 0) {
+        candidates.push('CRAG_LEECH');
+        if (isLeechHabitat) candidates.push('CRAG_LEECH');
+      }
+      if (isMedusaHabitat) candidates.push('SPORE_MEDUSA');
+      if (candidates.length === 0) candidates.push('RIFT_STALKER');
+
+      const chosen = faunaRng.pick(candidates);
+      const orbitDir: 1 | -1 = faunaRng.chance(0.5) ? 1 : -1;
+      const baseAngle = faunaRng.range(0, Math.PI * 2);
+
+      if (chosen === 'CRAG_LEECH' && sector.asteroidBelts.length > 0) {
+        const belt = faunaRng.pick(sector.asteroidBelts);
+        const r = (belt.innerRadius + belt.outerRadius) * 0.5;
+        const theta = faunaRng.range(0, Math.PI * 2);
+        const ax = Math.cos(theta) * r;
+        const ay = Math.sin(theta) * r;
+        const count =
+          sector.hazardClass >= 2 || faunaRng.chance(0.45) ? 2 : 1;
+        for (let k = 0; k < count; k++) {
+          hostiles.push(
+            buildHostileInstance(
+              `fauna-leech-${sector.key}-${k}`,
+              'CRAG_LEECH',
+              ax,
+              ay,
+              185 + k * 55,
+              baseAngle + (k * Math.PI) / count,
+              orbitDir,
+            ),
+          );
+        }
+      } else if (chosen === 'SPORE_MEDUSA') {
+        const r = faunaRng.range(1600, 3600);
+        const theta = faunaRng.range(0, Math.PI * 2);
+        const ax = Math.cos(theta) * r;
+        const ay = Math.sin(theta) * r;
+        const count =
+          dist >= 4 && faunaRng.chance(0.4) ? 2 : 1;
+        for (let k = 0; k < count; k++) {
+          hostiles.push(
+            buildHostileInstance(
+              `fauna-medusa-${sector.key}-${k}`,
+              'SPORE_MEDUSA',
+              ax,
+              ay,
+              210 + k * 85,
+              baseAngle + k * 2.1,
+              orbitDir,
+            ),
+          );
+        }
+      } else {
+        // RIFT_STALKER pack (2–3 agile void predators)
+        const r = faunaRng.range(1900, 4100);
+        const theta = faunaRng.range(0, Math.PI * 2);
+        const ax = Math.cos(theta) * r;
+        const ay = Math.sin(theta) * r;
+        const packSize =
+          dist >= 4 && faunaRng.chance(0.35) ? 3 : 2;
+        for (let k = 0; k < packSize; k++) {
+          hostiles.push(
+            buildHostileInstance(
+              `fauna-stalker-${sector.key}-${k}`,
+              'RIFT_STALKER',
+              ax,
+              ay,
+              240 + k * 55,
+              baseAngle + (k * Math.PI * 2) / packSize,
+              orbitDir,
+            ),
+          );
+        }
       }
     }
   }
@@ -499,8 +703,14 @@ export function stepHostilesSimulation(
     const shieldHitFlash = Math.max(0, h.shieldHitFlash - dt * 4.2);
     const hullHitFlash = Math.max(0, h.hullHitFlash - dt * 3.8);
     let weaponCooldown = Math.max(0, h.weaponCooldown - dt);
+    let lungeTimer = Math.max(0, (h.lungeTimer ?? 0) - dt);
+    let lungeCooldown = Math.max(0, (h.lungeCooldown ?? 0) - dt);
+    let pulseCooldown = Math.max(0, (h.pulseCooldown ?? 0) - dt);
+    let pulseCharge = h.pulseCharge ?? 0;
+    let hitCooldown = Math.max(0, (h.hitCooldown ?? 0) - dt);
     let aiState = h.aiState;
     let alertTimer = Math.max(0, h.alertTimer - dt);
+    const behavior = spec.behaviorKind ?? 'ORBIT_SHOOT';
 
     if (shieldRegenCooldown <= 0 && shield < h.maxShield && dt > 0) {
       shield = Math.min(h.maxShield, shield + spec.shieldRegenRate * dt);
@@ -516,12 +726,14 @@ export function stepHostilesSimulation(
       if (aiState === 'ENGAGE' || aiState === 'ALERT') {
         aiState = 'DISENGAGE';
       }
+      pulseCharge = Math.max(0, pulseCharge - dt * 1.5);
     } else if (aiState === 'PATROL') {
       if (distToPlayer <= spec.aggroRange) {
         aiState = 'ALERT';
         alertTimer = HOSTILE_ALERT_TELEGRAPH_SECONDS;
         alertCount += 1;
       }
+      pulseCharge = Math.max(0, pulseCharge - dt * 1.5);
     } else if (aiState === 'ALERT') {
       if (distToPlayer > spec.disengageRange) {
         aiState = 'DISENGAGE';
@@ -530,9 +742,16 @@ export function stepHostilesSimulation(
       }
     } else if (aiState === 'ENGAGE') {
       const leashLimit =
-        h.archetypeId === 'SENTINEL_DRONE' ? 1400 : 2800;
+        h.archetypeId === 'SENTINEL_DRONE'
+          ? 1400
+          : h.archetypeId === 'CRAG_LEECH'
+            ? 1450
+            : h.factionId === 'VOID_FAUNA'
+              ? 2100
+              : 2800;
       if (distToPlayer > spec.disengageRange || distFromAnchor > leashLimit) {
         aiState = 'DISENGAGE';
+        pulseCharge = Math.max(0, pulseCharge - dt * 1.5);
       }
     } else if (aiState === 'DISENGAGE') {
       if (distFromAnchor <= h.orbitRadius + 140) {
@@ -540,6 +759,7 @@ export function stepHostilesSimulation(
       } else if (!playerInSafeHaven && distToPlayer <= spec.aggroRange * 0.65) {
         aiState = 'ENGAGE';
       }
+      pulseCharge = Math.max(0, pulseCharge - dt * 1.5);
     }
 
     // Desired heading & velocity
@@ -562,13 +782,29 @@ export function stepHostilesSimulation(
         targetSpeed = spec.maxSpeed * 0.45;
       }
     } else {
-      // ALERT or ENGAGE: face/lead player & orbit at preferred combat range
+      // ALERT or ENGAGE: face/lead player & execute archetype-specific combat behavior
       const leadTime = Math.min(0.65, distToPlayer / Math.max(200, spec.weaponSpeed));
       const aimX = playerX + playerVx * leadTime * 0.65;
       const aimY = playerY + playerVy * leadTime * 0.65;
       const angleToAim = Math.atan2(aimY - h.y, aimX - h.x);
 
-      if (distToPlayer > spec.preferredCombatRange * 1.18) {
+      // Lunge / Ram dash trigger for aggressive predators (Rift Stalker, Ore Leech)
+      if (
+        (behavior === 'RAM_LUNGE' || behavior === 'AMBUSHER') &&
+        aiState === 'ENGAGE' &&
+        lungeTimer <= 0 &&
+        lungeCooldown <= 0 &&
+        distToPlayer <= 440 &&
+        distToPlayer > spec.collisionRadius + playerCollisionRadius + 16
+      ) {
+        lungeTimer = 0.55;
+        lungeCooldown = spec.lungeCooldown ?? 3.4;
+      }
+
+      if (lungeTimer > 0) {
+        desiredAngle = Math.atan2(dyToPlayer, dxToPlayer);
+        targetSpeed = spec.lungeSpeed ?? spec.maxSpeed * 1.75;
+      } else if (distToPlayer > spec.preferredCombatRange * 1.18) {
         desiredAngle = angleToAim;
         targetSpeed = spec.maxSpeed * (aiState === 'ALERT' ? 0.65 : 0.96);
       } else if (distToPlayer < spec.preferredCombatRange * 0.72) {
@@ -580,24 +816,96 @@ export function stepHostilesSimulation(
         targetSpeed = spec.maxSpeed * 0.62;
       }
 
+      // Direct bite/ram collision damage during active lunge or very close aggressive contact
+      if (
+        (behavior === 'RAM_LUNGE' || behavior === 'AMBUSHER') &&
+        aiState === 'ENGAGE' &&
+        !isDocked &&
+        !isDestroyed &&
+        hitCooldown <= 0 &&
+        distToPlayer <= spec.collisionRadius + playerCollisionRadius + 10
+      ) {
+        hitCooldown = 0.95;
+        lungeTimer = 0;
+        playerHits.push({
+          damage: spec.lungeDamage ?? 14,
+          shieldMultiplier: 1.15,
+          hullMultiplier: 1.1,
+        });
+        eventId += 1;
+        nextImpacts.push({
+          id: eventId,
+          x: (h.x + playerX) * 0.5,
+          y: (h.y + playerY) * 0.5,
+          normalAngle: Math.atan2(dyToPlayer, dxToPlayer),
+          age: 0,
+          duration: WEAPON_IMPACT_EFFECT_DURATION + 0.12,
+          accentColor: spec.accentColor,
+          coreColor: spec.coreColor,
+          radius: 18,
+        });
+      }
+
+      // Bio-electric AoE pulse charge & discharge (Spore Medusa)
+      if (behavior === 'PULSE_AOE' && aiState === 'ENGAGE') {
+        const pulseRadius = spec.pulseRadius ?? 270;
+        if (pulseCooldown <= 0 && distToPlayer <= pulseRadius * 1.18) {
+          pulseCharge = Math.min(1, pulseCharge + dt / 0.95);
+          if (pulseCharge >= 1) {
+            pulseCharge = 0;
+            pulseCooldown = spec.pulseCooldown ?? 4.2;
+            hostileFireCount += 1;
+
+            eventId += 1;
+            nextImpacts.push({
+              id: eventId,
+              x: h.x,
+              y: h.y,
+              normalAngle: 0,
+              age: 0,
+              duration: 0.62,
+              accentColor: spec.accentColor,
+              coreColor: spec.coreColor,
+              radius: pulseRadius * 0.85,
+            });
+
+            if (!isDocked && !isDestroyed && distToPlayer <= pulseRadius) {
+              playerHits.push({
+                damage: spec.pulseDamage ?? 18,
+                shieldMultiplier: 1.25,
+                hullMultiplier: 0.85,
+              });
+            }
+          }
+        } else {
+          pulseCharge = Math.max(0, pulseCharge - dt * 1.2);
+        }
+      }
+
       // Open fire during ENGAGE when roughly aligned and in range
       const aimDiff = Math.abs(normalizeAngleDiff(angleToAim, h.angle));
       if (
         aiState === 'ENGAGE' &&
+        lungeTimer <= 0 &&
         weaponCooldown <= 0 &&
         distToPlayer <= spec.weaponRange &&
         aimDiff <= 0.34
       ) {
-        const cosA = Math.cos(h.angle);
-        const sinA = Math.sin(h.angle);
         const barrels = spec.salvoBarrels;
         const maxAge = spec.weaponRange / Math.max(100, spec.weaponSpeed);
+        const isScatter = barrels >= 3;
 
         for (let b = 0; b < barrels; b++) {
+          const spreadOffset = isScatter
+            ? (b - (barrels - 1) * 0.5) * 0.22
+            : 0;
+          const fireAngle = h.angle + spreadOffset;
+          const cosF = Math.cos(fireAngle);
+          const sinF = Math.sin(fireAngle);
           const lateral =
-            barrels === 1 ? 0 : (b === 0 ? -9.5 : 9.5);
-          const wx = h.x + cosA * (spec.collisionRadius + 4) - sinA * lateral;
-          const wy = h.y + sinA * (spec.collisionRadius + 4) + cosA * lateral;
+            barrels === 2 ? (b === 0 ? -9.5 : 9.5) : 0;
+          const wx = h.x + cosF * (spec.collisionRadius + 4) - sinF * lateral;
+          const wy = h.y + sinF * (spec.collisionRadius + 4) + cosF * lateral;
           eventId += 1;
           workingProjectiles.push({
             id: eventId,
@@ -608,18 +916,28 @@ export function stepHostilesSimulation(
                 : 'PULSE_LASER',
             x: wx,
             y: wy,
-            vx: cosA * spec.weaponSpeed,
-            vy: sinA * spec.weaponSpeed,
-            angle: h.angle,
+            vx: cosF * spec.weaponSpeed,
+            vy: sinF * spec.weaponSpeed,
+            angle: fireAngle,
             damage: spec.weaponDamage,
-            shieldMultiplier: 1.0,
+            shieldMultiplier: h.factionId === 'VOID_FAUNA' ? 1.15 : 1.0,
             hullMultiplier: 1.0,
             age: 0,
             maxAge,
             accentColor: spec.accentColor,
             coreColor: spec.coreColor,
-            boltLength: h.archetypeId === 'RAIDER_CORVETTE' ? 22 : 16,
-            boltWidth: h.archetypeId === 'RAIDER_CORVETTE' ? 3.0 : 2.3,
+            boltLength:
+              h.archetypeId === 'RAIDER_CORVETTE'
+                ? 22
+                : h.factionId === 'VOID_FAUNA'
+                  ? 13
+                  : 16,
+            boltWidth:
+              h.archetypeId === 'RAIDER_CORVETTE'
+                ? 3.0
+                : h.factionId === 'VOID_FAUNA'
+                  ? 3.2
+                  : 2.3,
           });
         }
         weaponCooldown = 1 / Math.max(0.25, spec.weaponFireRate);
@@ -629,7 +947,7 @@ export function stepHostilesSimulation(
 
     // Smooth turn & velocity steering
     const angleDiff = normalizeAngleDiff(desiredAngle, h.angle);
-    const maxTurn = spec.turnSpeed * dt;
+    const maxTurn = (lungeTimer > 0 ? spec.turnSpeed * 0.65 : spec.turnSpeed) * dt;
     const nextAngle =
       Math.abs(angleDiff) <= maxTurn
         ? desiredAngle
@@ -637,7 +955,7 @@ export function stepHostilesSimulation(
 
     const desiredVx = Math.cos(nextAngle) * targetSpeed;
     const desiredVy = Math.sin(nextAngle) * targetSpeed;
-    const blend = 1 - Math.exp(-3.4 * dt);
+    const blend = 1 - Math.exp(-(lungeTimer > 0 ? 7.5 : 3.4) * dt);
     const nextVx = h.vx + (desiredVx - h.vx) * blend;
     const nextVy = h.vy + (desiredVy - h.vy) * blend;
     const nextX = h.x + nextVx * dt;
@@ -658,6 +976,11 @@ export function stepHostilesSimulation(
       aiState,
       alertTimer,
       weaponCooldown,
+      lungeTimer,
+      lungeCooldown,
+      pulseCooldown,
+      pulseCharge,
+      hitCooldown,
     });
   }
 
@@ -860,7 +1183,7 @@ export function stepHostilesSimulation(
       radius: spec.collisionRadius * 2.4,
     });
 
-    // Optional salvage/component drop (~55% chance on scouts/drones, 100% on corvettes)
+    // Optional salvage/component drop (~55% scouts/drones, ~72% fauna, 100% corvettes/medusas)
     const lootRng = new SeededRng(
       hashStringToSeed(`${globalSeed}::LOOT::${h.id}::${eventId}`),
     );
@@ -868,9 +1191,11 @@ export function stepHostilesSimulation(
     let lootItemName: string | null = null;
     let lootQuantity = 0;
 
-    if (h.archetypeId === 'RAIDER_CORVETTE' || lootRng.chance(0.55)) {
-      const pool =
-        h.archetypeId === 'RAIDER_CORVETTE' ? LOOT_POOL_HEAVY : LOOT_POOL_LIGHT;
+    const guaranteedLoot =
+      h.archetypeId === 'RAIDER_CORVETTE' || h.archetypeId === 'SPORE_MEDUSA';
+    const dropChance = h.factionId === 'VOID_FAUNA' ? 0.72 : 0.55;
+    if (guaranteedLoot || lootRng.chance(dropChance)) {
+      const pool = guaranteedLoot ? LOOT_POOL_HEAVY : LOOT_POOL_LIGHT;
       const pickedId = lootRng.pick(pool);
       const qty = h.archetypeId === 'RAIDER_CORVETTE' ? 2 : 1;
       const activeIdx = nextHangarShips.findIndex(

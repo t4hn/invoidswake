@@ -375,4 +375,219 @@ describe('Phase 2: Frontier Hostiles, Territory Rules & Combat Loop', () => {
     });
     expect(dockRes.nextHostiles[0].aiState).toBe('DISENGAGE');
   });
+
+  it('spawns aggressive VOID_FAUNA only in eligible unclaimed sectors and runs distinct attack behaviors', () => {
+    const state = createUniverseState('HOSTILES-FAUNA-01');
+    const sector = getCurrentSector(state);
+
+    // 1. Verify VOID_FAUNA spawn in eligible outer frontier sectors and never inside NPC territory
+    let faunaCount = 0;
+    for (let dq = -5; dq <= 5; dq++) {
+      for (let dr = -5; dr <= 5; dr++) {
+        const sec = generateSector(
+          state.globalSeed,
+          START_GRID_X + dq,
+          START_GRID_Y + dr,
+          state.galaxyConfig,
+        );
+        const eligible = isSectorEligibleForRaiders({
+          sector: sec,
+          npcFactions: state.npcFactions,
+          homeBase: state.homeBase,
+          claimedTerritories: state.claimedTerritories,
+        });
+        const spawned = createSectorHostiles({
+          globalSeed: state.globalSeed,
+          sector: sec,
+          npcFactions: state.npcFactions,
+          homeBase: state.homeBase,
+          claimedTerritories: state.claimedTerritories,
+        });
+        const fauna = spawned.filter((h) => h.factionId === 'VOID_FAUNA');
+        if (!eligible) {
+          expect(fauna).toHaveLength(0);
+        } else {
+          faunaCount += fauna.length;
+        }
+      }
+    }
+    expect(faunaCount).toBeGreaterThan(0);
+
+    // 2. Rift Stalker performs a high-speed lunge dash and deals direct bite damage
+    const stalkerSpec = getHostileSpec('RIFT_STALKER');
+    let stalker: HostileShip[] = [
+      {
+        id: 'test-stalker-1',
+        archetypeId: 'RIFT_STALKER',
+        factionId: 'VOID_FAUNA',
+        name: stalkerSpec.name,
+        x: 5260,
+        y: 5000,
+        vx: 0,
+        vy: 0,
+        angle: Math.PI,
+        hull: stalkerSpec.maxHull,
+        maxHull: stalkerSpec.maxHull,
+        shield: stalkerSpec.maxShield,
+        maxShield: stalkerSpec.maxShield,
+        shieldRegenCooldown: 0,
+        shieldHitFlash: 0,
+        hullHitFlash: 0,
+        aiState: 'ENGAGE',
+        alertTimer: 0,
+        weaponCooldown: 5,
+        lungeTimer: 0,
+        lungeCooldown: 0,
+        hitCooldown: 0,
+        anchorX: 5260,
+        anchorY: 5000,
+        orbitRadius: 200,
+        orbitDirection: 1,
+      },
+    ];
+    let sawLunge = false;
+    let biteHits = 0;
+    let eventId = 100;
+    for (let i = 0; i < 30; i++) {
+      const res = stepHostilesSimulation({
+        globalSeed: state.globalSeed,
+        sector,
+        hostiles: stalker,
+        projectiles: [],
+        impacts: [],
+        particles: [],
+        hangarShips: state.hangarShips,
+        activeShipId: state.activeShipId,
+        activeCargoSlots: 6,
+        playerX: 5000,
+        playerY: 5000,
+        playerVx: 0,
+        playerVy: 0,
+        playerCollisionRadius: 17,
+        isDocked: false,
+        isDestroyed: false,
+        worldTime: 10 + i * 0.05,
+        dt: 0.05,
+        nextEventId: eventId,
+      });
+      stalker = res.nextHostiles;
+      eventId = res.nextEventId;
+      if ((stalker[0]?.lungeTimer ?? 0) > 0) sawLunge = true;
+      biteHits += res.playerHits.length;
+    }
+    expect(sawLunge).toBe(true);
+    expect(biteHits).toBeGreaterThan(0);
+
+    // 3. Ore Leech fires a 3-barb scatter fan
+    const leechSpec = getHostileSpec('CRAG_LEECH');
+    const leechRes = stepHostilesSimulation({
+      globalSeed: state.globalSeed,
+      sector,
+      hostiles: [
+        {
+          id: 'test-leech-1',
+          archetypeId: 'CRAG_LEECH',
+          factionId: 'VOID_FAUNA',
+          name: leechSpec.name,
+          x: 5260,
+          y: 5000,
+          vx: 0,
+          vy: 0,
+          angle: Math.PI,
+          hull: leechSpec.maxHull,
+          maxHull: leechSpec.maxHull,
+          shield: leechSpec.maxShield,
+          maxShield: leechSpec.maxShield,
+          shieldRegenCooldown: 0,
+          shieldHitFlash: 0,
+          hullHitFlash: 0,
+          aiState: 'ENGAGE',
+          alertTimer: 0,
+          weaponCooldown: 0,
+          lungeTimer: 0,
+          lungeCooldown: 5,
+          anchorX: 5260,
+          anchorY: 5000,
+          orbitRadius: 180,
+          orbitDirection: 1,
+        },
+      ],
+      projectiles: [],
+      impacts: [],
+      particles: [],
+      hangarShips: state.hangarShips,
+      activeShipId: state.activeShipId,
+      activeCargoSlots: 6,
+      playerX: 5000,
+      playerY: 5000,
+      playerVx: 0,
+      playerVy: 0,
+      playerCollisionRadius: 17,
+      isDocked: false,
+      isDestroyed: false,
+      worldTime: 20,
+      dt: 0.05,
+      nextEventId: 200,
+    });
+    expect(leechRes.nextProjectiles.filter((p) => p.owner === 'HOSTILE')).toHaveLength(3);
+
+    // 4. Spore Medusa charges and unleashes an AoE bio-electric pulse hitting nearby player
+    const medusaSpec = getHostileSpec('SPORE_MEDUSA');
+    let medusa: HostileShip[] = [
+      {
+        id: 'test-medusa-1',
+        archetypeId: 'SPORE_MEDUSA',
+        factionId: 'VOID_FAUNA',
+        name: medusaSpec.name,
+        x: 5200,
+        y: 5000,
+        vx: 0,
+        vy: 0,
+        angle: Math.PI,
+        hull: medusaSpec.maxHull,
+        maxHull: medusaSpec.maxHull,
+        shield: medusaSpec.maxShield,
+        maxShield: medusaSpec.maxShield,
+        shieldRegenCooldown: 0,
+        shieldHitFlash: 0,
+        hullHitFlash: 0,
+        aiState: 'ENGAGE',
+        alertTimer: 0,
+        weaponCooldown: 5,
+        pulseCooldown: 0,
+        pulseCharge: 0,
+        anchorX: 5200,
+        anchorY: 5000,
+        orbitRadius: 200,
+        orbitDirection: 1,
+      },
+    ];
+    let pulseHits = 0;
+    for (let i = 0; i < 25; i++) {
+      const res = stepHostilesSimulation({
+        globalSeed: state.globalSeed,
+        sector,
+        hostiles: medusa,
+        projectiles: [],
+        impacts: [],
+        particles: [],
+        hangarShips: state.hangarShips,
+        activeShipId: state.activeShipId,
+        activeCargoSlots: 6,
+        playerX: 5000,
+        playerY: 5000,
+        playerVx: 0,
+        playerVy: 0,
+        playerCollisionRadius: 17,
+        isDocked: false,
+        isDestroyed: false,
+        worldTime: 30 + i * 0.05,
+        dt: 0.05,
+        nextEventId: 300 + i,
+      });
+      medusa = res.nextHostiles;
+      pulseHits += res.playerHits.length;
+    }
+    expect(pulseHits).toBeGreaterThan(0);
+  });
 });

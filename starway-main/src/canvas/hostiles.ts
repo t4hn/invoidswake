@@ -3,9 +3,9 @@ import { getHostileSpec } from '../simulation/hostiles';
 import { UniverseState } from '../types/universe';
 
 /**
- * Draws live frontier hostiles (Sentinel Defense Drones, Raider Scouts, Raider Corvettes)
- * with Nano Banana sprites, thruster plumes, ALERT telegraph pulses, target-lock reticles,
- * and compact diegetic shield/hull micro-bars.
+ * Draws live frontier hostiles (Sentinel Defense Drones, Raider Scouts, Raider Corvettes,
+ * and aggressive VOID_FAUNA: Rift Stalkers, Ore Leeches, Spore Medusas) with Nano Banana sprites,
+ * thruster/bio plumes, ALERT & AoE charge telegraphs, target-lock reticles, and micro-bars.
  */
 export function drawHostilesLayer(
   ctx: CanvasRenderingContext2D,
@@ -37,19 +37,58 @@ export function drawHostilesLayer(
     const sprite = getHostileSprite(h.archetypeId);
     const speed = Math.hypot(h.vx, h.vy);
     const isLocked = lockedId === h.id;
+    const isFauna = h.factionId === 'VOID_FAUNA';
+    const isLunging = (h.lungeTimer ?? 0) > 0;
+    const pulseCharge = h.pulseCharge ?? 0;
 
     ctx.save();
     ctx.translate(h.x, h.y);
+
+    // 0. Subtle bioluminescent habitat aura for VOID_FAUNA
+    if (isFauna) {
+      const auraPulse = 0.5 + 0.5 * Math.sin(state.worldTime * 4.5 + i);
+      const auraR = spec.collisionRadius * (1.75 + auraPulse * 0.25);
+      const grad = ctx.createRadialGradient(0, 0, spec.collisionRadius * 0.3, 0, 0, auraR);
+      grad.addColorStop(0, `${spec.accentColor}33`);
+      grad.addColorStop(1, `${spec.accentColor}00`);
+      ctx.save();
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, auraR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     // 1. ALERT pre-fire telegraph ring
     if (h.aiState === 'ALERT') {
       const pulse = 0.5 + 0.5 * Math.sin(state.worldTime * 18);
       ctx.save();
-      ctx.strokeStyle = `rgba(248, 113, 113, ${(0.45 + pulse * 0.45).toFixed(2)})`;
+      ctx.globalAlpha = 0.45 + pulse * 0.45;
+      ctx.strokeStyle = isFauna ? spec.accentColor : '#F87171';
       ctx.lineWidth = 1.8 / Math.max(0.45, zoom);
       ctx.beginPath();
       ctx.arc(0, 0, spec.collisionRadius + 10 + pulse * 6, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.restore();
+    }
+
+    // 1b. Bio-electric AoE pulse charge telegraph (Spore Medusa)
+    if (pulseCharge > 0.02) {
+      const maxPulseR = spec.pulseRadius ?? 270;
+      const telegraphR = spec.collisionRadius + (maxPulseR - spec.collisionRadius) * pulseCharge;
+      ctx.save();
+      ctx.globalAlpha = 0.25 + pulseCharge * 0.55;
+      ctx.strokeStyle = spec.accentColor;
+      ctx.lineWidth = (1.6 + pulseCharge * 2.2) / Math.max(0.45, zoom);
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, maxPulseR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = `${spec.accentColor}1C`;
+      ctx.beginPath();
+      ctx.arc(0, 0, telegraphR, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
 
@@ -58,7 +97,7 @@ export function drawHostilesLayer(
       const r = spec.collisionRadius + 12;
       const bracketLen = 7;
       ctx.save();
-      ctx.strokeStyle = 'rgba(251, 113, 133, 0.88)';
+      ctx.strokeStyle = isFauna ? spec.accentColor : 'rgba(251, 113, 133, 0.88)';
       ctx.lineWidth = 1.6 / Math.max(0.45, zoom);
       for (let c = 0; c < 4; c++) {
         const cornerA = (c * Math.PI) / 2 + Math.PI / 4;
@@ -75,27 +114,34 @@ export function drawHostilesLayer(
       ctx.restore();
     }
 
-    // 3. Rotated Hull Sprite + Thruster Plume
+    // 3. Rotated Hull Sprite + Thruster / Lunge Plume
     ctx.save();
     ctx.rotate(h.angle);
 
-    if (speed > 25) {
-      const thrustNorm = Math.min(1, speed / Math.max(80, spec.maxSpeed));
-      const plumeLen = (10 + spec.collisionRadius * 0.65) * thrustNorm;
+    if (speed > 25 || isLunging) {
+      const thrustNorm = Math.min(1.4, speed / Math.max(80, spec.maxSpeed));
+      const plumeLen =
+        (isLunging ? 26 : 10 + spec.collisionRadius * 0.65) * thrustNorm;
       const grad = ctx.createLinearGradient(
         -spec.collisionRadius * 0.7,
         0,
         -spec.collisionRadius * 0.7 - plumeLen,
         0,
       );
-      grad.addColorStop(0, 'rgba(254, 202, 202, 0.85)');
-      grad.addColorStop(0.45, 'rgba(239, 68, 68, 0.55)');
-      grad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      if (isFauna) {
+        grad.addColorStop(0, `${spec.coreColor}CC`);
+        grad.addColorStop(0.45, `${spec.accentColor}88`);
+        grad.addColorStop(1, `${spec.accentColor}00`);
+      } else {
+        grad.addColorStop(0, 'rgba(254, 202, 202, 0.85)');
+        grad.addColorStop(0.45, 'rgba(239, 68, 68, 0.55)');
+        grad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      }
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.moveTo(-spec.collisionRadius * 0.65, -4);
+      ctx.moveTo(-spec.collisionRadius * 0.65, isLunging ? -6.5 : -4);
       ctx.lineTo(-spec.collisionRadius * 0.65 - plumeLen, 0);
-      ctx.lineTo(-spec.collisionRadius * 0.65, 4);
+      ctx.lineTo(-spec.collisionRadius * 0.65, isLunging ? 6.5 : 4);
       ctx.closePath();
       ctx.fill();
     }
@@ -123,6 +169,8 @@ export function drawHostilesLayer(
           else ctx.lineTo(px, py);
         }
         ctx.closePath();
+      } else if (h.archetypeId === 'SPORE_MEDUSA') {
+        ctx.arc(0, 0, r * 0.9, 0, Math.PI * 2);
       } else {
         ctx.moveTo(r * 1.1, 0);
         ctx.lineTo(-r * 0.85, -r * 0.75);
@@ -150,7 +198,7 @@ export function drawHostilesLayer(
     if (h.hullHitFlash > 0.04) {
       ctx.save();
       ctx.globalAlpha = h.hullHitFlash * 0.78;
-      ctx.strokeStyle = '#FB7185';
+      ctx.strokeStyle = isFauna ? spec.accentColor : '#FB7185';
       ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.arc(0, 0, spec.collisionRadius + 1, 0, Math.PI * 2);
@@ -177,9 +225,9 @@ export function drawHostilesLayer(
       ctx.fillRect(-barW / 2, topY, barW * shieldPct, barH);
 
       // Hull bar
-      ctx.fillStyle = 'rgba(244, 63, 94, 0.25)';
+      ctx.fillStyle = isFauna ? `${spec.accentColor}40` : 'rgba(244, 63, 94, 0.25)';
       ctx.fillRect(-barW / 2, topY + barH + 1.5, barW, barH);
-      ctx.fillStyle = '#F43F5E';
+      ctx.fillStyle = isFauna ? spec.accentColor : '#F43F5E';
       ctx.fillRect(-barW / 2, topY + barH + 1.5, barW * hullPct, barH);
     }
 
@@ -188,8 +236,11 @@ export function drawHostilesLayer(
       ctx.save();
       ctx.font = '600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.textAlign = 'center';
-      ctx.fillStyle =
-        h.aiState === 'ENGAGE' || h.aiState === 'ALERT'
+      ctx.fillStyle = isFauna
+        ? h.aiState === 'ENGAGE' || h.aiState === 'ALERT'
+          ? spec.coreColor
+          : spec.accentColor
+        : h.aiState === 'ENGAGE' || h.aiState === 'ALERT'
           ? 'rgba(254, 202, 202, 0.92)'
           : 'rgba(248, 113, 113, 0.74)';
       ctx.fillText(

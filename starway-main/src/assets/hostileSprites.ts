@@ -1,6 +1,9 @@
+import cragLeechSrc from './hostiles/crag-leech.webp';
 import raiderCorvetteSrc from './hostiles/raider-corvette.webp';
 import raiderScoutSrc from './hostiles/raider-scout.webp';
+import riftStalkerSrc from './hostiles/rift-stalker.webp';
 import sentinelDroneSrc from './hostiles/sentinel-drone.webp';
+import sporeMedusaSrc from './hostiles/spore-medusa.webp';
 import type { HostileArchetypeId } from '../types/universe';
 
 export interface ProcessedHostileSprite {
@@ -16,6 +19,9 @@ export const HOSTILE_SPRITE_SOURCES: Readonly<
   SENTINEL_DRONE: sentinelDroneSrc,
   RAIDER_SCOUT: raiderScoutSrc,
   RAIDER_CORVETTE: raiderCorvetteSrc,
+  RIFT_STALKER: riftStalkerSrc,
+  CRAG_LEECH: cragLeechSrc,
+  SPORE_MEDUSA: sporeMedusaSrc,
 };
 
 const spriteCache = new Map<HostileArchetypeId, ProcessedHostileSprite>();

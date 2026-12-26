@@ -325,11 +325,6 @@ export const StationModal: React.FC<StationModalProps> = ({
                     Mk {currentDeckLevel === 3 ? 'III' : currentDeckLevel === 2 ? 'II' : 'I'}
                   </span>
                 )}
-                {isDocked && (
-                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/40 font-mono text-[9px] uppercase tracking-wider text-emerald-300">
-                    Docked
-                  </span>
-                )}
               </div>
               <h2 className="font-display text-base sm:text-lg font-semibold text-slate-50 truncate">
                 {currentDeckMeta ? currentDeckMeta.label : stationLabel}

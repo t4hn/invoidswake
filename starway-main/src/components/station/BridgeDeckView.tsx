@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   CheckCircle2,
+  ChevronDown,
   Coins,
   Navigation,
   Pin,
@@ -21,19 +22,13 @@ import {
   formatContractTierLabel,
   formatCredits,
   formatSalvageLeadKindLabel,
-  getCurrentSector,
   getEffectiveContractRewardCredits,
   getLeadHopsFrom,
   getLogbookMilestoneBonuses,
   getStationModifiers,
   getUnlockedContractMaxTier,
 } from '../../simulation/engine';
-
-import {
-  getPolityTypeSpec,
-  resolvePlayerPrimaryColor,
-} from '../../simulation/identity';
-import { EmpireEmblemBadge } from '../galaxySetup/EmpireEmblemBadge';
+import { resolvePlayerPrimaryColor } from '../../simulation/identity';
 
 export interface BridgeFeedback {
   id: number;
@@ -55,31 +50,47 @@ export interface BridgeDeckViewProps {
   onDismissSalvageLead: (leadId: string) => void;
 }
 
-function getTierBadgeClass(tier: ContractTier): string {
+type BridgeTab = 'ACTIVE' | 'AVAILABLE' | 'LEADS';
+
+function formatShortTier(tier: ContractTier): string {
+  return tier === 3 ? 'T3' : tier === 2 ? 'T2' : 'T1';
+}
+
+function getTierTextClass(tier: ContractTier): string {
   switch (tier) {
     case 1:
-      return 'border-sky-500/40 bg-sky-950/50 text-sky-200';
+      return 'text-sky-300';
     case 2:
-      return 'border-amber-500/45 bg-amber-950/50 text-amber-200';
+      return 'text-amber-300';
     case 3:
-      return 'border-purple-500/50 bg-purple-950/55 text-purple-200';
+      return 'text-purple-300';
   }
 }
 
-function getLeadKindBadgeClass(kind: SalvageLeadKind): string {
+function getTierAccentBorderClass(tier: ContractTier): string {
+  switch (tier) {
+    case 1:
+      return 'border-sky-500/35';
+    case 2:
+      return 'border-amber-500/35';
+    case 3:
+      return 'border-purple-500/40';
+  }
+}
+
+function getLeadKindTextClass(kind: SalvageLeadKind): string {
   switch (kind) {
     case 'ANOMALY_SIGNAL':
-      return 'border-purple-500/45 bg-purple-950/50 text-purple-200';
+      return 'text-purple-300';
     case 'WRECK_FIELD':
-      return 'border-amber-500/45 bg-amber-950/50 text-amber-200';
+      return 'text-amber-300';
     case 'RICH_PROSPECT':
-      return 'border-emerald-500/45 bg-emerald-950/50 text-emerald-200';
+      return 'text-emerald-300';
   }
 }
 
 export const BridgeDeckView: React.FC<BridgeDeckViewProps> = ({
   state,
-  stationLabel,
   lastFeedback = null,
   onAcceptContract,
   onAbandonContract,
@@ -89,11 +100,7 @@ export const BridgeDeckView: React.FC<BridgeDeckViewProps> = ({
   onPlotRoute,
   onDismissSalvageLead,
 }) => {
-  const sector = getCurrentSector(state);
-  const homeQ = state.homeBase?.q ?? state.currentGridX;
-  const homeR = state.homeBase?.r ?? state.currentGridY;
   const isDocked = state.ship.isDocked;
-
   const milestoneBonuses = getLogbookMilestoneBonuses(state.logbook);
   const maxTier = getUnlockedContractMaxTier(
     state.completedContractsCount,
@@ -106,8 +113,30 @@ export const BridgeDeckView: React.FC<BridgeDeckViewProps> = ({
   const maxActiveContracts = stationMods.maxActiveContracts;
   const unresolvedLeads = state.salvageLeads.filter((l) => !l.resolved);
   const activeFull = state.activeContracts.length >= maxActiveContracts;
+  const playerPrimary = resolvePlayerPrimaryColor(state);
 
-  const renderRewardReadout = (contract: SurveyContract) => {
+  const [tab, setTab] = useState<BridgeTab>(() => {
+    if (readyToClaimCount > 0) return 'ACTIVE';
+    if (state.activeContracts.length === 0) return 'AVAILABLE';
+    return 'ACTIVE';
+  });
+  const [expandedId, setExpandedId] = useState<string | null>(() => {
+    const firstCompleted = state.activeContracts.find(
+      (c) => c.status === 'COMPLETED',
+    );
+    return firstCompleted?.id ?? null;
+  });
+
+  const handleSelectTab = (next: BridgeTab) => {
+    setTab(next);
+    setExpandedId(null);
+  };
+
+  const toggleExpanded = (id: string) => {
+    setExpandedId((prev) => (prev === id ? null : id));
+  };
+
+  const renderRewardPill = (contract: SurveyContract) => {
     const effective = getEffectiveContractRewardCredits(
       contract,
       state.logbook,
@@ -121,122 +150,61 @@ export const BridgeDeckView: React.FC<BridgeDeckViewProps> = ({
         100,
     );
     return (
-      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-amber-400/45 bg-amber-950/40 font-mono text-xs font-semibold text-amber-200 tabular-nums shrink-0">
-        <Coins className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-400/40 bg-amber-950/40 font-mono text-[11px] font-semibold text-amber-200 tabular-nums shrink-0">
+        <Coins className="w-3 h-3 text-amber-300 shrink-0" />
         <span>+{formatCredits(effective)}</span>
         {boosted && totalBonusPct > 0 && (
-          <span className="text-[9.5px] text-emerald-300 font-normal">
-            (+{totalBonusPct}%)
+          <span className="text-[9px] text-emerald-300 font-normal hidden sm:inline">
+            +{totalBonusPct}%
           </span>
         )}
-      </div>
+      </span>
     );
   };
 
-  const playerPrimary = resolvePlayerPrimaryColor(state);
-  const polity = getPolityTypeSpec(state.playerIdentity.polityType);
-
   return (
-    <div className="space-y-5">
-      {/* Bridge Command & Credits Wallet Banner */}
+    <div className="space-y-3.5">
+      {/* Compact Bridge Operations Summary Strip */}
       <div
-        className="rounded-2xl border bg-ui-card/90 p-4 sm:p-5 space-y-3.5"
+        className="rounded-xl border bg-ui-card/85 px-3 py-2.5 flex items-center justify-between gap-2.5 flex-wrap"
         style={{
-          borderColor: `${playerPrimary}55`,
-          boxShadow: `inset 0 0 28px ${playerPrimary}12`,
+          borderColor: `${playerPrimary}45`,
+          boxShadow: `inset 0 0 18px ${playerPrimary}10`,
         }}
       >
-        <div className="flex items-start justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-3 min-w-0">
-            <EmpireEmblemBadge
-              heraldry={state.playerIdentity.heraldry}
-              size="md"
-              label={`${state.playerIdentity.empireName} emblem`}
-            />
-            <div className="min-w-0">
-              <div
-                className="font-mono text-[10px] uppercase tracking-[0.16em] truncate"
-                style={{ color: state.playerIdentity.heraldry.accentColor }}
-              >
-                [{state.playerIdentity.shortCode}]{' '}
-                {state.playerIdentity.empireName} · {polity.label}
-              </div>
-              <h3 className="font-display text-lg font-semibold text-slate-50 truncate">
-                {stationLabel} Operations Deck
-              </h3>
-              <div className="font-mono text-[10.5px] text-slate-400 truncate">
-                Cmdr. {state.playerIdentity.commanderName} (
-                &ldquo;{state.playerIdentity.commanderCallsign}&rdquo;) · Seed{' '}
-                {state.globalSeed}
-              </div>
-              {state.playerIdentity.motto && (
-                <p className="text-[11px] italic text-slate-400 truncate mt-0.5">
-                  &ldquo;{state.playerIdentity.motto}&rdquo;
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="px-3 py-1.5 rounded-xl border border-amber-400/45 bg-amber-950/45 font-mono text-xs font-semibold text-amber-200 inline-flex items-center gap-1.5 tabular-nums">
-              <Coins className="w-4 h-4 text-amber-300" />
-              <span>{formatCredits(state.credits)}</span>
-            </div>
-            <span className="px-2.5 py-1.5 rounded-xl border border-emerald-500/35 bg-emerald-950/40 font-mono text-[10px] uppercase tracking-wider text-emerald-200">
-              Comms Online
-            </span>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <div className="rounded-xl border border-slate-800/90 bg-ui-inset px-3 py-2">
-            <div className="font-mono text-[9.5px] uppercase tracking-wider text-slate-500">
-              Home Sector
-            </div>
-            <div className="font-mono text-xs text-slate-100 mt-0.5 tabular-nums truncate">
-              {sector.name} ({homeQ}, {homeR})
-            </div>
-          </div>
-          <div className="rounded-xl border border-slate-800/90 bg-ui-inset px-3 py-2">
-            <div className="font-mono text-[9.5px] uppercase tracking-wider text-slate-500">
-              Clearance Tier
-            </div>
-            <div className="font-mono text-xs text-sky-200 mt-0.5">
+        <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-amber-400/40 bg-amber-950/40 font-mono text-xs font-semibold text-amber-200 tabular-nums shrink-0">
+            <Coins className="w-3.5 h-3.5 text-amber-300" />
+            <span>{formatCredits(state.credits)}</span>
+          </span>
+          <div className="flex items-center gap-2 font-mono text-[10.5px] text-slate-300 tabular-nums flex-wrap">
+            <span className="text-sky-200">
               {formatContractTierLabel(maxTier)}
-            </div>
-          </div>
-          <div className="rounded-xl border border-slate-800/90 bg-ui-inset px-3 py-2">
-            <div className="font-mono text-[9.5px] uppercase tracking-wider text-slate-500">
-              Contracts Completed
-            </div>
-            <div className="font-mono text-xs text-slate-100 mt-0.5 tabular-nums">
-              {state.completedContractsCount} Claimed
-            </div>
-          </div>
-          <div className="rounded-xl border border-slate-800/90 bg-ui-inset px-3 py-2">
-            <div className="font-mono text-[9.5px] uppercase tracking-wider text-slate-500">
-              Logbook Payout Bonus
-            </div>
-            <div
-              className={`font-mono text-xs mt-0.5 tabular-nums ${
-                milestoneBonuses.contractPayoutBonusPct > 0
-                  ? 'text-emerald-300'
-                  : 'text-slate-400'
-              }`}
-            >
-              {milestoneBonuses.contractPayoutBonusPct > 0
-                ? `+${milestoneBonuses.contractPayoutBonusPct}% Credits`
-                : 'Base Rate (0%)'}
-            </div>
+            </span>
+            <span className="text-slate-600">·</span>
+            <span>{state.completedContractsCount} claimed</span>
+            {milestoneBonuses.contractPayoutBonusPct > 0 && (
+              <>
+                <span className="text-slate-600">·</span>
+                <span className="text-emerald-300">
+                  +{milestoneBonuses.contractPayoutBonusPct}% bonus
+                </span>
+              </>
+            )}
           </div>
         </div>
+
+        <span className="inline-flex items-center gap-1.5 font-mono text-[9.5px] uppercase tracking-wider text-emerald-300 shrink-0">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+          Online
+        </span>
       </div>
 
       {/* Inline Bridge Action Feedback */}
       {lastFeedback && (
         <div
           key={lastFeedback.id}
-          className={`rounded-xl border px-4 py-2.5 flex items-center justify-between gap-3 ${
+          className={`rounded-xl border px-3.5 py-2 flex items-center justify-between gap-2 ${
             lastFeedback.tone === 'success'
               ? 'border-emerald-500/45 bg-emerald-950/35 text-emerald-100'
               : lastFeedback.tone === 'warning'
@@ -245,358 +213,483 @@ export const BridgeDeckView: React.FC<BridgeDeckViewProps> = ({
           }`}
         >
           <div className="min-w-0">
-            <div className="font-display text-xs sm:text-sm font-semibold">
+            <div className="font-display text-xs font-semibold">
               {lastFeedback.headline}
             </div>
-            <div className="font-mono text-[10.5px] opacity-80 mt-0.5">
+            <div className="font-mono text-[10px] opacity-80 mt-0.5">
               {lastFeedback.detail}
             </div>
           </div>
         </div>
       )}
 
-      {/* Section 1: Active Survey Contracts */}
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between gap-2 px-0.5">
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-slate-300 font-semibold">
-              Active Contracts ({state.activeContracts.length}/
-              {maxActiveContracts})
-            </span>
-            {readyToClaimCount > 0 && (
-              <span className="px-2 py-0.5 rounded-md border border-emerald-400/50 bg-emerald-950/50 font-mono text-[9.5px] text-emerald-200 uppercase">
-                {readyToClaimCount} Ready to Claim
-              </span>
-            )}
-          </div>
-          <span className="font-mono text-[10px] text-slate-500">
-            Keep everything you harvest · Claim Credits here
-          </span>
-        </div>
-
-        {state.activeContracts.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-800 bg-ui-band/50 px-4 py-5 text-center text-xs text-slate-400">
-            No active contracts. Accept up to {maxActiveContracts} frontier
-            objectives below to earn Credits while exploring, mining, sampling,
-            and salvaging.
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {state.activeContracts.map((contract) => {
-              const pct = Math.min(
-                100,
-                Math.round(
-                  (contract.progress / Math.max(1, contract.target)) * 100,
-                ),
-              );
-              const isCompleted = contract.status === 'COMPLETED';
-              return (
-                <div
-                  key={contract.id}
-                  className={`rounded-xl border p-4 space-y-3 ${
-                    isCompleted
-                      ? 'border-emerald-400/55 bg-emerald-950/20'
-                      : 'border-slate-700/85 bg-ui-card/85'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3 flex-wrap">
-                    <div className="space-y-1 min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span
-                          className={`px-2 py-0.5 rounded border font-mono text-[9.5px] uppercase tracking-wider ${getTierBadgeClass(contract.tier)}`}
-                        >
-                          {formatContractTierLabel(contract.tier)}
-                        </span>
-                        <span className="px-2 py-0.5 rounded border border-slate-700/80 bg-ui-inset font-mono text-[9.5px] uppercase tracking-wider text-slate-300">
-                          {formatContractCategoryLabel(contract.category)}
-                        </span>
-                        {isCompleted && (
-                          <span className="px-2 py-0.5 rounded border border-emerald-400/50 bg-emerald-500/15 font-mono text-[9.5px] uppercase tracking-wider text-emerald-200 inline-flex items-center gap-1">
-                            <CheckCircle2 className="w-3 h-3" />
-                            Objective Complete
-                          </span>
-                        )}
-                      </div>
-                      <h4 className="font-display text-sm sm:text-base font-semibold text-slate-50">
-                        {contract.title}
-                      </h4>
-                      <p className="text-xs text-slate-300 leading-relaxed">
-                        {contract.description}
-                      </p>
-                      {contract.fieldHint && !isCompleted && (
-                        <p className="font-mono text-[10.5px] text-sky-300/85">
-                          Tip: {contract.fieldHint}
-                        </p>
-                      )}
-                    </div>
-
-                    {renderRewardReadout(contract)}
-                  </div>
-
-                  {/* Progress bar + actions */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between font-mono text-[10.5px] tabular-nums">
-                      <span className="text-slate-400">Progress</span>
-                      <span
-                        className={
-                          isCompleted
-                            ? 'text-emerald-300 font-semibold'
-                            : 'text-sky-200'
-                        }
-                      >
-                        {contract.progress} / {contract.target} ({pct}%)
-                      </span>
-                    </div>
-                    <div className="h-1.5 w-full rounded-full bg-slate-900 overflow-hidden">
-                      <div
-                        className={`h-full transition-all duration-300 ${
-                          isCompleted
-                            ? 'bg-gradient-to-r from-emerald-500 to-teal-300'
-                            : 'bg-gradient-to-r from-sky-500 to-cyan-300'
-                        }`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-end gap-2 pt-1 flex-wrap">
-                      {!isCompleted && (
-                        <button
-                          type="button"
-                          onClick={() => onTogglePinContract(contract.id)}
-                          className={`px-2.5 py-1.5 rounded-lg border font-mono text-[10px] uppercase tracking-wider inline-flex items-center gap-1 cursor-pointer transition-colors ${
-                            contract.pinned
-                              ? 'border-sky-400/60 bg-sky-950/60 text-sky-200'
-                              : 'border-slate-700/80 bg-ui-inset text-slate-400 hover:text-slate-200'
-                          }`}
-                        >
-                          <Pin className="w-3 h-3" />
-                          {contract.pinned ? 'Pinned on HUD' : 'Pin to HUD'}
-                        </button>
-                      )}
-
-                      {isCompleted ? (
-                        <button
-                          type="button"
-                          disabled={!isDocked}
-                          onClick={() => onClaimContract(contract.id)}
-                          className={`px-3.5 py-1.5 rounded-lg border font-mono text-[10.5px] font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors ${
-                            isDocked
-                              ? 'border-emerald-400/70 bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-100 cursor-pointer'
-                              : 'border-slate-700 bg-ui-inset text-slate-500 cursor-not-allowed'
-                          }`}
-                        >
-                          <Coins className="w-3.5 h-3.5 text-amber-300" />
-                          {isDocked ? 'Claim Payout' : 'Dock to Claim'}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => onAbandonContract(contract.id)}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-700/80 bg-ui-inset hover:border-rose-500/50 hover:text-rose-200 text-slate-400 font-mono text-[10px] uppercase tracking-wider inline-flex items-center gap-1 cursor-pointer transition-colors"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                          Abandon
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* Section 2: Available Command Bridge Contracts Board */}
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between gap-2 flex-wrap px-0.5">
-          <div>
-            <div className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-slate-300 font-semibold">
-              Available Frontier Contracts
-            </div>
-            <div className="text-[11px] text-slate-400">
-              {maxTier < 3
-                ? maxTier === 1
-                  ? 'Complete 1 contract or log 4 Logbook entries to unlock Tier II Expedition contracts.'
-                  : 'Complete 3 contracts or log 10 Logbook entries to unlock Tier III Deep Void contracts.'
-                : 'All frontier, expedition, and deep-void contract tiers unlocked.'}
-            </div>
-          </div>
-
-          <button
-            type="button"
-            disabled={!isDocked}
-            onClick={onRefreshContracts}
-            className={`px-3 py-1.5 rounded-lg border font-mono text-[10px] uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors ${
-              isDocked
-                ? 'border-sky-500/45 bg-sky-950/45 hover:bg-sky-900/60 text-sky-200 cursor-pointer'
-                : 'border-slate-800 bg-ui-inset text-slate-500 cursor-not-allowed'
+      {/* Segmented Bridge Sub-Tabs */}
+      <div
+        role="tablist"
+        aria-label="Command Bridge sections"
+        className="grid grid-cols-3 gap-1 p-1 rounded-xl border border-slate-800/90 bg-ui-inset"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'ACTIVE'}
+          onClick={() => handleSelectTab('ACTIVE')}
+          className={`py-2 px-2 rounded-lg font-mono text-[10.5px] uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+            tab === 'ACTIVE'
+              ? 'bg-ui-card border border-slate-700/90 text-slate-50 shadow-sm'
+              : 'border border-transparent text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <span>Active</span>
+          <span
+            className={`px-1.5 py-[1px] rounded text-[9.5px] tabular-nums ${
+              readyToClaimCount > 0
+                ? 'bg-emerald-500/20 text-emerald-300'
+                : 'bg-slate-800/80 text-slate-300'
             }`}
           >
-            <RefreshCw className="w-3 h-3" />
-            Cycle Transmissions
-          </button>
-        </div>
+            {state.activeContracts.length}/{maxActiveContracts}
+          </span>
+        </button>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {state.offeredContracts.map((offer) => {
-            const canAccept = isDocked && !activeFull;
-            return (
-              <div
-                key={offer.id}
-                className="rounded-xl border border-slate-800/90 bg-ui-card/80 p-4 flex flex-col justify-between gap-3"
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'AVAILABLE'}
+          onClick={() => handleSelectTab('AVAILABLE')}
+          className={`py-2 px-2 rounded-lg font-mono text-[10.5px] uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+            tab === 'AVAILABLE'
+              ? 'bg-ui-card border border-slate-700/90 text-slate-50 shadow-sm'
+              : 'border border-transparent text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <span>Board</span>
+          <span className="px-1.5 py-[1px] rounded bg-slate-800/80 text-slate-300 text-[9.5px] tabular-nums">
+            {state.offeredContracts.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'LEADS'}
+          onClick={() => handleSelectTab('LEADS')}
+          className={`py-2 px-2 rounded-lg font-mono text-[10.5px] uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+            tab === 'LEADS'
+              ? 'bg-ui-card border border-slate-700/90 text-slate-50 shadow-sm'
+              : 'border border-transparent text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <span>Leads</span>
+          <span
+            className={`px-1.5 py-[1px] rounded text-[9.5px] tabular-nums ${
+              unresolvedLeads.length > 0
+                ? 'bg-purple-500/20 text-purple-300'
+                : 'bg-slate-800/80 text-slate-400'
+            }`}
+          >
+            {unresolvedLeads.length}
+          </span>
+        </button>
+      </div>
+
+      {/* Tab 1: Active Contracts */}
+      {tab === 'ACTIVE' && (
+        <section className="space-y-2">
+          {readyToClaimCount > 0 && (
+            <div className="font-mono text-[10px] text-emerald-300 px-0.5 flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {readyToClaimCount} contract
+                {readyToClaimCount === 1 ? '' : 's'} ready to claim
+              </span>
+            </div>
+          )}
+
+          {state.activeContracts.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-800 bg-ui-band/50 px-4 py-6 text-center space-y-2.5">
+              <p className="text-xs text-slate-400">
+                No active contracts ({maxActiveContracts} slots open).
+              </p>
+              <button
+                type="button"
+                onClick={() => handleSelectTab('AVAILABLE')}
+                className="px-3 py-1.5 rounded-lg border border-sky-400/50 bg-sky-950/50 hover:bg-sky-900/65 text-sky-200 font-mono text-[10.5px] uppercase tracking-wider cursor-pointer transition-colors"
               >
-                <div className="space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span
-                        className={`px-2 py-0.5 rounded border font-mono text-[9.5px] uppercase tracking-wider ${getTierBadgeClass(offer.tier)}`}
-                      >
-                        {formatContractTierLabel(offer.tier)}
-                      </span>
-                      <span className="px-2 py-0.5 rounded border border-slate-700/80 bg-ui-inset font-mono text-[9.5px] uppercase tracking-wider text-slate-300">
-                        {formatContractCategoryLabel(offer.category)}
-                      </span>
-                    </div>
-                    {renderRewardReadout(offer)}
-                  </div>
+                Browse Contract Board
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {state.activeContracts.map((contract) => {
+                const pct = Math.min(
+                  100,
+                  Math.round(
+                    (contract.progress / Math.max(1, contract.target)) * 100,
+                  ),
+                );
+                const isCompleted = contract.status === 'COMPLETED';
+                const isOpen = expandedId === contract.id || isCompleted;
 
-                  <div>
-                    <h4 className="font-display text-sm font-semibold text-slate-100">
-                      {offer.title}
-                    </h4>
-                    <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-                      {offer.description}
-                    </p>
-                    {offer.fieldHint && (
-                      <p className="font-mono text-[10px] text-slate-400 mt-1.5">
-                        {offer.fieldHint}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
-                  <span className="font-mono text-[10px] text-slate-500 tabular-nums">
-                    Target: {offer.target}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={!canAccept}
-                    onClick={() => onAcceptContract(offer.id)}
-                    className={`px-3 py-1.5 rounded-lg border font-mono text-[10.5px] uppercase tracking-wider transition-colors ${
-                      canAccept
-                        ? 'border-sky-400/60 bg-sky-950/60 hover:bg-sky-900/75 text-sky-100 cursor-pointer'
-                        : 'border-slate-800 bg-ui-inset text-slate-500 cursor-not-allowed'
+                return (
+                  <div
+                    key={contract.id}
+                    className={`rounded-xl border overflow-hidden transition-colors ${
+                      isCompleted
+                        ? 'border-emerald-400/55 bg-emerald-950/20'
+                        : isOpen
+                          ? 'border-slate-700 bg-ui-card/95'
+                          : 'border-slate-800/90 bg-ui-card/80 hover:border-slate-700/80'
                     }`}
                   >
-                    {!isDocked
-                      ? 'Dock to Accept'
-                      : activeFull
-                        ? 'Slots Full (3/3)'
-                        : 'Accept Contract'}
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() => toggleExpanded(contract.id)}
+                      className="w-full text-left px-3.5 py-2.5 flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-display text-sm font-semibold text-slate-100 truncate">
+                            {contract.title}
+                          </span>
+                          {renderRewardPill(contract)}
+                        </div>
 
-      {/* Section 3: Distress Signals & Salvage-Triggered Leads */}
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between gap-2 px-0.5">
-          <div className="flex items-center gap-2">
-            <Radio className="w-4 h-4 text-purple-300" />
-            <span className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-slate-300 font-semibold">
-              Distress Signals &amp; Salvage Leads ({unresolvedLeads.length})
+                        <div className="flex items-center gap-2 font-mono text-[10px] tabular-nums">
+                          <span
+                            className={`font-semibold shrink-0 ${getTierTextClass(contract.tier)}`}
+                          >
+                            {formatShortTier(contract.tier)}
+                          </span>
+                          <span className="text-slate-600">·</span>
+                          <span className="text-slate-400 truncate">
+                            {formatContractCategoryLabel(contract.category)}
+                          </span>
+                          <div className="ml-auto flex items-center gap-2 shrink-0">
+                            <div className="w-16 h-1.5 rounded-full bg-slate-900 overflow-hidden">
+                              <div
+                                className={`h-full transition-all duration-300 ${
+                                  isCompleted
+                                    ? 'bg-emerald-400'
+                                    : 'bg-sky-400'
+                                }`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <span
+                              className={
+                                isCompleted
+                                  ? 'text-emerald-300 font-semibold'
+                                  : 'text-sky-200'
+                              }
+                            >
+                              {isCompleted
+                                ? 'Done'
+                                : `${contract.progress}/${contract.target}`}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <ChevronDown
+                        className={`w-4 h-4 text-slate-500 shrink-0 transition-transform duration-150 ${
+                          isOpen ? 'rotate-180 text-slate-300' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {isOpen && (
+                      <div className="px-3.5 pb-3 pt-2 border-t border-slate-800/75 space-y-2.5">
+                        <p className="text-xs text-slate-300 leading-relaxed">
+                          {contract.description}
+                        </p>
+                        {contract.fieldHint && !isCompleted && (
+                          <p className="font-mono text-[10px] text-sky-300/85">
+                            Tip: {contract.fieldHint}
+                          </p>
+                        )}
+                        <div className="flex items-center justify-end gap-2 flex-wrap">
+                          {!isCompleted && (
+                            <button
+                              type="button"
+                              onClick={() => onTogglePinContract(contract.id)}
+                              className={`px-2.5 py-1.5 rounded-lg border font-mono text-[10px] uppercase tracking-wider inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                                contract.pinned
+                                  ? 'border-sky-400/60 bg-sky-950/60 text-sky-200'
+                                  : 'border-slate-700/80 bg-ui-inset text-slate-400 hover:text-slate-200'
+                              }`}
+                            >
+                              <Pin className="w-3 h-3" />
+                              {contract.pinned ? 'Pinned' : 'Pin HUD'}
+                            </button>
+                          )}
+
+                          {isCompleted ? (
+                            <button
+                              type="button"
+                              disabled={!isDocked}
+                              onClick={() => onClaimContract(contract.id)}
+                              className={`px-3.5 py-1.5 rounded-lg border font-mono text-[10.5px] font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors ${
+                                isDocked
+                                  ? 'border-emerald-400/70 bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-100 cursor-pointer'
+                                  : 'border-slate-700 bg-ui-inset text-slate-500 cursor-not-allowed'
+                              }`}
+                            >
+                              <Coins className="w-3.5 h-3.5 text-amber-300" />
+                              {isDocked ? 'Claim Payout' : 'Dock to Claim'}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onAbandonContract(contract.id)}
+                              className="px-2.5 py-1.5 rounded-lg border border-slate-700/80 bg-ui-inset hover:border-rose-500/50 hover:text-rose-200 text-slate-400 font-mono text-[10px] uppercase tracking-wider inline-flex items-center gap-1 cursor-pointer transition-colors"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              Abandon
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Tab 2: Available Frontier Contracts (Expandable Accordion) */}
+      {tab === 'AVAILABLE' && (
+        <section className="space-y-2">
+          <div className="flex items-center justify-between gap-2 px-0.5">
+            <span className="text-[11px] text-slate-400 truncate">
+              {maxTier < 3
+                ? maxTier === 1
+                  ? 'Unlock T2: 1 contract or 4 Logbook entries'
+                  : 'Unlock T3: 3 contracts or 10 Logbook entries'
+                : 'All contract tiers unlocked'}
             </span>
+            <button
+              type="button"
+              disabled={!isDocked}
+              onClick={onRefreshContracts}
+              aria-label="Cycle Transmissions"
+              className={`px-2.5 py-1 rounded-lg border font-mono text-[10px] uppercase tracking-wider inline-flex items-center gap-1.5 shrink-0 transition-colors ${
+                isDocked
+                  ? 'border-sky-500/45 bg-sky-950/45 hover:bg-sky-900/60 text-sky-200 cursor-pointer'
+                  : 'border-slate-800 bg-ui-inset text-slate-500 cursor-not-allowed'
+              }`}
+            >
+              <RefreshCw className="w-3 h-3" />
+              <span>Cycle</span>
+            </button>
           </div>
-          <span className="font-mono text-[10px] text-slate-500">
-            Decoded from derelict transponders &amp; black boxes
-          </span>
-        </div>
 
-        {unresolvedLeads.length === 0 ? (
-          <div className="rounded-xl border border-slate-800/85 bg-ui-band/60 p-4 flex items-start gap-3">
-            <Sparkles className="w-4 h-4 text-purple-300/80 shrink-0 mt-0.5" />
-            <p className="text-xs text-slate-400 leading-relaxed">
-              No active distress leads logged. Recover{' '}
-              <span className="text-slate-200">Encrypted Black Boxes</span> or{' '}
-              <span className="text-slate-200">Damaged Avionics</span> from
-              Derelict Wrecks, Survey Probes, and Signal Caches to automatically
-              decode multi-hop routes to hidden anomalies, wreck fields, and
-              ultra-rich sectors.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {unresolvedLeads.map((lead) => {
-              const hops = getLeadHopsFrom(
-                lead,
-                state.currentGridX,
-                state.currentGridY,
-              );
+          <div className="space-y-2">
+            {state.offeredContracts.map((offer) => {
+              const canAccept = isDocked && !activeFull;
+              const isOpen = expandedId === offer.id;
+
               return (
                 <div
-                  key={lead.id}
-                  className="rounded-xl border border-purple-500/35 bg-ui-card/85 p-4 space-y-2.5"
+                  key={offer.id}
+                  className={`rounded-xl border overflow-hidden transition-colors ${
+                    isOpen
+                      ? `${getTierAccentBorderClass(offer.tier)} bg-ui-card/95`
+                      : 'border-slate-800/90 bg-ui-card/80 hover:border-slate-700/85'
+                  }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <span
-                      className={`px-2 py-0.5 rounded border font-mono text-[9.5px] uppercase tracking-wider ${getLeadKindBadgeClass(lead.kind)}`}
-                    >
-                      {formatSalvageLeadKindLabel(lead.kind)}
-                    </span>
-                    <span className="font-mono text-[10.5px] text-amber-300 tabular-nums">
-                      +{formatCredits(lead.bonusCredits)} arrival bonus
-                    </span>
-                  </div>
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => toggleExpanded(offer.id)}
+                    className="w-full text-left px-3.5 py-2.5 flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display text-sm font-semibold text-slate-100 truncate">
+                          {offer.title}
+                        </span>
+                        {renderRewardPill(offer)}
+                      </div>
 
-                  <div>
-                    <h4 className="font-display text-sm font-semibold text-slate-100">
-                      {lead.title}
-                    </h4>
-                    <p className="text-xs text-slate-300 mt-0.5">
-                      {lead.signalDetail}
-                    </p>
-                    <div className="font-mono text-[10px] text-slate-400 mt-1 tabular-nums">
-                      Target: {lead.targetSectorName} ({lead.targetQ},{' '}
-                      {lead.targetR}) · {hops} {hops === 1 ? 'hop' : 'hops'} ·
-                      Source: {lead.sourcePoiName}
+                      <div className="flex items-center gap-1.5 font-mono text-[10px] text-slate-400 tabular-nums">
+                        <span
+                          className={`font-semibold shrink-0 ${getTierTextClass(offer.tier)}`}
+                        >
+                          {formatShortTier(offer.tier)}
+                        </span>
+                        <span className="text-slate-600">·</span>
+                        <span className="truncate">
+                          {formatContractCategoryLabel(offer.category)}
+                        </span>
+                        <span className="text-slate-600">·</span>
+                        <span className="text-slate-500 shrink-0">
+                          Target {offer.target}
+                        </span>
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
-                    <button
-                      type="button"
-                      onClick={() => onDismissSalvageLead(lead.id)}
-                      className="px-2.5 py-1 rounded-lg border border-slate-800 bg-ui-inset hover:border-rose-500/45 hover:text-rose-200 text-slate-400 font-mono text-[10px] inline-flex items-center gap-1 cursor-pointer transition-colors"
-                    >
-                      <X className="w-3 h-3" />
-                      Dismiss
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onPlotRoute(
-                          lead.targetQ,
-                          lead.targetR,
-                          `Lead: ${lead.targetSectorName}`,
-                        )
-                      }
-                      className="px-3 py-1.5 rounded-lg border border-emerald-400/55 bg-emerald-950/50 hover:bg-emerald-900/70 text-emerald-100 font-mono text-[10.5px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-                    >
-                      <Navigation className="w-3.5 h-3.5" />
-                      Plot Route
-                    </button>
-                  </div>
+                    <ChevronDown
+                      className={`w-4 h-4 text-slate-500 shrink-0 transition-transform duration-150 ${
+                        isOpen ? 'rotate-180 text-slate-300' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {isOpen && (
+                    <div className="px-3.5 pb-3 pt-2 border-t border-slate-800/75 space-y-2.5">
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        {offer.description}
+                      </p>
+                      {offer.fieldHint && (
+                        <p className="font-mono text-[10px] text-slate-400">
+                          {offer.fieldHint}
+                        </p>
+                      )}
+                      <div className="flex items-center justify-end">
+                        <button
+                          type="button"
+                          disabled={!canAccept}
+                          onClick={() => onAcceptContract(offer.id)}
+                          className={`px-3 py-1.5 rounded-lg border font-mono text-[10.5px] uppercase tracking-wider transition-colors ${
+                            canAccept
+                              ? 'border-sky-400/60 bg-sky-950/60 hover:bg-sky-900/75 text-sky-100 cursor-pointer'
+                              : 'border-slate-800 bg-ui-inset text-slate-500 cursor-not-allowed'
+                          }`}
+                        >
+                          {!isDocked
+                            ? 'Dock to Accept'
+                            : activeFull
+                              ? `Slots Full (${state.activeContracts.length}/${maxActiveContracts})`
+                              : 'Accept Contract'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
           </div>
-        )}
-      </section>
+        </section>
+      )}
+
+      {/* Tab 3: Distress Signals & Salvage Leads */}
+      {tab === 'LEADS' && (
+        <section className="space-y-2">
+          {unresolvedLeads.length === 0 ? (
+            <div className="rounded-xl border border-slate-800/85 bg-ui-band/60 p-4 flex items-start gap-3">
+              <Sparkles className="w-4 h-4 text-purple-300/80 shrink-0 mt-0.5" />
+              <p className="text-xs text-slate-400 leading-relaxed">
+                No active distress leads logged. Recover{' '}
+                <span className="text-slate-200">Encrypted Black Boxes</span> or{' '}
+                <span className="text-slate-200">Damaged Avionics</span> from
+                Derelict Wrecks, Survey Probes, and Signal Caches to decode
+                routes to anomalies, wreck fields, and rich sectors.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {unresolvedLeads.map((lead) => {
+                const hops = getLeadHopsFrom(
+                  lead,
+                  state.currentGridX,
+                  state.currentGridY,
+                );
+                const isOpen = expandedId === lead.id;
+
+                return (
+                  <div
+                    key={lead.id}
+                    className={`rounded-xl border overflow-hidden transition-colors ${
+                      isOpen
+                        ? 'border-purple-500/45 bg-ui-card/95'
+                        : 'border-slate-800/90 bg-ui-card/80 hover:border-purple-500/35'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() => toggleExpanded(lead.id)}
+                      className="w-full text-left px-3.5 py-2.5 flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <Radio className="w-3.5 h-3.5 text-purple-300/90 shrink-0" />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-display text-sm font-semibold text-slate-100 truncate">
+                            {lead.title}
+                          </span>
+                          <span className="font-mono text-[10.5px] text-amber-300 tabular-nums shrink-0">
+                            +{formatCredits(lead.bonusCredits)}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 font-mono text-[10px] text-slate-400 tabular-nums">
+                          <span
+                            className={`font-medium shrink-0 ${getLeadKindTextClass(lead.kind)}`}
+                          >
+                            {formatSalvageLeadKindLabel(lead.kind)}
+                          </span>
+                          <span className="text-slate-600">·</span>
+                          <span className="truncate">
+                            {lead.targetSectorName}
+                          </span>
+                          <span className="text-slate-600">·</span>
+                          <span className="text-slate-500 shrink-0">
+                            {hops} {hops === 1 ? 'hop' : 'hops'}
+                          </span>
+                        </div>
+                      </div>
+                      <ChevronDown
+                        className={`w-4 h-4 text-slate-500 shrink-0 transition-transform duration-150 ${
+                          isOpen ? 'rotate-180 text-slate-300' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {isOpen && (
+                      <div className="px-3.5 pb-3 pt-2 border-t border-slate-800/75 space-y-2.5">
+                        <p className="text-xs text-slate-300 leading-relaxed">
+                          {lead.signalDetail}
+                        </p>
+                        <div className="font-mono text-[10px] text-slate-500 tabular-nums">
+                          Coords ({lead.targetQ}, {lead.targetR}) · Source:{' '}
+                          {lead.sourcePoiName}
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onDismissSalvageLead(lead.id)}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-800 bg-ui-inset hover:border-rose-500/45 hover:text-rose-200 text-slate-400 font-mono text-[10px] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                          >
+                            <X className="w-3 h-3" />
+                            Dismiss
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onPlotRoute(
+                                lead.targetQ,
+                                lead.targetR,
+                                `Lead: ${lead.targetSectorName}`,
+                              )
+                            }
+                            className="px-3 py-1.5 rounded-lg border border-emerald-400/55 bg-emerald-950/50 hover:bg-emerald-900/70 text-emerald-100 font-mono text-[10.5px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                          >
+                            <Navigation className="w-3.5 h-3.5" />
+                            Plot Route
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 };

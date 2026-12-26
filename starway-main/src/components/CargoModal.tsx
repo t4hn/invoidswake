@@ -8,6 +8,7 @@ import {
   getShipTotalUnits,
 } from '../simulation/inventory';
 import { getActiveOwnedShip, getShipSpec } from '../simulation/ships';
+import { formatTransponderShipName } from '../simulation/identity';
 import {
   formatResourceRarity,
   getResourceRarityTextClass,
@@ -90,8 +91,11 @@ export const CargoModal: React.FC<CargoModalProps> = ({
                   Cargo Hold
                 </h2>
                 <div className="font-mono text-[11px] text-slate-400 truncate tabular-nums">
-                  {activeShip.customName} · {activeSpec.modelName} ·{' '}
-                  {activeSpec.roleLabel}
+                  {formatTransponderShipName(
+                    state.playerIdentity,
+                    activeShip.customName,
+                  )}{' '}
+                  · {activeSpec.modelName} · {activeSpec.roleLabel}
                 </div>
               </div>
             </div>

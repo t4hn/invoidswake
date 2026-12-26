@@ -7,6 +7,7 @@ import {
 } from '../../simulation/engine';
 import { formatSectorKindLabel, sectorKey } from '../../simulation/worldGen';
 import { SectorBookmark, UniverseState } from '../../types/universe';
+import { EmpireEmblemBadge } from '../galaxySetup/EmpireEmblemBadge';
 import { NotableDiscovery } from './sectorChartTypes';
 
 export interface SectorBookmarksTabProps {
@@ -51,14 +52,22 @@ export const SectorBookmarksTab: React.FC<SectorBookmarksTabProps> = ({
               state.homeBase &&
               onJumpToSector(state.homeBase.q, state.homeBase.r)
             }
-            className="w-full text-left px-3.5 py-2.5 rounded-lg border border-amber-500/45 bg-amber-950/25 hover:bg-amber-950/45 transition-colors cursor-pointer"
+            className="w-full text-left px-3.5 py-2.5 rounded-lg border border-amber-500/45 bg-amber-950/25 hover:bg-amber-950/45 transition-colors cursor-pointer flex items-center gap-3"
           >
-            <div className="font-display text-xs sm:text-sm font-semibold text-amber-200 truncate">
-              {state.homeBase.stationName}
-            </div>
-            <div className="font-mono text-[10.5px] text-slate-400 mt-0.5 truncate">
-              {getOrGenerateSector(state, state.homeBase.q, state.homeBase.r)
-                .name}
+            <EmpireEmblemBadge
+              heraldry={state.playerIdentity.heraldry}
+              size="sm"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="font-display text-xs sm:text-sm font-semibold text-amber-200 truncate">
+                {state.homeBase.stationName}
+              </div>
+              <div className="font-mono text-[10.5px] text-slate-400 mt-0.5 truncate">
+                [{state.playerIdentity.shortCode}]{' '}
+                {state.playerIdentity.empireName} ·{' '}
+                {getOrGenerateSector(state, state.homeBase.q, state.homeBase.r)
+                  .name}
+              </div>
             </div>
           </button>
         </div>

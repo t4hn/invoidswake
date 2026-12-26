@@ -3,8 +3,8 @@ import {
   getDiscoveryState,
   getOrGenerateSector,
   isSectorClaimed,
-  resolveStationPrimaryColor,
 } from "../../simulation/engine";
+import { resolvePlayerPrimaryColor } from "../../simulation/identity";
 import { axialToHexPlane, SQRT3 } from "../../simulation/hexMath";
 import {
   getArchetypeAccentColor,
@@ -99,7 +99,7 @@ export function renderSectorChartCanvas({
       midY: number;
       isHome: boolean;
     }> = [];
-    const territoryPrimaryHex = resolveStationPrimaryColor(state);
+    const territoryPrimaryHex = resolvePlayerPrimaryColor(state);
     const territoryRgb = hexToRgbTriplet(territoryPrimaryHex);
 
     for (let q = startQ; q <= endQ; q++) {
@@ -631,6 +631,27 @@ export function renderSectorChartCanvas({
           ctx.lineWidth = 1;
           ctx.stroke();
         }
+      }
+
+      // Stellaris-style player empire name label centered over visible claimed cluster
+      if (hexR >= 14) {
+        const avgX =
+          claimedHexCells.reduce((s, c) => s + c.midX, 0) /
+          claimedHexCells.length;
+        const avgY =
+          claimedHexCells.reduce((s, c) => s + c.midY, 0) /
+          claimedHexCells.length;
+        const fontSize = Math.max(8, Math.min(12, hexR * 0.32));
+        const empireLabel = (
+          state.playerIdentity?.empireName ?? 'Starway Charter'
+        ).toUpperCase();
+        ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(4, 7, 15, 0.82)';
+        ctx.fillText(empireLabel, avgX + 1, avgY + drawR * 0.56 + 1);
+        ctx.fillStyle = territoryPrimaryHex;
+        ctx.fillText(empireLabel, avgX, avgY + drawR * 0.56);
       }
       ctx.restore();
     }

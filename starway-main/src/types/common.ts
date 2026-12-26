@@ -171,6 +171,14 @@ export interface SectorBookmark {
   createdAt: number;
 }
 
+export type NpcEnclaveDistance = 'CLOSE' | 'STANDARD' | 'DISTANT';
+
+export type StartingSectorTheme =
+  | 'BALANCED'
+  | 'NEBULA_EDGE'
+  | 'FRONTIER_BELT'
+  | 'QUIET_VOID';
+
 export interface GalaxyConfig {
   seed: string;
   /** Scales star system prevalence vs deep space (0.25 to 2.0, default 1.0). */
@@ -187,4 +195,10 @@ export interface GalaxyConfig {
   planetAbundance: number;
   /** Scales ship graveyards, derelict wrecks, survey probes, and signal caches (0.0 disables salvage; 2.5 is abundant, default 1.0). */
   salvageFrequency: number;
+  /** Number of procedural independent NPC enclaves generated at launch (0 to 8, default 4). */
+  npcEnclaveCount?: number;
+  /** Frontier distance band controlling NPC enclave capital placement rings (default 'STANDARD'). */
+  npcEnclaveDistance?: NpcEnclaveDistance;
+  /** Theme shaping the player's starting home system (16, 16) while keeping hazardClass 0 (default 'BALANCED'). */
+  startingSectorTheme?: StartingSectorTheme;
 }

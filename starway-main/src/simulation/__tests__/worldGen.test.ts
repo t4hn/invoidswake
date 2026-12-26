@@ -73,11 +73,79 @@ describe('worldGen', () => {
     expect(sanitized.lifeRarity).toBe(0.0);
     expect(sanitized.planetAbundance).toBe(0.4);
     expect(sanitized.salvageFrequency).toBe(2.5);
+    expect(sanitized.npcEnclaveCount).toBe(4);
+    expect(sanitized.npcEnclaveDistance).toBe('STANDARD');
+    expect(sanitized.startingSectorTheme).toBe('BALANCED');
+
+    const customPolitics = sanitizeGalaxyConfig(
+      {
+        seed: 'POLITICS-01',
+        npcEnclaveCount: 99,
+        npcEnclaveDistance: 'DISTANT',
+        startingSectorTheme: 'FRONTIER_BELT',
+      },
+      'FALLBACK-100A',
+    );
+    expect(customPolitics.npcEnclaveCount).toBe(8);
+    expect(customPolitics.npcEnclaveDistance).toBe('DISTANT');
+    expect(customPolitics.startingSectorTheme).toBe('FRONTIER_BELT');
+
+    const negativeEnclaves = sanitizeGalaxyConfig(
+      {
+        seed: 'POLITICS-02',
+        npcEnclaveCount: -3,
+        npcEnclaveDistance: 'INVALID' as never,
+        startingSectorTheme: 'INVALID' as never,
+      },
+      'FALLBACK-100A',
+    );
+    expect(negativeEnclaves.npcEnclaveCount).toBe(0);
+    expect(negativeEnclaves.npcEnclaveDistance).toBe('STANDARD');
+    expect(negativeEnclaves.startingSectorTheme).toBe('BALANCED');
 
     for (const preset of GALAXY_PRESETS) {
       const cfg = { seed: 'TEST-101A', ...preset.modifiers };
       expect(detectGalaxyPreset(cfg)?.id).toBe(preset.id);
     }
+  });
+
+  it('applies all startingSectorTheme modes safely at (16, 16) without breaking default determinism', () => {
+    const seed = 'THEME-CHECK-42';
+    const defaultCfg = createDefaultGalaxyConfig(seed);
+    const defaultSector = generateSector(seed, START_GRID_X, START_GRID_Y, defaultCfg);
+
+    const balancedSector = generateSector(seed, START_GRID_X, START_GRID_Y, {
+      ...defaultCfg,
+      startingSectorTheme: 'BALANCED',
+    });
+    expect(balancedSector).toEqual(defaultSector);
+
+    const beltSector = generateSector(seed, START_GRID_X, START_GRID_Y, {
+      ...defaultCfg,
+      startingSectorTheme: 'FRONTIER_BELT',
+    });
+    expect(beltSector.archetype).toBe('BELT_CLUSTER');
+    expect(beltSector.asteroidBelts.length).toBeGreaterThanOrEqual(2);
+    expect(beltSector.planets.length).toBeGreaterThanOrEqual(2);
+    expect(beltSector.hazardClass).toBe(0);
+
+    const nebulaSector = generateSector(seed, START_GRID_X, START_GRID_Y, {
+      ...defaultCfg,
+      startingSectorTheme: 'NEBULA_EDGE',
+    });
+    expect(nebulaSector.nebula.isNebula).toBe(true);
+    expect(nebulaSector.nebula.intensity).toBeGreaterThanOrEqual(0.62);
+    expect(nebulaSector.planets.length).toBeGreaterThanOrEqual(2);
+    expect(nebulaSector.hazardClass).toBe(0);
+
+    const voidSector = generateSector(seed, START_GRID_X, START_GRID_Y, {
+      ...defaultCfg,
+      startingSectorTheme: 'QUIET_VOID',
+    });
+    expect(voidSector.nebula.isNebula).toBe(false);
+    expect(voidSector.regionKind).toBe('GALACTIC_VOID');
+    expect(voidSector.planets.length).toBeGreaterThanOrEqual(2);
+    expect(voidSector.hazardClass).toBe(0);
   });
 
   it('respects salvageFrequency=0, nebulaCoverage=0, and exoticFrequency=0 overrides deterministically', () => {

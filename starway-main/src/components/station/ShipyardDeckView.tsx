@@ -31,6 +31,7 @@ import {
   SYSTEM_VESSEL_ORDER,
 } from '../../simulation/engine';
 import { calculateHullRepairCost } from '../../simulation/health';
+import { formatTransponderShipName } from '../../simulation/identity';
 import {
   DEFAULT_SHIP_LIVERY_ID,
   getShipLiverySpec,
@@ -490,7 +491,10 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
                 ) : (
                   <div className="flex items-center gap-2 mt-1">
                     <h3 className="font-display text-xl font-semibold text-slate-50 truncate">
-                      {activeShip.customName}
+                      {formatTransponderShipName(
+                        state.playerIdentity,
+                        activeShip.customName,
+                      )}
                     </h3>
                     <button
                       type="button"
@@ -764,7 +768,10 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <h4 className="font-display text-base font-semibold text-slate-100 truncate">
-                            {ship.customName}
+                            {formatTransponderShipName(
+                              state.playerIdentity,
+                              ship.customName,
+                            )}
                           </h4>
                           {spec.isAdminTestShip && (
                             <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 font-mono text-[9px] uppercase tracking-wider text-emerald-300">

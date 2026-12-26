@@ -86,6 +86,10 @@ import {
   isValidShipLiveryId,
 } from './liveries';
 import {
+  clonePlayerIdentity,
+  sanitizePlayerIdentity,
+} from './identity';
+import {
   createOwnedShipFromHull,
   createStarterHangarShips,
   DEFAULT_ACTIVE_SHIP_ID,
@@ -108,7 +112,7 @@ import {
   START_GRID_Y,
 } from './worldGen';
 
-export const CURRENT_SAVE_VERSION = 11;
+export const CURRENT_SAVE_VERSION = 12;
 export const SAVE_STORAGE_KEY = 'helios_drift_save_v3';
 
 const LEGACY_SAVE_STORAGE_KEY = 'helios_drift_save_v2';
@@ -918,6 +922,7 @@ export function migrateSaveData(
   const sanitizedObservatoryState = sanitizeObservatoryState(
     working.observatoryState,
   );
+  const sanitizedPlayerIdentity = sanitizePlayerIdentity(working.playerIdentity);
   const sanitizedStationColors = sanitizeStationColors(working.stationColors);
   const sanitizedCrewRoster = sanitizeCrewRoster(
     working.crewRoster,
@@ -967,6 +972,7 @@ export function migrateSaveData(
     saveVersion: CURRENT_SAVE_VERSION,
     savedAt: Math.max(0, finiteNumber(working.savedAt, Date.now())),
     galaxyConfig,
+    playerIdentity: sanitizedPlayerIdentity,
     worldTime: Math.max(0, finiteNumber(working.worldTime, 0)),
     currentGridX: restoredGridX,
     currentGridY: restoredGridY,
@@ -1146,6 +1152,9 @@ export function serializeSaveData(
     saveVersion: CURRENT_SAVE_VERSION,
     savedAt,
     galaxyConfig: { ...state.galaxyConfig },
+    playerIdentity: clonePlayerIdentity(
+      sanitizePlayerIdentity(state.playerIdentity),
+    ),
     worldTime: state.worldTime,
     currentGridX: state.currentGridX,
     currentGridY: state.currentGridY,
@@ -1527,6 +1536,7 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
 
   const state: UniverseState = {
     ...base,
+    playerIdentity: sanitizePlayerIdentity(save.playerIdentity),
     worldTime: restoredWorldTime,
     currentGridX: gx,
     currentGridY: gy,

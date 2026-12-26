@@ -76,6 +76,12 @@ import {
   getTotalInstalledUpgradeTiers,
 } from '../../simulation/upgrades';
 import {
+  formatTransponderShipName,
+  getPolityTypeSpec,
+  resolvePlayerPrimaryColor,
+} from '../../simulation/identity';
+import { EmpireEmblemBadge } from '../galaxySetup/EmpireEmblemBadge';
+import {
   DeckVisualBackdrop,
   DeckVisualSignals,
 } from './DeckVisualBackdrop';
@@ -329,7 +335,10 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
       iconBg: 'border-amber-500/40 bg-amber-950/50 text-amber-300',
       icon: Rocket,
       badges: [
-        { label: `Active: ${activeShip.customName}`, tone: 'amber' },
+        {
+          label: `Active: ${formatTransponderShipName(state.playerIdentity, activeShip.customName)}`,
+          tone: 'amber',
+        },
         {
           label: `${state.hangarShips.length} Vessel${state.hangarShips.length === 1 ? '' : 's'} Berthed`,
           tone: 'neutral',
@@ -779,17 +788,47 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Station Directory Intro Banner */}
-      <div className="rounded-xl border border-slate-800/90 bg-ui-band/75 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-amber-300/90">
-            Orbital Deck Directory · {stationLabel} · {unlockedIds.length}/
-            {orderedIds.length} Decks Online
+      {(() => {
+        const playerPrimary = resolvePlayerPrimaryColor(state);
+        const polity = getPolityTypeSpec(state.playerIdentity.polityType);
+        return (
+      <div
+        className="rounded-xl border bg-ui-band/75 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+        style={{
+          borderColor: `${playerPrimary}55`,
+          boxShadow: `inset 0 0 22px ${playerPrimary}10`,
+        }}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <EmpireEmblemBadge
+            heraldry={state.playerIdentity.heraldry}
+            size="sm"
+            label={`${state.playerIdentity.empireName} emblem`}
+          />
+          <div className="min-w-0">
+            <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber-300/90 truncate">
+              [{state.playerIdentity.shortCode}]{' '}
+              {state.playerIdentity.empireName} · {polity.label} ·{' '}
+              {unlockedIds.length}/{orderedIds.length} Decks Online
+            </div>
+            <div className="text-[11px] text-slate-300 truncate mt-0.5">
+              {stationLabel} · Cmdr. {state.playerIdentity.commanderName}{' '}
+              <span className="font-mono text-slate-400">
+                &ldquo;{state.playerIdentity.commanderCallsign}&rdquo;
+              </span>
+              {state.playerIdentity.motto ? (
+                <span className="italic text-slate-400">
+                  {' '}
+                  · &ldquo;{state.playerIdentity.motto}&rdquo;
+                </span>
+              ) : null}
+            </div>
+            {editMode && (
+              <p className="text-xs text-slate-300 mt-0.5">
+                Drag decks or use arrows to reorder your tower, and customize station trim &amp; deck colors below.
+              </p>
+            )}
           </div>
-          {editMode && (
-            <p className="text-xs text-slate-300 mt-0.5">
-              Drag decks or use arrows to reorder your tower, and customize station trim &amp; deck colors below.
-            </p>
-          )}
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
@@ -831,6 +870,8 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
           )}
         </div>
       </div>
+        );
+      })()}
 
       {/* Expandable Station Livery & Per-Deck Color Customizer (Edit Mode only) */}
       {editMode && (

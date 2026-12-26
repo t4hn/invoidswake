@@ -8,6 +8,7 @@ import type {
   SavedOptions,
 } from './common';
 import type { SalvageLead, SurveyContract } from './contracts';
+import type { PlayerIdentity } from './identity';
 import type { RefineryJob, WarehouseInventory } from './inventory';
 import type {
   FreeTraderVessel,
@@ -44,6 +45,7 @@ export interface HeliosSaveData {
   saveVersion: number;
   savedAt: number;
   galaxyConfig: GalaxyConfig;
+  playerIdentity?: PlayerIdentity;
   worldTime: number;
   currentGridX: number;
   currentGridY: number;

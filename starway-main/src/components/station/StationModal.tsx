@@ -22,10 +22,12 @@ import {
   formatCredits,
   isHomeCapitalSector,
 } from '../../simulation/engine';
+import { resolvePlayerPrimaryColor } from '../../simulation/identity';
 import {
   getStationDeckLevel,
   isStationDeckUnlocked,
 } from '../../simulation/stationDecks';
+import { EmpireEmblemBadge } from '../galaxySetup/EmpireEmblemBadge';
 import {
   DEFAULT_STATION_DECK_ORDER,
   formatStationDeckCode,
@@ -291,23 +293,32 @@ export const StationModal: React.FC<StationModalProps> = ({
                 Decks
               </button>
             ) : (
-              <div className="w-9 h-9 rounded-xl border border-amber-500/40 bg-slate-950 overflow-hidden flex items-center justify-center shrink-0">
-                <img
-                  src={homeStationIconSrc}
-                  alt=""
-                  className="w-full h-full object-cover"
+              <div className="flex items-center gap-1.5 shrink-0">
+                <div className="w-9 h-9 rounded-xl border border-amber-500/40 bg-slate-950 overflow-hidden flex items-center justify-center shrink-0">
+                  <img
+                    src={homeStationIconSrc}
+                    alt=""
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <EmpireEmblemBadge
+                  heraldry={state.playerIdentity.heraldry}
+                  size="sm"
+                  label={`${state.playerIdentity.empireName} emblem`}
                 />
               </div>
             )}
 
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber-300/90">
+                <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber-300/90 truncate">
                   {currentDeckMeta && currentDeckCode
                     ? `${stationLabel} · ${currentDeckCode}`
-                    : isFrontierOutpost
-                      ? 'Claimed Frontier Outpost'
-                      : 'Home Capital Station'}
+                    : `[${state.playerIdentity.shortCode}] ${state.playerIdentity.empireName} · ${
+                        isFrontierOutpost
+                          ? 'Claimed Frontier Outpost'
+                          : 'Home Capital Station'
+                      }`}
                 </span>
                 {currentDeckLevel > 0 && (
                   <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/40 font-mono text-[9px] uppercase tracking-wider text-sky-200">
@@ -375,23 +386,42 @@ export const StationModal: React.FC<StationModalProps> = ({
 
         {/* Scrollable Deck Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5">
-          {effectiveActiveDeck === 'HUB' && isFrontierOutpost && (
+          {effectiveActiveDeck === 'HUB' && isFrontierOutpost && (() => {
+            const playerPrimary = resolvePlayerPrimaryColor(state);
+            return (
             <div className="space-y-4">
-              <div className="rounded-2xl border border-sky-500/35 bg-sky-950/25 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-sky-300">
-                    Frontier Territory Relay · ({state.currentGridX},{' '}
-                    {state.currentGridY})
+              <div
+                className="rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                style={{
+                  borderColor: `${playerPrimary}66`,
+                  backgroundColor: `${playerPrimary}14`,
+                }}
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  <EmpireEmblemBadge
+                    heraldry={state.playerIdentity.heraldry}
+                    size="md"
+                    label={`${state.playerIdentity.empireName} emblem`}
+                  />
+                  <div className="min-w-0">
+                    <div
+                      className="font-mono text-[10px] uppercase tracking-[0.18em] truncate"
+                      style={{ color: state.playerIdentity.heraldry.accentColor }}
+                    >
+                      [{state.playerIdentity.shortCode}]{' '}
+                      {state.playerIdentity.empireName} · Frontier Relay · (
+                      {state.currentGridX}, {state.currentGridY})
+                    </div>
+                    <h3 className="font-display text-lg font-semibold text-slate-100 mt-0.5">
+                      {stationLabel}
+                    </h3>
+                    <p className="text-xs text-slate-300 mt-1 max-w-xl">
+                      Linked to your Capital subspace warehouse. Offload cargo,
+                      repair hull damage, or anchor emergency recovery here. Full
+                      Refinery, Shipyard, Observatory, and Crew decks remain at
+                      your Home Capital.
+                    </p>
                   </div>
-                  <h3 className="font-display text-lg font-semibold text-slate-100 mt-0.5">
-                    {stationLabel}
-                  </h3>
-                  <p className="text-xs text-slate-300 mt-1 max-w-xl">
-                    Linked to your Capital subspace warehouse. Offload cargo,
-                    repair hull damage, or anchor emergency recovery here. Full
-                    Refinery, Shipyard, Observatory, and Crew decks remain at
-                    your Home Capital.
-                  </p>
                 </div>
                 {state.homeBase && (
                   <button
@@ -443,7 +473,8 @@ export const StationModal: React.FC<StationModalProps> = ({
                 </button>
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {effectiveActiveDeck === 'HUB' && !isFrontierOutpost && (
             <StationHubView

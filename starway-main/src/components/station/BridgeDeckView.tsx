@@ -2,7 +2,6 @@ import React from 'react';
 import {
   CheckCircle2,
   Coins,
-  Compass,
   Navigation,
   Pin,
   Radio,
@@ -29,6 +28,12 @@ import {
   getStationModifiers,
   getUnlockedContractMaxTier,
 } from '../../simulation/engine';
+
+import {
+  getPolityTypeSpec,
+  resolvePlayerPrimaryColor,
+} from '../../simulation/identity';
+import { EmpireEmblemBadge } from '../galaxySetup/EmpireEmblemBadge';
 
 export interface BridgeFeedback {
   id: number;
@@ -128,22 +133,47 @@ export const BridgeDeckView: React.FC<BridgeDeckViewProps> = ({
     );
   };
 
+  const playerPrimary = resolvePlayerPrimaryColor(state);
+  const polity = getPolityTypeSpec(state.playerIdentity.polityType);
+
   return (
     <div className="space-y-5">
       {/* Bridge Command & Credits Wallet Banner */}
-      <div className="rounded-2xl border border-sky-500/35 bg-ui-card/90 p-4 sm:p-5 space-y-3.5">
+      <div
+        className="rounded-2xl border bg-ui-card/90 p-4 sm:p-5 space-y-3.5"
+        style={{
+          borderColor: `${playerPrimary}55`,
+          boxShadow: `inset 0 0 28px ${playerPrimary}12`,
+        }}
+      >
         <div className="flex items-start justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl border border-sky-500/40 bg-sky-950/50 text-sky-300 flex items-center justify-center shrink-0">
-              <Compass className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-sky-300">
-                Deck 01 · Command Bridge &amp; Subspace Comms
+          <div className="flex items-center gap-3 min-w-0">
+            <EmpireEmblemBadge
+              heraldry={state.playerIdentity.heraldry}
+              size="md"
+              label={`${state.playerIdentity.empireName} emblem`}
+            />
+            <div className="min-w-0">
+              <div
+                className="font-mono text-[10px] uppercase tracking-[0.16em] truncate"
+                style={{ color: state.playerIdentity.heraldry.accentColor }}
+              >
+                [{state.playerIdentity.shortCode}]{' '}
+                {state.playerIdentity.empireName} · {polity.label}
               </div>
-              <h3 className="font-display text-lg font-semibold text-slate-50">
+              <h3 className="font-display text-lg font-semibold text-slate-50 truncate">
                 {stationLabel} Operations Deck
               </h3>
+              <div className="font-mono text-[10.5px] text-slate-400 truncate">
+                Cmdr. {state.playerIdentity.commanderName} (
+                &ldquo;{state.playerIdentity.commanderCallsign}&rdquo;) · Seed{' '}
+                {state.globalSeed}
+              </div>
+              {state.playerIdentity.motto && (
+                <p className="text-[11px] italic text-slate-400 truncate mt-0.5">
+                  &ldquo;{state.playerIdentity.motto}&rdquo;
+                </p>
+              )}
             </div>
           </div>
 

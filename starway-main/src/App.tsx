@@ -53,6 +53,7 @@ import { detectGalaxyPreset, sectorKey } from './simulation/worldGen';
 import {
   GalaxyConfig,
   NavigationWaypoint,
+  PlayerIdentity,
   SavedOptions,
   UniverseState,
 } from './types/universe';
@@ -729,14 +730,20 @@ export default function App() {
     (
       config: GalaxyConfig,
       launchIntoFlight: boolean,
-      includeAdminTestCruiser = false,
+      options?: {
+        includeAdminTestCruiser?: boolean;
+        playerIdentity?: Partial<PlayerIdentity>;
+      },
     ) => {
       if (launchIntoFlight) {
         spaceAudio.playLaunch();
       } else {
         spaceAudio.playUiTick();
       }
-      const fresh = createUniverseState(config, { includeAdminTestCruiser });
+      const fresh = createUniverseState(config, {
+        includeAdminTestCruiser: Boolean(options?.includeAdminTestCruiser),
+        playerIdentity: options?.playerIdentity,
+      });
       universeRef.current = fresh;
       syncCursorsToState(fresh);
       resetTransientInput();
@@ -769,8 +776,8 @@ export default function App() {
         const preset = detectGalaxyPreset(fresh.galaxyConfig);
         showToast(
           {
-            title: `NEW GALAXY · ${fresh.globalSeed}`,
-            subtitle: `${preset ? preset.label : 'Custom Rules'} · Sector (16, 16)`,
+            title: `[${fresh.playerIdentity.shortCode}] ${fresh.playerIdentity.empireName}`,
+            subtitle: `${fresh.globalSeed} · ${preset ? preset.label : 'Custom Rules'} · Sector (16, 16)`,
             tone: 'info',
           },
           2600,
@@ -805,9 +812,15 @@ export default function App() {
   const handleLaunchNewGalaxy = useCallback(
     (
       config: GalaxyConfig,
-      options?: { includeAdminTestCruiser?: boolean },
+      options?: {
+        includeAdminTestCruiser?: boolean;
+        playerIdentity?: Partial<PlayerIdentity>;
+      },
     ) => {
-      applyGalaxyConfig(config, true, Boolean(options?.includeAdminTestCruiser));
+      applyGalaxyConfig(config, true, {
+        includeAdminTestCruiser: Boolean(options?.includeAdminTestCruiser),
+        playerIdentity: options?.playerIdentity,
+      });
     },
     [applyGalaxyConfig],
   );
@@ -958,6 +971,7 @@ export default function App() {
           currentGridY={overlaySnapshot.currentGridY}
           activeShipName={titleActiveShip.customName}
           activeShipModel={titleActiveShipSpec.modelName}
+          playerIdentity={overlaySnapshot.playerIdentity}
           muted={muted}
           onLaunch={handleLaunchGame}
           onOpenNewGalaxy={handleOpenNewGalaxyModal}

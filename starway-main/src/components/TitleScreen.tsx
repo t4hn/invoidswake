@@ -1,5 +1,8 @@
 import React, { useRef, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
+import type { PlayerIdentity } from '../types/universe';
+import { formatTransponderShipName } from '../simulation/identity';
+import { EmpireEmblemBadge } from './galaxySetup/EmpireEmblemBadge';
 
 export interface TitleScreenProps {
   hasSavedProgress: boolean;
@@ -9,6 +12,7 @@ export interface TitleScreenProps {
   currentGridY: number;
   activeShipName: string;
   activeShipModel: string;
+  playerIdentity: PlayerIdentity;
   muted: boolean;
   onLaunch: () => void;
   onOpenNewGalaxy: () => void;
@@ -24,6 +28,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   currentGridY,
   activeShipName,
   activeShipModel,
+  playerIdentity,
   muted,
   onLaunch,
   onOpenNewGalaxy,
@@ -66,9 +71,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     reader.readAsText(file);
   };
 
+  const formattedShipName = formatTransponderShipName(
+    playerIdentity,
+    activeShipName,
+  );
   const primarySubLabel = hasSavedProgress
-    ? `${activeShipName} · ${activeShipModel} · (${currentGridX}, ${currentGridY})`
-    : `${activeShipModel} · Sector (${currentGridX}, ${currentGridY})`;
+    ? `${formattedShipName} · ${activeShipModel} · (${currentGridX}, ${currentGridY})`
+    : `${formattedShipName} · Sector (${currentGridX}, ${currentGridY})`;
 
   return (
     <div
@@ -81,7 +90,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       {/* Top Telemetry & Audio Bar */}
       <header className="flex items-center justify-between gap-4 px-5 sm:px-8 pt-[max(1rem,env(safe-area-inset-top,16px))] pb-2 shrink-0">
         <div className="min-w-0 font-mono text-[11px] sm:text-xs text-slate-300/80 tracking-[0.12em] uppercase tabular-nums truncate">
-          SECTOR ({currentGridX}, {currentGridY}) · SEED {globalSeed}
+          [{playerIdentity.shortCode}] {playerIdentity.empireName} · SECTOR (
+          {currentGridX}, {currentGridY}) · SEED {globalSeed}
         </div>
         <button
           type="button"
@@ -116,10 +126,28 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             DEEP-SPACE PROCEDURAL SURVEY
           </p>
 
+          {hasSavedProgress && (
+            <div
+              className="mt-5 max-w-full inline-flex items-center gap-2 px-3 py-1.5 rounded-full border bg-ui-header/70 backdrop-blur-md"
+              style={{ borderColor: `${playerIdentity.heraldry.primaryColor}66` }}
+            >
+              <EmpireEmblemBadge
+                heraldry={playerIdentity.heraldry}
+                size="xs"
+              />
+              <span className="font-mono text-[10.5px] text-slate-200 truncate">
+                {playerIdentity.empireName} · Cmdr.{' '}
+                {playerIdentity.commanderName}
+              </span>
+            </div>
+          )}
+
           {/* Vertical Aerospace Command Stack */}
           <nav
             aria-label="Expedition commands"
-            className="w-full max-w-[324px] sm:max-w-[356px] mt-8 sm:mt-9 flex flex-col gap-3"
+            className={`w-full max-w-[324px] sm:max-w-[356px] ${
+              hasSavedProgress ? 'mt-4 sm:mt-5' : 'mt-8 sm:mt-9'
+            } flex flex-col gap-3`}
           >
             {/* 1. Primary Action: Continue / Begin Expedition */}
             <button

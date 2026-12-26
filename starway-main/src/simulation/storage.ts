@@ -445,6 +445,16 @@ function sanitizeLogbook(raw: unknown): Record<string, LogbookEntry> {
       Math.trunc(finiteNumber(val.scanCount, prospectedSites.length || 1)),
     );
 
+    const discoveredVariants = Array.isArray(val.discoveredVariants)
+      ? Array.from(
+          new Set(
+            val.discoveredVariants
+              .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+              .map((v) => v.trim().slice(0, 40)),
+          ),
+        )
+      : undefined;
+
     result[candidateId] = {
       archetypeId: candidateId,
       category: spec.category,
@@ -456,6 +466,9 @@ function sanitizeLogbook(raw: unknown): Record<string, LogbookEntry> {
       firstBodyName,
       scanCount,
       prospectedSites,
+      ...(discoveredVariants && discoveredVariants.length > 0
+        ? { discoveredVariants }
+        : {}),
     };
   }
 

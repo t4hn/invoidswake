@@ -1055,7 +1055,19 @@ export function stepHostilesSimulation(
     } else if (aiState === 'PATROL') {
       if (distToPlayer <= spec.aggroRange) {
         aiState = 'ALERT';
-        alertTimer = HOSTILE_ALERT_TELEGRAPH_SECONDS;
+        const fleetStagger =
+          h.factionId === 'FRONTIER_RAIDERS'
+            ? (i % 4) * 0.18 +
+              (h.archetypeId === 'RAIDER_DREADNOUGHT'
+                ? 0.35
+                : h.archetypeId === 'RAIDER_FRIGATE'
+                  ? 0.2
+                  : 0)
+            : 0;
+        alertTimer = HOSTILE_ALERT_TELEGRAPH_SECONDS + fleetStagger;
+        if (fleetStagger > 0) {
+          weaponCooldown = Math.max(weaponCooldown, 0.15 + fleetStagger * 0.5);
+        }
         alertCount += 1;
       }
       pulseCharge = Math.max(0, pulseCharge - dt * 1.5);
@@ -1592,6 +1604,8 @@ export function stepHostilesSimulation(
       hostileId: h.id,
       archetypeId: h.archetypeId,
       name: h.name,
+      colorVariantId: variant?.id ?? h.colorVariantId,
+      variantRarity: variant?.rarity,
       bountyCredits: killBounty,
       lootItemId,
       lootItemName,

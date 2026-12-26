@@ -126,31 +126,55 @@ export function drawHostilesLayer(
     ctx.rotate(h.angle);
 
     if (speed > 25 || isLunging) {
+      const r = spec.collisionRadius;
       const thrustNorm = Math.min(1.4, speed / Math.max(80, spec.maxSpeed));
-      const plumeLen =
-        (isLunging ? 26 : 10 + spec.collisionRadius * 0.65) * thrustNorm;
-      const grad = ctx.createLinearGradient(
-        -spec.collisionRadius * 0.7,
-        0,
-        -spec.collisionRadius * 0.7 - plumeLen,
-        0,
-      );
-      if (isFauna) {
-        grad.addColorStop(0, `${coreColor}CC`);
-        grad.addColorStop(0.45, `${accentColor}88`);
-        grad.addColorStop(1, `${accentColor}00`);
+      const baseLen = (isLunging ? 26 : 10 + r * 0.65) * thrustNorm;
+      const drawPlume = (
+        offsetX: number,
+        offsetY: number,
+        len: number,
+        halfW: number,
+        useVariantTint: boolean,
+      ) => {
+        const grad = ctx.createLinearGradient(offsetX, offsetY, offsetX - len, offsetY);
+        if (useVariantTint) {
+          grad.addColorStop(0, `${coreColor}CC`);
+          grad.addColorStop(0.45, `${accentColor}88`);
+          grad.addColorStop(1, `${accentColor}00`);
+        } else {
+          grad.addColorStop(0, 'rgba(254, 202, 202, 0.85)');
+          grad.addColorStop(0.45, 'rgba(239, 68, 68, 0.55)');
+          grad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+        }
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(offsetX, offsetY - halfW);
+        ctx.lineTo(offsetX - len, offsetY);
+        ctx.lineTo(offsetX, offsetY + halfW);
+        ctx.closePath();
+        ctx.fill();
+      };
+
+      if (!sprite && h.archetypeId === 'RAIDER_DREADNOUGHT') {
+        const engineX = -r * 0.88;
+        drawPlume(engineX, -r * 0.54, baseLen * 0.95, 6.5, true);
+        drawPlume(engineX, r * 0.54, baseLen * 0.95, 6.5, true);
+        drawPlume(-r * 0.78, 0, baseLen * 0.7, 5.2, false);
+      } else if (!sprite && h.archetypeId === 'RAIDER_FRIGATE') {
+        const engineX = -r * 0.82;
+        drawPlume(engineX, -r * 0.44, baseLen * 0.9, 5.2, true);
+        drawPlume(engineX, r * 0.44, baseLen * 0.9, 5.2, true);
+      } else if (!sprite && h.archetypeId === 'RAIDER_INTERCEPTOR') {
+        drawPlume(-r * 0.55, 0, baseLen * 1.25, 3.2, true);
       } else {
-        grad.addColorStop(0, 'rgba(254, 202, 202, 0.85)');
-        grad.addColorStop(0.45, 'rgba(239, 68, 68, 0.55)');
-        grad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+        drawPlume(
+          -r * 0.65,
+          0,
+          baseLen,
+          isLunging ? 6.5 : 4,
+          isFauna,
+        );
       }
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.moveTo(-spec.collisionRadius * 0.65, isLunging ? -6.5 : -4);
-      ctx.lineTo(-spec.collisionRadius * 0.65 - plumeLen, 0);
-      ctx.lineTo(-spec.collisionRadius * 0.65, isLunging ? 6.5 : 4);
-      ctx.closePath();
-      ctx.fill();
     }
 
     if (sprite) {

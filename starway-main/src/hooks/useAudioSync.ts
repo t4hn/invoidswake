@@ -250,18 +250,43 @@ export function useAudioSync({
       ) {
         cursors.hostileDestroyedId = destroyedHostile.id;
         spaceAudio.playHostileDestroyed();
+        const isApexKill = destroyedHostile.variantRarity === 'APEX';
+        const isRareMorphKill = destroyedHostile.variantRarity === 'RARE';
+        const isDreadnoughtKill =
+          destroyedHostile.archetypeId === 'RAIDER_DREADNOUGHT';
+        const isFrigateKill = destroyedHostile.archetypeId === 'RAIDER_FRIGATE';
+        if (isApexKill || isRareMorphKill) {
+          spaceAudio.playBioSighting();
+        } else if (isDreadnoughtKill || isFrigateKill) {
+          spaceAudio.playPhenomenonSighting();
+        }
         setCockpit(buildCockpitSnapshot(nextState));
         scheduleAutoSave(nextState);
         const lootPart = destroyedHostile.lootItemName
           ? ` · Recovered ${destroyedHostile.lootQuantity}× ${destroyedHostile.lootItemName}`
           : '';
+        const prefix = isApexKill
+          ? '★ APEX SLAIN'
+          : isDreadnoughtKill
+            ? 'CAPITAL DESTROYED'
+            : isRareMorphKill
+              ? 'RARE HUNT'
+              : isFrigateKill
+                ? 'HEAVY KILL'
+                : 'HOSTILE NEUTRALIZED';
+        const duration =
+          isApexKill || isDreadnoughtKill
+            ? 4800
+            : isRareMorphKill || isFrigateKill
+              ? 4000
+              : 3200;
         showToast(
           {
-            title: `HOSTILE NEUTRALIZED · ${destroyedHostile.name.toUpperCase()}`,
+            title: `${prefix} · ${destroyedHostile.name.toUpperCase()}`,
             subtitle: `+${formatCredits(destroyedHostile.bountyCredits)} Bounty${lootPart}`,
-            tone: 'info',
+            tone: isApexKill || isDreadnoughtKill ? 'warning' : 'info',
           },
-          3200,
+          duration,
         );
       }
 

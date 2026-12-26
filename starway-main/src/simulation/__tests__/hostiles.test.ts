@@ -683,6 +683,8 @@ describe('Phase 2: Frontier Hostiles, Territory Rules & Combat Loop', () => {
     expect(res.destroyedCount).toBe(1);
     expect(res.creditsEarned).toBe(Math.round(spec.bountyCredits * apex.bountyMultiplier));
     expect(res.lastDestroyedEvent?.name).toBe(`Spectral Rift Stalker`);
+    expect(res.lastDestroyedEvent?.colorVariantId).toBe(apex.id);
+    expect(res.lastDestroyedEvent?.variantRarity).toBe('APEX');
 
     // Verify rarity-scaled damage (APEX Spore Medusa AoE pulse = 1.85x base)
     const medusaSpec = getHostileSpec('SPORE_MEDUSA');

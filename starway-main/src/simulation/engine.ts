@@ -1836,6 +1836,7 @@ export function updateSimulation(
         gridX: currentGridX,
         gridY: currentGridY,
         deposits: [],
+        variantId: lastHostileDestroyedEvent.colorVariantId,
       });
       nextLogbook = recorded.nextLogbook;
     }

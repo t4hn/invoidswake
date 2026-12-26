@@ -26,6 +26,7 @@ import {
 import {
   getLogbookMilestoneBonuses,
   getLogbookProgressStats,
+  getLogbookVariantSpecs,
   LOGBOOK_CATALOG,
   LOGBOOK_CATEGORIES,
   SURVEY_MILESTONES,
@@ -487,6 +488,46 @@ export const LogbookModal: React.FC<LogbookModalProps> = ({
                       })}
                     </div>
                   )}
+
+                  {/* Colour Morph Checklist (SPACEBORNE_LIFE) */}
+                  {(() => {
+                    const variantSpecs = getLogbookVariantSpecs(spec.id);
+                    if (variantSpecs.length === 0) return null;
+                    const discoveredSet = new Set(entry.discoveredVariants ?? []);
+                    return (
+                      <div className="space-y-1.5 pt-0.5">
+                        <div className="font-mono text-[10px] text-slate-500 uppercase tracking-wider">
+                          Colour Morphs ({discoveredSet.size} / {variantSpecs.length})
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {variantSpecs.map((v) => {
+                            const found = discoveredSet.has(v.id);
+                            return (
+                              <span
+                                key={v.id}
+                                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border font-mono text-[10.5px] ${
+                                  found
+                                    ? 'border-slate-700/90 bg-ui-base text-slate-100'
+                                    : 'border-slate-800/70 bg-ui-base/40 text-slate-500'
+                                }`}
+                              >
+                                <span
+                                  className={`w-2 h-2 rounded-full shrink-0 ${found ? '' : 'opacity-30'}`}
+                                  style={{ backgroundColor: v.accentColor }}
+                                  aria-hidden="true"
+                                />
+                                <span>
+                                  {v.rarity === 'APEX' ? '★ ' : ''}
+                                  {found ? v.label : '???'}
+                                </span>
+                                {found && <Check className="w-3 h-3 text-emerald-400" />}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {/* Prospected Sites */}
                   {entry.prospectedSites.length > 0 && (

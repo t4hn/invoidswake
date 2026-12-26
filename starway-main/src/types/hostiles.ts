@@ -126,6 +126,8 @@ export interface HostileDestroyedEvent {
   hostileId: string;
   archetypeId: HostileArchetypeId;
   name: string;
+  colorVariantId?: string;
+  variantRarity?: FaunaVariantRarity;
   bountyCredits: number;
   lootItemId: string | null;
   lootItemName: string | null;

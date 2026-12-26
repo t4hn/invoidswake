@@ -13,6 +13,8 @@ import {
   ResourceId,
   StarData,
 } from '../types/universe';
+import { BIO_COLOR_VARIANTS } from './ecology';
+import { FAUNA_COLOR_VARIANTS } from './hostiles';
 import { getRichnessRank } from './resources';
 
 export interface LogbookArchetypeSpec {
@@ -756,6 +758,40 @@ export function getFaunaArchetypeId(
   }
 }
 
+export interface LogbookVariantDisplaySpec {
+  id: string;
+  label: string;
+  rarity: 'COMMON' | 'UNCOMMON' | 'RARE' | 'APEX';
+  accentColor: string;
+}
+
+/**
+ * Returns the ordered colour morph list for a SPACEBORNE_LIFE logbook entry,
+ * pulling directly from BIO_COLOR_VARIANTS and FAUNA_COLOR_VARIANTS.
+ */
+export function getLogbookVariantSpecs(
+  archetypeId: LogbookArchetypeId,
+): readonly LogbookVariantDisplaySpec[] {
+  switch (archetypeId) {
+    case 'BIO_VOID_LEVIATHAN':
+      return BIO_COLOR_VARIANTS.VOID_LEVIATHAN;
+    case 'BIO_CORONA_MANTA':
+      return BIO_COLOR_VARIANTS.CORONA_MANTA;
+    case 'BIO_ASTEROID_SWARMER':
+      return BIO_COLOR_VARIANTS.ASTEROID_SWARMER;
+    case 'BIO_AETHER_JELLY':
+      return BIO_COLOR_VARIANTS.AETHER_JELLY;
+    case 'BIO_RIFT_STALKER':
+      return FAUNA_COLOR_VARIANTS.RIFT_STALKER ?? [];
+    case 'BIO_CRAG_LEECH':
+      return FAUNA_COLOR_VARIANTS.CRAG_LEECH ?? [];
+    case 'BIO_SPORE_MEDUSA':
+      return FAUNA_COLOR_VARIANTS.SPORE_MEDUSA ?? [];
+    default:
+      return [];
+  }
+}
+
 const MAX_PROSPECTED_SITES_PER_ENTRY = 24;
 
 function siteRichnessScore(site: ProspectedSiteRecord): number {
@@ -782,11 +818,16 @@ export function recordLogbookDiscovery(
     gridY: number;
     deposits: ResourceDeposit[];
     timestamp?: number;
+    variantId?: string;
   },
 ): { nextLogbook: Record<string, LogbookEntry>; isNewArchetype: boolean } {
   const spec = getLogbookSpec(params.archetypeId);
   const now = params.timestamp ?? Date.now();
   const existing = logbook[params.archetypeId];
+  const incomingVariant =
+    params.variantId && params.variantId.trim().length > 0
+      ? params.variantId.trim()
+      : null;
 
   const newSite: ProspectedSiteRecord = {
     bodyId: params.bodyId,
@@ -811,6 +852,7 @@ export function recordLogbookDiscovery(
       firstBodyName: params.bodyName,
       scanCount: 1,
       prospectedSites: [newSite],
+      ...(incomingVariant ? { discoveredVariants: [incomingVariant] } : {}),
     };
     return {
       nextLogbook: { ...logbook, [params.archetypeId]: entry },
@@ -835,10 +877,17 @@ export function recordLogbookDiscovery(
     return b.scannedAt - a.scannedAt;
   });
 
+  const prevVariants = existing.discoveredVariants ?? [];
+  const nextVariants =
+    incomingVariant && !prevVariants.includes(incomingVariant)
+      ? [...prevVariants, incomingVariant]
+      : prevVariants;
+
   const updated: LogbookEntry = {
     ...existing,
     scanCount: alreadyHasSite ? existing.scanCount : existing.scanCount + 1,
     prospectedSites: nextSites.slice(0, MAX_PROSPECTED_SITES_PER_ENTRY),
+    ...(nextVariants.length > 0 ? { discoveredVariants: nextVariants } : {}),
   };
 
   return {

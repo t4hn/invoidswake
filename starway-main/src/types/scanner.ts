@@ -80,6 +80,8 @@ export interface LogbookEntry {
   scanCount: number;
   /** Prospected sites for locating rich deposits later (capped compactly). */
   prospectedSites: ProspectedSiteRecord[];
+  /** Colour variant IDs discovered for SPACEBORNE_LIFE species. */
+  discoveredVariants?: string[];
 }
 
 export interface ScannerPulseWave {

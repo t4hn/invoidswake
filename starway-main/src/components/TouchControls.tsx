@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Compass, Cpu, Crosshair, Gauge, LayoutGrid, Radar } from 'lucide-react';
 import { InRangeScanSummary } from '../simulation/scanner';
+import { CruiseCapReason } from '../types/universe';
 import { JoystickSide } from './AppDrawer';
 
 export interface TouchControlsProps {
@@ -9,6 +10,7 @@ export interface TouchControlsProps {
   isDocked: boolean;
   cruiseActive: boolean;
   cruiseToggled: boolean;
+  cruiseCapReason?: CruiseCapReason;
   passiveMiningEnabled: boolean;
   speed: number;
   miningBeamActive: boolean;
@@ -62,6 +64,7 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
   isDocked,
   cruiseActive,
   cruiseToggled,
+  cruiseCapReason = 'NONE',
   passiveMiningEnabled,
   speed,
   miningBeamActive,
@@ -661,44 +664,67 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
             DRONES {passiveMiningEnabled ? 'ON' : 'OFF'}
           </span>
         </button>
-        <button
-          type="button"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={onToggleCruise}
-          aria-pressed={cruiseActive}
-          aria-label={
-            cruiseActive ? 'Disengage cruise mode' : 'Engage cruise mode'
-          }
-          className={`min-h-[44px] px-3 sm:px-3.5 py-1.5 rounded-full border backdrop-blur-md transition-all duration-150 active:scale-[0.96] flex items-center gap-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 cursor-pointer ${
-            cruiseActive
-              ? 'border-sky-400/90 bg-ui-accent-bg/90 text-sky-50 shadow-[0_0_20px_rgba(56,189,248,0.22)]'
-              : 'border-slate-700/85 bg-ui-header/84 hover:bg-ui-control/92 text-slate-200'
-          }`}
-        >
-          <Gauge
-            className={`w-4 h-4 shrink-0 ${
-              cruiseActive ? 'text-sky-300' : 'text-slate-400'
-            }`}
-          />
-          <div className="flex flex-col sm:flex-row sm:items-center sm:gap-1.5 text-left leading-tight font-mono tabular-nums whitespace-nowrap">
-            <span className="text-[10.5px] sm:text-[11px] font-medium tracking-wide">
-              CRUISE {cruiseActive ? (cruiseToggled ? 'ON' : 'BOOST') : 'OFF'}
-            </span>
-            <span
-              aria-hidden="true"
-              className="hidden sm:inline text-slate-500 text-[11px]"
-            >
-              ·
-            </span>
-            <span
-              className={`text-[10px] sm:text-[11px] ${
-                cruiseActive ? 'text-sky-200' : 'text-slate-400'
+        {(() => {
+          const isSafeCapped = cruiseActive && cruiseCapReason !== 'NONE';
+          const capLabel =
+            cruiseCapReason === 'STAR_PROXIMITY'
+              ? 'STAR'
+              : cruiseCapReason === 'ASTEROID_BELT'
+                ? 'BELT'
+                : 'HULL';
+          return (
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={onToggleCruise}
+              aria-pressed={cruiseActive}
+              aria-label={
+                cruiseActive ? 'Disengage cruise mode' : 'Engage cruise mode'
+              }
+              className={`min-h-[44px] px-3 sm:px-3.5 py-1.5 rounded-full border backdrop-blur-md transition-all duration-150 active:scale-[0.96] flex items-center gap-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 cursor-pointer ${
+                isSafeCapped
+                  ? 'border-amber-400/85 bg-amber-950/75 text-amber-50 shadow-[0_0_18px_rgba(251,191,36,0.2)]'
+                  : cruiseActive
+                    ? 'border-sky-400/90 bg-ui-accent-bg/90 text-sky-50 shadow-[0_0_20px_rgba(56,189,248,0.22)]'
+                    : 'border-slate-700/85 bg-ui-header/84 hover:bg-ui-control/92 text-slate-200'
               }`}
             >
-              {Math.round(speed)} u/s
-            </span>
-          </div>
-        </button>
+              <Gauge
+                className={`w-4 h-4 shrink-0 ${
+                  isSafeCapped
+                    ? 'text-amber-300'
+                    : cruiseActive
+                      ? 'text-sky-300'
+                      : 'text-slate-400'
+                }`}
+              />
+              <div className="flex flex-col sm:flex-row sm:items-center sm:gap-1.5 text-left leading-tight font-mono tabular-nums whitespace-nowrap">
+                <span className="text-[10.5px] sm:text-[11px] font-medium tracking-wide">
+                  {isSafeCapped
+                    ? `SAFE · ${capLabel}`
+                    : `CRUISE ${cruiseActive ? (cruiseToggled ? 'ON' : 'BOOST') : 'OFF'}`}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="hidden sm:inline text-slate-500 text-[11px]"
+                >
+                  ·
+                </span>
+                <span
+                  className={`text-[10px] sm:text-[11px] ${
+                    isSafeCapped
+                      ? 'text-amber-200'
+                      : cruiseActive
+                        ? 'text-sky-200'
+                        : 'text-slate-400'
+                  }`}
+                >
+                  {Math.round(speed)} u/s
+                </span>
+              </div>
+            </button>
+          );
+        })()}
       </div>
 
       {/* Subtle idle joystick anchor cue on whichever side is active */}

@@ -14,6 +14,7 @@ import {
   getEffectiveShipSpec,
 } from '../simulation/ships';
 import {
+  CruiseCapReason,
   MiningExtractionStatus,
   SalvageHazardKind,
   ScoopMode,
@@ -57,6 +58,7 @@ export type GameScreen = 'TITLE_MENU' | 'TRANSITIONING' | 'PLAYING';
 export interface CockpitSnapshot {
   cruiseActive: boolean;
   cruiseToggled: boolean;
+  cruiseCapReason: CruiseCapReason;
   speed: number;
   miningBeamActive: boolean;
   miningExtractionStatus: MiningExtractionStatus;
@@ -127,6 +129,7 @@ export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
   return {
     cruiseActive: state.ship.cruiseActive,
     cruiseToggled: state.ship.cruiseToggled,
+    cruiseCapReason: state.ship.cruiseCapReason ?? 'NONE',
     speed: Math.round(state.ship.speed),
     miningBeamActive: state.ship.miningBeam.active,
     miningExtractionStatus: state.ship.miningBeam.extractionStatus,
@@ -347,6 +350,7 @@ export function reconcileCockpitSnapshot(
   if (
     prev.cruiseActive === next.cruiseActive &&
     prev.cruiseToggled === next.cruiseToggled &&
+    prev.cruiseCapReason === next.cruiseCapReason &&
     prev.speed === next.speed &&
     prev.miningBeamActive === next.miningBeamActive &&
     prev.miningExtractionStatus === next.miningExtractionStatus &&

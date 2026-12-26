@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
   boardHangarShip,
+  computeCruiseSafeModeCap,
   createUniverseState,
   getCurrentSector,
   getDiscoveryState,
   undockShip,
   updateSimulation,
 } from '../engine';
-import { getOutpostPosition, getSectorOutpost } from '../orbitalMath';
-import { createOwnedShipFromHull, getActiveOwnedShip } from '../ships';
+import { getOutpostPosition, getSectorOutpost, getStarPosition } from '../orbitalMath';
+import {
+  createOwnedShipFromHull,
+  getActiveOwnedShip,
+  getShipSpec,
+} from '../ships';
 import type { SimulationInput } from '../../types/universe';
 
 const IDLE_INPUT: SimulationInput = {
@@ -130,5 +135,106 @@ describe('Core Flight, Docking & Hex Warp Simulation Engine', () => {
     state = undockShip(state);
     expect(state.ship.isDocked).toBe(false);
     expect(state.ship.dockingCooldown).toBeGreaterThan(0);
+  });
+
+  it('caps Cruise speed in Safe-Mode near stars, inside asteroid belts, and at low integrity, mitigated by upgrades and hull tier', () => {
+    const state = createUniverseState('ENGINE-SAFE-CRUISE-01');
+    const sector = getCurrentSector(state);
+    const starterSpec = getShipSpec('HELIOS_SURVEYOR');
+    const viperSpec = getShipSpec('VIPER_INTERCEPTOR');
+
+    // Starter hulls have modest base cruise speeds below Tier II/III jumps
+    expect(starterSpec.cruiseMaxSpeed).toBe(1280);
+    expect(getShipSpec('VANGUARD_DART').cruiseMaxSpeed).toBe(1180);
+    expect(getShipSpec('ATLAS_FREIGHTER').cruiseMaxSpeed).toBe(1080);
+    expect(getShipSpec('CERES_PROSPECTOR').cruiseMaxSpeed).toBe(1380);
+    expect(viperSpec.cruiseMaxSpeed).toBeGreaterThan(starterSpec.cruiseMaxSpeed * 1.5);
+
+    // Open space & healthy hull -> unrestricted (safely outside all asteroid belts & stars)
+    const maxBeltOuter = sector.asteroidBelts.reduce(
+      (max, b) => Math.max(max, b.outerRadius),
+      4000,
+    );
+    const openY = maxBeltOuter + 250;
+    const openCap = computeCruiseSafeModeCap({
+      x: 0,
+      y: openY,
+      worldTime: state.worldTime,
+      sector,
+      spec: starterSpec,
+      hull: starterSpec.maxHull,
+      maxHull: starterSpec.maxHull,
+      shield: starterSpec.maxShield,
+      maxShield: starterSpec.maxShield,
+    });
+    expect(openCap.multiplier).toBe(1);
+    expect(openCap.reason).toBe('NONE');
+
+    // Star proximity -> capped with STAR_PROXIMITY
+    const star = sector.stars[0];
+    const sPos = getStarPosition(star, state.worldTime);
+    const starCap = computeCruiseSafeModeCap({
+      x: sPos.x + star.radius * 1.8,
+      y: sPos.y,
+      worldTime: state.worldTime,
+      sector,
+      spec: starterSpec,
+      hull: starterSpec.maxHull,
+      maxHull: starterSpec.maxHull,
+      shield: starterSpec.maxShield,
+      maxShield: starterSpec.maxShield,
+    });
+    expect(starCap.reason).toBe('STAR_PROXIMITY');
+    expect(starCap.multiplier).toBeLessThan(0.85);
+
+    // Higher-tier hull + upgraded sensors/thrusters soften the star proximity cap
+    const upgradedStarCap = computeCruiseSafeModeCap({
+      x: sPos.x + star.radius * 1.8,
+      y: sPos.y,
+      worldTime: state.worldTime,
+      sector,
+      spec: viperSpec,
+      hull: viperSpec.maxHull,
+      maxHull: viperSpec.maxHull,
+      shield: viperSpec.maxShield,
+      maxShield: viperSpec.maxShield,
+      sensorUpgradeTier: 3,
+      thrusterUpgradeTier: 3,
+    });
+    expect(upgradedStarCap.multiplier).toBeGreaterThan(starCap.multiplier);
+
+    // Asteroid belt safe-passage cap
+    const belt = sector.asteroidBelts[0];
+    if (belt) {
+      const midR = (belt.innerRadius + belt.outerRadius) * 0.5;
+      const beltCap = computeCruiseSafeModeCap({
+        x: midR,
+        y: 0,
+        worldTime: state.worldTime,
+        sector,
+        spec: starterSpec,
+        hull: starterSpec.maxHull,
+        maxHull: starterSpec.maxHull,
+        shield: starterSpec.maxShield,
+        maxShield: starterSpec.maxShield,
+      });
+      expect(beltCap.reason).toBe('ASTEROID_BELT');
+      expect(beltCap.multiplier).toBeLessThan(0.8);
+    }
+
+    // Critical integrity -> capped with LOW_INTEGRITY
+    const damagedCap = computeCruiseSafeModeCap({
+      x: 0,
+      y: openY,
+      worldTime: state.worldTime,
+      sector,
+      spec: starterSpec,
+      hull: starterSpec.maxHull * 0.2,
+      maxHull: starterSpec.maxHull,
+      shield: 0,
+      maxShield: starterSpec.maxShield,
+    });
+    expect(damagedCap.reason).toBe('LOW_INTEGRITY');
+    expect(damagedCap.multiplier).toBeLessThan(0.8);
   });
 });

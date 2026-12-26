@@ -1023,6 +1023,7 @@ export default function App() {
             isDocked={cockpit.isDocked}
             cruiseActive={cockpit.cruiseActive}
             cruiseToggled={cockpit.cruiseToggled}
+            cruiseCapReason={cockpit.cruiseCapReason}
             passiveMiningEnabled={cockpit.passiveMiningEnabled}
             speed={cockpit.speed}
             miningBeamActive={cockpit.miningBeamActive}

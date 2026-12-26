@@ -305,6 +305,12 @@ export interface OwnedShip {
   liveryId?: ShipLiveryId;
 }
 
+export type CruiseCapReason =
+  | 'NONE'
+  | 'STAR_PROXIMITY'
+  | 'ASTEROID_BELT'
+  | 'LOW_INTEGRITY';
+
 export interface ShipState {
   x: number;
   y: number;
@@ -320,6 +326,10 @@ export interface ShipState {
   cruiseToggled: boolean;
   /** Current scalar speed in world units per second. */
   speed: number;
+  /** Active Safe-Mode cruise speed cap multiplier [0.5..1] (1 when unrestricted). */
+  cruiseCapMultiplier?: number;
+  /** Reason the Safe-Mode proximity limiter is throttling cruise speed. */
+  cruiseCapReason?: CruiseCapReason;
   /** Signed angular turning rate in rad/s (+clockwise, -counterclockwise) for RCS puffs. */
   angularVelocity?: number;
   /** Normalized [0..1] retro-braking / hard-deceleration intensity for bow RCS puffs. */

@@ -1,6 +1,7 @@
 import {
   AsteroidNodeRuntimeState,
   BioSightingEvent,
+  CruiseCapReason,
   DockingEvent,
   ExhaustParticle,
   GalaxyConfig,
@@ -15,6 +16,7 @@ import {
   PlayerIdentity,
   SectorData,
   ShipDamageCause,
+  ShipSpec,
   SimulationInput,
   UniverseState,
   WarpEvent,
@@ -52,6 +54,7 @@ import {
 import {
   createStarterHangarShips,
   DEFAULT_ACTIVE_SHIP_ID,
+  getActiveOwnedShip,
   getActiveShipSpec,
   getShipExtractionSpeedMultiplier,
   getShipMiningBeamRange,
@@ -625,6 +628,8 @@ export function createUniverseState(
       cruiseActive: false,
       cruiseToggled: false,
       speed: 0,
+      cruiseCapMultiplier: 1,
+      cruiseCapReason: 'NONE',
       gravityPullIntensity: 0,
       beamSweepGlow: 0,
       thermalHeat: 0,
@@ -835,6 +840,111 @@ export function advanceWorldTimeOnly(
   return tickScannerRuntime(nextWorldOnly, dt);
 }
 
+export interface CruiseSafeModeCapResult {
+  multiplier: number;
+  reason: CruiseCapReason;
+}
+
+/**
+ * Diegetic Safe-Mode proximity limiter for Cruise drive:
+ * automatically throttles Cruise speed near stars/singularities, inside dense
+ * asteroid belts, or when structural hull/shield reserves run critically low.
+ * Higher hazard-rated hulls and upgraded sensors/thrusters soften the cap.
+ */
+export function computeCruiseSafeModeCap(params: {
+  x: number;
+  y: number;
+  worldTime: number;
+  sector: SectorData;
+  spec: ShipSpec;
+  hull: number;
+  maxHull: number;
+  shield: number;
+  maxShield: number;
+  sensorUpgradeTier?: number;
+  thrusterUpgradeTier?: number;
+}): CruiseSafeModeCapResult {
+  const {
+    x,
+    y,
+    worldTime,
+    sector,
+    spec,
+    hull,
+    maxHull,
+    shield,
+    maxShield,
+    sensorUpgradeTier = 0,
+    thrusterUpgradeTier = 0,
+  } = params;
+
+  const mitigation = Math.max(
+    0,
+    Math.min(
+      0.5,
+      (spec.hazardRating - 1) * 0.18 +
+        (sensorUpgradeTier + thrusterUpgradeTier) * 0.05,
+    ),
+  );
+  const floorMult = Math.min(
+    1,
+    (spec.maneuverMaxSpeed * 1.15) / Math.max(1, spec.cruiseMaxSpeed),
+  );
+
+  let multiplier = 1;
+  let reason: CruiseCapReason = 'NONE';
+
+  const applyCap = (candidate: number, candidateReason: CruiseCapReason) => {
+    const clamped = Math.max(floorMult, Math.min(1, candidate));
+    if (clamped < multiplier - 0.001) {
+      multiplier = clamped;
+      reason = candidateReason;
+    }
+  };
+
+  // 1. Star & singularity proximity limiter
+  for (const star of sector.stars) {
+    const sPos = getStarPosition(star, worldTime);
+    const dist = Math.hypot(x - sPos.x, y - sPos.y);
+    const isExotic =
+      star.objectKind === 'BLACK_HOLE' || star.objectKind === 'NEUTRON_STAR';
+    const outerRadius = star.radius * (isExotic ? 4.0 : 3.0);
+    const innerRadius = star.radius * (isExotic ? 1.6 : 1.4);
+    if (dist < outerRadius) {
+      const prox = Math.max(
+        0,
+        Math.min(1, 1 - (dist - innerRadius) / Math.max(1, outerRadius - innerRadius)),
+      );
+      if (prox > 0.05) {
+        applyCap(1 - prox * 0.42 * (1 - mitigation), 'STAR_PROXIMITY');
+      }
+    }
+  }
+
+  // 2. Dense asteroid belt safe-passage throttle
+  if (sector.asteroidBelts.length > 0) {
+    const rFromOrigin = Math.hypot(x, y);
+    for (const belt of sector.asteroidBelts) {
+      if (
+        rFromOrigin >= belt.innerRadius - 60 &&
+        rFromOrigin <= belt.outerRadius + 60
+      ) {
+        applyCap(1 - 0.34 * (1 - mitigation), 'ASTEROID_BELT');
+        break;
+      }
+    }
+  }
+
+  // 3. Structural damage / emergency integrity limiter
+  const hullRatio = maxHull > 0 ? hull / maxHull : 1;
+  const shieldRatio = maxShield > 0 ? shield / maxShield : 1;
+  if (hullRatio < 0.25 || (hullRatio < 0.4 && shieldRatio < 0.25)) {
+    applyCap(1 - 0.35 * (1 - mitigation * 0.5), 'LOW_INTEGRITY');
+  }
+
+  return { multiplier, reason };
+}
+
 /**
  * Pure simulation update step.
  * Advances worldTime continuously; calculates all orbital positions deterministically
@@ -1041,8 +1151,28 @@ export function updateSimulation(
       }
     }
 
+    const activeOwnedForCap = getActiveOwnedShip(
+      state.hangarShips,
+      state.activeShipId,
+    );
+    const cruiseSafeCap = computeCruiseSafeModeCap({
+      x,
+      y,
+      worldTime,
+      sector: activeSector,
+      spec: activeSpec,
+      hull: state.ship.hull,
+      maxHull: state.ship.maxHull,
+      shield: state.ship.shield,
+      maxShield: state.ship.maxShield,
+      sensorUpgradeTier: activeOwnedForCap.upgrades?.SENSOR_ARRAY ?? 0,
+      thrusterUpgradeTier: activeOwnedForCap.upgrades?.THRUSTER_DRIVE ?? 0,
+    });
+    const effectiveCruiseMaxSpeed = Math.round(
+      activeSpec.cruiseMaxSpeed * cruiseSafeCap.multiplier,
+    );
     const targetMaxSpeed = cruiseActive
-      ? activeSpec.cruiseMaxSpeed
+      ? effectiveCruiseMaxSpeed
       : activeSpec.maneuverMaxSpeed;
     const accelRate = cruiseActive
       ? activeSpec.cruiseAccel
@@ -1935,6 +2065,28 @@ export function updateSimulation(
       cruiseActive,
       cruiseToggled,
       speed,
+      ...(isDocked
+        ? { cruiseCapMultiplier: 1, cruiseCapReason: 'NONE' as CruiseCapReason }
+        : (() => {
+            const owned = getActiveOwnedShip(hangarShips, state.activeShipId);
+            const cap = computeCruiseSafeModeCap({
+              x,
+              y,
+              worldTime,
+              sector: activeSector,
+              spec: activeSpec,
+              hull,
+              maxHull,
+              shield,
+              maxShield,
+              sensorUpgradeTier: owned.upgrades?.SENSOR_ARRAY ?? 0,
+              thrusterUpgradeTier: owned.upgrades?.THRUSTER_DRIVE ?? 0,
+            });
+            return {
+              cruiseCapMultiplier: cap.multiplier,
+              cruiseCapReason: cap.reason,
+            };
+          })()),
       angularVelocity,
       brakingIntensity,
       gravityPullIntensity,

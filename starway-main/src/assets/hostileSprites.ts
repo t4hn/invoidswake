@@ -14,7 +14,7 @@ export interface ProcessedHostileSprite {
 }
 
 export const HOSTILE_SPRITE_SOURCES: Readonly<
-  Record<HostileArchetypeId, string>
+  Partial<Record<HostileArchetypeId, string>>
 > = {
   SENTINEL_DRONE: sentinelDroneSrc,
   RAIDER_SCOUT: raiderScoutSrc,
@@ -167,6 +167,9 @@ export function preloadHostileSprite(
       return Promise.resolve(null);
     }
     const src = HOSTILE_SPRITE_SOURCES[archetypeId];
+    if (!src) {
+      return Promise.resolve(null);
+    }
     promise = new Promise<ProcessedHostileSprite | null>((resolve) => {
       const img = new Image();
       img.decoding = 'async';

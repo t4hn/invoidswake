@@ -76,6 +76,32 @@ export const HOSTILE_ARCHETYPE_CATALOG: Readonly<
     coreColor: '#FEE2E2',
     drawWidth: 28,
   },
+  RAIDER_INTERCEPTOR: {
+    id: 'RAIDER_INTERCEPTOR',
+    factionId: 'FRONTIER_RAIDERS',
+    name: 'Frontier Raider Interceptor',
+    shortLabel: 'Interceptor',
+    behaviorKind: 'ORBIT_SHOOT',
+    maxHull: 55,
+    maxShield: 35,
+    shieldRegenRate: 6,
+    shieldRegenDelay: 4.2,
+    maxSpeed: 365,
+    turnSpeed: 7.4,
+    collisionRadius: 13,
+    aggroRange: 940,
+    disengageRange: 1800,
+    preferredCombatRange: 290,
+    weaponDamage: 6,
+    weaponFireRate: 2.55,
+    weaponSpeed: 1140,
+    weaponRange: 760,
+    salvoBarrels: 1,
+    bountyCredits: 90,
+    accentColor: '#FB7185',
+    coreColor: '#FFF1F2',
+    drawWidth: 26,
+  },
   RAIDER_SCOUT: {
     id: 'RAIDER_SCOUT',
     factionId: 'FRONTIER_RAIDERS',
@@ -127,6 +153,58 @@ export const HOSTILE_ARCHETYPE_CATALOG: Readonly<
     accentColor: '#DC2626',
     coreColor: '#FECACA',
     drawWidth: 44,
+  },
+  RAIDER_FRIGATE: {
+    id: 'RAIDER_FRIGATE',
+    factionId: 'FRONTIER_RAIDERS',
+    name: 'Frontier Raider Frigate',
+    shortLabel: 'Raider Frigate',
+    behaviorKind: 'ORBIT_SHOOT',
+    maxHull: 360,
+    maxShield: 240,
+    shieldRegenRate: 15,
+    shieldRegenDelay: 5.2,
+    maxSpeed: 135,
+    turnSpeed: 2.1,
+    collisionRadius: 31,
+    aggroRange: 1140,
+    disengageRange: 2200,
+    preferredCombatRange: 480,
+    weaponDamage: 14,
+    weaponFireRate: 0.95,
+    weaponSpeed: 810,
+    weaponRange: 960,
+    salvoBarrels: 3,
+    bountyCredits: 420,
+    accentColor: '#EA580C',
+    coreColor: '#FFEDD5',
+    drawWidth: 62,
+  },
+  RAIDER_DREADNOUGHT: {
+    id: 'RAIDER_DREADNOUGHT',
+    factionId: 'FRONTIER_RAIDERS',
+    name: 'Frontier Raider Dreadnought',
+    shortLabel: 'Dreadnought',
+    behaviorKind: 'ORBIT_SHOOT',
+    maxHull: 620,
+    maxShield: 420,
+    shieldRegenRate: 20,
+    shieldRegenDelay: 5.6,
+    maxSpeed: 95,
+    turnSpeed: 1.35,
+    collisionRadius: 42,
+    aggroRange: 1240,
+    disengageRange: 2350,
+    preferredCombatRange: 520,
+    weaponDamage: 18,
+    weaponFireRate: 0.78,
+    weaponSpeed: 760,
+    weaponRange: 1020,
+    salvoBarrels: 4,
+    bountyCredits: 780,
+    accentColor: '#B91C1C',
+    coreColor: '#FEF08A',
+    drawWidth: 84,
   },
   RIFT_STALKER: {
     id: 'RIFT_STALKER',
@@ -615,39 +693,66 @@ export function createSectorHostiles(
         anchorY = Math.sin(theta) * r;
       }
 
-      const includeCorvette =
-        (dist >= 4 || sector.hazardClass >= 2) && raiderRng.chance(0.35);
-      const wingmanCount = includeCorvette
-        ? 1
-        : raiderRng.chance(0.45)
-          ? 2
-          : 1;
       const baseAngle = raiderRng.range(0, Math.PI * 2);
       const orbitDir: 1 | -1 = raiderRng.chance(0.5) ? 1 : -1;
 
-      if (includeCorvette) {
-        hostiles.push(
-          buildHostileInstance(
-            `raider-corvette-${sector.key}-0`,
-            'RAIDER_CORVETTE',
-            anchorX,
-            anchorY,
-            210,
-            baseAngle,
-            orbitDir,
-          ),
-        );
+      let fleet: HostileArchetypeId[];
+      if (
+        (dist >= 5 || sector.hazardClass >= 3) &&
+        raiderRng.chance(0.22)
+      ) {
+        // Rare Dreadnought Fleet flagship + escorts
+        fleet = [
+          'RAIDER_DREADNOUGHT',
+          'RAIDER_CORVETTE',
+          'RAIDER_SCOUT',
+          'RAIDER_INTERCEPTOR',
+        ];
+      } else if (
+        (dist >= 4 || sector.hazardClass >= 2) &&
+        raiderRng.chance(0.38)
+      ) {
+        // Heavy Blockade tank frigate + escorts
+        fleet = [
+          'RAIDER_FRIGATE',
+          'RAIDER_CORVETTE',
+          'RAIDER_INTERCEPTOR',
+          ...(raiderRng.chance(0.5) ? (['RAIDER_INTERCEPTOR'] as const) : []),
+        ];
+      } else if (
+        (dist >= 3 || sector.hazardClass >= 2) &&
+        raiderRng.chance(0.55)
+      ) {
+        // Raiding Pack corvette + wingmen
+        fleet = [
+          'RAIDER_CORVETTE',
+          raiderRng.chance(0.5) ? 'RAIDER_SCOUT' : 'RAIDER_INTERCEPTOR',
+          'RAIDER_INTERCEPTOR',
+        ];
+      } else {
+        // Light Scout Wing
+        fleet = raiderRng.chance(0.5)
+          ? ['RAIDER_SCOUT', 'RAIDER_INTERCEPTOR', 'RAIDER_INTERCEPTOR']
+          : ['RAIDER_SCOUT', 'RAIDER_SCOUT'];
       }
 
-      for (let s = 0; s < wingmanCount; s++) {
-        const a = baseAngle + Math.PI * 0.75 + s * 1.1;
+      for (let f = 0; f < fleet.length; f++) {
+        const arch = fleet[f];
+        const isCapital =
+          arch === 'RAIDER_DREADNOUGHT' || arch === 'RAIDER_FRIGATE';
+        const orbitR = isCapital
+          ? 165
+          : arch === 'RAIDER_CORVETTE'
+            ? 235
+            : 280 + f * 35;
+        const a = baseAngle + (f * Math.PI * 2) / Math.max(1, fleet.length);
         hostiles.push(
           buildHostileInstance(
-            `raider-scout-${sector.key}-${s}`,
-            'RAIDER_SCOUT',
+            `raider-${arch.toLowerCase()}-${sector.key}-${f}`,
+            arch,
             anchorX,
             anchorY,
-            260 + s * 45,
+            orbitR,
             a,
             orbitDir,
           ),
@@ -1113,17 +1218,30 @@ export function stepHostilesSimulation(
       ) {
         const barrels = spec.salvoBarrels;
         const maxAge = spec.weaponRange / Math.max(100, spec.weaponSpeed);
-        const isScatter = barrels >= 3;
+        const isScatter = h.factionId === 'VOID_FAUNA' && barrels >= 3;
+        const isHeavyTank =
+          h.archetypeId === 'RAIDER_FRIGATE' ||
+          h.archetypeId === 'RAIDER_DREADNOUGHT';
 
         for (let b = 0; b < barrels; b++) {
           const spreadOffset = isScatter
             ? (b - (barrels - 1) * 0.5) * 0.22
-            : 0;
+            : isHeavyTank
+              ? (b - (barrels - 1) * 0.5) * 0.06
+              : 0;
           const fireAngle = h.angle + spreadOffset;
           const cosF = Math.cos(fireAngle);
           const sinF = Math.sin(fireAngle);
           const lateral =
-            barrels === 2 ? (b === 0 ? -9.5 : 9.5) : 0;
+            barrels === 1
+              ? 0
+              : barrels === 2
+                ? b === 0
+                  ? -9.5
+                  : 9.5
+                : isHeavyTank
+                  ? (b - (barrels - 1) * 0.5) * 14
+                  : 0;
           const wx = h.x + cosF * (spec.collisionRadius + 4) - sinF * lateral;
           const wy = h.y + sinF * (spec.collisionRadius + 4) + cosF * lateral;
           eventId += 1;
@@ -1131,7 +1249,7 @@ export function stepHostilesSimulation(
             id: eventId,
             owner: 'HOSTILE',
             weaponKind:
-              h.archetypeId === 'RAIDER_CORVETTE'
+              isHeavyTank || h.archetypeId === 'RAIDER_CORVETTE'
                 ? 'TWIN_AUTOCANNON'
                 : 'PULSE_LASER',
             x: wx,
@@ -1147,17 +1265,29 @@ export function stepHostilesSimulation(
             accentColor,
             coreColor,
             boltLength:
-              h.archetypeId === 'RAIDER_CORVETTE'
-                ? 22
-                : h.factionId === 'VOID_FAUNA'
-                  ? 13
-                  : 16,
+              h.archetypeId === 'RAIDER_DREADNOUGHT'
+                ? 30
+                : h.archetypeId === 'RAIDER_FRIGATE'
+                  ? 26
+                  : h.archetypeId === 'RAIDER_CORVETTE'
+                    ? 22
+                    : h.archetypeId === 'RAIDER_INTERCEPTOR'
+                      ? 14
+                      : h.factionId === 'VOID_FAUNA'
+                        ? 13
+                        : 16,
             boltWidth:
-              h.archetypeId === 'RAIDER_CORVETTE'
-                ? 3.0
-                : h.factionId === 'VOID_FAUNA'
-                  ? 3.2
-                  : 2.3,
+              h.archetypeId === 'RAIDER_DREADNOUGHT'
+                ? 4.6
+                : h.archetypeId === 'RAIDER_FRIGATE'
+                  ? 3.8
+                  : h.archetypeId === 'RAIDER_CORVETTE'
+                    ? 3.0
+                    : h.archetypeId === 'RAIDER_INTERCEPTOR'
+                      ? 1.9
+                      : h.factionId === 'VOID_FAUNA'
+                        ? 3.2
+                        : 2.3,
           });
         }
         weaponCooldown = 1 / Math.max(0.25, spec.weaponFireRate);
@@ -1418,6 +1548,8 @@ export function stepHostilesSimulation(
 
     const guaranteedLoot =
       h.archetypeId === 'RAIDER_CORVETTE' ||
+      h.archetypeId === 'RAIDER_FRIGATE' ||
+      h.archetypeId === 'RAIDER_DREADNOUGHT' ||
       h.archetypeId === 'SPORE_MEDUSA' ||
       variant?.rarity === 'APEX';
     const dropChance = h.factionId === 'VOID_FAUNA' ? 0.72 : 0.55;
@@ -1425,9 +1557,13 @@ export function stepHostilesSimulation(
       const pool = guaranteedLoot ? LOOT_POOL_HEAVY : LOOT_POOL_LIGHT;
       const pickedId = lootRng.pick(pool);
       const qty =
-        h.archetypeId === 'RAIDER_CORVETTE' || variant?.rarity === 'APEX'
-          ? 2
-          : 1;
+        h.archetypeId === 'RAIDER_DREADNOUGHT'
+          ? 3
+          : h.archetypeId === 'RAIDER_CORVETTE' ||
+              h.archetypeId === 'RAIDER_FRIGATE' ||
+              variant?.rarity === 'APEX'
+            ? 2
+            : 1;
       const activeIdx = nextHangarShips.findIndex(
         (s) => s.id === params.activeShipId,
       );

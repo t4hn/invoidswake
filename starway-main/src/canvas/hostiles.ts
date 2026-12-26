@@ -170,13 +170,13 @@ export function drawHostilesLayer(
       ctx.drawImage(sprite.canvas, -drawW / 2, -drawH / 2, drawW, drawH);
       ctx.restore();
     } else {
-      // Crisp vector silhouette fallback while sprite finishes decoding
+      // Crisp vector silhouettes (used until optional .webp sprites are added)
       const r = spec.collisionRadius;
       ctx.fillStyle = '#1E1B24';
       ctx.strokeStyle = accentColor;
       ctx.lineWidth = 1.6;
-      ctx.beginPath();
       if (h.archetypeId === 'SENTINEL_DRONE') {
+        ctx.beginPath();
         for (let k = 0; k < 6; k++) {
           const a = (k / 6) * Math.PI * 2;
           const px = Math.cos(a) * r * 0.85;
@@ -185,17 +185,102 @@ export function drawHostilesLayer(
           else ctx.lineTo(px, py);
         }
         ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (h.archetypeId === 'RAIDER_INTERCEPTOR') {
+        // Swept needle dart
+        ctx.beginPath();
+        ctx.moveTo(r * 1.35, 0);
+        ctx.lineTo(-r * 0.55, -r * 0.85);
+        ctx.lineTo(-r * 0.9, -r * 0.35);
+        ctx.lineTo(-r * 0.55, 0);
+        ctx.lineTo(-r * 0.9, r * 0.35);
+        ctx.lineTo(-r * 0.55, r * 0.85);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = coreColor;
+        ctx.beginPath();
+        ctx.arc(r * 0.35, 0, Math.max(1.8, r * 0.16), 0, Math.PI * 2);
+        ctx.fill();
+      } else if (h.archetypeId === 'RAIDER_FRIGATE') {
+        // Chunky armored tank barge with side sponsons
+        ctx.fillStyle = '#24191D';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(r * 1.05, -r * 0.28);
+        ctx.lineTo(r * 1.05, r * 0.28);
+        ctx.lineTo(r * 0.45, r * 0.72);
+        ctx.lineTo(-r * 0.78, r * 0.82);
+        ctx.lineTo(-r * 0.98, r * 0.42);
+        ctx.lineTo(-r * 0.82, 0);
+        ctx.lineTo(-r * 0.98, -r * 0.42);
+        ctx.lineTo(-r * 0.78, -r * 0.82);
+        ctx.lineTo(r * 0.45, -r * 0.72);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Armor spine + twin forward cannon ridges
+        ctx.strokeStyle = coreColor;
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.45, 0);
+        ctx.lineTo(r * 0.75, 0);
+        ctx.moveTo(r * 0.25, -r * 0.45);
+        ctx.lineTo(r * 0.9, -r * 0.45);
+        ctx.moveTo(r * 0.25, r * 0.45);
+        ctx.lineTo(r * 0.9, r * 0.45);
+        ctx.stroke();
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(-r * 0.25, -r * 0.22, r * 0.42, r * 0.44);
+      } else if (h.archetypeId === 'RAIDER_DREADNOUGHT') {
+        // Massive twin-prow citadel wedge
+        ctx.fillStyle = '#261418';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(r * 1.18, -r * 0.22);
+        ctx.lineTo(r * 0.78, -r * 0.56);
+        ctx.lineTo(r * 0.15, -r * 0.92);
+        ctx.lineTo(-r * 0.78, -r * 0.96);
+        ctx.lineTo(-r * 1.05, -r * 0.52);
+        ctx.lineTo(-r * 0.86, 0);
+        ctx.lineTo(-r * 1.05, r * 0.52);
+        ctx.lineTo(-r * 0.78, r * 0.96);
+        ctx.lineTo(r * 0.15, r * 0.92);
+        ctx.lineTo(r * 0.78, r * 0.56);
+        ctx.lineTo(r * 1.18, r * 0.22);
+        ctx.lineTo(r * 0.72, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Citadel plating lines & glowing core reactor
+        ctx.strokeStyle = coreColor;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.65, -r * 0.45);
+        ctx.lineTo(r * 0.58, -r * 0.35);
+        ctx.moveTo(-r * 0.65, r * 0.45);
+        ctx.lineTo(r * 0.58, r * 0.35);
+        ctx.stroke();
+        ctx.fillStyle = coreColor;
+        ctx.beginPath();
+        ctx.arc(-r * 0.1, 0, Math.max(4, r * 0.16), 0, Math.PI * 2);
+        ctx.fill();
       } else if (h.archetypeId === 'SPORE_MEDUSA') {
+        ctx.beginPath();
         ctx.arc(0, 0, r * 0.9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
       } else {
+        ctx.beginPath();
         ctx.moveTo(r * 1.1, 0);
         ctx.lineTo(-r * 0.85, -r * 0.75);
         ctx.lineTo(-r * 0.45, 0);
         ctx.lineTo(-r * 0.85, r * 0.75);
         ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
       }
-      ctx.fill();
-      ctx.stroke();
     }
 
     ctx.restore();

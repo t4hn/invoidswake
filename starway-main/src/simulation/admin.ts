@@ -790,6 +790,93 @@ export function adminSpawnFaunaNearShip(
   };
 }
 
+export type AdminRaiderFleetChoice =
+  | 'SCOUT_WING'
+  | 'HEAVY_BLOCKADE'
+  | 'DREADNOUGHT_FLEET';
+
+/**
+ * Instantly spawns a tiered Frontier Raider fleet ahead of the player ship for QA testing.
+ */
+export function adminSpawnRaiderFleetNearShip(
+  state: UniverseState,
+  choice: AdminRaiderFleetChoice = 'HEAVY_BLOCKADE',
+): UniverseState {
+  const fleet: Array<
+    | 'RAIDER_INTERCEPTOR'
+    | 'RAIDER_SCOUT'
+    | 'RAIDER_CORVETTE'
+    | 'RAIDER_FRIGATE'
+    | 'RAIDER_DREADNOUGHT'
+  > =
+    choice === 'SCOUT_WING'
+      ? ['RAIDER_SCOUT', 'RAIDER_INTERCEPTOR', 'RAIDER_INTERCEPTOR']
+      : choice === 'DREADNOUGHT_FLEET'
+        ? [
+            'RAIDER_DREADNOUGHT',
+            'RAIDER_CORVETTE',
+            'RAIDER_SCOUT',
+            'RAIDER_INTERCEPTOR',
+          ]
+        : [
+            'RAIDER_FRIGATE',
+            'RAIDER_CORVETTE',
+            'RAIDER_INTERCEPTOR',
+            'RAIDER_INTERCEPTOR',
+          ];
+
+  let nextEventCounter = state.eventCounter;
+  const spawned: HostileShip[] = [];
+  const baseAngle = state.ship.angle;
+  const anchorX = state.ship.x + Math.cos(baseAngle) * 420;
+  const anchorY = state.ship.y + Math.sin(baseAngle) * 420;
+
+  for (let i = 0; i < fleet.length; i++) {
+    const archetypeId = fleet[i];
+    const spec = getHostileSpec(archetypeId);
+    nextEventCounter += 1;
+    const isCapital =
+      archetypeId === 'RAIDER_DREADNOUGHT' || archetypeId === 'RAIDER_FRIGATE';
+    const orbitR = isCapital ? 90 : 185 + i * 25;
+    const angle = baseAngle + (i * Math.PI * 2) / fleet.length;
+    const sx = anchorX + Math.cos(angle) * orbitR;
+    const sy = anchorY + Math.sin(angle) * orbitR;
+
+    spawned.push({
+      id: `admin-raider-${archetypeId.toLowerCase()}-${nextEventCounter}`,
+      archetypeId,
+      factionId: spec.factionId,
+      name: spec.name,
+      x: sx,
+      y: sy,
+      vx: 0,
+      vy: 0,
+      angle: Math.atan2(state.ship.y - sy, state.ship.x - sx),
+      hull: spec.maxHull,
+      maxHull: spec.maxHull,
+      shield: spec.maxShield,
+      maxShield: spec.maxShield,
+      shieldRegenCooldown: 0,
+      shieldHitFlash: 0,
+      hullHitFlash: 0,
+      aiState: 'PATROL',
+      alertTimer: 0,
+      weaponCooldown: 0.4,
+      anchorX,
+      anchorY,
+      orbitRadius: isCapital ? 160 : 240,
+      orbitDirection: i % 2 === 0 ? 1 : -1,
+      anchorPoiId: null,
+    });
+  }
+
+  return {
+    ...state,
+    eventCounter: nextEventCounter,
+    hostiles: [...(state.hostiles ?? []), ...spawned],
+  };
+}
+
 /**
  * Unlocks all craftable non-admin ship hulls in the player's hangar.
  */

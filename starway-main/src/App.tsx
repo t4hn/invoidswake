@@ -845,6 +845,7 @@ export default function App() {
     handleAdminSpawnSalvage,
     handleAdminSpawnSystemVessel,
     handleAdminSpawnFaunaNearShip,
+    handleAdminSpawnRaiderFleetNearShip,
     handleAdminApplyTestDamage,
     handleAdminFullRestoreShip,
     handleAdminSetGodMode,
@@ -1312,6 +1313,7 @@ export default function App() {
                   handleDebugSpawnBioNearShip();
                 }}
                 onSpawnFaunaNearShip={handleAdminSpawnFaunaNearShip}
+                onSpawnRaiderFleetNearShip={handleAdminSpawnRaiderFleetNearShip}
                 onApplyTestDamage={handleAdminApplyTestDamage}
                 onFullRestoreShip={handleAdminFullRestoreShip}
                 onSetGodMode={handleAdminSetGodMode}

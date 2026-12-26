@@ -14,6 +14,7 @@ import {
   adminSetGodMode,
   adminSetTimeScale,
   adminSpawnFaunaNearShip,
+  adminSpawnRaiderFleetNearShip,
   adminSpawnSalvageNearShip,
   adminSpawnSystemVessel,
   adminStockWarehouse,
@@ -23,6 +24,7 @@ import {
   adminUnlockAllLogbook,
   type AdminArchetypeQuery,
   type AdminFaunaSpawnChoice,
+  type AdminRaiderFleetChoice,
 } from '../simulation/admin';
 import { spaceAudio } from '../simulation/audio';
 import { spawnDebugBioNearShip } from '../simulation/ecology';
@@ -467,6 +469,19 @@ export function useAdminActions({
     [universeRef, applyAdminState],
   );
 
+  const handleAdminSpawnRaiderFleetNearShip = useCallback(
+    (choice: AdminRaiderFleetChoice) => {
+      const next = adminSpawnRaiderFleetNearShip(universeRef.current, choice);
+      applyAdminState(
+        next,
+        `ADMIN · ${choice.replace('_', ' ')}`,
+        'Frontier Raider fleet deployed ahead of bow',
+        { persist: false, closeConsole: true, tone: 'warning' },
+      );
+    },
+    [universeRef, applyAdminState],
+  );
+
   return {
     handleDebugSpawnBioNearShip,
     handleDebugSpawnPhenomenaNearShip,
@@ -486,6 +501,7 @@ export function useAdminActions({
     handleAdminSpawnSalvage,
     handleAdminSpawnSystemVessel,
     handleAdminSpawnFaunaNearShip,
+    handleAdminSpawnRaiderFleetNearShip,
     handleAdminApplyTestDamage,
     handleAdminFullRestoreShip,
     handleAdminSetGodMode,

@@ -21,6 +21,7 @@ import {
 import {
   AdminArchetypeQuery,
   AdminFaunaSpawnChoice,
+  AdminRaiderFleetChoice,
   getAdminDiagnostics,
 } from '../simulation/admin';
 import { formatCredits } from '../simulation/contracts';
@@ -55,6 +56,7 @@ export interface AdminConsoleModalProps {
   onSpawnPhenomenaNearShip: () => void;
   onSpawnBioNearShip: () => void;
   onSpawnFaunaNearShip: (choice: AdminFaunaSpawnChoice) => void;
+  onSpawnRaiderFleetNearShip: (choice: AdminRaiderFleetChoice) => void;
   onApplyTestDamage: (fraction: number) => void;
   onFullRestoreShip: () => void;
   onSetGodMode: (enabled: boolean) => void;
@@ -101,6 +103,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({
   onSpawnPhenomenaNearShip,
   onSpawnBioNearShip,
   onSpawnFaunaNearShip,
+  onSpawnRaiderFleetNearShip,
   onApplyTestDamage,
   onFullRestoreShip,
   onSetGodMode,
@@ -561,6 +564,35 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({
                     className="h-10 px-3 rounded-lg border border-rose-400/50 bg-rose-950/35 hover:bg-rose-900/45 text-rose-200 font-display text-xs font-semibold cursor-pointer"
                   >
                     Spawn All 3
+                  </button>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-800/80 space-y-2">
+                <div className="font-display text-xs uppercase tracking-wider text-slate-400">
+                  Frontier Raider Fleet Spawners
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onSpawnRaiderFleetNearShip('SCOUT_WING')}
+                    className="h-10 px-3 rounded-lg border border-rose-400/45 bg-rose-950/30 hover:bg-rose-900/40 text-rose-200 font-display text-xs font-medium cursor-pointer"
+                  >
+                    Scout Wing
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSpawnRaiderFleetNearShip('HEAVY_BLOCKADE')}
+                    className="h-10 px-3 rounded-lg border border-orange-400/50 bg-orange-950/35 hover:bg-orange-900/45 text-orange-200 font-display text-xs font-medium cursor-pointer"
+                  >
+                    Heavy Blockade
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSpawnRaiderFleetNearShip('DREADNOUGHT_FLEET')}
+                    className="h-10 px-3 rounded-lg border border-red-500/55 bg-red-950/40 hover:bg-red-900/50 text-red-200 font-display text-xs font-semibold cursor-pointer"
+                  >
+                    Dreadnought Fleet
                   </button>
                 </div>
               </div>

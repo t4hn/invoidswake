@@ -1,7 +1,10 @@
 export type HostileArchetypeId =
   | 'SENTINEL_DRONE'
+  | 'RAIDER_INTERCEPTOR'
   | 'RAIDER_SCOUT'
   | 'RAIDER_CORVETTE'
+  | 'RAIDER_FRIGATE'
+  | 'RAIDER_DREADNOUGHT'
   | 'RIFT_STALKER'
   | 'CRAG_LEECH'
   | 'SPORE_MEDUSA';

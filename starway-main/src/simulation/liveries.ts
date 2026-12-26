@@ -229,6 +229,18 @@ export function getUnlockedShipLiveryIds(
   ).map((l) => l.id);
 }
 
+export function getStarterShipLiveryIds(): ShipLiveryId[] {
+  return SHIP_LIVERY_CATALOG.filter((l) => !l.requiredMilestoneId).map(
+    (l) => l.id,
+  );
+}
+
+export function isStarterShipLiveryId(value: unknown): value is ShipLiveryId {
+  return (
+    isValidShipLiveryId(value) && !getShipLiverySpec(value).requiredMilestoneId
+  );
+}
+
 export function getLiveryForMilestone(
   milestoneId: string,
 ): ShipLiverySpec | null {

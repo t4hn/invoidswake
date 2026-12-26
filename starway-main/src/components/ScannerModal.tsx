@@ -15,6 +15,7 @@ import {
   UniverseState,
 } from '../types/universe';
 import { getCurrentSector } from '../simulation/engine';
+import { formatTransponderShipName } from '../simulation/identity';
 import {
   formatSalvageHazardLabel,
   isHazardousSalvage,
@@ -173,8 +174,11 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
                 Scanner Array
               </h2>
               <div className="font-mono text-[11px] text-slate-400 truncate tabular-nums">
-                {activeShip.customName} · {shipSpec.modelName} · Sector (
-                {sector.gridX}, {sector.gridY})
+                {formatTransponderShipName(
+                  state.playerIdentity,
+                  activeShip.customName,
+                )}{' '}
+                · {shipSpec.modelName} · Sector ({sector.gridX}, {sector.gridY})
               </div>
             </div>
           </div>

@@ -11,6 +11,11 @@ import {
   Vec2,
 } from '../types/universe';
 import { getHexNeighborInDirection, hexDistance } from './hexMath';
+import {
+  getNpcEnclaveDistanceSpec,
+  resolveNpcEnclaveCount,
+  resolveNpcEnclaveDistance,
+} from './galaxyConfig';
 import { getItemBaseTradeValue } from './freeTraders';
 import {
   addItemToShipHold,
@@ -98,10 +103,10 @@ const ENCLAVE_DESIGNATIONS = [
 ] as const;
 
 const ENCLAVE_GREETINGS = [
-  'Transponder verified, traveler. Respect our territorial mining laws and our docks remain open to you.',
-  'Welcome to sovereign space. Extraction beams are restricted within our borders, but our trade desk is active.',
-  'Docking vector cleared. We maintain peace along this reach—repairs and basic exchange are available.',
-  'Subspace handshake complete. Keep your mining lasers cold in our sectors and we will get along fine.',
+  'Transponder [{shortCode}] verified, Cmdr. {commanderName}. Respect our territorial mining laws and our docks remain open to {empireName}.',
+  'Welcome to sovereign space, {empireName}. Extraction beams are restricted within our borders, but our trade desk is open to [{shortCode}] vessels.',
+  'Docking vector cleared for Cmdr. {commanderName} ("{commanderCallsign}"). We maintain peace along this reach—repairs and exchange are available.',
+  'Subspace handshake complete, {empireName}. Keep your mining lasers cold in our sectors, {commanderCallsign}, and we will get along fine.',
 ] as const;
 
 const FACTION_PALETTES = [
@@ -111,6 +116,8 @@ const FACTION_PALETTES = [
   { colorHex: '#F97316', colorRgb: '249, 115, 22', liveryId: 'SOLAR_VANGUARD' as const }, // Orange
   { colorHex: '#EC4899', colorRgb: '236, 72, 153', liveryId: 'BIOLUME_DRIFT' as const }, // Magenta
   { colorHex: '#84CC16', colorRgb: '132, 204, 22', liveryId: 'VIRIDIAN_RECON' as const }, // Lime
+  { colorHex: '#14B8A6', colorRgb: '20, 184, 166', liveryId: 'POLAR_SURVEY' as const }, // Teal
+  { colorHex: '#EAB308', colorRgb: '234, 179, 8', liveryId: 'SOLAR_VANGUARD' as const }, // Gold
 ] as const;
 
 const OUTPOST_SUPPLY_POOL = [
@@ -150,13 +157,25 @@ function buildOutpostSupplies(
 }
 
 /**
- * Deterministically generates 4 procedurally named Stellaris-style independent enclaves
- * in distant frontier rings (hex distance 8–12), each claiming a 1–3 hex territory cluster.
+ * Deterministically generates procedurally named Stellaris-style independent enclaves
+ * according to `galaxyConfig.npcEnclaveCount` (0–8, default 4) and `npcEnclaveDistance`
+ * (`CLOSE` 5–8, `STANDARD` 8–12, `DISTANT` 12–16), each claiming a 1–3 hex cluster.
  */
 export function createInitialNpcFactions(
   globalSeed: string,
   galaxyConfig: GalaxyConfig,
 ): NpcFaction[] {
+  const targetCount = resolveNpcEnclaveCount(galaxyConfig);
+  if (targetCount <= 0) {
+    return [];
+  }
+  const distSpec = getNpcEnclaveDistanceSpec(
+    resolveNpcEnclaveDistance(galaxyConfig),
+  );
+  const minRing = distSpec.minRing;
+  const maxRing = distSpec.maxRing;
+  const minSeparation = distSpec.minSeparation;
+
   const rng = new SeededRng(hashStringToSeed(`${globalSeed}::NPC_FACTIONS_V1`));
   const factions: NpcFaction[] = [];
   const claimedSet = new Set<string>();
@@ -174,7 +193,7 @@ export function createInitialNpcFactions(
     return sec;
   };
 
-  for (let i = 0; i < NPC_FACTION_COUNT; i++) {
+  for (let i = 0; i < targetCount; i++) {
     // Pick a unique Stellaris-style root name
     let root: string = STELLARIS_ROOTS[i % STELLARIS_ROOTS.length];
     for (let attempt = 0; attempt < 30; attempt++) {
@@ -192,22 +211,20 @@ export function createInitialNpcFactions(
     const palette = FACTION_PALETTES[i % FACTION_PALETTES.length];
     const id = `npc-enclave-${i + 1}-${shortCode.toLowerCase()}`;
 
-    // Place capital in ring 8..12, well separated from other enclaves
-    let capQ = START_GRID_X + NPC_FACTION_MIN_RING + (i % 3);
+    // Place capital inside [minRing, maxRing], well separated from other enclaves
+    let capQ = START_GRID_X + minRing + (i % Math.max(1, maxRing - minRing + 1));
     let capR = START_GRID_Y - 2 + i * 2;
     let chosenSector: SectorData | null = null;
 
     for (let attempt = 0; attempt < 80; attempt++) {
-      const q =
-        START_GRID_X + rng.int(-NPC_FACTION_MAX_RING, NPC_FACTION_MAX_RING);
-      const r =
-        START_GRID_Y + rng.int(-NPC_FACTION_MAX_RING, NPC_FACTION_MAX_RING);
+      const q = START_GRID_X + rng.int(-maxRing, maxRing);
+      const r = START_GRID_Y + rng.int(-maxRing, maxRing);
       const dist = hexDistance(START_GRID_X, START_GRID_Y, q, r);
-      if (dist < NPC_FACTION_MIN_RING || dist > NPC_FACTION_MAX_RING) continue;
+      if (dist < minRing || dist > maxRing) continue;
       if (claimedSet.has(`${q},${r}`)) continue;
 
       const tooClose = capitals.some(
-        (c) => hexDistance(c.q, c.r, q, r) < NPC_FACTION_MIN_SEPARATION,
+        (c) => hexDistance(c.q, c.r, q, r) < minSeparation,
       );
       if (tooClose) continue;
 
@@ -222,7 +239,38 @@ export function createInitialNpcFactions(
     }
 
     if (!chosenSector) {
-      chosenSector = getOrGenerateSector(capQ, capR);
+      // Deterministic ring fallback scan: respect minSeparation first, then relax if crowded
+      for (const enforceSep of [true, false]) {
+        let found = false;
+        for (let radius = minRing; radius <= maxRing && !found; radius++) {
+          for (let dq = -radius; dq <= radius && !found; dq++) {
+            for (let dr = -radius; dr <= radius && !found; dr++) {
+              const q = START_GRID_X + dq;
+              const r = START_GRID_Y + dr;
+              if (hexDistance(START_GRID_X, START_GRID_Y, q, r) !== radius) {
+                continue;
+              }
+              if (claimedSet.has(`${q},${r}`)) continue;
+              if (
+                enforceSep &&
+                capitals.some(
+                  (c) => hexDistance(c.q, c.r, q, r) < minSeparation,
+                )
+              ) {
+                continue;
+              }
+              capQ = q;
+              capR = r;
+              chosenSector = getOrGenerateSector(q, r);
+              found = true;
+            }
+          }
+        }
+        if (found) break;
+      }
+      if (!chosenSector) {
+        chosenSector = getOrGenerateSector(capQ, capR);
+      }
     }
 
     capitals.push({ q: capQ, r: capR });
@@ -239,12 +287,13 @@ export function createInitialNpcFactions(
       shuffledDirs[swapIdx] = tmp;
     }
 
+    const clusterMinRing = Math.max(2, minRing - 1);
     for (const dir of shuffledDirs) {
       if (claimedCoords.length >= targetClusterSize) break;
       const n = getHexNeighborInDirection(capQ, capR, dir);
       const dist = hexDistance(START_GRID_X, START_GRID_Y, n.q, n.r);
       const nKey = `${n.q},${n.r}`;
-      if (dist < NPC_FACTION_MIN_RING - 1 || claimedSet.has(nKey)) continue;
+      if (dist < clusterMinRing || claimedSet.has(nKey)) continue;
       claimedCoords.push({ q: n.q, r: n.r });
       claimedSet.add(nKey);
     }
@@ -293,6 +342,10 @@ export function sanitizeNpcFactions(
   globalSeed: string,
   galaxyConfig: GalaxyConfig,
 ): NpcFaction[] {
+  const expectedCount = resolveNpcEnclaveCount(galaxyConfig);
+  if (expectedCount === 0 && Array.isArray(raw) && raw.length === 0) {
+    return [];
+  }
   if (!Array.isArray(raw) || raw.length === 0) {
     return createInitialNpcFactions(globalSeed, galaxyConfig);
   }

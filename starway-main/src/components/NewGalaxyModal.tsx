@@ -1,17 +1,40 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Dices, Rocket, X } from 'lucide-react';
-import { GalaxyConfig } from '../types/universe';
+import { Dices, Orbit, Rocket, Shield, X } from 'lucide-react';
+import {
+  GalaxyConfig,
+  NpcEnclaveDistance,
+  PlayerIdentity,
+  StartingSectorTheme,
+} from '../types/universe';
+import {
+  createDefaultPlayerIdentity,
+  randomizePlayerIdentity,
+  sanitizePlayerIdentity,
+} from '../simulation/identity';
+import { getOriginLoadoutSpec } from '../simulation/origins';
 import { generateReadableSeed } from '../simulation/prng';
 import {
   detectGalaxyPreset,
   formatModifierMultiplier,
   formatModifierValueLabel,
+  formatNpcEnclaveCountLabel,
   GALAXY_MODIFIER_BOUNDS,
   GALAXY_PRESETS,
   GalaxyModifierKey,
   GalaxyPreset,
+  getNpcEnclaveDistanceSpec,
+  getStartingSectorThemeSpec,
+  NPC_ENCLAVE_COUNT_BOUNDS,
+  NPC_ENCLAVE_DISTANCE_SPECS,
+  resolveNpcEnclaveCount,
+  resolveNpcEnclaveDistance,
+  resolveStartingSectorTheme,
   sanitizeGalaxyConfig,
+  STARTING_SECTOR_THEME_SPECS,
 } from '../simulation/worldGen';
+import { IdentitySetupTab } from './galaxySetup/IdentitySetupTab';
+
+type NewGalaxyTab = 'identity' | 'galaxy';
 
 export interface NewGalaxyModalProps {
   isOpen: boolean;
@@ -19,7 +42,10 @@ export interface NewGalaxyModalProps {
   onCancel: () => void;
   onLaunchGalaxy: (
     config: GalaxyConfig,
-    options?: { includeAdminTestCruiser?: boolean },
+    options?: {
+      includeAdminTestCruiser?: boolean;
+      playerIdentity?: Partial<PlayerIdentity>;
+    },
   ) => void;
 }
 
@@ -84,11 +110,21 @@ export const NewGalaxyModal: React.FC<NewGalaxyModalProps> = ({
   onLaunchGalaxy,
 }) => {
   const entropyRef = useRef<number>(Date.now());
+  const [activeTab, setActiveTab] = useState<NewGalaxyTab>('identity');
   const [draft, setDraft] = useState<GalaxyConfig>(() => ({
     ...currentConfig,
   }));
+  const [identityDraft, setIdentityDraft] = useState<PlayerIdentity>(() =>
+    createDefaultPlayerIdentity(),
+  );
   const [includeAdminTestCruiser, setIncludeAdminTestCruiser] =
     useState<boolean>(false);
+  const [themeTouched, setThemeTouched] = useState<boolean>(false);
+
+  const nextEntropy = () => {
+    entropyRef.current += 6271 + (Date.now() % 997);
+    return entropyRef.current;
+  };
 
   // Reset draft with a freshly rolled seed and current modifier baseline each time modal opens
   useEffect(() => {
@@ -99,7 +135,10 @@ export const NewGalaxyModal: React.FC<NewGalaxyModalProps> = ({
       ...currentConfig,
       seed: freshSeed,
     });
+    setIdentityDraft(createDefaultPlayerIdentity());
+    setActiveTab('identity');
     setIncludeAdminTestCruiser(false);
+    setThemeTouched(false);
   }, [isOpen, currentConfig]);
 
   // Escape key cancels and returns untouched
@@ -119,11 +158,70 @@ export const NewGalaxyModal: React.FC<NewGalaxyModalProps> = ({
   if (!isOpen) return null;
 
   const matchedPreset = detectGalaxyPreset(draft);
+  const enclaveCount = resolveNpcEnclaveCount(draft);
+  const enclaveDistance = resolveNpcEnclaveDistance(draft);
+  const enclaveDistanceSpec = getNpcEnclaveDistanceSpec(enclaveDistance);
+  const enclaveCountLabel = formatNpcEnclaveCountLabel(enclaveCount);
+  const startingTheme = resolveStartingSectorTheme(draft);
+  const startingThemeSpec = getStartingSectorThemeSpec(startingTheme);
+  const enclaveCountPct =
+    ((enclaveCount - NPC_ENCLAVE_COUNT_BOUNDS.min) /
+      (NPC_ENCLAVE_COUNT_BOUNDS.max - NPC_ENCLAVE_COUNT_BOUNDS.min)) *
+    100;
+  const enclaveCountDefaultPct =
+    ((NPC_ENCLAVE_COUNT_BOUNDS.default - NPC_ENCLAVE_COUNT_BOUNDS.min) /
+      (NPC_ENCLAVE_COUNT_BOUNDS.max - NPC_ENCLAVE_COUNT_BOUNDS.min)) *
+    100;
+  const enclaveToneClass =
+    enclaveCount === 0
+      ? 'text-slate-400'
+      : enclaveCount === NPC_ENCLAVE_COUNT_BOUNDS.default
+        ? 'text-slate-200'
+        : enclaveCount > NPC_ENCLAVE_COUNT_BOUNDS.default
+          ? 'text-sky-300'
+          : 'text-amber-300';
 
   const handleRandomizeSeed = () => {
-    entropyRef.current += 6271 + (Date.now() % 997);
-    const nextSeed = generateReadableSeed(entropyRef.current);
+    const nextSeed = generateReadableSeed(nextEntropy());
     setDraft((prev) => ({ ...prev, seed: nextSeed }));
+  };
+
+  const handleIdentityChange = (next: PlayerIdentity) => {
+    if (next.originId !== identityDraft.originId && !themeTouched) {
+      const recommended = getOriginLoadoutSpec(
+        next.originId,
+      ).recommendedStartingTheme;
+      setDraft((prev) => ({ ...prev, startingSectorTheme: recommended }));
+    }
+    setIdentityDraft(next);
+  };
+
+  const handleRandomizeIdentity = () => {
+    const rolled = randomizePlayerIdentity(nextEntropy());
+    setIdentityDraft(rolled);
+    if (!themeTouched) {
+      const recommended = getOriginLoadoutSpec(
+        rolled.originId,
+      ).recommendedStartingTheme;
+      setDraft((prev) => ({ ...prev, startingSectorTheme: recommended }));
+    }
+  };
+
+  const handleEnclaveCountChange = (rawValue: number) => {
+    const clamped = Math.max(
+      NPC_ENCLAVE_COUNT_BOUNDS.min,
+      Math.min(NPC_ENCLAVE_COUNT_BOUNDS.max, Math.round(rawValue)),
+    );
+    setDraft((prev) => ({ ...prev, npcEnclaveCount: clamped }));
+  };
+
+  const handleEnclaveDistanceChange = (distance: NpcEnclaveDistance) => {
+    setDraft((prev) => ({ ...prev, npcEnclaveDistance: distance }));
+  };
+
+  const handleStartingThemeChange = (theme: StartingSectorTheme) => {
+    setThemeTouched(true);
+    setDraft((prev) => ({ ...prev, startingSectorTheme: theme }));
   };
 
   const handleApplyPreset = (preset: GalaxyPreset) => {
@@ -146,7 +244,11 @@ export const NewGalaxyModal: React.FC<NewGalaxyModalProps> = ({
       draft,
       generateReadableSeed(entropyRef.current + 131),
     );
-    onLaunchGalaxy(cleaned, { includeAdminTestCruiser });
+    const cleanedIdentity = sanitizePlayerIdentity(identityDraft);
+    onLaunchGalaxy(cleaned, {
+      includeAdminTestCruiser,
+      playerIdentity: cleanedIdentity,
+    });
   };
 
   return (
@@ -161,15 +263,17 @@ export const NewGalaxyModal: React.FC<NewGalaxyModalProps> = ({
     >
       <div className="w-full max-w-xl rounded-t-3xl sm:rounded-2xl border-t sm:border border-slate-700/80 bg-ui-header text-slate-100 shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]">
         {/* Header */}
-        <div className="pt-2.5 pb-3.5 px-5 border-b border-slate-800/90 shrink-0">
-          <div className="w-10 h-1 rounded-full bg-slate-600/60 mx-auto mb-3 sm:hidden" />
+        <div className="pt-2.5 pb-3 px-5 border-b border-slate-800/90 shrink-0 space-y-3">
+          <div className="w-10 h-1 rounded-full bg-slate-600/60 mx-auto mb-1 sm:hidden" />
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h2 className="font-display text-lg font-semibold tracking-tight text-slate-50">
                 New Galaxy Generator
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Configure seed and cosmic distribution rules for a fresh galaxy
+                {activeTab === 'identity'
+                  ? 'Define your empire charter, heraldry, and commander identity'
+                  : 'Configure seed and cosmic distribution rules for a fresh galaxy'}
               </p>
             </div>
             <button
@@ -181,11 +285,57 @@ export const NewGalaxyModal: React.FC<NewGalaxyModalProps> = ({
               <X className="w-4 h-4" />
             </button>
           </div>
+
+          {/* 2-Tab Navigation: Identity | Galaxy */}
+          <div
+            role="tablist"
+            aria-label="Galaxy setup sections"
+            className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-ui-inset border border-slate-800/90"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'identity'}
+              onClick={() => setActiveTab('identity')}
+              className={`h-9 rounded-lg font-display text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                activeTab === 'identity'
+                  ? 'bg-sky-500/18 text-sky-100 border border-sky-400/50'
+                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
+              }`}
+            >
+              <Shield className="w-3.5 h-3.5 shrink-0" />
+              Identity
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'galaxy'}
+              onClick={() => setActiveTab('galaxy')}
+              className={`h-9 rounded-lg font-display text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                activeTab === 'galaxy'
+                  ? 'bg-sky-500/18 text-sky-100 border border-sky-400/50'
+                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
+              }`}
+            >
+              <Orbit className="w-3.5 h-3.5 shrink-0" />
+              Galaxy
+            </button>
+          </div>
         </div>
 
         {/* Scrollable Configuration Body */}
         <div className="flex-1 min-h-0 overflow-y-auto touch-pan-y px-5 py-5 space-y-5">
-          {/* Seed Input + Randomize */}
+          {activeTab === 'identity' ? (
+            <IdentitySetupTab
+              identity={identityDraft}
+              seed={draft.seed}
+              onChange={handleIdentityChange}
+              onRandomizeAll={handleRandomizeIdentity}
+              nextEntropy={nextEntropy}
+            />
+          ) : (
+            <>
+              {/* Seed Input + Randomize */}
           <div className="space-y-2">
             <label
               htmlFor="new-galaxy-seed-input"
@@ -325,6 +475,157 @@ export const NewGalaxyModal: React.FC<NewGalaxyModalProps> = ({
               );
             })}
           </div>
+          {/* Frontier Politics & Starting Space */}
+          <div className="space-y-4 pt-4 border-t border-slate-800/80">
+            <div className="space-y-0.5">
+              <h3 className="font-display text-xs font-medium text-slate-300">
+                Frontier Politics &amp; Starting Space
+              </h3>
+              <p className="text-[11px] text-slate-400">
+                Tune rival NPC enclaves and the environment of your home system
+              </p>
+            </div>
+
+            {/* Rival Enclaves Count Slider */}
+            <div className="space-y-1">
+              <div className="flex items-baseline justify-between gap-3">
+                <label
+                  htmlFor="slider-npcEnclaveCount"
+                  className="font-display text-sm font-medium text-slate-100"
+                >
+                  Rival Enclaves
+                </label>
+                <div
+                  className={`font-mono text-xs tabular-nums whitespace-nowrap ${enclaveToneClass}`}
+                >
+                  {enclaveCountLabel}
+                  <span className="text-slate-500 mx-1.5">·</span>
+                  <span>{enclaveCount}</span>
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-400 leading-snug">
+                Independent NPC factions claiming frontier clusters (0 for a
+                solo galaxy)
+              </p>
+              <div className="relative pt-0.5">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-[21px] w-px h-2 bg-slate-500/70"
+                  style={{ left: `${enclaveCountDefaultPct}%` }}
+                />
+                <input
+                  id="slider-npcEnclaveCount"
+                  type="range"
+                  min={NPC_ENCLAVE_COUNT_BOUNDS.min}
+                  max={NPC_ENCLAVE_COUNT_BOUNDS.max}
+                  step={NPC_ENCLAVE_COUNT_BOUNDS.step}
+                  value={enclaveCount}
+                  onChange={(e) =>
+                    handleEnclaveCountChange(Number(e.target.value))
+                  }
+                  style={
+                    {
+                      '--slider-pct': `${Math.max(0, Math.min(100, enclaveCountPct))}%`,
+                    } as React.CSSProperties
+                  }
+                  className="galaxy-slider"
+                />
+              </div>
+            </div>
+
+            {/* Enclave Frontier Distance Picker */}
+            <div
+              className={`space-y-2 transition-opacity ${
+                enclaveCount === 0 ? 'opacity-50' : ''
+              }`}
+            >
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-display text-sm font-medium text-slate-100">
+                  Enclave Frontier Distance
+                </span>
+                <span className="font-mono text-[11px] text-slate-400 tabular-nums whitespace-nowrap">
+                  {enclaveCount === 0
+                    ? 'Disabled'
+                    : enclaveDistanceSpec.rangeLabel}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {NPC_ENCLAVE_DISTANCE_SPECS.map((spec) => {
+                  const isActive = enclaveDistance === spec.id;
+                  return (
+                    <button
+                      key={spec.id}
+                      type="button"
+                      disabled={enclaveCount === 0}
+                      aria-pressed={isActive}
+                      onClick={() => handleEnclaveDistanceChange(spec.id)}
+                      className={`min-h-[48px] px-2 py-2 rounded-lg border text-center transition-all ${
+                        enclaveCount === 0
+                          ? 'cursor-not-allowed border-slate-800/80 bg-ui-card/50 text-slate-500'
+                          : isActive
+                            ? 'cursor-pointer border-sky-400/80 bg-sky-500/18 text-sky-100'
+                            : 'cursor-pointer border-slate-800 bg-ui-card hover:bg-ui-hover text-slate-300 hover:text-slate-100'
+                      }`}
+                    >
+                      <div className="font-display text-xs font-medium leading-tight">
+                        {spec.label}
+                      </div>
+                      <div className="font-mono text-[10px] text-slate-400 mt-0.5 tabular-nums">
+                        {spec.rangeLabel}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-slate-400 leading-snug">
+                {enclaveCount === 0
+                  ? 'No enclaves will spawn — raise Rival Enclaves above 0 to configure frontier distance.'
+                  : enclaveDistanceSpec.summary}
+              </p>
+            </div>
+
+            {/* Starting Sector Theme 2x2 Grid */}
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-display text-sm font-medium text-slate-100">
+                  Starting Sector Theme
+                </span>
+                <span className="font-mono text-[11px] text-slate-400 whitespace-nowrap">
+                  {themeTouched ? 'Manual' : 'Origin-matched'}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {STARTING_SECTOR_THEME_SPECS.map((spec) => {
+                  const isActive = startingTheme === spec.id;
+                  return (
+                    <button
+                      key={spec.id}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => handleStartingThemeChange(spec.id)}
+                      className={`px-3 py-2.5 rounded-lg border text-left transition-all cursor-pointer ${
+                        isActive
+                          ? 'border-sky-400/80 bg-sky-500/18 text-sky-100'
+                          : 'border-slate-800 bg-ui-card hover:bg-ui-hover text-slate-300 hover:text-slate-100'
+                      }`}
+                    >
+                      <div className="font-display text-xs sm:text-sm font-medium leading-tight">
+                        {spec.label}
+                      </div>
+                      <div className="text-[10.5px] text-slate-400 mt-0.5 leading-snug">
+                        {spec.summary}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-slate-400 leading-snug">
+                Home sector (16, 16) stays hazard-free: {startingThemeSpec.label}
+                {' — '}
+                {startingThemeSpec.summary}
+              </p>
+            </div>
+          </div>
           {/* Optional Test / Admin Ship Toggle */}
           <div className="pt-4 border-t border-slate-800/80">
             <div className="rounded-xl border border-slate-800/90 bg-ui-card/75 px-3.5 py-3 flex items-center justify-between gap-3">
@@ -338,8 +639,9 @@ export const NewGalaxyModal: React.FC<NewGalaxyModalProps> = ({
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
-                  Off by default — start with Helios Surveyor and craft new hulls
-                  at the Shipyard. Enable to berth the OP test cruiser at launch.
+                  Off by default — start with your chosen Origin vessel and craft
+                  new hulls at the Shipyard. Enable to berth the OP test cruiser
+                  at launch.
                 </p>
               </div>
               <button
@@ -364,12 +666,16 @@ export const NewGalaxyModal: React.FC<NewGalaxyModalProps> = ({
               </button>
             </div>
           </div>
+            </>
+          )}
         </div>
 
         {/* Footer Actions */}
         <div className="px-5 pt-3.5 pb-[max(1.25rem,env(safe-area-inset-bottom,20px))] border-t border-slate-800/90 bg-ui-base shrink-0 space-y-3">
-          <div className="font-mono text-[11px] text-slate-400 text-center tabular-nums">
-            Clears charted sectors & resets ship to Sector (16, 16)
+          <div className="font-mono text-[11px] text-slate-400 text-center tabular-nums truncate">
+            [{identityDraft.shortCode || 'STW'}]{' '}
+            {identityDraft.empireName.trim() || 'Starway Charter'} · Seed{' '}
+            {draft.seed} · Sector (16, 16)
           </div>
           <div className="grid grid-cols-2 gap-3">
             <button

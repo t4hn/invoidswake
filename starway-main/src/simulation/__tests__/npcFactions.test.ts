@@ -216,4 +216,71 @@ describe('Procedural NPC Enclaves, Claims & Outposts', () => {
     const restored = sanitizeNpcFactions(undefined, seed, cfg);
     expect(restored).toHaveLength(NPC_FACTION_COUNT);
   });
+
+  it('supports zero enclaves cleanly when npcEnclaveCount is 0', () => {
+    const seed = 'SOLO-GALAXY-0';
+    const cfg = {
+      ...createDefaultGalaxyConfig(seed),
+      npcEnclaveCount: 0,
+    };
+    const factions = createInitialNpcFactions(seed, cfg);
+    expect(factions).toEqual([]);
+    expect(sanitizeNpcFactions([], seed, cfg)).toEqual([]);
+  });
+
+  it('places up to 8 distinct non-overlapping CLOSE enclaves safely outside the home bubble', () => {
+    const seed = 'CROWDED-CLOSE-8';
+    const cfg = {
+      ...createDefaultGalaxyConfig(seed),
+      npcEnclaveCount: 8,
+      npcEnclaveDistance: 'CLOSE' as const,
+    };
+    const factions = createInitialNpcFactions(seed, cfg);
+    expect(factions).toHaveLength(8);
+
+    const seenNames = new Set<string>();
+    const seenHexes = new Set<string>();
+    for (const f of factions) {
+      expect(seenNames.has(f.name)).toBe(false);
+      seenNames.add(f.name);
+
+      const capDist = hexDistance(
+        START_GRID_X,
+        START_GRID_Y,
+        f.capitalQ,
+        f.capitalR,
+      );
+      expect(capDist).toBeGreaterThanOrEqual(5);
+      expect(capDist).toBeLessThanOrEqual(8);
+
+      for (const hex of f.claimedCoords) {
+        const key = sectorKey(hex.q, hex.r);
+        expect(seenHexes.has(key)).toBe(false);
+        seenHexes.add(key);
+        expect(hexDistance(START_GRID_X, START_GRID_Y, hex.q, hex.r)).toBeGreaterThan(1);
+      }
+    }
+  });
+
+  it('places DISTANT enclave capitals within rings 12–16', () => {
+    const seed = 'OUTER-RIM-DISTANT';
+    const cfg = {
+      ...createDefaultGalaxyConfig(seed),
+      npcEnclaveCount: 6,
+      npcEnclaveDistance: 'DISTANT' as const,
+    };
+    const factions = createInitialNpcFactions(seed, cfg);
+    expect(factions).toHaveLength(6);
+
+    for (const f of factions) {
+      const capDist = hexDistance(
+        START_GRID_X,
+        START_GRID_Y,
+        f.capitalQ,
+        f.capitalR,
+      );
+      expect(capDist).toBeGreaterThanOrEqual(12);
+      expect(capDist).toBeLessThanOrEqual(16);
+    }
+  });
 });

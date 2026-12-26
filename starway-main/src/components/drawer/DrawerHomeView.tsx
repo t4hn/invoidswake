@@ -5,7 +5,13 @@ import { formatCredits } from '../../simulation/contracts';
 import { getShipCargoCapacity } from '../../simulation/inventory';
 import { getLogbookProgressStats } from '../../simulation/logbook';
 import { getActiveOwnedShip } from '../../simulation/ships';
+import {
+  formatTransponderShipName,
+  getPolityTypeSpec,
+  resolvePlayerPrimaryColor,
+} from '../../simulation/identity';
 import { formatRegionLabel } from '../../simulation/worldGen';
+import { EmpireEmblemBadge } from '../galaxySetup/EmpireEmblemBadge';
 import { formatSignedCoord } from './DrawerShared';
 import { ShipOsAppIcon } from './ShipOsAppIcon';
 
@@ -40,6 +46,8 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
     state.hangarShips,
     state.activeShipId,
   );
+  const playerPrimary = resolvePlayerPrimaryColor(state);
+  const polity = getPolityTypeSpec(state.playerIdentity.polityType);
   let visitedCount = 0;
   for (const val of Object.values(state.discovery)) {
     if (val === 'VISITED') visitedCount++;
@@ -57,6 +65,41 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
 
   return (
     <>
+      <div
+        className="rounded-xl border bg-ui-card/85 px-3.5 py-2.5 flex items-center gap-3"
+        style={{
+          borderColor: `${playerPrimary}55`,
+          boxShadow: `inset 0 0 20px ${playerPrimary}10`,
+        }}
+      >
+        <EmpireEmblemBadge
+          heraldry={state.playerIdentity.heraldry}
+          size="sm"
+          label={`${state.playerIdentity.empireName} emblem`}
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span
+              className="px-1 py-0.2 rounded font-mono text-[9.5px] font-semibold border shrink-0"
+              style={{
+                color: state.playerIdentity.heraldry.accentColor,
+                borderColor: `${playerPrimary}80`,
+                backgroundColor: `${playerPrimary}1F`,
+              }}
+            >
+              [{state.playerIdentity.shortCode}]
+            </span>
+            <span className="font-display text-xs sm:text-sm font-semibold text-slate-100 truncate">
+              {state.playerIdentity.empireName}
+            </span>
+          </div>
+          <div className="font-mono text-[10.5px] text-slate-400 truncate mt-0.5">
+            {polity.label} · Cmdr. {state.playerIdentity.commanderName} (
+            &ldquo;{state.playerIdentity.commanderCallsign}&rdquo;)
+          </div>
+        </div>
+      </div>
+
       {state.ship.isDocked && state.ship.dockedStationName && (
         <div className="rounded-xl border border-emerald-500/45 bg-emerald-950/35 px-4 py-3 flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg border border-emerald-400/45 bg-emerald-500/15 flex items-center justify-center shrink-0">
@@ -96,7 +139,10 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
           <div className="min-w-0">
             <div className="text-[10px] text-slate-500">Vessel</div>
             <div className="text-slate-200 mt-0.5 truncate">
-              {activeOwnedShip.customName}
+              {formatTransponderShipName(
+                state.playerIdentity,
+                activeOwnedShip.customName,
+              )}
             </div>
           </div>
           <div className="text-center min-w-0">

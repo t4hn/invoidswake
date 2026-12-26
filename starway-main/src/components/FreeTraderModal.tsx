@@ -9,8 +9,13 @@ import {
   getShipCargoCapacity,
   getShipFreeCapacityForItem,
 } from '../simulation/inventory';
+import {
+  formatFreeTraderGreeting,
+  formatTransponderShipName,
+} from '../simulation/identity';
 import { getActiveOwnedShip } from '../simulation/ships';
 import { UniverseState } from '../types/universe';
+import { EmpireEmblemBadge } from './galaxySetup/EmpireEmblemBadge';
 import { InventoryCategoryIcon } from './shared/InventoryCategoryIcon';
 
 export interface FreeTraderModalProps {
@@ -100,6 +105,9 @@ export const FreeTraderModal: React.FC<FreeTraderModalProps> = ({
                 ? `Holding ~${staySecs}s`
                 : 'In transit (holding for hail)'}
             </p>
+            <p className="text-xs text-slate-300/90 mt-1 italic">
+              &ldquo;{formatFreeTraderGreeting(trader.captainName, state.playerIdentity)}&rdquo;
+            </p>
           </div>
           <button
             type="button"
@@ -113,7 +121,19 @@ export const FreeTraderModal: React.FC<FreeTraderModalProps> = ({
 
         {/* Status Bar: Credits & Cargo */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b border-slate-800/80 bg-slate-950/50 text-xs font-mono">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
+            <span className="inline-flex items-center gap-1.5 text-slate-200 min-w-0 max-w-[180px] sm:max-w-none">
+              <EmpireEmblemBadge
+                heraldry={state.playerIdentity.heraldry}
+                size="xs"
+              />
+              <span className="truncate">
+                {formatTransponderShipName(
+                  state.playerIdentity,
+                  activeShip.customName,
+                )}
+              </span>
+            </span>
             <span className="inline-flex items-center gap-1.5 text-amber-300">
               <Coins className="w-3.5 h-3.5" />
               {formatCredits(state.credits)}

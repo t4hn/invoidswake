@@ -20,6 +20,7 @@ import {
   getAvailableRepairItemCount,
 } from '../../simulation/health';
 import { getInventoryItemDef } from '../../simulation/inventory';
+import { formatTransponderShipName } from '../../simulation/identity';
 import { getAvailableStationItemCount } from '../../simulation/refinery';
 import {
   getActiveOwnedShip,
@@ -118,8 +119,11 @@ export const RepairUpgradeDeckView: React.FC<RepairUpgradeDeckViewProps> = ({
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <span className="font-display text-xs font-semibold truncate max-w-[140px]">
-                      {ship.customName}
+                    <span className="font-display text-xs font-semibold truncate max-w-[165px]">
+                      {formatTransponderShipName(
+                        state.playerIdentity,
+                        ship.customName,
+                      )}
                     </span>
                     {isActive && (
                       <span className="px-1 py-0.2 rounded bg-amber-500/20 border border-amber-400/40 font-mono text-[8.5px] uppercase text-amber-200">
@@ -176,7 +180,10 @@ export const RepairUpgradeDeckView: React.FC<RepairUpgradeDeckViewProps> = ({
                   Structural Hull Repair
                 </div>
                 <h3 className="font-display text-base font-semibold text-slate-50">
-                  {selectedShip.customName}{' '}
+                  {formatTransponderShipName(
+                    state.playerIdentity,
+                    selectedShip.customName,
+                  )}{' '}
                   <span className="font-mono text-xs font-normal text-slate-400">
                     ({spec.modelName})
                   </span>

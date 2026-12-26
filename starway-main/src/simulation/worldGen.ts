@@ -40,7 +40,11 @@ import {
   generatePoiDeposits,
   RESOURCE_REGISTRY,
 } from './resources';
-import { createDefaultGalaxyConfig, sanitizeGalaxyConfig } from './galaxyConfig';
+import {
+  createDefaultGalaxyConfig,
+  resolveStartingSectorTheme,
+  sanitizeGalaxyConfig,
+} from './galaxyConfig';
 import {
   sectorKey,
   START_GRID_X,
@@ -483,7 +487,11 @@ function rollSystemArchetype(
   nebula: NebulaRegionInfo,
   config: GalaxyConfig,
 ): SystemArchetype {
-  if (isStarter) return 'FRONTIER_STANDARD';
+  if (isStarter) {
+    return resolveStartingSectorTheme(config) === 'FRONTIER_BELT'
+      ? 'BELT_CLUSTER'
+      : 'FRONTIER_STANDARD';
+  }
 
   const archRng = new SeededRng((sectorSeed ^ 0x41524348) >>> 0);
   const {
@@ -969,13 +977,24 @@ export function generateSector(
   const rng = new SeededRng(seed);
   const key = sectorKey(gridX, gridY);
   const isStarter = gridX === START_GRID_X && gridY === START_GRID_Y;
+  const startTheme = isStarter
+    ? resolveStartingSectorTheme(effectiveConfig)
+    : 'BALANCED';
 
-  const { regionKind, macroField, nebula: sampledNebula } = sampleGalacticFields(
+  const {
+    regionKind: sampledRegionKind,
+    macroField,
+    nebula: sampledNebula,
+  } = sampleGalacticFields(
     globalSeed,
     gridX,
     gridY,
     effectiveConfig,
   );
+  const regionKind: GalacticRegionKind =
+    isStarter && startTheme === 'QUIET_VOID'
+      ? 'GALACTIC_VOID'
+      : sampledRegionKind;
 
   // Deterministically roll one cohesive SystemArchetype that coordinates layout, density, hazards, and mood
   const archetype = rollSystemArchetype(
@@ -1008,6 +1027,21 @@ export function generateSector(
     nebula.rgb = '139, 92, 246';
     nebula.secondaryRgb = '56, 189, 248';
     nebula.tintHex = '#A78BFA';
+  }
+
+  if (isStarter && startTheme === 'NEBULA_EDGE') {
+    nebula.isNebula = true;
+    if (!sampledNebula.isNebula || nebula.intensity < 0.62) {
+      const startNebulaRng = new SeededRng((seed ^ 0x4e454245) >>> 0);
+      const startPalette = startNebulaRng.pick(BIO_SANCTUARY_PALETTES);
+      nebula.rgb = startPalette.rgb;
+      nebula.secondaryRgb = startPalette.secondaryRgb;
+      nebula.tintHex = startPalette.tintHex;
+      nebula.intensity = Math.max(nebula.intensity, 0.72);
+    }
+  } else if (isStarter && startTheme === 'QUIET_VOID') {
+    nebula.isNebula = false;
+    nebula.intensity = 0;
   }
 
   // Outer galactic fringes & deep intergalactic voids yield higher exotic remnant rates anywhere in space

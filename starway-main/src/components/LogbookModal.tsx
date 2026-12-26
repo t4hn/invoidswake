@@ -38,6 +38,7 @@ import {
   getRichnessRank,
   RESOURCE_LIST,
 } from '../simulation/resources';
+import { EmpireEmblemBadge } from './galaxySetup/EmpireEmblemBadge';
 import { RichnessMeter } from './shared/RichnessMeter';
 
 export interface LogbookModalProps {
@@ -176,13 +177,23 @@ export const LogbookModal: React.FC<LogbookModalProps> = ({
       <div className="px-4 sm:px-6 pt-[max(0.85rem,env(safe-area-inset-top,14px))] pb-3.5 border-b border-slate-800/90 bg-ui-header/95 shrink-0">
         <div className="w-full max-w-4xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl border border-amber-500/40 bg-[#21190B] flex items-center justify-center shrink-0">
-              <BookOpen className="w-5 h-5 text-amber-300" />
+            <EmpireEmblemBadge
+              heraldry={state.playerIdentity.heraldry}
+              size="sm"
+              label={`${state.playerIdentity.empireName} emblem`}
+            />
+            <div className="w-9 h-9 rounded-xl border border-amber-500/40 bg-[#21190B] hidden sm:flex items-center justify-center shrink-0">
+              <BookOpen className="w-4 h-4 text-amber-300" />
             </div>
             <div className="min-w-0">
               <h2 className="font-display text-base sm:text-lg font-semibold tracking-tight text-slate-50 truncate">
                 Galactic Logbook
               </h2>
+              <div className="font-mono text-[10.5px] text-slate-300/90 truncate">
+                [{state.playerIdentity.shortCode}]{' '}
+                {state.playerIdentity.empireName} · Cmdr.{' '}
+                {state.playerIdentity.commanderName} · Seed {state.globalSeed}
+              </div>
               <div className="font-mono text-[11px] text-slate-400 tabular-nums truncate">
                 {stats.discoveredCount} / {stats.totalCount} Cataloged ·{' '}
                 {stats.percent}% Survey Complete

@@ -685,14 +685,16 @@ export function createOwnedShipFromHull(
 
 /**
  * Creates the starter hangar fleet for a new galaxy:
- * starts with Helios Surveyor only, with optional Admin/Test Valkyrie Heavy Cruiser.
+ * starts with the selected origin hull (default Helios Surveyor),
+ * with optional Admin/Test Valkyrie Heavy Cruiser.
  * Other exploration & industrial hulls are constructed at the Outpost Shipyard.
  */
 export function createStarterHangarShips(
   includeAdminTestCruiser = false,
+  starterHull: ShipHullType = 'HELIOS_SURVEYOR',
 ): OwnedShip[] {
-  const fleet: OwnedShip[] = [createOwnedShipFromHull('HELIOS_SURVEYOR')];
-  if (includeAdminTestCruiser) {
+  const fleet: OwnedShip[] = [createOwnedShipFromHull(starterHull)];
+  if (includeAdminTestCruiser && starterHull !== 'HEAVY_CRUISER') {
     fleet.push(createOwnedShipFromHull('HEAVY_CRUISER'));
   }
   return fleet;

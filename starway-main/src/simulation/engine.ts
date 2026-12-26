@@ -12,6 +12,7 @@ import {
   MiningPickupReadout,
   NavigationWaypoint,
   PhenomenonSightingEvent,
+  PlayerIdentity,
   SectorData,
   ShipDamageCause,
   SimulationInput,
@@ -166,11 +167,20 @@ import {
   createIdleWeaponRuntimeState,
   stepShipWeapons,
 } from './weapons';
+import { sanitizePlayerIdentity } from './identity';
+import {
+  applyOriginInitialScanRadius,
+  createOriginStarterSalvageLead,
+  createOriginWarehouseInventory,
+  getOriginLoadoutSpec,
+} from './origins';
+import { DEFAULT_SHIP_LIVERY_ID } from './liveries';
 import {
   createInitialObservatoryState,
   createInitialStationColors,
   createInitialStationDecks,
   createInitialStationPowerAllocation,
+  DEFAULT_STATION_PRIMARY_COLOR,
   getStationModifiers,
   tickStationBuildJobs,
 } from './stationDecks';
@@ -236,10 +246,62 @@ export {
   DEFAULT_SHIP_LIVERY_ID,
   getLiveryForMilestone,
   getShipLiverySpec,
+  getStarterShipLiveryIds,
   getUnlockedShipLiveryIds,
   isShipLiveryUnlocked,
+  isStarterShipLiveryId,
   SHIP_LIVERY_CATALOG,
 } from './liveries';
+export {
+  clonePlayerIdentity,
+  COMMANDER_CALLSIGN_MAX_LENGTH,
+  COMMANDER_NAME_MAX_LENGTH,
+  createDefaultPlayerIdentity,
+  DEFAULT_EMPIRE_ACCENT_COLOR,
+  DEFAULT_EMPIRE_PRIMARY_COLOR,
+  deriveShortCode,
+  EMBLEM_ICONS,
+  EMBLEM_SHAPES,
+  EMPIRE_COLOR_SWATCHES,
+  EMPIRE_NAME_MAX_LENGTH,
+  FLAGSHIP_NAME_MAX_LENGTH,
+  formatFreeTraderGreeting,
+  formatNpcOutpostGreeting,
+  formatTransponderShipName,
+  getPlayerOriginMeta,
+  getPolityTypeSpec,
+  HOME_STATION_NAME_MAX_LENGTH,
+  isValidEmblemIconId,
+  isValidEmblemShapeId,
+  isValidPlayerOriginId,
+  isValidPlayerPolityType,
+  MOTTO_MAX_LENGTH,
+  PLAYER_ORIGIN_CATALOG,
+  POLITY_TYPE_CATALOG,
+  randomizeCommander,
+  randomizeEmpireName,
+  randomizeFlagshipName,
+  randomizeHeraldry,
+  randomizeHomeStationName,
+  randomizeMotto,
+  randomizePlayerIdentity,
+  resolvePlayerPrimaryColor,
+  sanitizeEmpireHeraldry,
+  sanitizePlayerIdentity,
+  sanitizeShortCode,
+  SHORT_CODE_MAX_LENGTH,
+  SHORT_CODE_MIN_LENGTH,
+  updatePlayerIdentity,
+} from './identity';
+export type { PlayerIdentityPatch } from './identity';
+export {
+  applyOriginInitialScanRadius,
+  createOriginStarterSalvageLead,
+  createOriginWarehouseInventory,
+  getOriginLoadoutSpec,
+  ORIGIN_LOADOUT_CATALOG,
+} from './origins';
+export type { OriginLoadoutSpec } from './origins';
 export {
   calculateHullRepairCost,
   canAffordHullRepair,
@@ -443,6 +505,8 @@ const DOCKED_BERTH_TARGET_DIST = 96;
 export interface CreateUniverseOptions {
   /** Include the Admin/OP Valkyrie Heavy Cruiser in the starter hangar (default false). */
   includeAdminTestCruiser?: boolean;
+  /** Optional custom Player / Empire Identity applied at galaxy launch. */
+  playerIdentity?: Partial<PlayerIdentity>;
 }
 
 /**
@@ -458,8 +522,10 @@ export function createUniverseState(
       ? createDefaultGalaxyConfig(seedOrConfig)
       : sanitizeGalaxyConfig(seedOrConfig, DEFAULT_SEED);
   const globalSeed = galaxyConfig.seed;
+  const playerIdentity = sanitizePlayerIdentity(options?.playerIdentity);
+  const originLoadout = getOriginLoadoutSpec(playerIdentity.originId);
 
-  const { nextDiscovery, nextSectors } = applySectorDiscovery(
+  const { nextDiscovery: baseDiscovery, nextSectors } = applySectorDiscovery(
     {},
     {},
     globalSeed,
@@ -467,14 +533,42 @@ export function createUniverseState(
     START_GRID_Y,
     galaxyConfig,
   );
+  const nextDiscovery = applyOriginInitialScanRadius(
+    baseDiscovery,
+    START_GRID_X,
+    START_GRID_Y,
+    originLoadout.initialScanRadius,
+  );
 
   const startSector = nextSectors[sectorKey(START_GRID_X, START_GRID_Y)];
   const startEcology = createSectorEcology(startSector, 0);
   const startPhenomena = createSectorPhenomenaState(startSector, 0);
   const starterHangarShips = createStarterHangarShips(
     Boolean(options?.includeAdminTestCruiser),
+    originLoadout.startingHull,
   );
-  const starterSpec = getActiveShipSpec(starterHangarShips, DEFAULT_ACTIVE_SHIP_ID);
+  if (starterHangarShips.length > 0) {
+    if (playerIdentity.starterLiveryId !== DEFAULT_SHIP_LIVERY_ID) {
+      starterHangarShips[0].liveryId = playerIdentity.starterLiveryId;
+    }
+    if (playerIdentity.flagshipName) {
+      starterHangarShips[0].customName = playerIdentity.flagshipName;
+    }
+  }
+  const initialActiveShipId =
+    starterHangarShips[0]?.id ?? DEFAULT_ACTIVE_SHIP_ID;
+  const starterSpec = getActiveShipSpec(starterHangarShips, initialActiveShipId);
+  const starterWarehouse = createOriginWarehouseInventory(
+    playerIdentity.originId,
+  );
+  const starterLead = createOriginStarterSalvageLead({
+    globalSeed,
+    galaxyConfig,
+    originId: playerIdentity.originId,
+    startQ: START_GRID_X,
+    startR: START_GRID_Y,
+    discovery: nextDiscovery,
+  });
 
   // Establish the player's starter Frontier Outpost in the spawn system automatically
   const homePlanetIndex = selectHomeOutpostPlanetIndex(startSector);
@@ -484,9 +578,14 @@ export function createUniverseState(
           q: START_GRID_X,
           r: START_GRID_Y,
           planetIndex: homePlanetIndex,
-          stationName: DEFAULT_STATION_NAME,
+          stationName: playerIdentity.homeStationName ?? DEFAULT_STATION_NAME,
         }
       : null;
+
+  const initialStationColors = createInitialStationColors();
+  if (playerIdentity.heraldry.primaryColor !== DEFAULT_STATION_PRIMARY_COLOR) {
+    initialStationColors.primaryColor = playerIdentity.heraldry.primaryColor;
+  }
 
   let spawnX = 0;
   let spawnY = 2940;
@@ -504,6 +603,7 @@ export function createUniverseState(
   return {
     globalSeed,
     galaxyConfig,
+    playerIdentity,
     sectorSize: SECTOR_SIZE,
     halfSector: HALF_SECTOR,
     sectorHexRadius: SECTOR_HEX_RADIUS,
@@ -544,10 +644,10 @@ export function createUniverseState(
       scoop: createIdleScoopState(),
       weapons: createIdleWeaponRuntimeState(),
     },
-    activeShipId: DEFAULT_ACTIVE_SHIP_ID,
+    activeShipId: initialActiveShipId,
     hangarShips: starterHangarShips,
-    outpostWarehouse: {},
-    credits: 0,
+    outpostWarehouse: starterWarehouse,
+    credits: originLoadout.startingCredits,
     offeredContracts: generateContractBoard({
       globalSeed,
       revision: 0,
@@ -559,7 +659,7 @@ export function createUniverseState(
     completedContractsCount: 0,
     contractBoardRevision: 0,
     lastContractEvent: null,
-    salvageLeads: [],
+    salvageLeads: starterLead ? [starterLead] : [],
     lastSalvageLeadEvent: null,
     claimedLogbookMilestones: [],
     lastLogbookMilestoneEvent: null,
@@ -574,7 +674,7 @@ export function createUniverseState(
     lastStationBuildCompletedEvent: null,
     stationPowerAllocation: createInitialStationPowerAllocation(),
     observatoryState: createInitialObservatoryState(),
-    stationColors: createInitialStationColors(),
+    stationColors: initialStationColors,
     crewRoster: createInitialCrewRoster(globalSeed),
     activeWaypoint: null,
     galacticRoute: null,

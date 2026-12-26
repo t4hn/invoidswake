@@ -3,7 +3,13 @@ import { GalaxyConfig, RadarSettings } from '../../types/universe';
 import {
   formatModifierMultiplier,
   formatModifierValueLabel,
+  formatNpcEnclaveCountLabel,
   GalaxyModifierKey,
+  getNpcEnclaveDistanceSpec,
+  getStartingSectorThemeSpec,
+  resolveNpcEnclaveCount,
+  resolveNpcEnclaveDistance,
+  resolveStartingSectorTheme,
 } from '../../simulation/worldGen';
 
 export type RadarFilterKey = Exclude<keyof RadarSettings, 'enabled'>;
@@ -65,6 +71,23 @@ export function formatLastSavedLabel(
 export const GalaxyModifierBadges: React.FC<{ config: GalaxyConfig }> = ({
   config,
 }) => {
+  const enclaveCount = resolveNpcEnclaveCount(config);
+  const enclaveDistance = resolveNpcEnclaveDistance(config);
+  const enclaveDistSpec = getNpcEnclaveDistanceSpec(enclaveDistance);
+  const enclaveCountLabel = formatNpcEnclaveCountLabel(enclaveCount);
+  const startingTheme = resolveStartingSectorTheme(config);
+  const startingThemeSpec = getStartingSectorThemeSpec(startingTheme);
+
+  const isDefaultEnclaves = enclaveCount === 4 && enclaveDistance === 'STANDARD';
+  const enclaveBadgeClass =
+    enclaveCount === 0
+      ? 'border-slate-700/80 bg-ui-band text-slate-400'
+      : isDefaultEnclaves
+        ? 'border-slate-800/90 bg-ui-card/80 text-slate-300'
+        : enclaveCount > 4 || enclaveDistance === 'CLOSE'
+          ? 'border-sky-500/40 bg-sky-950/35 text-sky-200'
+          : 'border-amber-500/35 bg-amber-950/25 text-amber-200';
+
   return (
     <div className="flex flex-wrap gap-1.5">
       {MODIFIER_BADGE_ITEMS.map(({ key, shortLabel }) => {
@@ -94,6 +117,30 @@ export const GalaxyModifierBadges: React.FC<{ config: GalaxyConfig }> = ({
           </span>
         );
       })}
+      <span
+        title={
+          enclaveCount === 0
+            ? 'No rival NPC enclaves'
+            : `${enclaveCountLabel} frontier · ${enclaveDistSpec.rangeLabel}`
+        }
+        className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border font-mono text-[10.5px] leading-none tabular-nums whitespace-nowrap ${enclaveBadgeClass}`}
+      >
+        <span className="text-slate-400">Enclaves:</span>
+        <span className="font-medium">
+          {enclaveCount === 0
+            ? 'None'
+            : `${enclaveCount} · ${enclaveDistSpec.label}`}
+        </span>
+      </span>
+      {startingTheme !== 'BALANCED' && (
+        <span
+          title={startingThemeSpec.summary}
+          className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-sky-500/40 bg-sky-950/35 text-sky-200 font-mono text-[10.5px] leading-none whitespace-nowrap"
+        >
+          <span className="text-slate-400">Home:</span>
+          <span className="font-medium">{startingThemeSpec.label}</span>
+        </span>
+      )}
     </div>
   );
 };

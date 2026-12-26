@@ -19,6 +19,7 @@ import type {
 } from './contracts';
 import type { BioSightingEvent, SectorEcologyState } from './ecology';
 import type { HostileDestroyedEvent, HostileShip } from './hostiles';
+import type { PlayerIdentity } from './identity';
 import type { RefineryJob, WarehouseInventory } from './inventory';
 import type {
   FreeTraderVessel,
@@ -63,6 +64,7 @@ import type {
 
 export * from './common';
 export * from './contracts';
+export * from './identity';
 export * from './inventory';
 export * from './scanner';
 export * from './ecology';
@@ -77,6 +79,7 @@ export * from './save';
 export interface UniverseState {
   globalSeed: string;
   galaxyConfig: GalaxyConfig;
+  playerIdentity: PlayerIdentity;
   sectorSize: number;
   halfSector: number;
   sectorHexRadius: number;

@@ -25,6 +25,7 @@ import {
   getResourceRarityTextClass,
 } from '../../simulation/resources';
 import { getActiveOwnedShip } from '../../simulation/ships';
+import { formatTransponderShipName } from '../../simulation/identity';
 import { InventoryCategoryIcon } from '../shared/InventoryCategoryIcon';
 
 type MobileStoragePane = 'SHIP' | 'WAREHOUSE';
@@ -216,7 +217,10 @@ export const StorageDeckView: React.FC<StorageDeckViewProps> = ({
                 Active Ship Cargo Hold
               </div>
               <div className="font-display text-sm font-semibold text-slate-100 mt-0.5">
-                {activeShip.customName}{' '}
+                {formatTransponderShipName(
+                  state.playerIdentity,
+                  activeShip.customName,
+                )}{' '}
                 <span className="font-mono text-xs font-normal text-slate-400 tabular-nums">
                   · {usedSlots}/{maxSlots} bays ({totalShipUnits} u)
                 </span>

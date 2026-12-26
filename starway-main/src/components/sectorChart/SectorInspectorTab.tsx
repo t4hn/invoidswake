@@ -8,6 +8,11 @@ import {
   isSectorClaimed,
 } from '../../simulation/engine';
 import {
+  getPolityTypeSpec,
+  resolvePlayerPrimaryColor,
+} from '../../simulation/identity';
+import { EmpireEmblemBadge } from '../galaxySetup/EmpireEmblemBadge';
+import {
   TerritoryClaimRequirements,
   getClaimDisabledLabel,
 } from '../TerritoryClaimRequirements';
@@ -255,8 +260,17 @@ export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
         </div>
 
         {/* Home Base / Frontier Outpost Assignment */}
-        {isSelectedHome && homeBase ? (
-          <div className="rounded-lg border border-amber-500/45 bg-amber-950/20 px-3.5 py-2.5 space-y-2">
+        {isSelectedHome && homeBase ? (() => {
+          const playerPrimary = resolvePlayerPrimaryColor(state);
+          const polity = getPolityTypeSpec(state.playerIdentity.polityType);
+          return (
+          <div
+            className="rounded-lg border px-3.5 py-2.5 space-y-2"
+            style={{
+              borderColor: `${playerPrimary}66`,
+              backgroundColor: `${playerPrimary}14`,
+            }}
+          >
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-amber-300">
                 <Home className="w-3.5 h-3.5 text-amber-400" />
@@ -275,6 +289,38 @@ export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
                   Rename
                 </button>
               )}
+            </div>
+
+            <div className="flex items-center gap-2.5 pt-0.5">
+              <EmpireEmblemBadge
+                heraldry={state.playerIdentity.heraldry}
+                size="sm"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span
+                    className="px-1 py-0.2 rounded font-mono text-[9.5px] font-semibold border shrink-0"
+                    style={{
+                      color: state.playerIdentity.heraldry.accentColor,
+                      borderColor: `${playerPrimary}80`,
+                      backgroundColor: `${playerPrimary}20`,
+                    }}
+                  >
+                    [{state.playerIdentity.shortCode}]
+                  </span>
+                  <span className="font-display text-xs font-semibold text-slate-100 truncate">
+                    {state.playerIdentity.empireName}
+                  </span>
+                  <span className="font-mono text-[10px] text-slate-400 truncate">
+                    · {polity.label}
+                  </span>
+                </div>
+                {state.playerIdentity.motto && (
+                  <p className="text-[11px] italic text-slate-400 truncate mt-0.5">
+                    &ldquo;{state.playerIdentity.motto}&rdquo;
+                  </p>
+                )}
+              </div>
             </div>
 
             {editingStationName ? (
@@ -323,23 +369,38 @@ export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
               </div>
             )}
           </div>
-        ) : (() => {
+          );
+        })() : (() => {
           const claimed = getClaimedTerritoryAt(
             state,
             selectedSector.gridX,
             selectedSector.gridY,
           );
           if (claimed) {
+            const playerPrimary = resolvePlayerPrimaryColor(state);
             const hostPlanet =
               claimed.planetIndex >= 0
                 ? selectedSector.planets[claimed.planetIndex]
                 : null;
             return (
-              <div className="rounded-lg border border-sky-500/45 bg-sky-950/25 px-3.5 py-2.5 space-y-2">
+              <div
+                className="rounded-lg border px-3.5 py-2.5 space-y-2"
+                style={{
+                  borderColor: `${playerPrimary}66`,
+                  backgroundColor: `${playerPrimary}14`,
+                }}
+              >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-sky-300">
-                    <Flag className="w-3.5 h-3.5 text-sky-400" />
-                    Claimed Frontier Territory
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-sky-200 min-w-0">
+                    <EmpireEmblemBadge
+                      heraldry={state.playerIdentity.heraldry}
+                      size="xs"
+                    />
+                    <Flag className="w-3 h-3 shrink-0" style={{ color: playerPrimary }} />
+                    <span className="truncate">
+                      [{state.playerIdentity.shortCode}]{' '}
+                      {state.playerIdentity.empireName} · Claimed Territory
+                    </span>
                   </span>
                   {!editingStationName && (
                     <button
@@ -348,7 +409,7 @@ export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
                         setStationNameDraft(claimed.outpostName);
                         setEditingStationName(true);
                       }}
-                      className="font-mono text-[11px] text-slate-400 hover:text-sky-200 flex items-center gap-1 cursor-pointer"
+                      className="font-mono text-[11px] text-slate-400 hover:text-sky-200 flex items-center gap-1 cursor-pointer shrink-0"
                     >
                       <Pencil className="w-3 h-3" />
                       Rename

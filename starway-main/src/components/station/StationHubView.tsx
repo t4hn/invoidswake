@@ -192,6 +192,8 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
   const [expandedUpgradeDeckId, setExpandedUpgradeDeckId] =
     useState<StationDeckLevelId | null>(null);
   const [buildMenuOpen, setBuildMenuOpen] = useState(false);
+  const [expandedBuildDeckId, setExpandedBuildDeckId] =
+    useState<StationDeckLevelId | null>(null);
   const [editMode, setEditMode] = useState(false);
   const primaryStationColor = resolveStationPrimaryColor(state);
   const hasCustomColors =
@@ -1539,126 +1541,172 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
           aria-modal="true"
           aria-label="Build New Station Deck"
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setBuildMenuOpen(false);
+            if (e.target === e.currentTarget) {
+              setBuildMenuOpen(false);
+              setExpandedBuildDeckId(null);
+            }
           }}
         >
           <div className="w-full max-w-2xl max-h-[85vh] rounded-2xl border border-slate-700/85 bg-ui-base shadow-2xl flex flex-col overflow-hidden">
-            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-800/90 bg-ui-header/95 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg border border-amber-500/40 bg-amber-950/50 text-amber-300 flex items-center justify-center">
+            <div className="px-4 py-3 border-b border-slate-800/90 bg-ui-header/95 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-lg border border-amber-500/40 bg-amber-950/50 text-amber-300 flex items-center justify-center shrink-0">
                   <Hammer className="w-4 h-4" />
                 </div>
-                <div>
-                  <div className="font-display text-sm sm:text-base font-semibold text-slate-100">
+                <div className="min-w-0">
+                  <div className="font-display text-sm sm:text-base font-semibold text-slate-100 truncate">
                     Build New Station Deck
                   </div>
-                  <div className="font-mono text-[10.5px] text-slate-400">
-                    Wallet: {formatCredits(state.credits)} ·{' '}
-                    {purchasableLockedIds.length} Blueprint
-                    {purchasableLockedIds.length === 1 ? '' : 's'} Remaining
+                  <div className="font-mono text-[10px] text-slate-400 tabular-nums truncate">
+                    {formatCredits(state.credits)} ·{' '}
+                    {purchasableLockedIds.length} remaining
+                    {affordableNewDeckCount > 0 && (
+                      <span className="text-emerald-300">
+                        {' '}
+                        · {affordableNewDeckCount} ready
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setBuildMenuOpen(false)}
+                onClick={() => {
+                  setBuildMenuOpen(false);
+                  setExpandedBuildDeckId(null);
+                }}
                 aria-label="Close deck construction menu"
-                className="w-9 h-9 rounded-xl border border-slate-700/80 bg-ui-card hover:bg-ui-hover text-slate-300 flex items-center justify-center cursor-pointer"
+                className="w-9 h-9 rounded-xl border border-slate-700/80 bg-ui-card hover:bg-ui-hover text-slate-300 flex items-center justify-center cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-4 overflow-y-auto space-y-3">
+            <div className="p-3 sm:p-4 overflow-y-auto space-y-2">
               {purchasableLockedIds.map((deckId) => {
                 const deck = deckDescriptors[deckId];
                 const def = STATION_DECK_CATALOG[deckId];
                 const buildEval = evaluateDeckBuildOrUpgrade(state, deckId);
                 const tier1 = def.tiers[0];
+                const isOpen = expandedBuildDeckId === deckId;
+                const hasMissingPrereqs =
+                  buildEval.missingPrerequisites.length > 0;
 
                 return (
                   <div
                     key={deckId}
-                    className={`relative overflow-hidden rounded-2xl border p-3.5 sm:p-4 transition-colors ${
+                    className={`relative overflow-hidden rounded-xl border transition-colors ${
                       buildEval.allowed
-                        ? 'border-emerald-500/45 bg-ui-card/85'
-                        : 'border-slate-700/80 bg-ui-inset/70'
+                        ? isOpen
+                          ? 'border-emerald-400/65 bg-ui-card/95'
+                          : 'border-emerald-500/45 bg-ui-card/85 hover:border-emerald-400/70'
+                        : isOpen
+                          ? 'border-slate-600/90 bg-ui-card/95'
+                          : 'border-slate-800/90 bg-ui-inset/75 hover:border-slate-700/85'
                     }`}
                   >
-                    <DeckVisualBackdrop
-                      deckId={deckId}
-                      isBlueprint
-                      signals={deckVisualSignals}
-                    />
-                    <div className="relative z-10 flex items-start gap-3">
-                      <div className="w-11 h-11 rounded-xl border border-slate-700/80 bg-[#07101E] overflow-hidden flex items-center justify-center shrink-0">
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() =>
+                        setExpandedBuildDeckId((prev) =>
+                          prev === deckId ? null : deckId,
+                        )
+                      }
+                      className="relative z-10 w-full text-left px-3 py-2.5 flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <div className="w-10 h-10 rounded-xl border border-slate-700/80 bg-[#07101E] overflow-hidden flex items-center justify-center shrink-0">
                         <StationDeckIcon
                           deckId={deckId}
                           className="w-full h-full object-cover"
                         />
                       </div>
 
-                      <div className="min-w-0 flex-1 space-y-2">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <h4 className="font-display text-base font-semibold text-slate-100">
-                                {deck.title}
-                              </h4>
-                              <span className="font-mono text-[9.5px] uppercase tracking-wider px-1.5 py-0.5 rounded border border-slate-700 bg-ui-inset text-slate-300">
-                                Mk I
-                              </span>
-                              {buildEval.missingPrerequisites.length > 0 && (
-                                <span className="px-1.5 py-0.5 rounded border border-amber-500/40 bg-amber-950/45 font-mono text-[9.5px] text-amber-200 inline-flex items-center gap-1">
-                                  <Lock className="w-2.5 h-2.5" />
-                                  Requires{' '}
-                                  {buildEval.missingPrerequisites
-                                    .map(
-                                      (id) =>
-                                        STATION_DECK_CATALOG[id].shortName,
-                                    )
-                                    .join(', ')}
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-xs text-slate-300/85 mt-0.5">
-                              {tier1.effectSummary}
-                            </p>
-                          </div>
-
-                          <span className="font-mono text-[10px] text-slate-400 inline-flex items-center gap-1 tabular-nums shrink-0">
-                            <Timer className="w-3 h-3" />
-                            {formatRefineryDuration(tier1.buildDurationSeconds)}
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-display text-sm font-semibold text-slate-100 truncate">
+                            {deck.title}
                           </span>
+
+                          {buildEval.allowed ? (
+                            <span className="font-mono text-[10px] text-emerald-300 font-medium shrink-0">
+                              Ready
+                            </span>
+                          ) : hasMissingPrereqs ? (
+                            <span className="font-mono text-[10px] text-amber-300 inline-flex items-center gap-1 shrink-0">
+                              <Lock className="w-3 h-3" />
+                              Locked
+                            </span>
+                          ) : (
+                            <span className="font-mono text-[10px] text-slate-400 inline-flex items-center gap-1 tabular-nums shrink-0">
+                              <Timer className="w-3 h-3" />
+                              {formatRefineryDuration(
+                                tier1.buildDurationSeconds,
+                              )}
+                            </span>
+                          )}
                         </div>
 
-                        {renderCostPills(tier1.credits, tier1.materials)}
-
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                          <span className="text-[11px] text-slate-400">
-                            {buildEval.allowed
-                              ? 'Materials & Credits ready.'
-                              : buildEval.reason}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={!buildEval.allowed}
-                            onClick={() => {
-                              onBuildOrUpgradeDeck?.(deckId);
-                              setBuildMenuOpen(false);
-                            }}
-                            className={`px-3 py-1.5 rounded-lg border font-mono text-[10.5px] uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors ${
-                              buildEval.allowed
-                                ? 'border-emerald-400/65 bg-emerald-600/25 hover:bg-emerald-500/35 text-emerald-100 cursor-pointer'
-                                : 'border-slate-800 bg-ui-base/50 text-slate-500 cursor-not-allowed'
-                            }`}
-                          >
-                            <Hammer className="w-3.5 h-3.5" />
-                            Construct Deck
-                          </button>
+                        <div className="font-mono text-[10px] text-slate-400 truncate tabular-nums">
+                          Mk I
+                          {hasMissingPrereqs
+                            ? ` · Needs ${buildEval.missingPrerequisites
+                                .map(
+                                  (id) => STATION_DECK_CATALOG[id].shortName,
+                                )
+                                .join(', ')}`
+                            : ` · ${formatRefineryDuration(tier1.buildDurationSeconds)} · ${tier1.effectSummary}`}
                         </div>
                       </div>
-                    </div>
+
+                      <ChevronDown
+                        className={`w-4 h-4 text-slate-500 shrink-0 transition-transform duration-150 ${
+                          isOpen ? 'rotate-180 text-slate-300' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {isOpen && (
+                      <div className="relative overflow-hidden px-3.5 pb-3.5 pt-2.5 border-t border-slate-800/75 space-y-2.5">
+                        <DeckVisualBackdrop
+                          deckId={deckId}
+                          isBlueprint
+                          signals={deckVisualSignals}
+                        />
+                        <div className="relative z-10 space-y-2.5">
+                          <p className="text-xs text-slate-300/90 leading-relaxed">
+                            {tier1.effectSummary}
+                          </p>
+
+                          {renderCostPills(tier1.credits, tier1.materials)}
+
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
+                            <span className="text-[11px] text-slate-400">
+                              {buildEval.allowed
+                                ? 'Materials & Credits ready.'
+                                : buildEval.reason}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={!buildEval.allowed}
+                              onClick={() => {
+                                onBuildOrUpgradeDeck?.(deckId);
+                                setBuildMenuOpen(false);
+                                setExpandedBuildDeckId(null);
+                              }}
+                              className={`w-full sm:w-auto px-3.5 py-2 rounded-xl border font-mono text-[10.5px] uppercase tracking-wider inline-flex items-center justify-center gap-1.5 transition-colors ${
+                                buildEval.allowed
+                                  ? 'border-emerald-400/65 bg-emerald-600/25 hover:bg-emerald-500/35 text-emerald-100 cursor-pointer'
+                                  : 'border-slate-800 bg-ui-base/60 text-slate-500 cursor-not-allowed'
+                              }`}
+                            >
+                              <Hammer className="w-3.5 h-3.5" />
+                              Construct Deck
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })}

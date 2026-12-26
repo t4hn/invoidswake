@@ -15,6 +15,7 @@ import type {
   LocalSystemVessel,
   NpcFaction,
 } from './npc';
+import type { CommanderProgressionState } from './progression';
 import type { LogbookEntry } from './scanner';
 import type { HomeBaseConfig, OwnedShip, ShipyardJob } from './ship';
 import type {
@@ -47,6 +48,7 @@ export interface HeliosSaveData {
   savedAt: number;
   galaxyConfig: GalaxyConfig;
   playerIdentity?: PlayerIdentity;
+  progression?: CommanderProgressionState;
   worldTime: number;
   currentGridX: number;
   currentGridY: number;

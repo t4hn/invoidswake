@@ -2,6 +2,7 @@ import React from 'react';
 import { Anchor, Coins } from 'lucide-react';
 import { SectorData, UniverseState } from '../../types/universe';
 import { formatCredits } from '../../simulation/contracts';
+import { getCommanderLevelInfo } from '../../simulation/engine';
 import { getShipCargoCapacity } from '../../simulation/inventory';
 import { getLogbookProgressStats } from '../../simulation/logbook';
 import { getActiveOwnedShip } from '../../simulation/ships';
@@ -17,12 +18,13 @@ import { ShipOsAppIcon, ShipOsAppId } from './ShipOsAppIcon';
 export const DEFAULT_SHIP_OS_APP_ORDER: readonly ShipOsAppId[] = [
   'STAR_CHART',
   'SYSTEM_MAP',
+  'COMMANDER',
   'TELEMETRY',
-  'OPTIONS',
   'SCANNER',
   'LOGBOOK',
   'CARGO',
   'COMMS',
+  'OPTIONS',
 ];
 
 interface ShipOsAppTileConfig {
@@ -46,6 +48,7 @@ export interface DrawerHomeViewProps {
   appOrder?: readonly ShipOsAppId[];
   onOpenStarChart: () => void;
   onOpenSystemMap: () => void;
+  onOpenCommander: () => void;
   onOpenTelemetry: () => void;
   onOpenOptions: () => void;
   onOpenScanner: () => void;
@@ -63,6 +66,7 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
   appOrder = DEFAULT_SHIP_OS_APP_ORDER,
   onOpenStarChart,
   onOpenSystemMap,
+  onOpenCommander,
   onOpenTelemetry,
   onOpenOptions,
   onOpenScanner,
@@ -80,6 +84,9 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
     if (val === 'VISITED') visitedCount++;
   }
   const logbookStats = getLogbookProgressStats(state.logbook);
+  const commanderLevel = getCommanderLevelInfo(
+    state.progression?.totalXp ?? 0,
+  ).level;
   const maxCargoSlots = getShipCargoCapacity(activeOwnedShip, state);
   const usedCargoSlots = activeOwnedShip.cargo.length;
   const readyContractsCount = state.activeContracts.filter(
@@ -105,6 +112,15 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
       focusRingClass: 'group-focus-visible:ring-cyan-400',
       hoverGlowClass: 'group-hover:shadow-[0_0_20px_rgba(34,211,238,0.22)]',
       onClick: onOpenSystemMap,
+    },
+    COMMANDER: {
+      label: 'Commander',
+      hoverBorderClass: 'group-hover:border-emerald-400/75',
+      focusRingClass: 'group-focus-visible:ring-emerald-400',
+      hoverGlowClass: 'group-hover:shadow-[0_0_20px_rgba(52,211,153,0.22)]',
+      caption: `Lv ${commanderLevel}`,
+      captionColorClass: 'text-emerald-300/80',
+      onClick: onOpenCommander,
     },
     TELEMETRY: {
       label: 'Telemetry',

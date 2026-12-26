@@ -27,6 +27,10 @@ import type {
   NpcFaction,
 } from './npc';
 import type { PhenomenonSightingEvent, SectorPhenomenaState } from './phenomena';
+import type {
+  CommanderLevelUpEvent,
+  CommanderProgressionState,
+} from './progression';
 import type { LogbookEntry, ScannerRuntimeState } from './scanner';
 import type { SectorData } from './sector';
 import type {
@@ -67,6 +71,7 @@ export * from './common';
 export * from './contracts';
 export * from './identity';
 export * from './inventory';
+export * from './progression';
 export * from './scanner';
 export * from './ecology';
 export * from './hostiles';
@@ -81,6 +86,10 @@ export interface UniverseState {
   globalSeed: string;
   galaxyConfig: GalaxyConfig;
   playerIdentity: PlayerIdentity;
+  /** Persistent Commander Level & per-discipline XP progression state. */
+  progression: CommanderProgressionState;
+  /** Most recent Commander or Discipline level-up event for toast/audio feedback. */
+  lastLevelUpEvent: CommanderLevelUpEvent | null;
   sectorSize: number;
   halfSector: number;
   sectorHexRadius: number;

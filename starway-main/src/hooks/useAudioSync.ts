@@ -5,8 +5,10 @@ import {
 } from '../simulation/hazards';
 import { spaceAudio } from '../simulation/audio';
 import {
+  COMMANDER_SKILL_CATALOG,
   formatCredits,
   formatDamageCauseLabel,
+  getCommanderLevelInfo,
   getObservatoryCooldownRemaining,
   STATION_DECK_CATALOG,
 } from '../simulation/engine';
@@ -81,6 +83,7 @@ interface EventCursors {
   contractEventId: number;
   salvageLeadEventId: number;
   logbookMilestoneEventId: number;
+  levelUpEventId: number;
   lastRefineryUiSyncMs: number;
 }
 
@@ -118,6 +121,7 @@ function buildCursorsFromState(state: UniverseState): EventCursors {
     contractEventId: state.lastContractEvent?.id ?? 0,
     salvageLeadEventId: state.lastSalvageLeadEvent?.id ?? 0,
     logbookMilestoneEventId: state.lastLogbookMilestoneEvent?.id ?? 0,
+    levelUpEventId: state.lastLevelUpEvent?.id ?? 0,
     lastRefineryUiSyncMs: 0,
   };
 }
@@ -690,6 +694,43 @@ export function useAudioSync({
           },
           3600,
         );
+      }
+
+      // Commander Level & Discipline Level-Up feedback (placed last so level-up takes toast priority)
+      const levelUpEvt = nextState.lastLevelUpEvent;
+      if (levelUpEvt && levelUpEvt.id !== cursors.levelUpEventId) {
+        cursors.levelUpEventId = levelUpEvt.id;
+        spaceAudio.playMilestoneChime();
+        scheduleAutoSave(nextState);
+        setCockpit(buildCockpitSnapshot(nextState));
+        setOverlaySnapshot(nextState);
+
+        if (levelUpEvt.kind === 'COMMANDER') {
+          const sourceLabel =
+            COMMANDER_SKILL_CATALOG[levelUpEvt.sourceSkill]?.shortLabel ??
+            'Frontier';
+          showToast(
+            {
+              title: `COMMANDER LEVEL ${levelUpEvt.newLevel}`,
+              subtitle: `${nextState.playerIdentity.commanderName} advanced via ${sourceLabel} · Open Commander in Ship OS`,
+              tone: 'info',
+            },
+            3600,
+          );
+        } else if (levelUpEvt.skillId) {
+          const skillMeta = COMMANDER_SKILL_CATALOG[levelUpEvt.skillId];
+          const cmdLvl = getCommanderLevelInfo(
+            nextState.progression?.totalXp ?? 0,
+          ).level;
+          showToast(
+            {
+              title: `${skillMeta.shortLabel.toUpperCase()} LEVEL ${levelUpEvt.newLevel}`,
+              subtitle: `${skillMeta.label} · Commander Lv ${cmdLvl}`,
+              tone: 'info',
+            },
+            2900,
+          );
+        }
       }
     },
     [

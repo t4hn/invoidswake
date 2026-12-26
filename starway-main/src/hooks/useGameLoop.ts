@@ -9,6 +9,7 @@ import {
   getLogbookMilestoneBonuses,
   getResolvedOutpostPosition,
   getStationModifiers,
+  grantStateXp,
   resolveActiveSectorOutpost,
   tickRefineryJobs,
   tickShipyardJobs,
@@ -211,6 +212,13 @@ export function useGameLoop({
               nextState.refineryCompletedCounter +
               refineryTick.completedBatchesCount,
           };
+          if (refineryTick.completedBatchesCount > 0) {
+            nextState = grantStateXp(
+              nextState,
+              'ENGINEERING',
+              refineryTick.completedBatchesCount * 8,
+            );
+          }
         }
         if (nextState.shipyardJobs.length > 0) {
           const shipyardTick = tickShipyardJobs(
@@ -231,6 +239,13 @@ export function useGameLoop({
               shipyardTick.lastCompletedEvent ??
               nextState.lastShipyardCompletedEvent,
           };
+          if (shipyardTick.completedCount > 0) {
+            nextState = grantStateXp(
+              nextState,
+              'ENGINEERING',
+              shipyardTick.completedCount * 45,
+            );
+          }
         }
         if (nextState.stationBuildJobs.length > 0) {
           const stationTick = tickStationBuildJobs(
@@ -251,6 +266,14 @@ export function useGameLoop({
               stationTick.lastCompletedEvent ??
               nextState.lastStationBuildCompletedEvent,
           };
+          if (stationTick.completedCount > 0) {
+            const tier = stationTick.lastCompletedEvent?.newLevel ?? 1;
+            nextState = grantStateXp(
+              nextState,
+              'ENGINEERING',
+              stationTick.completedCount * (25 + tier * 15),
+            );
+          }
         }
         if (
           nextState.playerSystemVessels &&

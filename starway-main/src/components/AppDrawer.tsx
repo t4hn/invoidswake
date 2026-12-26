@@ -8,6 +8,7 @@ import {
   UniverseState,
 } from '../types/universe';
 import { getCurrentSector } from '../simulation/engine';
+import { DrawerCommanderView } from './drawer/DrawerCommanderView';
 import { DrawerCommsView } from './drawer/DrawerCommsView';
 import { DrawerHomeView } from './drawer/DrawerHomeView';
 import { DrawerOptionsView } from './drawer/DrawerOptionsView';
@@ -16,7 +17,7 @@ import { DrawerTelemetryView } from './drawer/DrawerTelemetryView';
 
 export type { JoystickSide, RadarFilterKey };
 
-export type DrawerView = 'HOME' | 'TELEMETRY' | 'OPTIONS' | 'COMMS';
+export type DrawerView = 'HOME' | 'COMMANDER' | 'TELEMETRY' | 'OPTIONS' | 'COMMS';
 
 export interface AppDrawerProps {
   isOpen: boolean;
@@ -227,11 +228,13 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
                 >
                   {view === 'HOME'
                     ? 'Ship OS'
-                    : view === 'TELEMETRY'
-                      ? 'System Telemetry'
-                      : view === 'COMMS'
-                        ? 'Subspace Comms'
-                        : 'Flight Options'}
+                    : view === 'COMMANDER'
+                      ? 'Commander Dossier'
+                      : view === 'TELEMETRY'
+                        ? 'System Telemetry'
+                        : view === 'COMMS'
+                          ? 'Subspace Comms'
+                          : 'Flight Options'}
                 </h2>
                 {view === 'HOME' && (
                   <span
@@ -288,6 +291,7 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
                 nowTick={nowTick}
                 onOpenStarChart={onOpenStarChart}
                 onOpenSystemMap={onOpenSystemMap}
+                onOpenCommander={() => setView('COMMANDER')}
                 onOpenTelemetry={() => setView('TELEMETRY')}
                 onOpenOptions={() => setView('OPTIONS')}
                 onOpenScanner={onOpenScanner}
@@ -296,6 +300,8 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
                 onOpenComms={() => setView('COMMS')}
               />
             )}
+
+            {view === 'COMMANDER' && <DrawerCommanderView state={state} />}
 
             {view === 'COMMS' && (
               <DrawerCommsView

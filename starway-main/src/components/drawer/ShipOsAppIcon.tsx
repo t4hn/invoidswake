@@ -11,7 +11,8 @@ export type ShipOsAppId =
   | 'SCANNER'
   | 'LOGBOOK'
   | 'CARGO'
-  | 'COMMS';
+  | 'COMMS'
+  | 'COMMANDER';
 
 const WEBP_APP_ICONS: Partial<Record<ShipOsAppId, string>> = {
   STAR_CHART: starChartIconSrc,
@@ -390,6 +391,80 @@ const CommsEmblemSvg: React.FC<{ className?: string }> = ({ className }) => (
   </svg>
 );
 
+const CommanderEmblemSvg: React.FC<{ className?: string }> = ({ className }) => (
+  <svg viewBox="0 0 128 128" className={className} aria-hidden="true">
+    <defs>
+      <radialGradient id="os-cmd-bg" cx="50%" cy="50%" r="48%">
+        <stop offset="0%" stopColor="#34D399" stopOpacity="0.24" />
+        <stop offset="100%" stopColor="#07101E" stopOpacity="0" />
+      </radialGradient>
+      <linearGradient id="os-cmd-metal" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#CBD5E1" />
+        <stop offset="50%" stopColor="#475569" />
+        <stop offset="100%" stopColor="#1E293B" />
+      </linearGradient>
+      <linearGradient id="os-cmd-shield" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#1E293B" />
+        <stop offset="100%" stopColor="#091322" />
+      </linearGradient>
+      <filter id="os-cmd-glow" x="-30%" y="-30%" width="160%" height="160%">
+        <feGaussianBlur stdDeviation="2.4" result="blur" />
+        <feMerge>
+          <feMergeNode in="blur" />
+          <feMergeNode in="SourceGraphic" />
+        </feMerge>
+      </filter>
+    </defs>
+    <rect width="128" height="128" fill="#07101E" />
+    <circle cx="64" cy="64" r="56" fill="url(#os-cmd-bg)" />
+
+    {/* Armored hexagonal command crest */}
+    <polygon
+      points="64,20 98,38 98,78 64,106 30,78 30,38"
+      fill="url(#os-cmd-shield)"
+      stroke="url(#os-cmd-metal)"
+      strokeWidth="3.5"
+      strokeLinejoin="round"
+    />
+    <polygon
+      points="64,27 91,42 91,74 64,97 37,74 37,42"
+      fill="none"
+      stroke="#34D399"
+      strokeOpacity="0.32"
+      strokeWidth="1.3"
+      strokeLinejoin="round"
+    />
+
+    {/* Glowing ascending command chevrons & apex star */}
+    <g filter="url(#os-cmd-glow)">
+      <path
+        d="M64 34 L67 41 L74 41.8 L68.8 46.5 L70.2 53.5 L64 49.8 L57.8 53.5 L59.2 46.5 L54 41.8 L61 41 Z"
+        fill="#A7F3D0"
+        stroke="#34D399"
+        strokeWidth="1"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M46 69 L64 58 L82 69"
+        fill="none"
+        stroke="#6EE7B7"
+        strokeWidth="3.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M49 81 L64 71 L79 81"
+        fill="none"
+        stroke="#34D399"
+        strokeOpacity="0.82"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </g>
+  </svg>
+);
+
 export const ShipOsAppIcon: React.FC<ShipOsAppIconProps> = ({
   appId,
   className = 'w-full h-full object-cover',
@@ -419,5 +494,7 @@ export const ShipOsAppIcon: React.FC<ShipOsAppIconProps> = ({
       return <CargoEmblemSvg className={className} />;
     case 'COMMS':
       return <CommsEmblemSvg className={className} />;
+    case 'COMMANDER':
+      return <CommanderEmblemSvg className={className} />;
   }
 };

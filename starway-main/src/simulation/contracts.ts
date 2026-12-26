@@ -1,5 +1,6 @@
 import {
   BioSpeciesKind,
+  CommanderSkillId,
   ContractCategory,
   ContractEvent,
   ContractObjective,
@@ -18,6 +19,7 @@ import {
 } from '../types/universe';
 import { getLogbookMilestoneBonuses } from './logbook';
 import { hashStringToSeed, SeededRng } from './prng';
+import { awardProgressionXp } from './progression';
 import { getStationModifiers } from './stationModifiers';
 
 export const MAX_ACTIVE_CONTRACTS = 3;
@@ -936,16 +938,32 @@ export function claimSurveyContract(
     boardSize: mods.contractBoardSize,
   });
   const nextEventCounter = state.eventCounter + 1;
+  const contractSkill: CommanderSkillId =
+    target.category === 'MINING' || target.category === 'SCOOPING'
+      ? 'MINING'
+      : target.category === 'SALVAGE'
+        ? 'SALVAGE'
+        : 'EXPLORATION';
+  const contractXp = 25 + target.tier * 20;
+  const xpProg = awardProgressionXp({
+    progression: state.progression,
+    skillId: contractSkill,
+    amount: contractXp,
+    eventCounter: nextEventCounter,
+    lastLevelUpEvent: state.lastLevelUpEvent,
+  });
 
   return {
     nextState: {
       ...state,
+      progression: xpProg.progression,
+      lastLevelUpEvent: xpProg.lastLevelUpEvent,
       credits: Math.max(0, Math.floor(state.credits)) + creditsAwarded,
       activeContracts: nextActive,
       offeredContracts: nextOffered,
       completedContractsCount: nextCompletedCount,
       contractBoardRevision: nextRevision,
-      eventCounter: nextEventCounter,
+      eventCounter: xpProg.eventCounter,
       lastContractEvent: {
         id: nextEventCounter,
         kind: 'CLAIMED',

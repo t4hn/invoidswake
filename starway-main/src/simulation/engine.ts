@@ -199,6 +199,23 @@ import {
   tickStationBuildJobs,
 } from './stationDecks';
 import {
+  awardProgressionXp,
+  COMMANDER_LEVEL_XP_THRESHOLDS,
+  COMMANDER_SKILL_CATALOG,
+  COMMANDER_SKILL_ORDER,
+  computeCommanderBonuses,
+  computeHostileDestroyedXp,
+  computeMiningHarvestXp,
+  computeSalvageCompletionXp,
+  createInitialProgressionState,
+  getCommanderLevelInfo,
+  getSkillLevelInfo,
+  grantStateXp,
+  MAX_COMMANDER_LEVEL,
+  MAX_SKILL_LEVEL,
+  SKILL_LEVEL_XP_THRESHOLDS,
+} from './progression';
+import {
   MAX_PARTICLES,
   computeCelestialProximityZoomScale,
   stepParticlesAndCamera,
@@ -211,6 +228,20 @@ import {
 import { stepHexBoundaryWarp } from './engine/hexWarpTick';
 import { stepStationAndFleet } from './engine/stationAndFleetTick';
 
+export {
+  awardProgressionXp,
+  COMMANDER_LEVEL_XP_THRESHOLDS,
+  COMMANDER_SKILL_CATALOG,
+  COMMANDER_SKILL_ORDER,
+  computeCommanderBonuses,
+  createInitialProgressionState,
+  getCommanderLevelInfo,
+  getSkillLevelInfo,
+  grantStateXp,
+  MAX_COMMANDER_LEVEL,
+  MAX_SKILL_LEVEL,
+  SKILL_LEVEL_XP_THRESHOLDS,
+};
 export { computeCelestialProximityZoomScale };
 
 export {
@@ -618,6 +649,8 @@ export function createUniverseState(
     globalSeed,
     galaxyConfig,
     playerIdentity,
+    progression: createInitialProgressionState(),
+    lastLevelUpEvent: null,
     sectorSize: SECTOR_SIZE,
     halfSector: HALF_SECTOR,
     sectorHexRadius: SECTOR_HEX_RADIUS,
@@ -1981,8 +2014,104 @@ export function updateSimulation(
     }
   }
 
+  // --- Commander & Discipline XP Progression ---
+  let nextProgression = state.progression ?? createInitialProgressionState();
+  let nextLastLevelUpEvent = state.lastLevelUpEvent ?? null;
+  const grantTickXp = (
+    skillId: 'MINING' | 'COMBAT' | 'SALVAGE' | 'EXPLORATION' | 'ENGINEERING',
+    amount: number,
+  ) => {
+    if (amount <= 0) return;
+    const xpRes = awardProgressionXp({
+      progression: nextProgression,
+      skillId,
+      amount,
+      eventCounter,
+      lastLevelUpEvent: nextLastLevelUpEvent,
+    });
+    nextProgression = xpRes.progression;
+    eventCounter = xpRes.eventCounter;
+    nextLastLevelUpEvent = xpRes.lastLevelUpEvent;
+  };
+
+  if (
+    lastWarpEvent &&
+    lastWarpEvent !== state.lastWarpEvent &&
+    !lastWarpEvent.blocked &&
+    lastWarpEvent.newlyDiscovered
+  ) {
+    grantTickXp('EXPLORATION', 18);
+  }
+  if (lastBioSightingEvent && lastBioSightingEvent !== state.lastBioSightingEvent) {
+    grantTickXp('EXPLORATION', 22);
+  }
+  if (
+    lastPhenomenonSightingEvent &&
+    lastPhenomenonSightingEvent !== state.lastPhenomenonSightingEvent
+  ) {
+    grantTickXp('EXPLORATION', 22);
+  }
+  if (
+    lastMiningHarvestEvent &&
+    lastMiningHarvestEvent !== state.lastMiningHarvestEvent
+  ) {
+    const harvestXp = computeMiningHarvestXp(lastMiningHarvestEvent);
+    grantTickXp('MINING', harvestXp);
+    // Append subtle '+N XP' tag to the floating extraction pickup readout
+    if (miningPickups.length > 0) {
+      const lastIdx = miningPickups.length - 1;
+      const tail = miningPickups[lastIdx];
+      if (!tail.isWarning && tail.age === 0 && !tail.text.includes('XP')) {
+        miningPickups = [
+          ...miningPickups.slice(0, lastIdx),
+          { ...tail, text: `${tail.text} · +${harvestXp} XP` },
+        ];
+      }
+    }
+  }
+  if (lastSalvageEvent && lastSalvageEvent !== state.lastSalvageEvent) {
+    grantTickXp('SALVAGE', computeSalvageCompletionXp(lastSalvageEvent));
+  }
+  if (
+    lastSalvageLeadEvent &&
+    lastSalvageLeadEvent !== state.lastSalvageLeadEvent
+  ) {
+    grantTickXp(
+      'SALVAGE',
+      lastSalvageLeadEvent.kind === 'DECODED' ? 15 : 35,
+    );
+  }
+  if (
+    lastHostileDestroyedEvent &&
+    lastHostileDestroyedEvent !== state.lastHostileDestroyedEvent
+  ) {
+    grantTickXp('COMBAT', computeHostileDestroyedXp(lastHostileDestroyedEvent));
+  }
+  if (refineryCompletedCounter > state.refineryCompletedCounter) {
+    grantTickXp(
+      'ENGINEERING',
+      (refineryCompletedCounter - state.refineryCompletedCounter) * 8,
+    );
+  }
+  if (shipyardCompletedCounter > state.shipyardCompletedCounter) {
+    grantTickXp(
+      'ENGINEERING',
+      (shipyardCompletedCounter - state.shipyardCompletedCounter) * 45,
+    );
+  }
+  if (stationBuildCompletedCounter > state.stationBuildCompletedCounter) {
+    const tier = lastStationBuildCompletedEvent?.newLevel ?? 1;
+    grantTickXp(
+      'ENGINEERING',
+      (stationBuildCompletedCounter - state.stationBuildCompletedCounter) *
+        (25 + tier * 15),
+    );
+  }
+
   const stepped: UniverseState = {
     ...state,
+    progression: nextProgression,
+    lastLevelUpEvent: nextLastLevelUpEvent,
     logbook: nextLogbook,
     worldTime,
     currentGridX,

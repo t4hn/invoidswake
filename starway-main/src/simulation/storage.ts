@@ -90,6 +90,7 @@ import {
   clonePlayerIdentity,
   sanitizePlayerIdentity,
 } from './identity';
+import { sanitizeProgressionState } from './progression';
 import {
   createOwnedShipFromHull,
   createStarterHangarShips,
@@ -940,6 +941,10 @@ export function migrateSaveData(
     working.hydroponicsState,
   );
   const sanitizedPlayerIdentity = sanitizePlayerIdentity(working.playerIdentity);
+  const sanitizedProgression = sanitizeProgressionState(
+    working.progression,
+    sanitizedHydroponicsState.farmingXp,
+  );
   const sanitizedStationColors = sanitizeStationColors(working.stationColors);
   const sanitizedCrewRoster = sanitizeCrewRoster(
     working.crewRoster,
@@ -990,6 +995,7 @@ export function migrateSaveData(
     savedAt: Math.max(0, finiteNumber(working.savedAt, Date.now())),
     galaxyConfig,
     playerIdentity: sanitizedPlayerIdentity,
+    progression: sanitizedProgression,
     worldTime: Math.max(0, finiteNumber(working.worldTime, 0)),
     currentGridX: restoredGridX,
     currentGridY: restoredGridY,
@@ -1172,6 +1178,10 @@ export function serializeSaveData(
     galaxyConfig: { ...state.galaxyConfig },
     playerIdentity: clonePlayerIdentity(
       sanitizePlayerIdentity(state.playerIdentity),
+    ),
+    progression: sanitizeProgressionState(
+      state.progression,
+      state.hydroponicsState?.farmingXp ?? 0,
     ),
     worldTime: state.worldTime,
     currentGridX: state.currentGridX,
@@ -1556,9 +1566,16 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     0,
   );
 
+  const restoredHydroponics = sanitizeHydroponicsState(save.hydroponicsState);
+
   const state: UniverseState = {
     ...base,
     playerIdentity: sanitizePlayerIdentity(save.playerIdentity),
+    progression: sanitizeProgressionState(
+      save.progression,
+      restoredHydroponics.farmingXp,
+    ),
+    lastLevelUpEvent: null,
     worldTime: restoredWorldTime,
     currentGridX: gx,
     currentGridY: gy,

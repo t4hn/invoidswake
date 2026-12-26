@@ -10,6 +10,7 @@ import {
 } from '../types/universe';
 import type { InventoryItemDefinition } from './inventory';
 import { hashStringToSeed, SeededRng } from './prng';
+import { awardProgressionXp } from './progression';
 import {
   deductStationResources,
   getAvailableStationItemCount,
@@ -687,10 +688,20 @@ export function harvestHydroponicsBed(
   };
 
   const newLevel = getFarmingLevelInfo(nextHydro.farmingXp).level;
+  const xpProg = awardProgressionXp({
+    progression: state.progression,
+    skillId: 'FARMING',
+    amount: xpGained,
+    eventCounter: state.eventCounter,
+    lastLevelUpEvent: state.lastLevelUpEvent,
+  });
 
   return {
     nextState: {
       ...state,
+      progression: xpProg.progression,
+      eventCounter: xpProg.eventCounter,
+      lastLevelUpEvent: xpProg.lastLevelUpEvent,
       outpostWarehouse: nextWarehouse,
       hydroponicsState: nextHydro,
     },

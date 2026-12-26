@@ -22,6 +22,7 @@ import {
   START_GRID_Y,
 } from './orbitalMath';
 import { isSectorClaimedByNpc } from './npcFactions';
+import { awardProgressionXp } from './progression';
 import {
   deductStationResources,
   getAvailableStationItemCount,
@@ -330,8 +331,19 @@ export function claimTerritorySystem(
     check.quote.materials,
   );
 
+  const xpProg = awardProgressionXp({
+    progression: state.progression,
+    skillId: 'ENGINEERING',
+    amount: 50,
+    eventCounter: state.eventCounter,
+    lastLevelUpEvent: state.lastLevelUpEvent,
+  });
+
   const nextState: UniverseState = {
     ...state,
+    progression: xpProg.progression,
+    eventCounter: xpProg.eventCounter,
+    lastLevelUpEvent: xpProg.lastLevelUpEvent,
     credits: Math.max(0, Math.floor(state.credits - check.quote.credits)),
     outpostWarehouse: nextWarehouse,
     hangarShips: nextHangarShips,

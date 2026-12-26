@@ -34,6 +34,7 @@ import {
   getStarArchetypeId,
   recordLogbookDiscovery,
 } from './logbook';
+import { awardProgressionXp } from './progression';
 import {
   formatDepositRichness,
   generateBeltDeposits,
@@ -637,6 +638,7 @@ export function tickScannerRuntime(
   let claimedLogbookMilestones = state.claimedLogbookMilestones;
   let lastLogbookMilestoneEvent = state.lastLogbookMilestoneEvent;
   let lastDiscoveryEvent: ScanDiscoveryEvent | null = scanner.lastDiscoveryEvent;
+  let explorationXpEarned = 0;
 
   let cachedContacts: ScannerContact[] | null = null;
   const ensureContacts = () => {
@@ -697,6 +699,7 @@ export function tickScannerRuntime(
         if (!wasAlreadyScanned) {
           sectorScannedSet.add(contact.targetId);
           sectorScannedMutated = true;
+          explorationXpEarned += 10;
         }
 
         // Record into Galactic Logbook (even on first scan, and keeps prospected sites up to date)
@@ -714,6 +717,9 @@ export function tickScannerRuntime(
           });
           logbook = res.nextLogbook;
           isNewArchetype = res.isNewArchetype;
+          if (isNewArchetype) {
+            explorationXpEarned += 18;
+          }
         }
 
         // Sync spaceborne bio or cosmic phenomenon sightings with Star Chart / Telemetry
@@ -858,11 +864,29 @@ export function tickScannerRuntime(
     eventCounter = milestoneRes.nextEventCounter;
     if (milestoneRes.unlockedEvent) {
       lastLogbookMilestoneEvent = milestoneRes.unlockedEvent;
+      explorationXpEarned += 35;
     }
+  }
+
+  let nextProgression = state.progression;
+  let nextLastLevelUpEvent = state.lastLevelUpEvent;
+  if (explorationXpEarned > 0) {
+    const xpRes = awardProgressionXp({
+      progression: nextProgression,
+      skillId: 'EXPLORATION',
+      amount: explorationXpEarned,
+      eventCounter,
+      lastLevelUpEvent: nextLastLevelUpEvent,
+    });
+    nextProgression = xpRes.progression;
+    eventCounter = xpRes.eventCounter;
+    nextLastLevelUpEvent = xpRes.lastLevelUpEvent;
   }
 
   return {
     ...state,
+    progression: nextProgression,
+    lastLevelUpEvent: nextLastLevelUpEvent,
     sectors,
     bioSightings,
     phenomenonSightings,

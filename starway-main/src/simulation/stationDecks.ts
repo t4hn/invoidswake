@@ -24,6 +24,7 @@ import {
 } from './leads';
 import { sectorKey } from './orbitalMath';
 import { hashStringToSeed, SeededRng } from './prng';
+import { awardProgressionXp } from './progression';
 import { pruneSectorCache } from './sectorCache';
 import {
   deductStationResources,
@@ -1199,13 +1200,24 @@ export function runObservatorySweep(
     phenomenonSightings: state.phenomenonSightings,
   });
 
+  const sweepXp = 12 + Math.min(48, newlyChartedCount * 4);
+  const xpProg = awardProgressionXp({
+    progression: state.progression,
+    skillId: 'EXPLORATION',
+    amount: sweepXp,
+    eventCounter: nextEventCounter,
+    lastLevelUpEvent: state.lastLevelUpEvent,
+  });
+
   const nextState: UniverseState = {
     ...state,
+    progression: xpProg.progression,
+    lastLevelUpEvent: xpProg.lastLevelUpEvent,
     credits: Math.max(0, state.credits - mods.observatorySweepCreditCost),
     discovery: nextDiscovery,
     sectors: prunedSectors,
     salvageLeads: nextSalvageLeads,
-    eventCounter: nextEventCounter,
+    eventCounter: xpProg.eventCounter,
     observatoryState: {
       lastSweepWorldTime: state.worldTime,
       sweepCounter: nextSweepCounter,

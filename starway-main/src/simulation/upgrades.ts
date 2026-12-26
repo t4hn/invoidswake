@@ -8,6 +8,7 @@ import {
   UniverseState,
 } from '../types/universe';
 import { getEffectiveHazardRating } from './hazards';
+import { awardProgressionXp } from './progression';
 import {
   deductStationResources,
   getAvailableStationItemCount,
@@ -649,9 +650,20 @@ export function installShipUpgrade(
       }
     : state.ship;
 
+  const xpProg = awardProgressionXp({
+    progression: state.progression,
+    skillId: 'ENGINEERING',
+    amount: 15 + nextTier.tier * 10,
+    eventCounter: state.eventCounter,
+    lastLevelUpEvent: state.lastLevelUpEvent,
+  });
+
   return {
     nextState: {
       ...state,
+      progression: xpProg.progression,
+      eventCounter: xpProg.eventCounter,
+      lastLevelUpEvent: xpProg.lastLevelUpEvent,
       hangarShips: nextHangarShips,
       outpostWarehouse: nextWarehouse,
       ship: nextShipState,

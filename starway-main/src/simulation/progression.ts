@@ -74,18 +74,19 @@ export const COMMANDER_SKILL_CATALOG: Readonly<
   },
 };
 
-export const MAX_COMMANDER_LEVEL = 25;
-export const MAX_SKILL_LEVEL = 15;
+export const MAX_COMMANDER_LEVEL = 50;
+export const MAX_SKILL_LEVEL = 25;
 
 /**
- * Cumulative XP thresholds for overall Commander Level (index 0 = Lv 1, index 24 = Lv 25).
- * Smooth quadratic ramp so early levels arrive briskly while higher levels reward sustained play.
+ * Cumulative XP thresholds for overall Commander Level (index 0 = Lv 1, index 49 = Lv 50).
+ * Steeper quadratic ramp so early levels feel earned while Lv 50 offers long-term runway.
  */
 export const COMMANDER_LEVEL_XP_THRESHOLDS: readonly number[] = (() => {
   const thresholds: number[] = [0];
   let cumulative = 0;
   for (let lvl = 2; lvl <= MAX_COMMANDER_LEVEL; lvl++) {
-    const step = Math.round((80 + (lvl - 2) * 55 + Math.pow(lvl - 2, 2) * 12) / 10) * 10;
+    const step =
+      Math.round((250 + (lvl - 2) * 140 + Math.pow(lvl - 2, 2) * 28) / 10) * 10;
     cumulative += step;
     thresholds.push(cumulative);
   }
@@ -93,13 +94,14 @@ export const COMMANDER_LEVEL_XP_THRESHOLDS: readonly number[] = (() => {
 })();
 
 /**
- * Cumulative XP thresholds for individual Discipline Levels (index 0 = Lv 1, index 14 = Lv 15).
+ * Cumulative XP thresholds for individual Discipline Levels (index 0 = Lv 1, index 24 = Lv 25).
  */
 export const SKILL_LEVEL_XP_THRESHOLDS: readonly number[] = (() => {
   const thresholds: number[] = [0];
   let cumulative = 0;
   for (let lvl = 2; lvl <= MAX_SKILL_LEVEL; lvl++) {
-    const step = Math.round((50 + (lvl - 2) * 40 + Math.pow(lvl - 2, 2) * 10) / 10) * 10;
+    const step =
+      Math.round((150 + (lvl - 2) * 90 + Math.pow(lvl - 2, 2) * 20) / 10) * 10;
     cumulative += step;
     thresholds.push(cumulative);
   }

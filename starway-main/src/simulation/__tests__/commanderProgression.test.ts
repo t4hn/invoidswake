@@ -70,16 +70,16 @@ describe('Commander & Discipline XP Progression', () => {
   it('awards XP to both the discipline and overall Commander XP and emits level-up events', () => {
     const initial = createInitialProgressionState();
 
-    // Cross Skill Lv 2 (50 XP) without crossing Commander Lv 2 (80 XP)
+    // Cross Skill Lv 2 (150 XP) without crossing Commander Lv 2 (250 XP)
     const step1 = awardProgressionXp({
       progression: initial,
       skillId: 'MINING',
-      amount: 55,
+      amount: 160,
       eventCounter: 10,
       lastLevelUpEvent: null,
     });
-    expect(step1.progression.totalXp).toBe(55);
-    expect(step1.progression.skillXp.MINING).toBe(55);
+    expect(step1.progression.totalXp).toBe(160);
+    expect(step1.progression.skillXp.MINING).toBe(160);
     expect(step1.skillLeveledUp).toBe(true);
     expect(step1.commanderLeveledUp).toBe(false);
     expect(step1.levelUpEvent).toEqual({
@@ -88,20 +88,20 @@ describe('Commander & Discipline XP Progression', () => {
       skillId: 'MINING',
       previousLevel: 1,
       newLevel: 2,
-      xpAwarded: 55,
+      xpAwarded: 160,
       sourceSkill: 'MINING',
     });
 
-    // Cross Commander Lv 2 (80 XP) via Combat
+    // Cross Commander Lv 2 (250 XP) via Combat
     const step2 = awardProgressionXp({
       progression: step1.progression,
       skillId: 'COMBAT',
-      amount: 35,
+      amount: 100,
       eventCounter: step1.eventCounter,
       lastLevelUpEvent: step1.lastLevelUpEvent,
     });
-    expect(step2.progression.totalXp).toBe(90);
-    expect(step2.progression.skillXp.COMBAT).toBe(35);
+    expect(step2.progression.totalXp).toBe(260);
+    expect(step2.progression.skillXp.COMBAT).toBe(100);
     expect(step2.commanderLeveledUp).toBe(true);
     expect(step2.levelUpEvent?.kind).toBe('COMMANDER');
     expect(step2.levelUpEvent?.newLevel).toBe(2);
@@ -301,7 +301,7 @@ describe('Commander & Discipline XP Progression', () => {
     expect(clean.skillXp.SALVAGE).toBe(0);
     expect(clean.totalXp).toBe(120);
 
-    expect(getSkillLevelInfo(clean.skillXp.MINING).level).toBe(2);
+    expect(getSkillLevelInfo(clean.skillXp.MINING).level).toBe(1);
     expect(computeCommanderBonuses(clean)).toEqual({
       miningSpeedBonusPct: 0,
       combatDamageBonusPct: 0,

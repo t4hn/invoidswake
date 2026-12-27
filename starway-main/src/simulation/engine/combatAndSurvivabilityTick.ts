@@ -437,8 +437,19 @@ export function stepCombatAndSurvivability(
         }
       }
 
-      // Passive shield regeneration when out of danger
-      if (shieldRegenCooldown <= 0 && shield < maxShield && hull > 0) {
+      // Passive shield regeneration only occurs out of combat
+      const inCombat =
+        hostileStep.playerHits.length > 0 ||
+        hostileStep.nextHostiles.some(
+          (h) =>
+            h.hull > 0 && (h.aiState === 'ALERT' || h.aiState === 'ENGAGE'),
+        );
+      if (inCombat) {
+        shieldRegenCooldown = Math.max(
+          shieldRegenCooldown,
+          activeSpec.shieldRegenDelay,
+        );
+      } else if (shieldRegenCooldown <= 0 && shield < maxShield && hull > 0) {
         shield = Math.min(maxShield, shield + activeSpec.shieldRegenRate * dt);
       }
     }

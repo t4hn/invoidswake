@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Award,
+  ChevronDown,
   Compass,
   Crosshair,
   Hammer,
@@ -25,7 +26,11 @@ import { EmpireEmblemBadge } from '../galaxySetup/EmpireEmblemBadge';
 
 export interface DrawerCommanderViewProps {
   state: UniverseState;
+  /** Optional portrait image URL; falls back to the placeholder silhouette. */
+  portraitSrc?: string | null;
 }
+
+type CommanderTab = 'DISCIPLINES' | 'CAREER';
 
 function renderSkillIcon(skillId: CommanderSkillId, color: string) {
   const props = {
@@ -48,9 +53,93 @@ function renderSkillIcon(skillId: CommanderSkillId, color: string) {
   }
 }
 
+const CommanderPortraitPlaceholder: React.FC<{
+  accentColor: string;
+  primaryColor: string;
+}> = ({ accentColor, primaryColor }) => (
+  <svg
+    viewBox="0 0 80 80"
+    className="w-full h-full"
+    aria-hidden="true"
+  >
+    <defs>
+      <radialGradient id="cmd-portrait-bg" cx="50%" cy="38%" r="60%">
+        <stop offset="0%" stopColor={primaryColor} stopOpacity="0.28" />
+        <stop offset="100%" stopColor="#07101E" stopOpacity="1" />
+      </radialGradient>
+      <linearGradient id="cmd-visor" x1="0" y1="0" x2="1" y2="0.4">
+        <stop offset="0%" stopColor={accentColor} stopOpacity="0.85" />
+        <stop offset="100%" stopColor={primaryColor} stopOpacity="0.45" />
+      </linearGradient>
+    </defs>
+    <rect width="80" height="80" fill="url(#cmd-portrait-bg)" />
+    {/* Subtle HUD reticle ticks */}
+    <path
+      d="M6 16 V6 H16 M64 6 H74 V16 M74 64 V74 H64 M16 74 H6 V64"
+      fill="none"
+      stroke={accentColor}
+      strokeOpacity="0.32"
+      strokeWidth="1.5"
+    />
+    {/* Flight suit shoulders */}
+    <path
+      d="M12 80 C14 60 25 53 40 53 C55 53 66 60 68 80 Z"
+      fill="#162235"
+      stroke="#334155"
+      strokeWidth="1.6"
+    />
+    <path
+      d="M27 56 L40 66 L53 56"
+      fill="none"
+      stroke={primaryColor}
+      strokeOpacity="0.55"
+      strokeWidth="1.4"
+    />
+    {/* Collar ring */}
+    <ellipse
+      cx="40"
+      cy="54"
+      rx="12"
+      ry="3.6"
+      fill="#0F172A"
+      stroke="#475569"
+      strokeWidth="1.3"
+    />
+    {/* Helmet shell */}
+    <path
+      d="M23 36 C23 22 30 15 40 15 C50 15 57 22 57 36 C57 46 50 53 40 53 C30 53 23 46 23 36 Z"
+      fill="#1E293B"
+      stroke="#64748B"
+      strokeWidth="1.6"
+    />
+    {/* Illuminated visor */}
+    <path
+      d="M27 33 C27 25 32 21 40 21 C48 21 53 25 53 33 C53 39 48 43 40 43 C32 43 27 39 27 33 Z"
+      fill="url(#cmd-visor)"
+      stroke={accentColor}
+      strokeOpacity="0.6"
+      strokeWidth="1"
+    />
+    {/* Subtle visor reflection */}
+    <path
+      d="M31 28 C33 25 36 24 41 24"
+      fill="none"
+      stroke="#FFFFFF"
+      strokeOpacity="0.45"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
 export const DrawerCommanderView: React.FC<DrawerCommanderViewProps> = ({
   state,
+  portraitSrc = null,
 }) => {
+  const [tab, setTab] = useState<CommanderTab>('DISCIPLINES');
+  const [expandedSkillId, setExpandedSkillId] =
+    useState<CommanderSkillId | null>(null);
+
   const progression = state.progression ?? createInitialProgressionState();
   const cmdLevel = getCommanderLevelInfo(progression.totalXp);
   const playerPrimary = resolvePlayerPrimaryColor(state);
@@ -73,82 +162,92 @@ export const DrawerCommanderView: React.FC<DrawerCommanderViewProps> = ({
       1000,
   );
 
+  const toggleSkill = (skillId: CommanderSkillId) => {
+    setExpandedSkillId((prev) => (prev === skillId ? null : skillId));
+  };
+
   return (
-    <div className="space-y-5">
-      {/* Commander Dossier & Overall Level Card */}
+    <div className="space-y-3.5">
+      {/* Compact Commander Dossier & Portrait Card */}
       <div
-        className="rounded-2xl border bg-ui-card/85 p-4 sm:p-5 space-y-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
-        style={{ borderColor: `${playerPrimary}50` }}
+        className="rounded-2xl border bg-ui-card/85 p-3.5 space-y-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
+        style={{ borderColor: `${playerPrimary}45` }}
       >
-        <div className="flex items-start justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-3 min-w-0">
-            <EmpireEmblemBadge
-              heraldry={identity.heraldry}
-              size="md"
-              label={`${identity.empireName} emblem`}
-            />
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span
-                  className="px-1.5 py-[1px] rounded font-mono text-[10px] font-semibold border shrink-0 leading-tight"
-                  style={{
-                    color: identity.heraldry.accentColor,
-                    borderColor: `${playerPrimary}70`,
-                    backgroundColor: `${playerPrimary}1A`,
-                  }}
-                >
-                  {identity.shortCode}
-                </span>
-                <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400 truncate">
-                  {polityMeta?.label ?? 'Frontier Polity'}
-                  {originMeta ? ` · ${originMeta.name}` : ''}
-                </span>
-              </div>
-              <div className="font-display text-base sm:text-lg font-semibold text-slate-50 truncate mt-0.5">
-                {identity.commanderName}{' '}
-                <span className="text-slate-400 font-normal">
-                  &ldquo;{identity.commanderCallsign}&rdquo;
-                </span>
-              </div>
-              <div className="font-mono text-[11px] text-slate-400 truncate">
-                {identity.empireName}
-              </div>
+        <div className="flex items-center gap-3">
+          {/* Profile Portrait Frame (Placeholder until generated asset is supplied) */}
+          <div className="relative shrink-0">
+            <div
+              className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl border overflow-hidden bg-[#07101E] shadow-md"
+              style={{ borderColor: `${playerPrimary}65` }}
+            >
+              {portraitSrc ? (
+                <img
+                  src={portraitSrc}
+                  alt={`${identity.commanderName} portrait`}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <CommanderPortraitPlaceholder
+                  primaryColor={playerPrimary}
+                  accentColor={identity.heraldry.accentColor}
+                />
+              )}
+            </div>
+            <div className="absolute -bottom-1 -right-1 rounded-md bg-ui-base ring-2 ring-ui-card p-[1px]">
+              <EmpireEmblemBadge
+                heraldry={identity.heraldry}
+                size="xs"
+                label={`${identity.empireName} emblem`}
+              />
             </div>
           </div>
 
-          <div className="px-3 py-1.5 rounded-xl border border-emerald-400/45 bg-emerald-950/40 flex items-center gap-2 shrink-0">
-            <Award className="w-4 h-4 text-emerald-300 shrink-0" />
-            <div className="text-right leading-tight">
-              <div className="font-mono text-[9.5px] uppercase tracking-wider text-emerald-300/80">
-                Commander
+          {/* Identity & Compact Level Badge */}
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-display text-base sm:text-lg font-semibold text-slate-50 truncate leading-tight">
+                  {identity.commanderName}
+                </div>
+                <div className="font-mono text-[10.5px] text-slate-400 truncate mt-0.5">
+                  &ldquo;{identity.commanderCallsign}&rdquo; ·{' '}
+                  <span style={{ color: identity.heraldry.accentColor }}>
+                    [{identity.shortCode}]
+                  </span>{' '}
+                  {identity.empireName}
+                </div>
               </div>
-              <div className="font-mono text-sm font-bold text-emerald-200 tabular-nums">
-                LEVEL {cmdLevel.level}
-              </div>
+
+              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-emerald-400/45 bg-emerald-950/45 font-mono text-[11px] font-bold text-emerald-200 tabular-nums shrink-0">
+                <Award className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                LV {cmdLevel.level}
+              </span>
+            </div>
+
+            <div className="font-mono text-[10px] text-slate-500 truncate">
+              {polityMeta?.label ?? 'Frontier Polity'}
+              {originMeta ? ` · ${originMeta.name}` : ''}
             </div>
           </div>
         </div>
 
         {/* Overall Commander XP Bar */}
-        <div className="space-y-1.5 pt-1">
-          <div className="flex items-baseline justify-between gap-2 font-mono text-xs tabular-nums">
-            <span className="text-slate-300 font-medium">
-              Overall Experience
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-2 font-mono text-[10px] tabular-nums">
+            <span className="uppercase tracking-wider text-slate-400">
+              Commander XP
             </span>
             <span className="text-slate-400">
               {cmdLevel.isMaxLevel ? (
                 <span className="text-emerald-300 font-semibold">
-                  MAX LEVEL ({cmdLevel.totalXp.toLocaleString('en-US')} XP)
+                  MAX · {cmdLevel.totalXp.toLocaleString('en-US')} XP
                 </span>
               ) : (
                 <>
                   <span className="text-slate-100 font-semibold">
                     {cmdLevel.xpIntoLevel.toLocaleString('en-US')}
-                  </span>{' '}
-                  / {cmdLevel.xpNeededForNext.toLocaleString('en-US')} XP{' '}
-                  <span className="text-slate-500 text-[10.5px]">
-                    ({cmdLevel.totalXp.toLocaleString('en-US')} total)
                   </span>
+                  /{cmdLevel.xpNeededForNext.toLocaleString('en-US')} XP
                 </>
               )}
             </span>
@@ -160,7 +259,7 @@ export const DrawerCommanderView: React.FC<DrawerCommanderViewProps> = ({
             aria-valuenow={Math.round(cmdLevel.progressRatio * 100)}
             aria-valuemin={0}
             aria-valuemax={100}
-            className="h-2.5 w-full rounded-full bg-slate-900/90 border border-slate-800/90 overflow-hidden p-[1px]"
+            className="h-2 w-full rounded-full bg-slate-900/90 border border-slate-800/90 overflow-hidden p-[1px]"
           >
             <div
               className="h-full rounded-full transition-all duration-300"
@@ -173,127 +272,220 @@ export const DrawerCommanderView: React.FC<DrawerCommanderViewProps> = ({
             />
           </div>
         </div>
-
-        {/* Quick Career Summary Strip */}
-        <div className="pt-3 border-t border-slate-800/80 grid grid-cols-3 gap-2 font-mono tabular-nums text-center">
-          <div className="rounded-xl bg-slate-900/55 border border-slate-800/75 px-2 py-2">
-            <div className="text-[9.5px] uppercase tracking-wider text-slate-500">
-              Charted
-            </div>
-            <div className="text-xs sm:text-sm font-semibold text-slate-200 mt-0.5">
-              {visitedSectors}
-            </div>
-          </div>
-          <div className="rounded-xl bg-slate-900/55 border border-slate-800/75 px-2 py-2">
-            <div className="text-[9.5px] uppercase tracking-wider text-slate-500">
-              Contracts
-            </div>
-            <div className="text-xs sm:text-sm font-semibold text-slate-200 mt-0.5">
-              {state.completedContractsCount}
-            </div>
-          </div>
-          <div className="rounded-xl bg-slate-900/55 border border-slate-800/75 px-2 py-2">
-            <div className="text-[9.5px] uppercase tracking-wider text-slate-500">
-              Cataloged
-            </div>
-            <div className="text-xs sm:text-sm font-semibold text-slate-200 mt-0.5">
-              {logbookEntries}
-              {totalFleetDistance > 0 ? ` · ${totalFleetDistance}ku` : ''}
-            </div>
-          </div>
-        </div>
       </div>
 
-      {/* Discipline XP Breakdown */}
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between px-0.5">
-          <span className="font-mono text-[10.5px] uppercase tracking-wider text-slate-400">
-            Discipline Experience ({COMMANDER_SKILL_ORDER.length})
+      {/* Segmented Sub-Tabs */}
+      <div
+        role="tablist"
+        aria-label="Commander profile sections"
+        className="grid grid-cols-2 gap-1 p-1 rounded-xl border border-slate-800/90 bg-ui-inset"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'DISCIPLINES'}
+          onClick={() => setTab('DISCIPLINES')}
+          className={`py-2 px-2.5 rounded-lg font-mono text-[10.5px] uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+            tab === 'DISCIPLINES'
+              ? 'bg-ui-card border border-slate-700/90 text-slate-50 shadow-sm'
+              : 'border border-transparent text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <span>Disciplines</span>
+          <span className="px-1.5 py-[1px] rounded bg-slate-800/80 text-[9.5px] tabular-nums text-slate-300">
+            {COMMANDER_SKILL_ORDER.length}
           </span>
-          <span className="font-mono text-[10px] text-slate-500">
-            All actions feed Commander Level
-          </span>
-        </div>
+        </button>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'CAREER'}
+          onClick={() => setTab('CAREER')}
+          className={`py-2 px-2.5 rounded-lg font-mono text-[10.5px] uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+            tab === 'CAREER'
+              ? 'bg-ui-card border border-slate-700/90 text-slate-50 shadow-sm'
+              : 'border border-transparent text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <span>Career</span>
+          <span className="px-1.5 py-[1px] rounded bg-slate-800/80 text-[9.5px] tabular-nums text-slate-300">
+            {cmdLevel.totalXp.toLocaleString('en-US')}
+          </span>
+        </button>
+      </div>
+
+      {/* Tab 1: Expandable Discipline XP Rows */}
+      {tab === 'DISCIPLINES' && (
+        <div className="space-y-2">
           {COMMANDER_SKILL_ORDER.map((skillId) => {
             const meta = COMMANDER_SKILL_CATALOG[skillId];
             const rawXp = progression.skillXp[skillId] ?? 0;
             const info = getSkillLevelInfo(rawXp);
+            const pct =
+              rawXp === 0 && !info.isMaxLevel
+                ? 0
+                : Math.max(3, Math.round(info.progressRatio * 100));
+            const isOpen = expandedSkillId === skillId;
 
             return (
               <div
                 key={skillId}
-                className="rounded-xl border border-slate-800/90 bg-ui-card/80 p-3.5 space-y-2.5"
+                className={`rounded-xl border overflow-hidden transition-colors ${
+                  isOpen
+                    ? 'border-slate-700 bg-ui-card/95'
+                    : 'border-slate-800/90 bg-ui-card/80 hover:border-slate-700/80'
+                }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div
-                      className="w-8 h-8 rounded-lg border flex items-center justify-center shrink-0"
-                      style={{
-                        borderColor: `${meta.accentColor}45`,
-                        backgroundColor: `${meta.accentColor}14`,
-                      }}
-                    >
-                      {renderSkillIcon(skillId, meta.accentColor)}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-display text-sm font-semibold text-slate-100 truncate">
-                        {meta.label}
-                      </div>
-                      <div className="font-mono text-[10px] text-slate-400 tabular-nums">
-                        {rawXp.toLocaleString('en-US')} total XP
-                      </div>
-                    </div>
-                  </div>
-
-                  <span
-                    className="px-2 py-0.5 rounded-md border font-mono text-[11px] font-semibold tabular-nums shrink-0"
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => toggleSkill(skillId)}
+                  className="w-full text-left px-3 py-2.5 flex items-center gap-2.5 cursor-pointer"
+                >
+                  <div
+                    className="w-8 h-8 rounded-lg border flex items-center justify-center shrink-0"
                     style={{
-                      color: meta.accentColor,
-                      borderColor: `${meta.accentColor}50`,
+                      borderColor: `${meta.accentColor}45`,
                       backgroundColor: `${meta.accentColor}14`,
                     }}
                   >
-                    Lv {info.level}
-                  </span>
-                </div>
-
-                <div className="space-y-1">
-                  <div
-                    role="progressbar"
-                    aria-label={`${meta.label} XP progress`}
-                    aria-valuenow={Math.round(info.progressRatio * 100)}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    className="h-1.5 w-full rounded-full bg-slate-900/90 border border-slate-800/80 overflow-hidden"
-                  >
-                    <div
-                      className="h-full rounded-full transition-all duration-300"
-                      style={{
-                        width: `${
-                          rawXp === 0 && !info.isMaxLevel
-                            ? 0
-                            : Math.max(3, Math.round(info.progressRatio * 100))
-                        }%`,
-                        backgroundColor: meta.accentColor,
-                      }}
-                    />
+                    {renderSkillIcon(skillId, meta.accentColor)}
                   </div>
-                  <div className="flex items-center justify-between font-mono text-[10px] text-slate-500 tabular-nums">
-                    <span className="truncate pr-2">{meta.summary}</span>
-                    <span className="shrink-0 text-slate-400">
-                      {info.isMaxLevel
-                        ? 'MAX'
-                        : `${info.xpIntoLevel}/${info.xpNeededForNext}`}
+
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display text-sm font-semibold text-slate-100 truncate">
+                        {meta.label}
+                      </span>
+                      <span
+                        className="px-1.5 py-[1px] rounded border font-mono text-[10px] font-semibold tabular-nums shrink-0"
+                        style={{
+                          color: meta.accentColor,
+                          borderColor: `${meta.accentColor}45`,
+                          backgroundColor: `${meta.accentColor}14`,
+                        }}
+                      >
+                        Lv {info.level}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <div
+                        role="progressbar"
+                        aria-label={`${meta.label} XP progress`}
+                        aria-valuenow={Math.round(info.progressRatio * 100)}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        className="flex-1 h-1.5 rounded-full bg-slate-900/90 border border-slate-800/80 overflow-hidden"
+                      >
+                        <div
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{
+                            width: `${pct}%`,
+                            backgroundColor: meta.accentColor,
+                          }}
+                        />
+                      </div>
+                      <span className="font-mono text-[9.5px] text-slate-400 tabular-nums shrink-0">
+                        {info.isMaxLevel
+                          ? 'MAX'
+                          : `${info.xpIntoLevel}/${info.xpNeededForNext}`}
+                      </span>
+                    </div>
+                  </div>
+
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-500 shrink-0 transition-transform duration-150 ${
+                      isOpen ? 'rotate-180 text-slate-300' : ''
+                    }`}
+                  />
+                </button>
+
+                {isOpen && (
+                  <div className="px-3.5 pb-3 pt-2 border-t border-slate-800/75 flex items-center justify-between gap-3">
+                    <p className="text-xs text-slate-300 leading-relaxed">
+                      {meta.summary}
+                    </p>
+                    <span className="font-mono text-[10px] text-slate-400 tabular-nums shrink-0">
+                      {rawXp.toLocaleString('en-US')} total XP
                     </span>
                   </div>
-                </div>
+                )}
               </div>
             );
           })}
         </div>
-      </section>
+      )}
+
+      {/* Tab 2: Career & Charter Stats */}
+      {tab === 'CAREER' && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2 font-mono tabular-nums">
+            <div className="rounded-xl border border-slate-800/85 bg-ui-card/80 px-3 py-2.5">
+              <div className="text-[9.5px] uppercase tracking-wider text-slate-500">
+                Charted Sectors
+              </div>
+              <div className="text-base font-semibold text-slate-100 mt-0.5">
+                {visitedSectors}
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-800/85 bg-ui-card/80 px-3 py-2.5">
+              <div className="text-[9.5px] uppercase tracking-wider text-slate-500">
+                Contracts Done
+              </div>
+              <div className="text-base font-semibold text-slate-100 mt-0.5">
+                {state.completedContractsCount}
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-800/85 bg-ui-card/80 px-3 py-2.5">
+              <div className="text-[9.5px] uppercase tracking-wider text-slate-500">
+                Logbook Entries
+              </div>
+              <div className="text-base font-semibold text-slate-100 mt-0.5">
+                {logbookEntries}
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-800/85 bg-ui-card/80 px-3 py-2.5">
+              <div className="text-[9.5px] uppercase tracking-wider text-slate-500">
+                Fleet Distance
+              </div>
+              <div className="text-base font-semibold text-slate-100 mt-0.5">
+                {totalFleetDistance.toLocaleString('en-US')} ku
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-800/85 bg-ui-card/75 px-3.5 py-2.5 space-y-2 font-mono text-[11px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-500">Empire</span>
+              <span className="text-slate-200 truncate">
+                [{identity.shortCode}] {identity.empireName}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/70">
+              <span className="text-slate-500">Origin</span>
+              <span className="text-slate-200 truncate">
+                {originMeta?.name ?? identity.originId}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/70">
+              <span className="text-slate-500">Polity</span>
+              <span className="text-slate-200 truncate">
+                {polityMeta?.label ?? 'Frontier Polity'}
+              </span>
+            </div>
+            {identity.motto && (
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/70">
+                <span className="text-slate-500 shrink-0">Motto</span>
+                <span className="text-slate-300 italic truncate">
+                  &ldquo;{identity.motto}&rdquo;
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -877,3 +877,64 @@ export function drawThermalCoronaVignette(
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
 }
+
+export function drawAmbientSurgeOverlay(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  profile: string,
+  surgeWarning: boolean,
+  surgeActive: boolean,
+  surgeIntensity: number,
+  worldTime: number,
+): void {
+  if ((!surgeWarning && !surgeActive) || surgeIntensity <= 0.02) return;
+
+  let edgeRgb = '245, 158, 11';
+  let midRgb = '251, 191, 36';
+  if (profile === 'EXOTIC_RIFT') {
+    edgeRgb = '168, 85, 247';
+    midRgb = '232, 121, 249';
+  } else if (profile === 'EM_MAELSTROM') {
+    edgeRgb = '14, 165, 233';
+    midRgb = '56, 189, 248';
+  } else if (profile === 'GRAVITY_WELL') {
+    edgeRgb = '225, 29, 72';
+    midRgb = '251, 113, 133';
+  }
+
+  const pulseSpeed = surgeActive ? 10.5 : 4.5;
+  const pulse = 0.78 + Math.sin(worldTime * pulseSpeed) * 0.22;
+  const baseAlpha = surgeActive ? 0.3 : 0.14;
+  const peakAlpha = Math.min(0.36, baseAlpha * surgeIntensity * pulse);
+
+  const innerR = Math.min(width, height) * (surgeActive ? 0.32 : 0.44);
+  const outerR = Math.hypot(width, height) * 0.62;
+  const grad = ctx.createRadialGradient(
+    width * 0.5,
+    height * 0.5,
+    innerR,
+    width * 0.5,
+    height * 0.5,
+    outerR,
+  );
+  grad.addColorStop(0, `rgba(${midRgb}, 0)`);
+  grad.addColorStop(0.65, `rgba(${midRgb}, ${(peakAlpha * 0.38).toFixed(3)})`);
+  grad.addColorStop(1, `rgba(${edgeRgb}, ${peakAlpha.toFixed(3)})`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, width, height);
+
+  if (surgeActive && profile === 'EXOTIC_RIFT') {
+    // Subtle shimmering rift scan bands
+    ctx.save();
+    ctx.fillStyle = `rgba(232, 121, 249, ${(0.045 * surgeIntensity * pulse).toFixed(3)})`;
+    const bandCount = 3;
+    for (let i = 0; i < bandCount; i++) {
+      const yNorm = ((worldTime * 0.28 + i / bandCount) % 1);
+      const bandY = yNorm * height;
+      ctx.fillRect(0, bandY, width, 2 + Math.sin(worldTime * 14 + i) * 1.5);
+    }
+    ctx.restore();
+  }
+}
+

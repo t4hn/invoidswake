@@ -4,6 +4,7 @@ import {
   getResolvedOutpostPosition,
   resolveActiveSectorOutpost,
 } from '../simulation/engine';
+import { evaluateAmbientSectorHazard } from '../simulation/hazards';
 import { evaluateSolarFlarePrecursors } from '../simulation/phenomena';
 import {
   formatSalvagePoiShortLabel,
@@ -52,6 +53,7 @@ import { drawMiningBeam, drawMiningPickupReadouts } from './mining';
 import { drawFrontierOutpost, drawOrbitalOutpost } from './outpost';
 import {
   computeWarpFovMultiplier,
+  drawAmbientSurgeOverlay,
   drawHexBorderIndicators,
   drawOffscreenTargetIndicator,
   drawScannerPulsesAndBrackets,
@@ -867,6 +869,21 @@ export function renderUniverse(
       ),
       state.worldTime,
     );
+
+    // Ambient Class II–III sector surge warning / active overlay
+    if (!state.ship.isDocked && !state.ambientSurgeSheltered) {
+      const surgeHazard = evaluateAmbientSectorHazard(sector, state.worldTime);
+      drawAmbientSurgeOverlay(
+        ctx,
+        cssWidth,
+        cssHeight,
+        sector.hazardProfile,
+        surgeHazard.surgeWarning,
+        surgeHazard.surgeActive,
+        surgeHazard.surgeIntensity,
+        state.worldTime,
+      );
+    }
 
     // Subtle Neutron Star relativistic screen bloom when swept by beam
     if (state.ship.beamSweepGlow > 0.04) {

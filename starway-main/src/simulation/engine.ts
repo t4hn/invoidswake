@@ -1268,7 +1268,12 @@ export function updateSimulation(
       );
       vx *= coastDrag;
       vy *= coastDrag;
-      if (Math.hypot(vx, vy) < 1.5) {
+      const ambientNow = evaluateAmbientSectorHazard(activeSector, worldTime);
+      const ambientForcePending =
+        ambientNow.surgeActive &&
+        (activeSector.hazardProfile === 'GRAVITY_WELL' ||
+          activeSector.hazardProfile === 'EXOTIC_RIFT');
+      if (!ambientForcePending && Math.hypot(vx, vy) < 1.5) {
         vx = 0;
         vy = 0;
       }
@@ -1440,6 +1445,48 @@ export function updateSimulation(
               targetBeamGlow,
               angularStrength * distStrength,
             );
+          }
+        }
+      }
+    }
+
+    // Class II–III ambient surge physical forces (applied before integration so
+    // coast deadzone clamping cannot swallow them on low-velocity frames)
+    if (dt > 0) {
+      const surgeHazard = evaluateAmbientSectorHazard(activeSector, worldTime);
+      if (
+        surgeHazard.surgeActive &&
+        (activeSector.hazardProfile === 'GRAVITY_WELL' ||
+          activeSector.hazardProfile === 'EXOTIC_RIFT')
+      ) {
+        const surgeShelter = evaluateSurgeShelter(
+          activeSector,
+          x,
+          y,
+          isDocked,
+          worldTime,
+          state.npcFactions,
+        );
+        if (!surgeShelter.sheltered) {
+          if (activeSector.hazardProfile === 'GRAVITY_WELL') {
+            const distCenter = Math.hypot(x, y);
+            if (distCenter > 220) {
+              const pullAccel =
+                (activeSector.hazardClass >= 3 ? 310 : 190) *
+                surgeHazard.surgeIntensity;
+              vx -= (x / distCenter) * pullAccel * dt;
+              vy -= (y / distCenter) * pullAccel * dt;
+              gravityPullIntensity = Math.max(
+                gravityPullIntensity,
+                0.35 + surgeHazard.surgeIntensity * 0.65,
+              );
+            }
+          } else if (activeSector.hazardProfile === 'EXOTIC_RIFT') {
+            const shearAccel =
+              (activeSector.hazardClass >= 3 ? 210 : 130) *
+              surgeHazard.surgeIntensity;
+            vx += Math.sin(worldTime * 3.1 + activeSector.seed * 0.13) * shearAccel * dt;
+            vy += Math.cos(worldTime * 2.3 + activeSector.seed * 0.19) * shearAccel * dt;
           }
         }
       }

@@ -504,9 +504,9 @@ function rollSystemArchetype(
   const isDeepFringe = macroField < 0.43;
 
   const starScale = Math.min(1.4, Math.max(0.3, starDensity));
-  const frontierWeight = 0.54;
+  const frontierWeight = 0.86;
   const beltWeight =
-    (regionKind === 'GALACTIC_VOID' ? 0.07 : 0.155) * starScale;
+    (regionKind === 'GALACTIC_VOID' ? 0.025 : 0.105) * starScale;
   const graveyardWeight =
     salvageFrequency <= 0.001
       ? 0
@@ -514,10 +514,10 @@ function rollSystemArchetype(
         Math.min(1.85, Math.max(0.3, salvageFrequency));
   const forgeWeight =
     (regionKind === 'STAR_CLUSTER'
-      ? 0.125
+      ? 0.095
       : regionKind === 'GALACTIC_VOID'
-        ? 0.045
-        : 0.095) * starScale;
+        ? 0.015
+        : 0.065) * starScale;
   const bioWeight =
     lifeRarity <= 0.001 || nebulaCoverage <= 0.001
       ? 0
@@ -526,8 +526,11 @@ function rollSystemArchetype(
   const relicWeight =
     exoticFrequency <= 0.001
       ? 0
-      : (regionKind === 'GALACTIC_VOID' || isDeepFringe ? 0.085 : 0.055) *
-        Math.min(1.75, Math.max(0.35, exoticFrequency));
+      : (regionKind === 'GALACTIC_VOID'
+          ? 0.035
+          : isDeepFringe
+            ? 0.065
+            : 0.05) * Math.min(1.75, Math.max(0.35, exoticFrequency));
 
   const entries: Array<{ archetype: SystemArchetype; weight: number }> = [
     { archetype: 'FRONTIER_STANDARD', weight: frontierWeight },
@@ -1049,20 +1052,20 @@ export function generateSector(
 
   let kind: SectorKind;
   if (archetype === 'FRONTIER_STANDARD') {
-    let baseSingle = 0.53;
-    let baseMulti = 0.11;
-    let baseExotic = 0.03;
+    let baseSingle = 0.17;
+    let baseMulti = 0.035;
+    let baseExotic = 0.02;
 
     if (regionKind === 'STAR_CLUSTER') {
-      baseSingle = 0.59;
-      baseMulti = 0.2;
-      baseExotic = isDeepFringe ? 0.05 : 0.025;
+      baseSingle = 0.3;
+      baseMulti = 0.08;
+      baseExotic = isDeepFringe ? 0.035 : 0.02;
     } else if (regionKind === 'GALACTIC_VOID') {
-      baseSingle = 0.22;
-      baseMulti = 0.04;
-      baseExotic = isDeepFringe ? 0.2 : 0.14;
+      baseSingle = 0.07;
+      baseMulti = 0.015;
+      baseExotic = isDeepFringe ? 0.06 : 0.04;
     } else if (isDeepFringe) {
-      baseExotic = 0.095;
+      baseExotic = 0.05;
     }
 
     // Apply Star Density and Exotic Remnants multipliers deterministically (exact identity at 1.0)

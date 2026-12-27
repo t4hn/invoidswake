@@ -94,7 +94,7 @@ interface TargetEntry {
   color: string;
 }
 
-const MIN_ZOOM = 0.011;
+const MIN_ZOOM = 0.0065;
 const MAX_ZOOM = 0.24;
 
 function clamp(v: number, min: number, max: number): number {

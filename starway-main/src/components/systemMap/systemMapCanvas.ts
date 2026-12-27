@@ -131,7 +131,9 @@ export function renderSystemMapFrame({
           ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
           ctx.lineWidth = 1;
           ctx.beginPath();
-          for (let g = -12500; g <= 12500; g += 2500) {
+          const gridStep = 2500;
+          const gridLimit = Math.ceil(hexRadius / gridStep) * gridStep;
+          for (let g = -gridLimit; g <= gridLimit; g += gridStep) {
             const gx = toScreenX(g);
             const gy = toScreenY(g);
             ctx.moveTo(gx, by1);

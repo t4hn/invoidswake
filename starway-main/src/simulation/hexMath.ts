@@ -2,10 +2,10 @@ import type { HexDirection, Vec2 } from '../types/universe';
 
 export const SQRT3 = Math.sqrt(3);
 
-/** Center-to-vertex circumradius of each regular flat-top hexagonal sector (25% larger playspace). */
-export const SECTOR_HEX_RADIUS = 14000;
+/** Center-to-vertex circumradius of each regular flat-top hexagonal sector (20,000 u playspace with wide outer-rim buffer). */
+export const SECTOR_HEX_RADIUS = 20000;
 
-/** Center-to-edge perpendicular distance (apothem) of each regular flat-top hexagonal sector (~12,124.36 u). */
+/** Center-to-edge perpendicular distance (apothem) of each regular flat-top hexagonal sector (~17,320.51 u). */
 export const SECTOR_HEX_APOTHEM = (SECTOR_HEX_RADIUS * SQRT3) / 2;
 
 /** Inward inset applied after wrapping across a hex edge so the ship never immediately re-triggers a warp. */

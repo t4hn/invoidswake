@@ -267,7 +267,7 @@ describe('worldGen', () => {
       }
 
       for (const archetype of Object.keys(counts) as SystemArchetype[]) {
-        expect(counts[archetype]).toBeGreaterThan(15);
+        expect(counts[archetype]).toBeGreaterThan(10);
       }
 
       const frontierShareOfStarSystems = frontierStarSystems / starSystems;

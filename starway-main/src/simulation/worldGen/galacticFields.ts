@@ -201,9 +201,9 @@ export function sampleGalacticFields(
   );
 
   let regionKind: GalacticRegionKind;
-  if (density >= 0.62) {
+  if (density >= 0.65) {
     regionKind = 'STAR_CLUSTER';
-  } else if (density >= 0.45) {
+  } else if (density >= 0.49) {
     regionKind = 'GALACTIC_ARM';
   } else {
     regionKind = 'GALACTIC_VOID';

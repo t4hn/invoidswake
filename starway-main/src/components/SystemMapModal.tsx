@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Crosshair,
   Home,
   LocateFixed,
@@ -17,6 +19,8 @@ import {
   UniverseState,
   WaypointTargetKind,
 } from '../types/universe';
+import { SheetSnap } from './sectorChart/sectorChartTypes';
+import { useBottomSheetDrag } from './sectorChart/useBottomSheetDrag';
 import { renderSystemMapFrame } from './systemMap/systemMapCanvas';
 import {
   canClaimTerritory,
@@ -170,6 +174,38 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
   const [inspectedBody, setInspectedBody] =
     useState<InspectedCelestialTarget | null>(null);
   const [stationNameDraft, setStationNameDraft] = useState<string>('');
+  const [sheetSnap, setSheetSnap] = useState<SheetSnap>('PEEK');
+  const [sheetTab, setSheetTab] = useState<'INSPECTOR' | 'OBJECTS'>('INSPECTOR');
+  const [viewportHeight, setViewportHeight] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerHeight : 760,
+  );
+  const noopDismiss = useCallback(() => {}, []);
+
+  const {
+    snapHeights,
+    sheetTranslateY,
+    isSheetDragging,
+    floatingBottomOffset,
+    hideFloatingControls,
+    scrollableBodyMaxHeight,
+    resetSheetDrag,
+    handleSheetDragPointerDown,
+    handleSheetDragPointerMove,
+    handleSheetDragPointerUpOrCancel,
+  } = useBottomSheetDrag({
+    viewportHeight,
+    sheetSnap,
+    setSheetSnap,
+    onDismissLegend: noopDismiss,
+  });
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onResize = () => setViewportHeight(window.innerHeight);
+    onResize();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [isOpen]);
 
   const initialState = isOpen ? getLiveState() : null;
   const sector = initialState ? getCurrentSector(initialState) : null;
@@ -330,27 +366,39 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
     [getLiveState, onSetWaypoint],
   );
 
-  // Close on Escape
+  // Layered Escape handling: FULL -> PEEK -> Clear inspector -> Close System Map
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        if (sheetSnap === 'FULL') {
+          setSheetSnap('PEEK');
+        } else if (inspectedBody) {
+          setInspectedBody(null);
+          setSheetSnap('PEEK');
+        } else {
+          onClose();
+        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
+  }, [isOpen, sheetSnap, inspectedBody, onClose]);
 
-  // Reset camera framing & inline home-base editors whenever modal opens
+  // Reset camera framing & inline editors whenever modal opens
   useEffect(() => {
     if (isOpen) {
       camRef.current.initialized = false;
       setConfirmingRelocate(false);
       setEditingStationName(false);
+      setEditingSectorName(false);
+      setInspectedBody(null);
+      setSheetSnap('PEEK');
+      setSheetTab('INSPECTOR');
+      resetSheetDrag();
     }
-  }, [isOpen]);
+  }, [isOpen, resetSheetDrag]);
 
   // Safe rAF-deferred ResizeObserver for canvas backing dimensions
   useEffect(() => {
@@ -599,12 +647,15 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
         bestTarget.kind === 'MOON'
       ) {
         setInspectedBody({ kind: bestTarget.kind, id: bestTarget.id });
+        setSheetTab('INSPECTOR');
+        setSheetSnap((prev) => (prev === 'FULL' ? 'FULL' : 'HALF'));
       } else {
         setInspectedBody(null);
         toggleTargetWaypoint(bestTarget);
       }
     } else {
       setInspectedBody(null);
+      setSheetSnap('PEEK');
     }
   };
 
@@ -688,426 +739,627 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
 
   if (!isOpen || !sector || !initialState) return null;
 
+  const inspectedEntry = inspectedBody
+    ? targetManifest.find(
+        (e) => e.kind === inspectedBody.kind && e.id === inspectedBody.id,
+      ) ?? null
+    : null;
+
+  const handleCycleSnapButton = () => {
+    setSheetSnap((prev) => (prev === 'PEEK' ? 'HALF' : 'PEEK'));
+  };
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Local System Map"
-      className="fixed inset-0 z-40 flex flex-col w-full h-[100dvh] bg-ui-base text-slate-100 overflow-hidden"
+      className="fixed inset-0 z-40 overflow-hidden bg-ui-inset text-slate-100 select-none"
     >
-      {/* Header */}
-      <div className="flex items-center justify-between gap-3 px-4 sm:px-6 pt-[max(0.85rem,env(safe-area-inset-top,14px))] pb-3.5 border-b border-slate-800/90 bg-ui-header/95 shrink-0">
-          <div className="min-w-0">
-            <div className="font-mono text-[11px] text-sky-400 tabular-nums">
-              SYSTEM MAP · SECTOR ({sector.gridX}, {sector.gridY}) ·{' '}
-              {formatRegionLabel(sector.regionKind)}
-            </div>
-            <h2 className="font-display text-lg sm:text-xl font-semibold text-slate-50 flex items-center gap-2 flex-wrap">
-              {editingSectorName ? (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (onRenameSector) {
-                      onRenameSector(
-                        sector.gridX,
-                        sector.gridY,
-                        sectorNameDraft,
-                      );
-                    }
-                    setEditingSectorName(false);
-                  }}
-                  className="inline-flex items-center gap-1.5"
-                >
-                  <input
-                    type="text"
-                    value={sectorNameDraft}
-                    onChange={(e) => setSectorNameDraft(e.target.value)}
-                    maxLength={28}
-                    aria-label="System name"
-                    className="h-8 w-44 sm:w-56 px-2.5 rounded-md border border-slate-700 bg-ui-inset font-mono text-xs text-slate-100 focus:outline-none focus:border-sky-400"
-                  />
-                  <button
-                    type="submit"
-                    aria-label="Save system name"
-                    className="h-8 px-2 rounded-md bg-sky-400 hover:bg-sky-300 text-[#050811] flex items-center justify-center cursor-pointer"
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditingSectorName(false)}
-                    aria-label="Cancel system rename"
-                    className="h-8 px-2 rounded-md border border-slate-700 text-slate-400 hover:text-slate-200 flex items-center justify-center cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </form>
-              ) : (
-                <>
-                  <span className="truncate">{sector.name}</span>
-                  {onRenameSector &&
-                    isSectorClaimed(
-                      getLiveState(),
+      {/* Layer 0: Full-Viewport Live Interactive Schematic Canvas */}
+      <div ref={canvasWrapRef} className="fixed inset-0 w-full h-full">
+        <canvas
+          ref={canvasRef}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onWheel={handleWheel}
+          className="absolute inset-0 block w-full h-full touch-none cursor-grab active:cursor-grabbing"
+          aria-label="Interactive live sector schematic map"
+        />
+      </div>
+
+      {/* Layer 1: Compact Floating Translucent Top Header Bar */}
+      <header className="fixed top-0 inset-x-0 z-30 h-14 px-3.5 sm:px-5 flex items-center justify-between gap-3 bg-ui-base/82 backdrop-blur-md border-b border-slate-800/80">
+        <div className="min-w-0 flex flex-col justify-center">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {editingSectorName ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (onRenameSector) {
+                    onRenameSector(
                       sector.gridX,
                       sector.gridY,
-                    ) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSectorNameDraft(sector.name);
-                          setEditingSectorName(true);
-                        }}
-                        aria-label="Rename system"
-                        title="Rename system"
-                        className="p-1 rounded-md border border-slate-700/80 bg-ui-control hover:bg-ui-hover text-sky-300 hover:text-sky-200 cursor-pointer shrink-0"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                </>
-              )}
-              <span
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[10px] font-medium uppercase tracking-wider shrink-0"
-                style={{
-                  borderColor: `${getArchetypeAccentColor(sector.archetype)}55`,
-                  backgroundColor: `${getArchetypeAccentColor(sector.archetype)}18`,
-                  color: getArchetypeAccentColor(sector.archetype),
-                }}
-              >
-                {formatArchetypeLabel(sector.archetype)}
-              </span>
-              <span className="text-slate-400 font-normal text-sm">
-                · {formatSectorKindLabel(sector)}
-              </span>
-            </h2>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close System Map"
-            className="w-10 h-10 rounded-lg border border-slate-800 bg-ui-control hover:bg-ui-hover text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Main Body: Live Interactive Schematic + Target Selector */}
-        <div className="flex-1 min-h-0 flex flex-col md:flex-row">
-          {/* Interactive Schematic Canvas */}
-          <div
-            ref={canvasWrapRef}
-            className="relative flex-1 min-h-[290px] overflow-hidden bg-ui-inset"
-          >
-            <canvas
-              ref={canvasRef}
-              onPointerDown={handlePointerDown}
-              onPointerMove={handlePointerMove}
-              onPointerUp={handlePointerUp}
-              onPointerCancel={handlePointerUp}
-              onWheel={handleWheel}
-              className="absolute inset-0 block w-full h-full touch-none cursor-grab active:cursor-grabbing"
-              aria-label="Interactive live sector schematic map"
-            />
-
-            {/* Top-left scale hint */}
-            <div className="pointer-events-none absolute top-3 left-3 font-mono text-[10px] text-slate-400/90 bg-ui-base/80 border border-slate-800/80 px-2.5 py-1 rounded-md">
-              Hex R 14,000 u · Tap planet/moon/star to inspect
-            </div>
-
-            {/* Compact Floating Celestial Inspector Card */}
-            {inspectedBody && (
-              <div className="absolute bottom-3 left-3 z-20 pointer-events-none">
-                <CelestialInspectorCard
-                  target={inspectedBody}
-                  state={getLiveState()}
-                  canRename={
-                    Boolean(onRenameBody) &&
-                    isSectorClaimed(getLiveState(), sector.gridX, sector.gridY)
+                      sectorNameDraft,
+                    );
                   }
-                  onSetWaypoint={onSetWaypoint}
-                  onTriggerScan={onTriggerScan}
-                  onRenameBody={(bodyId, newName) => {
-                    onRenameBody?.(sector.gridX, sector.gridY, bodyId, newName);
-                  }}
-                  onSelectBody={setInspectedBody}
-                  onClose={() => setInspectedBody(null)}
+                  setEditingSectorName(false);
+                }}
+                className="inline-flex items-center gap-1"
+              >
+                <input
+                  type="text"
+                  value={sectorNameDraft}
+                  onChange={(e) => setSectorNameDraft(e.target.value)}
+                  maxLength={28}
+                  aria-label="System name"
+                  className="h-7 w-40 sm:w-52 px-2 rounded-md border border-slate-700 bg-ui-inset font-mono text-xs text-slate-100 focus:outline-none focus:border-sky-400"
                 />
-              </div>
-            )}
-
-            {/* Bottom-right Map Controls */}
-            <div className="absolute bottom-3 right-3 flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => zoomBy(1.3)}
-                aria-label="Zoom in"
-                className="w-9 h-9 rounded-lg border border-slate-700/80 bg-ui-band/90 hover:bg-ui-hover text-slate-200 flex items-center justify-center cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => zoomBy(0.76)}
-                aria-label="Zoom out"
-                className="w-9 h-9 rounded-lg border border-slate-700/80 bg-ui-band/90 hover:bg-ui-hover text-slate-200 flex items-center justify-center cursor-pointer"
-              >
-                <Minus className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={centerOnShip}
-                aria-label="Center on ship"
-                title="Center on ship"
-                className="w-9 h-9 rounded-lg border border-slate-700/80 bg-ui-band/90 hover:bg-ui-hover text-sky-300 flex items-center justify-center cursor-pointer"
-              >
-                <LocateFixed className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={fitSector}
-                aria-label="Fit full sector"
-                title="Fit full sector"
-                className="w-9 h-9 rounded-lg border border-slate-700/80 bg-ui-band/90 hover:bg-ui-hover text-slate-200 flex items-center justify-center cursor-pointer"
-              >
-                <Maximize2 className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          {/* Right / Bottom Celestial Body, Home Base & Waypoint Panel */}
-          <div className="w-full md:w-76 border-t md:border-t-0 md:border-l border-slate-800/90 bg-ui-header flex flex-col max-h-[42%] md:max-h-none shrink-0">
-            {/* Home Base / Frontier Outpost Control Bar */}
-            <div className="px-4 py-3 border-b border-slate-800/80 bg-ui-card/75 shrink-0">
-              {isCurrentHomeSystem && homeBase ? (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 font-mono text-[10.5px] text-amber-300 tracking-wide">
-                      <Home className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                      HOME SYSTEM
-                    </div>
-                    {!editingStationName && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setStationNameDraft(homeBase.stationName);
-                          setEditingStationName(true);
-                        }}
-                        className="font-mono text-[10.5px] text-slate-400 hover:text-sky-300 flex items-center gap-1 cursor-pointer"
-                      >
-                        <Pencil className="w-3 h-3" />
-                        Rename
-                      </button>
-                    )}
-                  </div>
-
-                  {editingStationName ? (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        onRenameHomeBase(stationNameDraft);
-                        setEditingStationName(false);
-                      }}
-                      className="flex items-center gap-1.5"
-                    >
-                      <input
-                        type="text"
-                        value={stationNameDraft}
-                        onChange={(e) => setStationNameDraft(e.target.value)}
-                        maxLength={28}
-                        aria-label="Outpost name"
-                        className="flex-1 min-w-0 h-8 px-2.5 rounded-md border border-slate-700 bg-ui-inset font-mono text-xs text-slate-100 focus:outline-none focus:border-amber-400"
-                      />
-                      <button
-                        type="submit"
-                        aria-label="Save station name"
-                        className="h-8 px-2.5 rounded-md bg-amber-400 hover:bg-amber-300 text-[#050811] font-mono text-xs font-semibold flex items-center justify-center cursor-pointer shrink-0"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingStationName(false)}
-                        className="h-8 px-2 rounded-md border border-slate-700 text-slate-400 hover:text-slate-200 text-xs cursor-pointer shrink-0"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </form>
-                  ) : (
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="font-display text-sm font-semibold text-amber-200 truncate">
-                        {homeBase.stationName}
-                      </span>
-                      {sector.planets[homeBase.planetIndex] && (
-                        <span className="font-mono text-[10px] text-slate-400 truncate shrink-0">
-                          {sector.planets[homeBase.planetIndex].name}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              ) : (() => {
-                const liveState = getLiveState();
-                const claimed = getClaimedTerritoryAt(
-                  liveState,
-                  sector.gridX,
-                  sector.gridY,
-                );
-                if (claimed) {
-                  return (
-                    <div className="space-y-1">
-                      <div className="font-mono text-[11px] text-sky-300 flex items-center gap-1.5">
-                        <Home className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                        CLAIMED TERRITORY
-                      </div>
-                      <div className="font-display text-sm font-semibold text-sky-100 truncate">
-                        {claimed.outpostName}
-                      </div>
-                    </div>
-                  );
-                }
-                const check = canClaimTerritory(
-                  liveState,
-                  sector.gridX,
-                  sector.gridY,
-                );
-                return confirmingRelocate ? (
-                  <div className="space-y-2">
-                    <div className="text-xs text-sky-200 leading-snug">
-                      Claim <span className="font-semibold">{sector.name}</span>{' '}
-                      for {formatCredits(check.quote.credits)} + refined materials?
-                    </div>
-                    <TerritoryClaimRequirements state={liveState} check={check} />
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={!check.allowed}
-                        onClick={() => {
-                          onClaimTerritory(sector.gridX, sector.gridY);
-                          setConfirmingRelocate(false);
-                        }}
-                        className="flex-1 h-8 px-2.5 rounded-md bg-sky-400 hover:bg-sky-300 disabled:opacity-40 text-[#050811] font-display text-xs font-semibold cursor-pointer whitespace-nowrap"
-                      >
-                        Confirm Claim
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmingRelocate(false)}
-                        className="h-8 px-2.5 rounded-md border border-slate-700 bg-ui-control hover:bg-ui-hover text-xs text-slate-300 cursor-pointer whitespace-nowrap"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    <TerritoryClaimRequirements state={liveState} check={check} />
+                <button
+                  type="submit"
+                  aria-label="Save system name"
+                  className="h-7 px-2 rounded-md bg-sky-400 hover:bg-sky-300 text-[#050811] flex items-center justify-center cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingSectorName(false)}
+                  aria-label="Cancel system rename"
+                  className="h-7 px-2 rounded-md border border-slate-700 text-slate-400 hover:text-slate-200 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </form>
+            ) : (
+              <>
+                <h2 className="font-display text-sm sm:text-base font-semibold tracking-tight text-slate-50 leading-tight truncate">
+                  {sector.name}
+                </h2>
+                {onRenameSector &&
+                  isSectorClaimed(
+                    getLiveState(),
+                    sector.gridX,
+                    sector.gridY,
+                  ) && (
                     <button
                       type="button"
-                      disabled={!check.allowed}
-                      onClick={() => setConfirmingRelocate(true)}
-                      className="w-full h-9 px-3 rounded-lg border border-sky-500/45 bg-sky-950/25 hover:bg-sky-950/45 disabled:opacity-45 disabled:cursor-not-allowed text-sky-200 font-display text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                      onClick={() => {
+                        setSectorNameDraft(sector.name);
+                        setEditingSectorName(true);
+                      }}
+                      aria-label="Rename system"
+                      title="Rename system"
+                      className="p-1 rounded-md border border-slate-700/80 bg-ui-control/80 hover:bg-ui-hover text-sky-300 hover:text-sky-200 cursor-pointer shrink-0"
                     >
-                      <Home className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                      {check.allowed
-                        ? `Claim Territory (${formatCredits(check.quote.credits)})`
-                        : getClaimDisabledLabel(check.reason)}
+                      <Pencil className="w-3 h-3" />
                     </button>
-                  </div>
-                );
-              })()}
+                  )}
+                <span
+                  className="hidden sm:inline-flex items-center px-1.5 py-[1px] rounded border font-mono text-[9.5px] font-medium uppercase tracking-wider shrink-0"
+                  style={{
+                    borderColor: `${getArchetypeAccentColor(sector.archetype)}55`,
+                    backgroundColor: `${getArchetypeAccentColor(sector.archetype)}18`,
+                    color: getArchetypeAccentColor(sector.archetype),
+                  }}
+                >
+                  {formatArchetypeLabel(sector.archetype)}
+                </span>
+              </>
+            )}
+          </div>
+          <p className="font-mono text-[10px] sm:text-[11px] text-slate-400 tabular-nums leading-tight mt-0.5 truncate">
+            System Map · ({sector.gridX}, {sector.gridY}) ·{' '}
+            {formatRegionLabel(sector.regionKind)} ·{' '}
+            {formatSectorKindLabel(sector)}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close System Map"
+          className="w-10 h-10 rounded-lg border border-slate-700/80 bg-ui-card/90 hover:bg-ui-hover flex items-center justify-center text-slate-300 hover:text-white transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+        >
+          <X className="w-5 h-5" />
+        </button>
+      </header>
+
+      {/* Layer 2: Floating Map Action Controls (tracks sheet top edge in PEEK & HALF) */}
+      <div
+        className={`fixed right-3 z-20 flex flex-col gap-1.5 ${
+          isSheetDragging ? '' : 'transition-all duration-200'
+        } ${
+          hideFloatingControls
+            ? 'opacity-0 pointer-events-none'
+            : 'opacity-100 pointer-events-auto'
+        }`}
+        style={{ bottom: `${floatingBottomOffset}px` }}
+      >
+        <button
+          type="button"
+          onClick={() => zoomBy(1.3)}
+          aria-label="Zoom in"
+          className="w-9 h-9 rounded-lg border border-slate-700/80 bg-ui-band/90 hover:bg-ui-hover backdrop-blur-md text-slate-200 flex items-center justify-center cursor-pointer shadow-md"
+        >
+          <Plus className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => zoomBy(0.76)}
+          aria-label="Zoom out"
+          className="w-9 h-9 rounded-lg border border-slate-700/80 bg-ui-band/90 hover:bg-ui-hover backdrop-blur-md text-slate-200 flex items-center justify-center cursor-pointer shadow-md"
+        >
+          <Minus className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={centerOnShip}
+          aria-label="Center on ship"
+          title="Center on ship"
+          className="w-9 h-9 rounded-lg border border-slate-700/80 bg-ui-band/90 hover:bg-ui-hover backdrop-blur-md text-sky-300 flex items-center justify-center cursor-pointer shadow-md"
+        >
+          <LocateFixed className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={fitSector}
+          aria-label="Fit full sector"
+          title="Fit full sector"
+          className="w-9 h-9 rounded-lg border border-slate-700/80 bg-ui-band/90 hover:bg-ui-hover backdrop-blur-md text-slate-200 flex items-center justify-center cursor-pointer shadow-md"
+        >
+          <Maximize2 className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Layer 3: Raisable 3-Snap Bottom Sheet Drawer (matches Star Chart) */}
+      <div className="fixed inset-x-0 bottom-0 z-25 pointer-events-none flex justify-center">
+        <section
+          aria-label="System inspector and objects drawer"
+          className={`pointer-events-auto w-full max-w-2xl rounded-t-2xl border-t border-x border-slate-700/85 bg-ui-header/94 backdrop-blur-md shadow-[0_-12px_40px_rgba(2,6,23,0.75)] flex flex-col overflow-hidden ${
+            isSheetDragging
+              ? ''
+              : 'transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none'
+          }`}
+          style={{
+            height: `${snapHeights.full}px`,
+            transform: `translate3d(0, ${sheetTranslateY}px, 0)`,
+          }}
+        >
+          {/* Draggable Peek Header & Handle Pill (~68px) */}
+          <div
+            onPointerDown={handleSheetDragPointerDown}
+            onPointerMove={handleSheetDragPointerMove}
+            onPointerUp={handleSheetDragPointerUpOrCancel}
+            onPointerCancel={handleSheetDragPointerUpOrCancel}
+            className="h-[68px] shrink-0 px-4 sm:px-5 pt-2 pb-2.5 flex flex-col justify-between touch-none cursor-grab active:cursor-grabbing border-b border-slate-800/85"
+          >
+            <div className="flex justify-center">
+              <div className="w-10 h-1 rounded-full bg-slate-600/80" />
             </div>
 
-            {/* Active Waypoint Bar */}
-            <div className="px-4 py-3 border-b border-slate-800/80 shrink-0">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400">
-                  <Navigation className="w-3.5 h-3.5 text-emerald-400" />
-                  ACTIVE WAYPOINT
-                </div>
-                {activeWaypoint && (
-                  <button
-                    type="button"
-                    onClick={() => onSetWaypoint(null)}
-                    className="font-mono text-[11px] text-amber-300 hover:text-amber-200 cursor-pointer"
-                  >
-                    Clear
-                  </button>
+            <div className="flex items-center justify-between gap-3 min-w-0">
+              <div className="min-w-0 flex-1">
+                {inspectedEntry ? (
+                  <>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: inspectedEntry.color }}
+                      />
+                      <h3 className="font-display text-sm sm:text-base font-semibold text-slate-50 leading-tight truncate">
+                        {inspectedEntry.label}
+                      </h3>
+                    </div>
+                    <div className="font-mono text-[10.5px] text-slate-400 leading-tight mt-0.5 truncate">
+                      {inspectedEntry.sublabel}
+                    </div>
+                  </>
+                ) : activeWaypoint ? (
+                  <>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Navigation className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <h3 className="font-display text-sm sm:text-base font-semibold text-emerald-300 leading-tight truncate">
+                        {activeWaypoint.label}
+                      </h3>
+                    </div>
+                    <div className="font-mono text-[10.5px] text-slate-400 tabular-nums leading-tight mt-0.5 truncate">
+                      Active Waypoint · {liveDistanceText || 'Calculating…'}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <h3 className="font-display text-sm sm:text-base font-semibold text-slate-50 leading-tight truncate">
+                      {isCurrentHomeSystem && homeBase
+                        ? homeBase.stationName
+                        : sector.name}
+                    </h3>
+                    <div className="font-mono text-[10.5px] text-slate-400 leading-tight mt-0.5 truncate">
+                      {isCurrentHomeSystem ? 'Home System · ' : ''}
+                      {targetManifest.length}{' '}
+                      {targetManifest.length === 1 ? 'object' : 'objects'} · Tap
+                      to inspect
+                    </div>
+                  </>
                 )}
               </div>
 
-              {activeWaypoint ? (
-                <div className="mt-1.5 flex items-baseline justify-between gap-2">
-                  <span className="font-display text-sm font-semibold text-emerald-300 truncate">
-                    {activeWaypoint.label}
-                  </span>
-                  <span className="font-mono text-xs text-slate-300 tabular-nums shrink-0">
-                    {liveDistanceText}
-                  </span>
-                </div>
-              ) : (
-                <div className="mt-1 text-xs text-slate-500">
-                  Tap any body on the map or list below
-                </div>
-              )}
-            </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {activeWaypoint && (
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSetWaypoint(null);
+                    }}
+                    className="h-9 px-2.5 rounded-lg border border-amber-500/40 bg-amber-950/35 hover:bg-amber-950/60 font-mono text-[10.5px] text-amber-200 cursor-pointer shrink-0 whitespace-nowrap"
+                  >
+                    Clear WP
+                  </button>
+                )}
 
-            {/* Scrollable Celestial Manifest */}
-            <div className="flex-1 overflow-y-auto px-3 py-2.5 space-y-1">
-              {targetManifest.length === 0 ? (
-                <div className="px-2 py-6 text-center text-xs text-slate-500">
-                  Empty deep-space expanse — no major celestial bodies detected.
-                </div>
-              ) : (
-                targetManifest.map((entry) => {
-                  const isActive =
-                    activeWaypoint?.targetKind === entry.kind &&
-                    activeWaypoint?.targetId === entry.id;
-                  return (
-                    <button
-                      key={`${entry.kind}-${entry.id}`}
-                      type="button"
-                      onClick={() => toggleTargetWaypoint(entry)}
-                      className={`w-full text-left px-2.5 py-2 rounded-lg border transition-colors flex items-center justify-between gap-2 cursor-pointer ${
-                        isActive
-                          ? 'border-emerald-500/60 bg-emerald-950/40 text-emerald-100'
-                          : 'border-transparent hover:border-slate-800 hover:bg-ui-control text-slate-200'
-                      } ${entry.kind === 'MOON' ? 'pl-5' : ''}`}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className={`shrink-0 ${
-                            entry.kind === 'OUTPOST' ||
-                            entry.kind === 'PHENOMENON' ||
-                            entry.kind === 'POI'
-                              ? 'w-2.5 h-2.5 rounded-xs rotate-45'
-                              : entry.kind === 'MOON'
-                                ? 'w-2 h-2 rounded-full'
-                                : 'w-2.5 h-2.5 rounded-full'
-                          }`}
-                          style={{ backgroundColor: entry.color }}
-                        />
-                        <div className="min-w-0">
-                          <div className="font-mono text-xs truncate">
-                            {entry.label}
-                          </div>
-                          <div className="text-[10px] text-slate-400 truncate">
-                            {entry.sublabel}
-                          </div>
-                        </div>
-                      </div>
-                      <Crosshair
-                        className={`w-3.5 h-3.5 shrink-0 ${
-                          isActive ? 'text-emerald-400' : 'text-slate-600'
-                        }`}
-                      />
-                    </button>
-                  );
-                })
-              )}
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleCycleSnapButton();
+                  }}
+                  aria-label={
+                    sheetSnap === 'PEEK'
+                      ? 'Expand system drawer'
+                      : 'Collapse system drawer'
+                  }
+                  className="w-9 h-9 rounded-lg border border-slate-800 bg-ui-control hover:bg-ui-hover text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                >
+                  {sheetSnap === 'PEEK' ? (
+                    <ChevronUp className="w-4 h-4" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+
+          {/* Drawer Tabs: Inspector | Objects */}
+          <div
+            aria-hidden={sheetSnap === 'PEEK' && !isSheetDragging}
+            className="h-[42px] shrink-0 grid grid-cols-2 border-b border-slate-800/85 bg-ui-base/65"
+          >
+            <button
+              type="button"
+              tabIndex={sheetSnap === 'PEEK' ? -1 : 0}
+              onClick={() => {
+                setSheetTab('INSPECTOR');
+                if (sheetSnap === 'PEEK') setSheetSnap('HALF');
+              }}
+              className={`h-full px-3 font-display text-xs font-medium transition-colors cursor-pointer border-b-2 whitespace-nowrap ${
+                sheetTab === 'INSPECTOR'
+                  ? 'border-sky-400 text-sky-200 bg-ui-card/65'
+                  : 'border-transparent text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Inspector
+            </button>
+            <button
+              type="button"
+              tabIndex={sheetSnap === 'PEEK' ? -1 : 0}
+              onClick={() => {
+                setSheetTab('OBJECTS');
+                if (sheetSnap === 'PEEK') setSheetSnap('HALF');
+              }}
+              className={`h-full px-3 font-display text-xs font-medium transition-colors cursor-pointer border-b-2 flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                sheetTab === 'OBJECTS'
+                  ? 'border-amber-400 text-amber-200 bg-[#141724]/70'
+                  : 'border-transparent text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <span>Objects</span>
+              <span className="font-mono text-[10.5px] opacity-80 tabular-nums">
+                ({targetManifest.length})
+              </span>
+            </button>
+          </div>
+
+          {/* Scrollable Sheet Body */}
+          <div
+            aria-hidden={sheetSnap === 'PEEK' && !isSheetDragging}
+            style={{ maxHeight: `${scrollableBodyMaxHeight}px` }}
+            className="overflow-y-auto overscroll-contain touch-pan-y"
+          >
+            {sheetTab === 'INSPECTOR' ? (
+              <div className="divide-y divide-slate-800/80">
+                {inspectedBody ? (
+                  <CelestialInspectorCard
+                    embedded
+                    target={inspectedBody}
+                    state={getLiveState()}
+                    canRename={
+                      Boolean(onRenameBody) &&
+                      isSectorClaimed(
+                        getLiveState(),
+                        sector.gridX,
+                        sector.gridY,
+                      )
+                    }
+                    onSetWaypoint={onSetWaypoint}
+                    onTriggerScan={onTriggerScan}
+                    onRenameBody={(bodyId, newName) => {
+                      onRenameBody?.(
+                        sector.gridX,
+                        sector.gridY,
+                        bodyId,
+                        newName,
+                      );
+                    }}
+                    onSelectBody={(next) => {
+                      setInspectedBody(next);
+                      setSheetSnap((prev) => (prev === 'FULL' ? 'FULL' : 'HALF'));
+                    }}
+                    onClose={() => {
+                      setInspectedBody(null);
+                      setSheetSnap('PEEK');
+                    }}
+                  />
+                ) : (
+                  <div className="px-4 py-4 text-center text-xs text-slate-400">
+                    Tap any planet, moon, or star on the map — or pick one from
+                    the <span className="text-slate-200 font-medium">Objects</span>{' '}
+                    tab — to view full telemetry and resource deposits.
+                  </div>
+                )}
+
+                {/* Home Base / Claim Territory Control Strip */}
+                <div className="px-4 py-3 bg-ui-card/45">
+                  {isCurrentHomeSystem && homeBase ? (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 font-mono text-[10.5px] text-amber-300 tracking-wide">
+                          <Home className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                          HOME SYSTEM
+                        </div>
+                        {!editingStationName && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStationNameDraft(homeBase.stationName);
+                              setEditingStationName(true);
+                            }}
+                            className="font-mono text-[10.5px] text-slate-400 hover:text-sky-300 flex items-center gap-1 cursor-pointer"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            Rename
+                          </button>
+                        )}
+                      </div>
+
+                      {editingStationName ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            onRenameHomeBase(stationNameDraft);
+                            setEditingStationName(false);
+                          }}
+                          className="flex items-center gap-1.5"
+                        >
+                          <input
+                            type="text"
+                            value={stationNameDraft}
+                            onChange={(e) => setStationNameDraft(e.target.value)}
+                            maxLength={28}
+                            aria-label="Outpost name"
+                            className="flex-1 min-w-0 h-8 px-2.5 rounded-md border border-slate-700 bg-ui-inset font-mono text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+                          />
+                          <button
+                            type="submit"
+                            aria-label="Save station name"
+                            className="h-8 px-2.5 rounded-md bg-amber-400 hover:bg-amber-300 text-[#050811] font-mono text-xs font-semibold flex items-center justify-center cursor-pointer shrink-0"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingStationName(false)}
+                            className="h-8 px-2 rounded-md border border-slate-700 text-slate-400 hover:text-slate-200 text-xs cursor-pointer shrink-0"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </form>
+                      ) : (
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="font-display text-sm font-semibold text-amber-200 truncate">
+                            {homeBase.stationName}
+                          </span>
+                          {sector.planets[homeBase.planetIndex] && (
+                            <span className="font-mono text-[10px] text-slate-400 truncate shrink-0">
+                              {sector.planets[homeBase.planetIndex].name}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    (() => {
+                      const liveState = getLiveState();
+                      const claimed = getClaimedTerritoryAt(
+                        liveState,
+                        sector.gridX,
+                        sector.gridY,
+                      );
+                      if (claimed) {
+                        return (
+                          <div className="space-y-1">
+                            <div className="font-mono text-[11px] text-sky-300 flex items-center gap-1.5">
+                              <Home className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                              CLAIMED TERRITORY
+                            </div>
+                            <div className="font-display text-sm font-semibold text-sky-100 truncate">
+                              {claimed.outpostName}
+                            </div>
+                          </div>
+                        );
+                      }
+                      const check = canClaimTerritory(
+                        liveState,
+                        sector.gridX,
+                        sector.gridY,
+                      );
+                      return confirmingRelocate ? (
+                        <div className="space-y-2">
+                          <div className="text-xs text-sky-200 leading-snug">
+                            Claim <span className="font-semibold">{sector.name}</span>{' '}
+                            for {formatCredits(check.quote.credits)} + refined
+                            materials?
+                          </div>
+                          <TerritoryClaimRequirements
+                            state={liveState}
+                            check={check}
+                          />
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={!check.allowed}
+                              onClick={() => {
+                                onClaimTerritory(sector.gridX, sector.gridY);
+                                setConfirmingRelocate(false);
+                              }}
+                              className="flex-1 h-8 px-2.5 rounded-md bg-sky-400 hover:bg-sky-300 disabled:opacity-40 text-[#050811] font-display text-xs font-semibold cursor-pointer whitespace-nowrap"
+                            >
+                              Confirm Claim
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmingRelocate(false)}
+                              className="h-8 px-2.5 rounded-md border border-slate-700 bg-ui-control hover:bg-ui-hover text-xs text-slate-300 cursor-pointer whitespace-nowrap"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          <TerritoryClaimRequirements
+                            state={liveState}
+                            check={check}
+                          />
+                          <button
+                            type="button"
+                            disabled={!check.allowed}
+                            onClick={() => setConfirmingRelocate(true)}
+                            className="w-full h-9 px-3 rounded-lg border border-sky-500/45 bg-sky-950/25 hover:bg-sky-950/45 disabled:opacity-45 disabled:cursor-not-allowed text-sky-200 font-display text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            <Home className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                            {check.allowed
+                              ? `Claim Territory (${formatCredits(check.quote.credits)})`
+                              : getClaimDisabledLabel(check.reason)}
+                          </button>
+                        </div>
+                      );
+                    })()
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="px-3 py-2.5 space-y-1">
+                {targetManifest.length === 0 ? (
+                  <div className="px-2 py-6 text-center text-xs text-slate-500">
+                    Empty deep-space expanse — no major celestial bodies
+                    detected.
+                  </div>
+                ) : (
+                  targetManifest.map((entry) => {
+                    const isWaypoint =
+                      activeWaypoint?.targetKind === entry.kind &&
+                      activeWaypoint?.targetId === entry.id;
+                    const isInspectable =
+                      entry.kind === 'PLANET' ||
+                      entry.kind === 'STAR' ||
+                      entry.kind === 'MOON';
+                    const isInspected =
+                      isInspectable &&
+                      inspectedBody?.kind === entry.kind &&
+                      inspectedBody?.id === entry.id;
+
+                    return (
+                      <div
+                        key={`${entry.kind}-${entry.id}`}
+                        className={`w-full rounded-lg border transition-colors flex items-center justify-between gap-1 ${
+                          isWaypoint
+                            ? 'border-emerald-500/60 bg-emerald-950/40 text-emerald-100'
+                            : isInspected
+                              ? 'border-sky-500/50 bg-sky-950/35 text-sky-100'
+                              : 'border-transparent hover:border-slate-800 hover:bg-ui-control text-slate-200'
+                        } ${entry.kind === 'MOON' ? 'pl-3' : ''}`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isInspectable) {
+                              setInspectedBody({
+                                kind: entry.kind as 'STAR' | 'PLANET' | 'MOON',
+                                id: entry.id,
+                              });
+                              setSheetTab('INSPECTOR');
+                              setSheetSnap((prev) =>
+                                prev === 'FULL' ? 'FULL' : 'HALF',
+                              );
+                            } else {
+                              toggleTargetWaypoint(entry);
+                            }
+                          }}
+                          className="flex-1 min-w-0 text-left px-2.5 py-2 flex items-center gap-2 cursor-pointer"
+                        >
+                          <span
+                            className={`shrink-0 ${
+                              entry.kind === 'OUTPOST' ||
+                              entry.kind === 'PHENOMENON' ||
+                              entry.kind === 'POI'
+                                ? 'w-2.5 h-2.5 rounded-xs rotate-45'
+                                : entry.kind === 'MOON'
+                                  ? 'w-2 h-2 rounded-full'
+                                  : 'w-2.5 h-2.5 rounded-full'
+                            }`}
+                            style={{ backgroundColor: entry.color }}
+                          />
+                          <div className="min-w-0">
+                            <div className="font-mono text-xs truncate">
+                              {entry.label}
+                            </div>
+                            <div className="text-[10px] text-slate-400 truncate">
+                              {entry.sublabel}
+                            </div>
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => toggleTargetWaypoint(entry)}
+                          aria-label={
+                            isWaypoint
+                              ? `Clear waypoint for ${entry.label}`
+                              : `Set waypoint to ${entry.label}`
+                          }
+                          className={`mr-1.5 w-8 h-8 rounded-md flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                            isWaypoint
+                              ? 'text-emerald-300 bg-emerald-500/15'
+                              : 'text-slate-500 hover:text-slate-200 hover:bg-slate-800/70'
+                          }`}
+                        >
+                          <Crosshair className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+          </div>
+        </section>
       </div>
+    </div>
   );
 };

@@ -91,6 +91,7 @@ export interface CelestialInspectorCardProps {
   onRenameBody: (bodyId: string, newName: string) => void;
   onSelectBody?: (target: InspectedCelestialTarget) => void;
   onClose: () => void;
+  embedded?: boolean;
   className?: string;
 }
 
@@ -125,6 +126,7 @@ export const CelestialInspectorCard: React.FC<CelestialInspectorCardProps> = ({
   onRenameBody,
   onSelectBody,
   onClose,
+  embedded = false,
   className = '',
 }) => {
   const sector = getCurrentSector(state);
@@ -232,9 +234,13 @@ export const CelestialInspectorCard: React.FC<CelestialInspectorCardProps> = ({
     <div
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
-      role="dialog"
+      role={embedded ? 'region' : 'dialog'}
       aria-label={`${body.name} telemetry`}
-      className={`pointer-events-auto w-[min(320px,calc(100vw-28px))] rounded-xl border border-slate-700/90 bg-ui-header/95 backdrop-blur-md shadow-[0_12px_36px_rgba(2,6,23,0.72)] text-slate-100 overflow-hidden ${className}`}
+      className={
+        embedded
+          ? `w-full text-slate-100 ${className}`
+          : `pointer-events-auto w-[min(320px,calc(100vw-28px))] rounded-xl border border-slate-700/90 bg-ui-header/95 backdrop-blur-md shadow-[0_12px_36px_rgba(2,6,23,0.72)] text-slate-100 overflow-hidden ${className}`
+      }
     >
       {/* Header */}
       <div className="px-3.5 py-2.5 border-b border-slate-800/90 flex items-start justify-between gap-2">

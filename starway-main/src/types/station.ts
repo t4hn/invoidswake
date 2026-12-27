@@ -175,6 +175,8 @@ export interface DefencePlatform {
   maxHull: number;
   shield: number;
   maxShield: number;
+  /** Out-of-combat cooldown (seconds) before slow shield & hull regeneration resumes. */
+  shieldRegenCooldown?: number;
   orbitAngle: number;
   /** Remaining seconds for initial LVL 1 construction (0 when operational). */
   buildRemainingSeconds: number;
@@ -183,5 +185,15 @@ export interface DefencePlatform {
   upgradeTargetLevel?: 2 | 3;
   upgradeRemainingSeconds?: number;
   upgradeTotalSeconds?: number;
+}
+
+export interface StationVitals {
+  hull: number;
+  maxHull: number;
+  shield: number;
+  maxShield: number;
+  shieldRegenCooldown: number;
+  /** True when station hull reached 0 — pauses production/builds until repaired. */
+  isCritical: boolean;
 }
 

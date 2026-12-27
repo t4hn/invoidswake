@@ -915,6 +915,8 @@ export default function App() {
     handleCommissionSystemVessel,
     handleBuildDefencePlatform,
     handleUpgradeDefencePlatform,
+    handleRepairDefencePlatform,
+    handleRepairStation,
     handleHailNpcOutpost,
     handleCloseNpcOutpost,
     handleNpcOutpostRepair,
@@ -1245,6 +1247,8 @@ export default function App() {
                 onCommissionSystemVessel={handleCommissionSystemVessel}
                 onBuildDefencePlatform={handleBuildDefencePlatform}
                 onUpgradeDefencePlatform={handleUpgradeDefencePlatform}
+                onRepairDefencePlatform={handleRepairDefencePlatform}
+                onRepairStation={handleRepairStation}
                 onCancelShipyardJob={handleCancelShipyardJob}
                 onRepairShip={handleRepairShip}
                 onInstallUpgrade={handleInstallUpgrade}

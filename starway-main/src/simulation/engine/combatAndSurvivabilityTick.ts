@@ -1,4 +1,5 @@
 import type {
+  DefencePlatform,
   ExhaustParticle,
   HexDirection,
   HostileDestroyedEvent,
@@ -10,11 +11,13 @@ import type {
   ShipDamageCause,
   ShipSpec,
   ShipWeaponRuntimeState,
+  StationVitals,
   UniverseState,
   WeaponImpactEffect,
   WeaponKind,
   WeaponProjectile,
 } from '../../types/universe';
+import { getOrCreateStationVitals } from '../defence';
 import {
   ASTEROID_IMPACT_COOLDOWN_SECONDS,
   DOCKED_SHIELD_RECHARGE_MULTIPLIER,
@@ -29,6 +32,7 @@ import {
   createSectorHostiles,
   stepHostilesSimulation,
 } from '../hostiles';
+import { sectorKey } from '../orbitalMath';
 import {
   getResolvedOutpostPosition,
   resolveActiveSectorOutpost,
@@ -108,6 +112,8 @@ export interface CombatAndSurvivabilityResult {
   ambientSurgeActive: boolean;
   ambientSurgeSheltered: boolean;
   ambientSurgeShelterName: string | null;
+  defencePlatforms: DefencePlatform[];
+  stationVitals: Record<string, StationVitals>;
 }
 
 export function stepCombatAndSurvivability(
@@ -204,6 +210,17 @@ export function stepCombatAndSurvivability(
   const outpostPosForDefence = resolvedOutpostForDefence
     ? getResolvedOutpostPosition(resolvedOutpostForDefence, worldTime)
     : null;
+  const activeSectorKey = sectorKey(
+    currentBeamSector.gridX,
+    currentBeamSector.gridY,
+  );
+  const currentStationVitals = outpostPosForDefence
+    ? getOrCreateStationVitals(
+        state,
+        currentBeamSector.gridX,
+        currentBeamSector.gridY,
+      )
+    : null;
 
   // --- Frontier Hostiles AI, Combat Resolution, & Outpost Patrol Interception ---
   const hostileStep = stepHostilesSimulation({
@@ -227,10 +244,20 @@ export function stepCombatAndSurvivability(
     playerSystemVessels: state.playerSystemVessels,
     defencePlatforms: state.defencePlatforms,
     outpostPos: outpostPosForDefence,
+    stationVitals: currentStationVitals,
     worldTime,
     dt,
     nextEventId: eventCounter,
   });
+  const nextDefencePlatforms =
+    hostileStep.nextDefencePlatforms ?? state.defencePlatforms ?? [];
+  const nextStationVitalsMap: Record<string, StationVitals> =
+    hostileStep.nextStationVitals && outpostPosForDefence
+      ? {
+          ...(state.stationVitals ?? {}),
+          [activeSectorKey]: hostileStep.nextStationVitals,
+        }
+      : { ...(state.stationVitals ?? {}) };
   eventCounter = hostileStep.nextEventId;
   hangarShips = hostileStep.nextHangarShips;
   particles = hostileStep.nextParticles;
@@ -479,5 +506,7 @@ export function stepCombatAndSurvivability(
     ambientSurgeActive,
     ambientSurgeSheltered: ambientShelter.sheltered,
     ambientSurgeShelterName: ambientShelter.shelterName,
+    defencePlatforms: nextDefencePlatforms,
+    stationVitals: nextStationVitalsMap,
   };
 }

@@ -2,9 +2,11 @@ import type {
   DefencePlatform,
   DefencePlatformLevel,
   StationBuildCostItem,
+  StationVitals,
   UniverseState,
   Vec2,
 } from '../types/universe';
+import { sectorKey } from './orbitalMath';
 import {
   deductStationResources,
   getAvailableStationItemCount,
@@ -14,6 +16,17 @@ import { getStationDeckLevel } from './stationModifiers';
 export const DEFENCE_PLATFORM_ORBIT_RADIUS = 310;
 export const DEFENCE_PLATFORM_ORBIT_SPEED = 0.085;
 export const MAX_DEFENCE_PLATFORM_SLOTS = 3;
+export const DEFENCE_PLATFORM_HIT_RADIUS = 22;
+/** Out-of-combat delay (seconds) before slow platform shield/hull regeneration begins. */
+export const DEFENCE_PLATFORM_REGEN_DELAY_SECONDS = 8;
+/** Slow out-of-combat shield regen per second (fraction of maxShield). */
+export const DEFENCE_PLATFORM_SHIELD_REGEN_RATE = 0.035;
+/** Slow out-of-combat hull regen per second (fraction of maxHull). */
+export const DEFENCE_PLATFORM_HULL_REGEN_RATE = 0.008;
+
+export const STATION_HIT_RADIUS = 64;
+export const STATION_REGEN_DELAY_SECONDS = 10;
+export const STATION_SHIELD_REGEN_RATE = 0.025;
 
 export interface DefencePlatformTierSpec {
   level: DefencePlatformLevel;
@@ -29,6 +42,10 @@ export interface DefencePlatformTierSpec {
   weaponFireRate: number;
   weaponSpeed: number;
   salvoBarrels: number;
+  /** Out-of-combat shield regen fraction per second. */
+  shieldRegenRate: number;
+  /** Out-of-combat hull regen fraction per second. */
+  hullRegenRate: number;
   accentColor: string;
   description: string;
 }
@@ -54,6 +71,8 @@ export const DEFENCE_PLATFORM_TIERS: Readonly<
     weaponFireRate: 1.15,
     weaponSpeed: 980,
     salvoBarrels: 1,
+    shieldRegenRate: DEFENCE_PLATFORM_SHIELD_REGEN_RATE,
+    hullRegenRate: DEFENCE_PLATFORM_HULL_REGEN_RATE,
     accentColor: '#38BDF8',
     description:
       'Orbital sentry platform mounting a single auto-tracking defence turret around the station perimeter.',
@@ -77,6 +96,8 @@ export const DEFENCE_PLATFORM_TIERS: Readonly<
     weaponFireRate: 1.5,
     weaponSpeed: 1060,
     salvoBarrels: 2,
+    shieldRegenRate: 0.04,
+    hullRegenRate: 0.01,
     accentColor: '#F59E0B',
     description:
       'Twin-linked orbital artillery battery with expanded fire-control sensors and reinforced plating.',
@@ -101,6 +122,8 @@ export const DEFENCE_PLATFORM_TIERS: Readonly<
     weaponFireRate: 1.85,
     weaponSpeed: 1160,
     salvoBarrels: 3,
+    shieldRegenRate: 0.045,
+    hullRegenRate: 0.012,
     accentColor: '#FB7185',
     description:
       'Heavy fortress platform projecting overlapping triple-barrel fire across the outpost approach corridor.',
@@ -428,6 +451,156 @@ export function upgradeDefencePlatform(
   };
 }
 
+export function isDefencePlatformDisabled(platform: DefencePlatform): boolean {
+  return platform.buildRemainingSeconds <= 0 && platform.hull <= 0;
+}
+
+export function isDefencePlatformActive(platform: DefencePlatform): boolean {
+  return platform.buildRemainingSeconds <= 0 && platform.hull > 0;
+}
+
+export interface RepairCost {
+  credits: number;
+  materials: readonly StationBuildCostItem[];
+}
+
+export function getDefencePlatformRepairCost(
+  platform: DefencePlatform,
+): RepairCost {
+  const spec = DEFENCE_PLATFORM_TIERS[platform.level];
+  const missingFraction =
+    platform.maxHull > 0
+      ? Math.max(0.15, Math.min(1, (platform.maxHull - platform.hull) / platform.maxHull))
+      : 0.5;
+  const costScale = isDefencePlatformDisabled(platform)
+    ? 0.35
+    : 0.25 * missingFraction;
+  return {
+    credits: Math.max(50, Math.round(spec.credits * costScale)),
+    materials: spec.materials
+      .map((m) => ({
+        itemId: m.itemId,
+        quantity: Math.max(1, Math.round(m.quantity * costScale)),
+      }))
+      .slice(0, 2),
+  };
+}
+
+export function canRepairDefencePlatform(
+  state: UniverseState,
+  platformId: string,
+): DefencePlatformActionCheck & { cost: RepairCost | null } {
+  const platform = (state.defencePlatforms ?? []).find(
+    (p) => p.id === platformId,
+  );
+  if (!platform) {
+    return {
+      allowed: false,
+      reason: 'Defence platform not found.',
+      cost: null,
+      hasEnoughCredits: false,
+      hasEnoughMaterials: false,
+    };
+  }
+  if (!isDefencePlatformOperational(platform)) {
+    return {
+      allowed: false,
+      reason: 'Initial construction is still in progress.',
+      cost: null,
+      hasEnoughCredits: true,
+      hasEnoughMaterials: true,
+    };
+  }
+  if (platform.hull >= platform.maxHull && platform.shield >= platform.maxShield) {
+    return {
+      allowed: false,
+      reason: 'Platform is already at full integrity.',
+      cost: null,
+      hasEnoughCredits: true,
+      hasEnoughMaterials: true,
+    };
+  }
+  const cost = getDefencePlatformRepairCost(platform);
+  const hasEnoughCredits = state.credits >= cost.credits;
+  const hasEnoughMaterials = cost.materials.every(
+    (m) => getAvailableStationItemCount(state, m.itemId) >= m.quantity,
+  );
+  if (!state.ship.isDocked) {
+    return {
+      allowed: false,
+      reason: 'Dock at an outpost to repair this platform.',
+      cost,
+      hasEnoughCredits,
+      hasEnoughMaterials,
+    };
+  }
+  if (!hasEnoughCredits) {
+    return {
+      allowed: false,
+      reason: 'Insufficient Credits.',
+      cost,
+      hasEnoughCredits,
+      hasEnoughMaterials,
+    };
+  }
+  if (!hasEnoughMaterials) {
+    return {
+      allowed: false,
+      reason: 'Insufficient materials in Cargo Hold & Warehouse.',
+      cost,
+      hasEnoughCredits,
+      hasEnoughMaterials,
+    };
+  }
+  return {
+    allowed: true,
+    reason: null,
+    cost,
+    hasEnoughCredits,
+    hasEnoughMaterials,
+  };
+}
+
+export function repairDefencePlatform(
+  state: UniverseState,
+  platformId: string,
+): {
+  nextState: UniverseState;
+  platform: DefencePlatform | null;
+  reason: string | null;
+} {
+  const check = canRepairDefencePlatform(state, platformId);
+  if (!check.allowed || !check.cost) {
+    return { nextState: state, platform: null, reason: check.reason };
+  }
+  const { nextWarehouse, nextHangarShips } = deductStationResources(
+    state,
+    check.cost.materials.map((m) => ({ itemId: m.itemId, quantity: m.quantity })),
+  );
+  let repaired: DefencePlatform | null = null;
+  const nextPlatforms = (state.defencePlatforms ?? []).map((p) => {
+    if (p.id !== platformId) return p;
+    repaired = {
+      ...p,
+      hull: p.maxHull,
+      shield: p.maxShield,
+      shieldRegenCooldown: 0,
+    };
+    return repaired;
+  });
+  return {
+    nextState: {
+      ...state,
+      outpostWarehouse: nextWarehouse,
+      hangarShips: nextHangarShips,
+      credits: state.credits - check.cost.credits,
+      defencePlatforms: nextPlatforms,
+    },
+    platform: repaired,
+    reason: null,
+  };
+}
+
 export function tickDefencePlatforms(
   platforms: readonly DefencePlatform[] | undefined,
   dt: number,
@@ -456,6 +629,7 @@ export function tickDefencePlatforms(
           maxHull: nextSpec.maxHull,
           shield: nextSpec.maxShield,
           maxShield: nextSpec.maxShield,
+          shieldRegenCooldown: 0,
           upgradeTargetLevel: undefined,
           upgradeRemainingSeconds: undefined,
           upgradeTotalSeconds: undefined,
@@ -463,8 +637,298 @@ export function tickDefencePlatforms(
       }
       return { ...p, upgradeRemainingSeconds: nextRem };
     }
-    return p;
+
+    // Disabled platforms do not self-regenerate; they must be repaired from the Defence Deck.
+    if (p.hull <= 0) {
+      return p;
+    }
+
+    const prevCooldown = p.shieldRegenCooldown ?? 0;
+    const nextCooldown = Math.max(0, prevCooldown - dt);
+    let nextShield = p.shield;
+    let nextHull = p.hull;
+
+    // Slow regeneration ONLY when out of combat (regen cooldown elapsed), slightly faster on higher tiers
+    if (nextCooldown <= 0) {
+      const tierSpec = DEFENCE_PLATFORM_TIERS[p.level];
+      if (nextShield < p.maxShield) {
+        nextShield = Math.min(
+          p.maxShield,
+          nextShield + p.maxShield * tierSpec.shieldRegenRate * dt,
+        );
+      }
+      if (nextHull < p.maxHull) {
+        nextHull = Math.min(
+          p.maxHull,
+          nextHull + p.maxHull * tierSpec.hullRegenRate * dt,
+        );
+      }
+    }
+
+    if (
+      nextCooldown === prevCooldown &&
+      nextShield === p.shield &&
+      nextHull === p.hull
+    ) {
+      return p;
+    }
+
+    return {
+      ...p,
+      shield: nextShield,
+      hull: nextHull,
+      shieldRegenCooldown: nextCooldown,
+    };
   });
+}
+
+// --- Per-Sector Station / Outpost HP & Critical Lockdown ---
+
+export function getStationMaxVitals(
+  state: Pick<UniverseState, 'stationDecks' | 'homeBase'>,
+  sectorQ: number,
+  sectorR: number,
+): { maxHull: number; maxShield: number } {
+  const isHome =
+    !!state.homeBase &&
+    state.homeBase.q === sectorQ &&
+    state.homeBase.r === sectorR;
+  const defenceLvl = getStationDeckLevel(state, 'DEFENCE');
+  if (isHome) {
+    const deckSum = Object.values(state.stationDecks ?? {}).reduce<number>(
+      (acc, lvl) => acc + lvl,
+      0,
+    );
+    return {
+      maxHull: 1200 + deckSum * 150 + defenceLvl * 250,
+      maxShield: 800 + defenceLvl * 350,
+    };
+  }
+  return {
+    maxHull: 900 + defenceLvl * 250,
+    maxShield: 500 + defenceLvl * 250,
+  };
+}
+
+export function getOrCreateStationVitals(
+  state: Pick<UniverseState, 'stationVitals' | 'stationDecks' | 'homeBase'>,
+  sectorQ: number,
+  sectorR: number,
+): StationVitals {
+  const key = sectorKey(sectorQ, sectorR);
+  const caps = getStationMaxVitals(state, sectorQ, sectorR);
+  const existing = state.stationVitals?.[key];
+  if (!existing) {
+    return {
+      hull: caps.maxHull,
+      maxHull: caps.maxHull,
+      shield: caps.maxShield,
+      maxShield: caps.maxShield,
+      shieldRegenCooldown: 0,
+      isCritical: false,
+    };
+  }
+  const hull = Math.max(0, Math.min(caps.maxHull, existing.hull));
+  const shield = Math.max(0, Math.min(caps.maxShield, existing.shield));
+  return {
+    ...existing,
+    hull,
+    maxHull: caps.maxHull,
+    shield,
+    maxShield: caps.maxShield,
+    isCritical: hull <= 0,
+  };
+}
+
+export function getStationRepairCost(vitals: StationVitals): RepairCost {
+  const missingFraction =
+    vitals.maxHull > 0
+      ? Math.max(0.15, Math.min(1, (vitals.maxHull - vitals.hull) / vitals.maxHull))
+      : 0.5;
+  const scale = vitals.isCritical ? 1.0 : missingFraction;
+  return {
+    credits: Math.max(150, Math.round(900 * scale)),
+    materials: [
+      { itemId: 'structural_plating', quantity: Math.max(1, Math.round(6 * scale)) },
+      { itemId: 'reinforced_alloy', quantity: Math.max(1, Math.round(3 * scale)) },
+    ],
+  };
+}
+
+export function canRepairStationVitals(
+  state: UniverseState,
+  sectorQ: number,
+  sectorR: number,
+): DefencePlatformActionCheck & { cost: RepairCost | null; vitals: StationVitals } {
+  const vitals = getOrCreateStationVitals(state, sectorQ, sectorR);
+  if (vitals.hull >= vitals.maxHull && vitals.shield >= vitals.maxShield) {
+    return {
+      allowed: false,
+      reason: 'Station is at full integrity.',
+      cost: null,
+      vitals,
+      hasEnoughCredits: true,
+      hasEnoughMaterials: true,
+    };
+  }
+  const cost = getStationRepairCost(vitals);
+  const hasEnoughCredits = state.credits >= cost.credits;
+  const hasEnoughMaterials = cost.materials.every(
+    (m) => getAvailableStationItemCount(state, m.itemId) >= m.quantity,
+  );
+  if (!state.ship.isDocked) {
+    return {
+      allowed: false,
+      reason: 'Dock at the outpost to run station repairs.',
+      cost,
+      vitals,
+      hasEnoughCredits,
+      hasEnoughMaterials,
+    };
+  }
+  if (!hasEnoughCredits) {
+    return {
+      allowed: false,
+      reason: 'Insufficient Credits.',
+      cost,
+      vitals,
+      hasEnoughCredits,
+      hasEnoughMaterials,
+    };
+  }
+  if (!hasEnoughMaterials) {
+    return {
+      allowed: false,
+      reason: 'Insufficient materials in Cargo Hold & Warehouse.',
+      cost,
+      vitals,
+      hasEnoughCredits,
+      hasEnoughMaterials,
+    };
+  }
+  return {
+    allowed: true,
+    reason: null,
+    cost,
+    vitals,
+    hasEnoughCredits,
+    hasEnoughMaterials,
+  };
+}
+
+export function repairStationVitals(
+  state: UniverseState,
+  sectorQ: number,
+  sectorR: number,
+): {
+  nextState: UniverseState;
+  vitals: StationVitals | null;
+  reason: string | null;
+} {
+  const check = canRepairStationVitals(state, sectorQ, sectorR);
+  if (!check.allowed || !check.cost) {
+    return { nextState: state, vitals: null, reason: check.reason };
+  }
+  const { nextWarehouse, nextHangarShips } = deductStationResources(
+    state,
+    check.cost.materials.map((m) => ({ itemId: m.itemId, quantity: m.quantity })),
+  );
+  const key = sectorKey(sectorQ, sectorR);
+  const restored: StationVitals = {
+    hull: check.vitals.maxHull,
+    maxHull: check.vitals.maxHull,
+    shield: check.vitals.maxShield,
+    maxShield: check.vitals.maxShield,
+    shieldRegenCooldown: 0,
+    isCritical: false,
+  };
+  return {
+    nextState: {
+      ...state,
+      outpostWarehouse: nextWarehouse,
+      hangarShips: nextHangarShips,
+      credits: state.credits - check.cost.credits,
+      stationVitals: {
+        ...(state.stationVitals ?? {}),
+        [key]: restored,
+      },
+    },
+    vitals: restored,
+    reason: null,
+  };
+}
+
+export function tickStationVitals(
+  stationVitals: Record<string, StationVitals> | undefined,
+  dt: number,
+): Record<string, StationVitals> {
+  if (!stationVitals || dt <= 0) {
+    return stationVitals ? { ...stationVitals } : {};
+  }
+  let changed = false;
+  const next: Record<string, StationVitals> = {};
+  for (const [key, v] of Object.entries(stationVitals)) {
+    if (v.isCritical || v.hull <= 0) {
+      next[key] = v;
+      continue;
+    }
+    const nextCooldown = Math.max(0, v.shieldRegenCooldown - dt);
+    let nextShield = v.shield;
+    if (nextCooldown <= 0 && nextShield < v.maxShield) {
+      nextShield = Math.min(
+        v.maxShield,
+        nextShield + v.maxShield * STATION_SHIELD_REGEN_RATE * dt,
+      );
+    }
+    if (nextCooldown !== v.shieldRegenCooldown || nextShield !== v.shield) {
+      changed = true;
+      next[key] = { ...v, shield: nextShield, shieldRegenCooldown: nextCooldown };
+    } else {
+      next[key] = v;
+    }
+  }
+  return changed ? next : stationVitals;
+}
+
+export function sanitizeStationVitals(
+  raw: unknown,
+): Record<string, StationVitals> {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Record<string, StationVitals> = {};
+  for (const [key, entry] of Object.entries(raw as Record<string, unknown>)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const obj = entry as Record<string, unknown>;
+    const maxHull =
+      typeof obj.maxHull === 'number' && Number.isFinite(obj.maxHull) && obj.maxHull > 0
+        ? obj.maxHull
+        : 1200;
+    const hull =
+      typeof obj.hull === 'number' && Number.isFinite(obj.hull)
+        ? Math.max(0, Math.min(maxHull, obj.hull))
+        : maxHull;
+    const maxShield =
+      typeof obj.maxShield === 'number' && Number.isFinite(obj.maxShield) && obj.maxShield > 0
+        ? obj.maxShield
+        : 800;
+    const shield =
+      typeof obj.shield === 'number' && Number.isFinite(obj.shield)
+        ? Math.max(0, Math.min(maxShield, obj.shield))
+        : maxShield;
+    const shieldRegenCooldown =
+      typeof obj.shieldRegenCooldown === 'number' &&
+      Number.isFinite(obj.shieldRegenCooldown)
+        ? Math.max(0, obj.shieldRegenCooldown)
+        : 0;
+    out[key] = {
+      hull,
+      maxHull,
+      shield,
+      maxShield,
+      shieldRegenCooldown,
+      isCritical: hull <= 0,
+    };
+  }
+  return out;
 }
 
 export function sanitizeDefencePlatforms(raw: unknown): DefencePlatform[] {
@@ -541,6 +1005,11 @@ export function sanitizeDefencePlatforms(raw: unknown): DefencePlatform[] {
       maxHull,
       shield,
       maxShield,
+      shieldRegenCooldown:
+        typeof obj.shieldRegenCooldown === 'number' &&
+        Number.isFinite(obj.shieldRegenCooldown)
+          ? Math.max(0, obj.shieldRegenCooldown)
+          : 0,
       orbitAngle,
       buildRemainingSeconds,
       buildTotalSeconds,

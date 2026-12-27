@@ -15,14 +15,19 @@ import {
   RefinedMaterialId,
   SalvagePoiResolution,
   SectorData,
+  StationVitals,
   Vec2,
   WeaponImpactEffect,
   WeaponProjectile,
 } from '../types/universe';
 import {
+  DEFENCE_PLATFORM_HIT_RADIUS,
+  DEFENCE_PLATFORM_REGEN_DELAY_SECONDS,
   DEFENCE_PLATFORM_TIERS,
   getDefencePlatformPosition,
-  isDefencePlatformOperational,
+  isDefencePlatformActive,
+  STATION_HIT_RADIUS,
+  STATION_REGEN_DELAY_SECONDS,
 } from './defence';
 import { applyShipDamage } from './health';
 import { hexDistance } from './hexMath';
@@ -911,6 +916,7 @@ export interface StepHostilesParams {
   playerSystemVessels?: readonly LocalSystemVessel[];
   defencePlatforms?: readonly DefencePlatform[];
   outpostPos?: Vec2 | null;
+  stationVitals?: StationVitals | null;
   worldTime: number;
   dt: number;
   nextEventId: number;
@@ -922,6 +928,8 @@ export interface StepHostilesResult {
   nextImpacts: WeaponImpactEffect[];
   nextParticles: ExhaustParticle[];
   nextHangarShips: OwnedShip[];
+  nextDefencePlatforms?: DefencePlatform[];
+  nextStationVitals?: StationVitals | null;
   creditsEarned: number;
   alertCount: number;
   hostileFireCount: number;
@@ -967,12 +975,19 @@ export function stepHostilesSimulation(
     playerSystemVessels,
     defencePlatforms,
     outpostPos,
+    stationVitals,
     worldTime,
     dt,
   } = params;
 
   const prevHostiles = params.hostiles ?? [];
   let eventId = params.nextEventId;
+  const workingDefencePlatforms = defencePlatforms
+    ? defencePlatforms.map((p) => ({ ...p }))
+    : undefined;
+  let workingStationVitals: StationVitals | null | undefined = stationVitals
+    ? { ...stationVitals }
+    : stationVitals;
 
   if (
     prevHostiles.length === 0 &&
@@ -984,6 +999,8 @@ export function stepHostilesSimulation(
       nextImpacts: params.impacts as WeaponImpactEffect[],
       nextParticles: params.particles as ExhaustParticle[],
       nextHangarShips: params.hangarShips as OwnedShip[],
+      nextDefencePlatforms: workingDefencePlatforms,
+      nextStationVitals: workingStationVitals,
       creditsEarned: 0,
       alertCount: 0,
       hostileFireCount: 0,
@@ -1057,14 +1074,71 @@ export function stepHostilesSimulation(
     const distToPlayer = Math.hypot(dxToPlayer, dyToPlayer);
     const distFromAnchor = Math.hypot(h.x - h.anchorX, h.y - h.anchorY);
 
+    // Choose structure target: active defence platforms take priority; station is only targeted once no active platforms remain in range.
+    let targetIsStructure = false;
+    let combatTargetX = playerX;
+    let combatTargetY = playerY;
+    let combatTargetVx = playerVx;
+    let combatTargetVy = playerVy;
+    let distToTarget = distToPlayer;
+
+    if (outpostPos) {
+      let bestPlatPos: Vec2 | null = null;
+      let bestPlatDist = spec.aggroRange;
+      if (workingDefencePlatforms && workingDefencePlatforms.length > 0) {
+        for (let dpi = 0; dpi < workingDefencePlatforms.length; dpi++) {
+          const plat = workingDefencePlatforms[dpi];
+          if (
+            plat.sectorQ !== sector.gridX ||
+            plat.sectorR !== sector.gridY ||
+            !isDefencePlatformActive(plat)
+          ) {
+            continue;
+          }
+          const pPos = getDefencePlatformPosition(plat, outpostPos, worldTime);
+          const pd = Math.hypot(pPos.x - h.x, pPos.y - h.y);
+          if (pd < bestPlatDist) {
+            bestPlatDist = pd;
+            bestPlatPos = pPos;
+          }
+        }
+      }
+
+      if (bestPlatPos && (playerInSafeHaven || bestPlatDist <= distToPlayer)) {
+        targetIsStructure = true;
+        combatTargetX = bestPlatPos.x;
+        combatTargetY = bestPlatPos.y;
+        combatTargetVx = 0;
+        combatTargetVy = 0;
+        distToTarget = bestPlatDist;
+      } else if (
+        !bestPlatPos &&
+        workingStationVitals &&
+        !workingStationVitals.isCritical
+      ) {
+        const stationDist = Math.hypot(outpostPos.x - h.x, outpostPos.y - h.y);
+        if (
+          stationDist <= spec.aggroRange &&
+          (playerInSafeHaven || stationDist <= distToPlayer)
+        ) {
+          targetIsStructure = true;
+          combatTargetX = outpostPos.x;
+          combatTargetY = outpostPos.y;
+          combatTargetVx = 0;
+          combatTargetVy = 0;
+          distToTarget = stationDist;
+        }
+      }
+    }
+
     // State transitions
-    if (playerInSafeHaven) {
+    if (playerInSafeHaven && !targetIsStructure) {
       if (aiState === 'ENGAGE' || aiState === 'ALERT') {
         aiState = 'DISENGAGE';
       }
       pulseCharge = Math.max(0, pulseCharge - dt * 1.5);
     } else if (aiState === 'PATROL') {
-      if (distToPlayer <= spec.aggroRange) {
+      if (distToTarget <= spec.aggroRange) {
         aiState = 'ALERT';
         const fleetStagger =
           h.factionId === 'FRONTIER_RAIDERS'
@@ -1083,7 +1157,7 @@ export function stepHostilesSimulation(
       }
       pulseCharge = Math.max(0, pulseCharge - dt * 1.5);
     } else if (aiState === 'ALERT') {
-      if (distToPlayer > spec.disengageRange) {
+      if (distToTarget > spec.disengageRange) {
         aiState = 'DISENGAGE';
       } else if (alertTimer <= 0) {
         aiState = 'ENGAGE';
@@ -1097,14 +1171,17 @@ export function stepHostilesSimulation(
             : h.factionId === 'VOID_FAUNA'
               ? 2100
               : 2800;
-      if (distToPlayer > spec.disengageRange || distFromAnchor > leashLimit) {
+      if (distToTarget > spec.disengageRange || distFromAnchor > leashLimit) {
         aiState = 'DISENGAGE';
         pulseCharge = Math.max(0, pulseCharge - dt * 1.5);
       }
     } else if (aiState === 'DISENGAGE') {
       if (distFromAnchor <= h.orbitRadius + 140) {
         aiState = 'PATROL';
-      } else if (!playerInSafeHaven && distToPlayer <= spec.aggroRange * 0.65) {
+      } else if (
+        (!playerInSafeHaven || targetIsStructure) &&
+        distToTarget <= spec.aggroRange * 0.65
+      ) {
         aiState = 'ENGAGE';
       }
       pulseCharge = Math.max(0, pulseCharge - dt * 1.5);
@@ -1130,14 +1207,15 @@ export function stepHostilesSimulation(
         targetSpeed = spec.maxSpeed * 0.45;
       }
     } else {
-      // ALERT or ENGAGE: face/lead player & execute archetype-specific combat behavior
-      const leadTime = Math.min(0.65, distToPlayer / Math.max(200, spec.weaponSpeed));
-      const aimX = playerX + playerVx * leadTime * 0.65;
-      const aimY = playerY + playerVy * leadTime * 0.65;
+      // ALERT or ENGAGE: face/lead active target (platform, station, or player)
+      const leadTime = Math.min(0.65, distToTarget / Math.max(200, spec.weaponSpeed));
+      const aimX = combatTargetX + combatTargetVx * leadTime * 0.65;
+      const aimY = combatTargetY + combatTargetVy * leadTime * 0.65;
       const angleToAim = Math.atan2(aimY - h.y, aimX - h.x);
 
       // Lunge / Ram dash trigger for aggressive predators (Rift Stalker, Ore Leech)
       if (
+        !targetIsStructure &&
         (behavior === 'RAM_LUNGE' || behavior === 'AMBUSHER') &&
         aiState === 'ENGAGE' &&
         lungeTimer <= 0 &&
@@ -1152,7 +1230,7 @@ export function stepHostilesSimulation(
       if (lungeTimer > 0) {
         desiredAngle = Math.atan2(dyToPlayer, dxToPlayer);
         targetSpeed = spec.lungeSpeed ?? spec.maxSpeed * 1.75;
-      } else if (distToPlayer > spec.preferredCombatRange * 1.18) {
+      } else if (distToTarget > spec.preferredCombatRange * 1.18) {
         desiredAngle = angleToAim;
         targetSpeed = spec.maxSpeed * (aiState === 'ALERT' ? 0.65 : 0.96);
       } else if (distToPlayer < spec.preferredCombatRange * 0.72) {
@@ -1236,7 +1314,7 @@ export function stepHostilesSimulation(
         aiState === 'ENGAGE' &&
         lungeTimer <= 0 &&
         weaponCooldown <= 0 &&
-        distToPlayer <= spec.weaponRange &&
+        distToTarget <= spec.weaponRange &&
         aimDiff <= 0.34
       ) {
         const barrels = spec.salvoBarrels;
@@ -1424,7 +1502,7 @@ export function stepHostilesSimulation(
       if (
         plat.sectorQ !== sector.gridX ||
         plat.sectorR !== sector.gridY ||
-        !isDefencePlatformOperational(plat)
+        !isDefencePlatformActive(plat)
       ) {
         continue;
       }
@@ -1543,29 +1621,125 @@ export function stepHostilesSimulation(
           break;
         }
       }
-    } else if (p.owner === 'HOSTILE' && !isDocked && !isDestroyed) {
-      const dx = p.x - playerX;
-      const dy = p.y - playerY;
-      const hitR = playerCollisionRadius + 5;
-      if (dx * dx + dy * dy <= hitR * hitR) {
-        consumed = true;
-        playerHits.push({
-          damage: p.damage,
-          shieldMultiplier: p.shieldMultiplier,
-          hullMultiplier: p.hullMultiplier,
-        });
-        eventId += 1;
-        nextImpacts.push({
-          id: eventId,
-          x: p.x,
-          y: p.y,
-          normalAngle: Math.atan2(dy, dx),
-          age: 0,
-          duration: WEAPON_IMPACT_EFFECT_DURATION,
-          accentColor: p.accentColor,
-          coreColor: p.coreColor,
-          radius: 12,
-        });
+    } else if (p.owner === 'HOSTILE') {
+      // 3a. Active orbital defence platforms absorb hostile fire first
+      if (workingDefencePlatforms && workingDefencePlatforms.length > 0 && outpostPos) {
+        for (let dpi = 0; dpi < workingDefencePlatforms.length; dpi++) {
+          const plat = workingDefencePlatforms[dpi];
+          if (
+            plat.sectorQ !== sector.gridX ||
+            plat.sectorR !== sector.gridY ||
+            !isDefencePlatformActive(plat)
+          ) {
+            continue;
+          }
+          const pPos = getDefencePlatformPosition(plat, outpostPos, worldTime);
+          const dx = p.x - pPos.x;
+          const dy = p.y - pPos.y;
+          const hitR = DEFENCE_PLATFORM_HIT_RADIUS + 4;
+          if (dx * dx + dy * dy <= hitR * hitR) {
+            consumed = true;
+            const dmgRes = applyShipDamage(
+              plat.hull,
+              plat.shield,
+              DEFENCE_PLATFORM_REGEN_DELAY_SECONDS,
+              p.damage,
+              {
+                shieldMultiplier: p.shieldMultiplier,
+                hullMultiplier: p.hullMultiplier,
+              },
+            );
+            plat.hull = dmgRes.hull;
+            plat.shield = dmgRes.shield;
+            plat.shieldRegenCooldown = DEFENCE_PLATFORM_REGEN_DELAY_SECONDS;
+            eventId += 1;
+            nextImpacts.push({
+              id: eventId,
+              x: p.x,
+              y: p.y,
+              normalAngle: Math.atan2(dy, dx),
+              age: 0,
+              duration: WEAPON_IMPACT_EFFECT_DURATION,
+              accentColor:
+                dmgRes.shieldDamageDealt > 0 ? '#38BDF8' : p.accentColor,
+              coreColor: p.coreColor,
+              radius: 14,
+            });
+            break;
+          }
+        }
+      }
+
+      // 3b. Station / outpost hull & shield (if unblocked by a platform hit)
+      if (
+        !consumed &&
+        outpostPos &&
+        workingStationVitals &&
+        !workingStationVitals.isCritical
+      ) {
+        const dx = p.x - outpostPos.x;
+        const dy = p.y - outpostPos.y;
+        const hitR = STATION_HIT_RADIUS;
+        if (dx * dx + dy * dy <= hitR * hitR) {
+          consumed = true;
+          const dmgRes = applyShipDamage(
+            workingStationVitals.hull,
+            workingStationVitals.shield,
+            STATION_REGEN_DELAY_SECONDS,
+            p.damage,
+            {
+              shieldMultiplier: p.shieldMultiplier,
+              hullMultiplier: p.hullMultiplier,
+            },
+          );
+          workingStationVitals = {
+            ...workingStationVitals,
+            hull: dmgRes.hull,
+            shield: dmgRes.shield,
+            shieldRegenCooldown: STATION_REGEN_DELAY_SECONDS,
+            isCritical: dmgRes.hull <= 0,
+          };
+          eventId += 1;
+          nextImpacts.push({
+            id: eventId,
+            x: p.x,
+            y: p.y,
+            normalAngle: Math.atan2(dy, dx),
+            age: 0,
+            duration: WEAPON_IMPACT_EFFECT_DURATION,
+            accentColor:
+              dmgRes.shieldDamageDealt > 0 ? '#38BDF8' : p.accentColor,
+            coreColor: p.coreColor,
+            radius: 18,
+          });
+        }
+      }
+
+      // 3c. Player ship
+      if (!consumed && !isDocked && !isDestroyed) {
+        const dx = p.x - playerX;
+        const dy = p.y - playerY;
+        const hitR = playerCollisionRadius + 5;
+        if (dx * dx + dy * dy <= hitR * hitR) {
+          consumed = true;
+          playerHits.push({
+            damage: p.damage,
+            shieldMultiplier: p.shieldMultiplier,
+            hullMultiplier: p.hullMultiplier,
+          });
+          eventId += 1;
+          nextImpacts.push({
+            id: eventId,
+            x: p.x,
+            y: p.y,
+            normalAngle: Math.atan2(dy, dx),
+            age: 0,
+            duration: WEAPON_IMPACT_EFFECT_DURATION,
+            accentColor: p.accentColor,
+            coreColor: p.coreColor,
+            radius: 12,
+          });
+        }
       }
     }
 
@@ -1708,6 +1882,8 @@ export function stepHostilesSimulation(
     nextImpacts: nextImpacts.slice(-48),
     nextParticles: nextParticles.slice(-72),
     nextHangarShips,
+    nextDefencePlatforms: workingDefencePlatforms,
+    nextStationVitals: workingStationVitals,
     creditsEarned,
     alertCount,
     hostileFireCount,

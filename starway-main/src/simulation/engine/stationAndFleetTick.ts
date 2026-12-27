@@ -11,13 +11,15 @@ import type {
   StationBuildCompletedEvent,
   StationBuildJob,
   StationDeckState,
+  StationVitals,
   UniverseState,
   WarehouseInventory,
 } from '../../types/universe';
-import { tickDefencePlatforms } from '../defence';
+import { tickDefencePlatforms, tickStationVitals } from '../defence';
 import { tickFreeTraders } from '../freeTraders';
 import { getHydroponicsOdds, tickHydroponicsState } from '../hydroponics';
 import { getNpcFactionClaimAt, getNpcOutpostPosition } from '../npcFactions';
+import { sectorKey } from '../orbitalMath';
 import { tickRefineryJobs } from '../refinery';
 import { tickShipyardJobs } from '../shipyard';
 import { getStationModifiers, tickStationBuildJobs } from '../stationDecks';
@@ -50,6 +52,8 @@ export interface StationAndFleetParams {
   maxHull: number;
   hullChanged: boolean;
   refinerySpeedMilestoneMultiplier: number;
+  defencePlatforms?: DefencePlatform[];
+  stationVitals?: Record<string, StationVitals>;
 }
 
 export interface StationAndFleetResult {
@@ -72,6 +76,7 @@ export interface StationAndFleetResult {
   lastStationBuildCompletedEvent: StationBuildCompletedEvent | null;
   hydroponicsState: HydroponicsState;
   defencePlatforms: DefencePlatform[];
+  stationVitals: Record<string, StationVitals>;
 }
 
 export function stepStationAndFleet(
@@ -205,11 +210,20 @@ export function stepStationAndFleet(
     );
   }
 
-  // Advance active timed Refinery & Processing jobs at the Home Outpost
+  const sourceStationVitals = params.stationVitals ?? state.stationVitals;
+  const homeKey = state.homeBase
+    ? sectorKey(state.homeBase.q, state.homeBase.r)
+    : null;
+  const isHomeCritical = homeKey
+    ? !!sourceStationVitals?.[homeKey]?.isCritical
+    : false;
+  const productionDt = isHomeCritical ? 0 : dt;
+
+  // Advance active timed Refinery & Processing jobs at the Home Outpost (paused if Critical)
   const refineryTick = tickRefineryJobs(
     state.refineryJobs,
     outpostWarehouse,
-    dt,
+    productionDt,
     {
       speedMultiplier:
         refinerySpeedMilestoneMultiplier *
@@ -221,12 +235,12 @@ export function stepStationAndFleet(
   const refineryCompletedCounter =
     state.refineryCompletedCounter + refineryTick.completedBatchesCount;
 
-  // Advance active timed Shipyard drydock construction jobs
+  // Advance active timed Shipyard drydock construction jobs (paused if Critical)
   const shipyardTick = tickShipyardJobs(
     state.shipyardJobs,
     hangarShips,
     eventCounter,
-    dt,
+    productionDt,
     stationMods.shipyardSpeedMultiplier,
   );
   hangarShips = shipyardTick.nextHangarShips;
@@ -236,12 +250,12 @@ export function stepStationAndFleet(
   const lastShipyardCompletedEvent =
     shipyardTick.lastCompletedEvent ?? state.lastShipyardCompletedEvent;
 
-  // Advance active timed Station Deck construction & Mk I–III upgrade jobs
+  // Advance active timed Station Deck construction & Mk I–III upgrade jobs (paused if Critical)
   const stationBuildTick = tickStationBuildJobs(
     state.stationBuildJobs,
     state.stationDecks,
     eventCounter,
-    dt,
+    productionDt,
   );
   eventCounter = stationBuildTick.nextEventCounter;
   const stationBuildCompletedCounter =
@@ -249,16 +263,20 @@ export function stepStationAndFleet(
   const lastStationBuildCompletedEvent =
     stationBuildTick.lastCompletedEvent ?? state.lastStationBuildCompletedEvent;
 
-  // Advance active Hydroponics Deck grow beds
+  // Advance active Hydroponics Deck grow beds (paused if Critical)
   const hydroOdds = getHydroponicsOdds(state);
   const hydroTick = tickHydroponicsState(
     state.hydroponicsState,
-    dt,
+    productionDt,
     hydroOdds.effectiveSpeedMultiplier,
   );
 
-  // Advance timed orbital defence platform construction & upgrades across all claimed sectors
-  const defencePlatforms = tickDefencePlatforms(state.defencePlatforms, dt);
+  // Advance timed orbital defence platform construction, upgrades & slow out-of-combat regen
+  const defencePlatforms = tickDefencePlatforms(
+    params.defencePlatforms ?? state.defencePlatforms,
+    dt,
+  );
+  const stationVitals = tickStationVitals(sourceStationVitals, dt);
 
   return {
     freeTraders,
@@ -280,5 +298,6 @@ export function stepStationAndFleet(
     lastStationBuildCompletedEvent,
     hydroponicsState: hydroTick.nextState,
     defencePlatforms,
+    stationVitals,
   };
 }

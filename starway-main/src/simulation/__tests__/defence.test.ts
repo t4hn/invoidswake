@@ -3,16 +3,26 @@ import {
   buildDefencePlatform,
   canBuildDefencePlatform,
   canUpgradeDefencePlatform,
+  DEFENCE_PLATFORM_REGEN_DELAY_SECONDS,
   DEFENCE_PLATFORM_TIERS,
+  getDefencePlatformPosition,
   getDefencePlatformsInSector,
   getDefencePlatformSlotCount,
+  getOrCreateStationVitals,
+  isDefencePlatformActive,
+  isDefencePlatformDisabled,
   isDefencePlatformOperational,
   isDefencePlatformUpgrading,
+  repairDefencePlatform,
+  repairStationVitals,
   sanitizeDefencePlatforms,
+  sanitizeStationVitals,
   tickDefencePlatforms,
+  tickStationVitals,
   upgradeDefencePlatform,
 } from '../defence';
 import { createUniverseState } from '../engine';
+import { stepStationAndFleet } from '../engine/stationAndFleetTick';
 import { stepHostilesSimulation } from '../hostiles';
 import {
   canCommissionSystemVessel,
@@ -217,5 +227,220 @@ describe('Defence Deck & Orbital Defence Platforms', () => {
     expect(cleaned).toHaveLength(1);
     expect(cleaned[0].hull).toBe(540);
     expect(cleaned[0].level).toBe(2);
+  });
+
+  it('slowly regenerates platform shield & hull ONLY out of combat and never when disabled', () => {
+    const state = makeRichDockedState(1);
+    const built = buildDefencePlatform(state, 16, 16, 0);
+    const damaged = [
+      {
+        ...built.nextState.defencePlatforms![0],
+        buildRemainingSeconds: 0,
+        hull: 100,
+        shield: 40,
+        shieldRegenCooldown: DEFENCE_PLATFORM_REGEN_DELAY_SECONDS,
+      },
+    ];
+
+    // While in combat cooldown, no regeneration occurs
+    const duringCombat = tickDefencePlatforms(damaged, 3);
+    expect(duringCombat[0].hull).toBe(100);
+    expect(duringCombat[0].shield).toBe(40);
+    expect(duringCombat[0].shieldRegenCooldown).toBeCloseTo(
+      DEFENCE_PLATFORM_REGEN_DELAY_SECONDS - 3,
+      5,
+    );
+
+    // Once cooldown expires, slow regen starts
+    const afterCooldown = tickDefencePlatforms(duringCombat, 10);
+    expect(afterCooldown[0].shield).toBeGreaterThan(40);
+    expect(afterCooldown[0].hull).toBeGreaterThan(100);
+
+    // Disabled platforms do NOT self-regenerate
+    const disabled = [{ ...damaged[0], hull: 0, shield: 0, shieldRegenCooldown: 0 }];
+    const tickedDisabled = tickDefencePlatforms(disabled, 30);
+    expect(tickedDisabled[0].hull).toBe(0);
+    expect(tickedDisabled[0].shield).toBe(0);
+    expect(isDefencePlatformDisabled(tickedDisabled[0])).toBe(true);
+    expect(isDefencePlatformActive(tickedDisabled[0])).toBe(false);
+  });
+
+  it('disables a platform on lethal hostile hit, blocks firing, and allows repair', () => {
+    const state = makeRichDockedState(1);
+    const built = buildDefencePlatform(state, 16, 16, 0);
+    const operational = tickDefencePlatforms(
+      built.nextState.defencePlatforms,
+      DEFENCE_PLATFORM_TIERS[1].buildDurationSeconds + 1,
+    );
+    const outpostPos = { x: 0, y: 1200 };
+    const pPos = getDefencePlatformPosition(operational[0], outpostPos, 10);
+    const sector = state.sectors['16,16'];
+
+    const hitRes = stepHostilesSimulation({
+      globalSeed: state.globalSeed,
+      sector,
+      hostiles: [],
+      projectiles: [
+        {
+          id: 99,
+          owner: 'HOSTILE',
+          weaponKind: 'PULSE_LASER',
+          x: pPos.x,
+          y: pPos.y,
+          vx: 0,
+          vy: 0,
+          angle: 0,
+          damage: 9999,
+          shieldMultiplier: 1,
+          hullMultiplier: 1,
+          age: 0,
+          maxAge: 1,
+          accentColor: '#EF4444',
+          coreColor: '#FFFFFF',
+          boltLength: 14,
+          boltWidth: 2,
+        },
+      ],
+      impacts: [],
+      particles: [],
+      hangarShips: state.hangarShips,
+      activeShipId: state.activeShipId,
+      activeCargoSlots: 12,
+      playerX: 0,
+      playerY: 1200,
+      playerVx: 0,
+      playerVy: 0,
+      playerCollisionRadius: 18,
+      isDocked: true,
+      isDestroyed: false,
+      defencePlatforms: operational,
+      outpostPos,
+      worldTime: 10,
+      dt: 0.016,
+      nextEventId: 100,
+    });
+
+    const disabledPlat = hitRes.nextDefencePlatforms![0];
+    expect(disabledPlat.hull).toBe(0);
+    expect(isDefencePlatformDisabled(disabledPlat)).toBe(true);
+
+    const repairRes = repairDefencePlatform(
+      { ...built.nextState, defencePlatforms: hitRes.nextDefencePlatforms },
+      disabledPlat.id,
+    );
+    expect(repairRes.platform).not.toBeNull();
+    expect(repairRes.platform!.hull).toBe(disabledPlat.maxHull);
+    expect(repairRes.platform!.shield).toBe(disabledPlat.maxShield);
+  });
+
+  it('damages station vitals into Critical Lockdown, pauses home production, and repairs', () => {
+    const state = makeRichDockedState(1);
+    const outpostPos = { x: 0, y: 1200 };
+    const initialVitals = getOrCreateStationVitals(state, 16, 16);
+    const sector = state.sectors['16,16'];
+
+    const hitRes = stepHostilesSimulation({
+      globalSeed: state.globalSeed,
+      sector,
+      hostiles: [],
+      projectiles: [
+        {
+          id: 1,
+          owner: 'HOSTILE',
+          weaponKind: 'PULSE_LASER',
+          x: outpostPos.x,
+          y: outpostPos.y,
+          vx: 0,
+          vy: 0,
+          angle: 0,
+          damage: initialVitals.maxShield + initialVitals.maxHull + 50,
+          shieldMultiplier: 1,
+          hullMultiplier: 1,
+          age: 0,
+          maxAge: 1,
+          accentColor: '#EF4444',
+          coreColor: '#FFFFFF',
+          boltLength: 16,
+          boltWidth: 3,
+        },
+      ],
+      impacts: [],
+      particles: [],
+      hangarShips: state.hangarShips,
+      activeShipId: state.activeShipId,
+      activeCargoSlots: 12,
+      playerX: 0,
+      playerY: 1200,
+      playerVx: 0,
+      playerVy: 0,
+      playerCollisionRadius: 18,
+      isDocked: true,
+      isDestroyed: false,
+      defencePlatforms: [],
+      outpostPos,
+      stationVitals: initialVitals,
+      worldTime: 10,
+      dt: 0.016,
+      nextEventId: 10,
+    });
+
+    expect(hitRes.nextStationVitals?.isCritical).toBe(true);
+    expect(hitRes.nextStationVitals?.hull).toBe(0);
+
+    // Home production timers pause while station is critical
+    const stateWithJob = {
+      ...state,
+      stationBuildJobs: [
+        {
+          id: 'job-1',
+          deckId: 'OBSERVATORY' as const,
+          targetLevel: 1 as const,
+          totalDurationSeconds: 120,
+          elapsedSeconds: 10,
+          creditsSpent: 650,
+          materialsSpent: [],
+        },
+      ],
+      stationVitals: { '16,16': hitRes.nextStationVitals! },
+    };
+    const ticked = stepStationAndFleet({
+      state: stateWithJob,
+      dt: 20,
+      worldTime: 30,
+      didWarp: false,
+      currentGridX: 16,
+      currentGridY: 16,
+      x: 0,
+      y: 1200,
+      isDocked: true,
+      currentBeamSector: sector,
+      sectors: state.sectors,
+      hangarShips: state.hangarShips,
+      credits: state.credits,
+      eventCounter: 1,
+      hull: 100,
+      maxHull: 100,
+      hullChanged: false,
+      refinerySpeedMilestoneMultiplier: 1,
+      stationVitals: stateWithJob.stationVitals,
+    });
+    expect(ticked.stationBuildJobs[0].elapsedSeconds).toBe(10);
+
+    // Out-of-combat shield regen does not revive a critical station
+    const regenCritical = tickStationVitals(stateWithJob.stationVitals, 60);
+    expect(regenCritical['16,16'].shield).toBe(0);
+
+    // Repair restores station hull, shield, and clears lockdown
+    const repaired = repairStationVitals(stateWithJob, 16, 16);
+    expect(repaired.vitals?.isCritical).toBe(false);
+    expect(repaired.vitals?.hull).toBe(initialVitals.maxHull);
+
+    // Sanitizer handles stationVitals cleanly
+    const cleanedVitals = sanitizeStationVitals({
+      '16,16': { hull: -5, maxHull: 2000, shield: 9999, maxShield: 1000 },
+    });
+    expect(cleanedVitals['16,16'].hull).toBe(0);
+    expect(cleanedVitals['16,16'].shield).toBe(1000);
+    expect(cleanedVitals['16,16'].isCritical).toBe(true);
   });
 });

@@ -66,6 +66,7 @@ import type {
   StationColorPalette,
   StationDeckState,
   StationPowerAllocation,
+  StationVitals,
 } from './station';
 
 export * from './common';
@@ -155,6 +156,8 @@ export interface UniverseState {
   crewRoster: CrewRosterState;
   /** Separate orbital defence platforms stationed around claimed sector outposts. */
   defencePlatforms?: DefencePlatform[];
+  /** Per-sector outpost hull/shield vitals keyed by "q,r". */
+  stationVitals?: Record<string, StationVitals>;
   /** Active user-selected Navigation Waypoint in the current sector (cleared on sector warp). */
   activeWaypoint: NavigationWaypoint | null;
   /** Active multi-sector plotted Galactic Route across hexes (persists across warps until arrival). */

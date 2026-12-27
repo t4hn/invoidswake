@@ -28,6 +28,7 @@ import type {
   StationColorPalette,
   StationDeckState,
   StationPowerAllocation,
+  StationVitals,
 } from './station';
 
 export interface SavedSectorDelta {
@@ -86,6 +87,7 @@ export interface HeliosSaveData {
   npcFactions?: NpcFaction[];
   playerSystemVessels?: LocalSystemVessel[];
   defencePlatforms?: DefencePlatform[];
+  stationVitals?: Record<string, StationVitals>;
   homeBase: HomeBaseConfig | null;
   claimedTerritories?: Record<string, ClaimedTerritory>;
   customSectorNames?: Record<string, string>;

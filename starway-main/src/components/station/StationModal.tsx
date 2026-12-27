@@ -115,6 +115,8 @@ export interface StationModalProps {
   onCommissionSystemVessel?: (role: SystemVesselRole) => void;
   onBuildDefencePlatform?: (slotIndex: number) => void;
   onUpgradeDefencePlatform?: (platformId: string) => void;
+  onRepairDefencePlatform?: (platformId: string) => void;
+  onRepairStation?: () => void;
   onCancelShipyardJob: (jobId: string) => void;
   onRepairShip: (shipId: string) => void;
   onInstallUpgrade: (shipId: string, slotId: ShipUpgradeSlotId) => void;
@@ -224,6 +226,8 @@ export const StationModal: React.FC<StationModalProps> = ({
   onCommissionSystemVessel,
   onBuildDefencePlatform,
   onUpgradeDefencePlatform,
+  onRepairDefencePlatform,
+  onRepairStation,
   onCancelShipyardJob,
   onRepairShip,
   onInstallUpgrade,
@@ -642,6 +646,10 @@ export const StationModal: React.FC<StationModalProps> = ({
               onUpgradeDefencePlatform={(platformId) =>
                 onUpgradeDefencePlatform?.(platformId)
               }
+              onRepairDefencePlatform={(platformId) =>
+                onRepairDefencePlatform?.(platformId)
+              }
+              onRepairStation={() => onRepairStation?.()}
               onCommissionPatrol={() => onCommissionSystemVessel?.('PATROL')}
             />
           )}

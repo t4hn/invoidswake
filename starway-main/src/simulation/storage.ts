@@ -17,7 +17,10 @@ import {
   SectorData,
   UniverseState,
 } from '../types/universe';
-import { sanitizeDefencePlatforms } from './defence';
+import {
+  sanitizeDefencePlatforms,
+  sanitizeStationVitals,
+} from './defence';
 import { createSectorEcology } from './ecology';
 import {
   applySectorDiscovery,
@@ -1103,6 +1106,12 @@ export function migrateSaveData(
     ...(sanitizedPlayerSystemVessels.length > 0
       ? { playerSystemVessels: sanitizedPlayerSystemVessels }
       : {}),
+    ...(sanitizeDefencePlatforms(working.defencePlatforms).length > 0
+      ? { defencePlatforms: sanitizeDefencePlatforms(working.defencePlatforms) }
+      : {}),
+    ...(Object.keys(sanitizeStationVitals(working.stationVitals)).length > 0
+      ? { stationVitals: sanitizeStationVitals(working.stationVitals) }
+      : {}),
     visitedAndScannedSectors,
     logbook: sanitizeLogbook(working.logbook),
     options: sanitizeOptions(working.options, fallbackOptions),
@@ -1310,6 +1319,18 @@ export function serializeSaveData(
     ...(state.playerSystemVessels && state.playerSystemVessels.length > 0
       ? {
           playerSystemVessels: state.playerSystemVessels.map((v) => ({ ...v })),
+        }
+      : {}),
+    ...(state.defencePlatforms && state.defencePlatforms.length > 0
+      ? {
+          defencePlatforms: state.defencePlatforms.map((p) => ({ ...p })),
+        }
+      : {}),
+    ...(state.stationVitals && Object.keys(state.stationVitals).length > 0
+      ? {
+          stationVitals: Object.fromEntries(
+            Object.entries(state.stationVitals).map(([k, v]) => [k, { ...v }]),
+          ),
         }
       : {}),
     visitedAndScannedSectors,
@@ -1639,6 +1660,7 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     npcFactions: sanitizeNpcFactions(save.npcFactions, globalSeed, save.galaxyConfig),
     playerSystemVessels: sanitizePlayerSystemVessels(save.playerSystemVessels),
     defencePlatforms: sanitizeDefencePlatforms(save.defencePlatforms),
+    stationVitals: sanitizeStationVitals(save.stationVitals),
     ambientNpcVessels: [],
     phenomenaState: restoredPhenomenaState,
     lastWarpInterlockEvent: null,

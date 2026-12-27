@@ -18,6 +18,8 @@ import {
 } from '../simulation/npcFactions';
 import {
   buildDefencePlatform,
+  repairDefencePlatform,
+  repairStationVitals,
   upgradeDefencePlatform,
 } from '../simulation/defence';
 import { commissionPlayerSystemVessel } from '../simulation/systemFleet';
@@ -179,6 +181,35 @@ export function useNpcTradeActions({
     [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave],
   );
 
+  const handleRepairDefencePlatform = useCallback(
+    (platformId: string) => {
+      const live = universeRef.current;
+      const { nextState, platform } = repairDefencePlatform(live, platformId);
+      if (!platform) return;
+      universeRef.current = nextState;
+      setOverlaySnapshot(nextState);
+      setCockpit(buildCockpitSnapshot(nextState));
+      spaceAudio.playUiTick();
+      scheduleAutoSave(nextState);
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave],
+  );
+
+  const handleRepairStation = useCallback(() => {
+    const live = universeRef.current;
+    const { nextState, vitals } = repairStationVitals(
+      live,
+      live.currentGridX,
+      live.currentGridY,
+    );
+    if (!vitals) return;
+    universeRef.current = nextState;
+    setOverlaySnapshot(nextState);
+    setCockpit(buildCockpitSnapshot(nextState));
+    spaceAudio.playUiTick();
+    scheduleAutoSave(nextState);
+  }, [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave]);
+
   const handleHailNpcOutpost = useCallback(
     (factionId: string) => {
       spaceAudio.playUiTick();
@@ -288,6 +319,8 @@ export function useNpcTradeActions({
     handleCommissionSystemVessel,
     handleBuildDefencePlatform,
     handleUpgradeDefencePlatform,
+    handleRepairDefencePlatform,
+    handleRepairStation,
     handleHailNpcOutpost,
     handleCloseNpcOutpost,
     handleNpcOutpostRepair,

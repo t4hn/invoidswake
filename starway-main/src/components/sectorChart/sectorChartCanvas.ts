@@ -5,17 +5,43 @@ import {
   isSectorClaimed,
 } from "../../simulation/engine";
 import { resolvePlayerPrimaryColor } from "../../simulation/identity";
-import { axialToHexPlane, SQRT3 } from "../../simulation/hexMath";
+import { axialToHexPlane, SECTOR_HEX_RADIUS, SQRT3 } from "../../simulation/hexMath";
 import {
   getArchetypeAccentColor,
   getBioSpeciesAccentColor,
   getPhenomenonAccentColor,
+  getSectorSystemCenter,
   sectorKey,
 } from "../../simulation/worldGen";
+import type { SectorData, Vec2 } from "../../types/universe";
 
 export const BASE_HEX_RADIUS = 22;
 export const TOP_HEADER_HEIGHT = 56;
 export const PEEK_HEIGHT = 68;
+
+/**
+ * Computes the screen-space pixel offset for a sector's star/remnant marker inside its hex
+ * on the Galactic Star Chart, proportional to `sector.systemCenter` relative to `worldHexRadius`.
+ * Defaults smoothly to `{ x: 0, y: 0 }` for empty sectors or legacy saves without `systemCenter`.
+ */
+export function computeChartStarMarkerOffset(
+  sector: Pick<SectorData, 'systemCenter'> | null | undefined,
+  drawHexRadius: number,
+  worldHexRadius: number = SECTOR_HEX_RADIUS,
+): Vec2 {
+  if (worldHexRadius <= 0 || drawHexRadius <= 0) {
+    return { x: 0, y: 0 };
+  }
+  const sysCenter = getSectorSystemCenter(sector);
+  if (sysCenter.x === 0 && sysCenter.y === 0) {
+    return { x: 0, y: 0 };
+  }
+  const scale = drawHexRadius / worldHexRadius;
+  return {
+    x: sysCenter.x * scale,
+    y: sysCenter.y * scale,
+  };
+}
 
 function positiveMod(n: number, m: number): number {
   return ((n % m) + m) % m;
@@ -263,7 +289,16 @@ export function renderSectorChartCanvas({
         }
 
         // Draw sector contents strictly according to fog of war
+        const worldHexRadius =
+          state.sectorHexRadius > 0 ? state.sectorHexRadius : SECTOR_HEX_RADIUS;
         if (disc === 'SCANNED' && sector && sector.stars.length > 0) {
+          const markerOffset = computeChartStarMarkerOffset(
+            sector,
+            drawR,
+            worldHexRadius,
+          );
+          const pingX = midX + markerOffset.x;
+          const pingY = midY + markerOffset.y;
           const pingR = Math.max(3, cellRef * 0.21);
           ctx.save();
           ctx.strokeStyle =
@@ -273,7 +308,7 @@ export function renderSectorChartCanvas({
           ctx.lineWidth = 1.1;
           ctx.setLineDash([2.5, 2.5]);
           ctx.beginPath();
-          ctx.arc(midX, midY, pingR, 0, Math.PI * 2);
+          ctx.arc(pingX, pingY, pingR, 0, Math.PI * 2);
           ctx.stroke();
           ctx.setLineDash([]);
           ctx.fillStyle =
@@ -281,11 +316,22 @@ export function renderSectorChartCanvas({
               ? 'rgba(245, 158, 11, 0.74)'
               : 'rgba(56, 189, 248, 0.68)';
           ctx.beginPath();
-          ctx.arc(midX, midY, Math.max(1.5, cellRef * 0.062), 0, Math.PI * 2);
+          ctx.arc(pingX, pingY, Math.max(1.5, cellRef * 0.062), 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         } else if (disc === 'VISITED' && sector) {
           const showSubLabel = hexR >= 20;
+          const markerOffset = computeChartStarMarkerOffset(
+            sector,
+            drawR,
+            worldHexRadius,
+          );
+          const markerX = midX + markerOffset.x;
+          const rawMarkerY =
+            (showSubLabel ? midY - apothem * 0.12 : midY) + markerOffset.y;
+          const markerY = showSubLabel
+            ? Math.min(midY + apothem * 0.3, rawMarkerY)
+            : rawMarkerY;
           const iconY = showSubLabel ? midY - apothem * 0.16 : midY;
           const primary = sector.stars[0];
 
@@ -293,35 +339,35 @@ export function renderSectorChartCanvas({
             const sr = Math.max(2.6, cellRef * 0.13);
             ctx.fillStyle = primary.glowColor;
             ctx.beginPath();
-            ctx.arc(midX, iconY, sr * 1.9, 0, Math.PI * 2);
+            ctx.arc(markerX, markerY, sr * 1.9, 0, Math.PI * 2);
             ctx.fill();
             ctx.fillStyle = primary.color;
             ctx.beginPath();
-            ctx.arc(midX, iconY, sr, 0, Math.PI * 2);
+            ctx.arc(markerX, markerY, sr, 0, Math.PI * 2);
             ctx.fill();
           } else if (sector.kind === 'BINARY_STAR') {
             const sr = Math.max(2.1, cellRef * 0.105);
             ctx.fillStyle = sector.stars[0]?.color ?? '#FCD34D';
             ctx.beginPath();
-            ctx.arc(midX - sr * 1.1, iconY - sr * 0.25, sr, 0, Math.PI * 2);
+            ctx.arc(markerX - sr * 1.1, markerY - sr * 0.25, sr, 0, Math.PI * 2);
             ctx.fill();
             ctx.fillStyle = sector.stars[1]?.color ?? '#93C5FD';
             ctx.beginPath();
-            ctx.arc(midX + sr * 1.1, iconY + sr * 0.35, sr * 0.82, 0, Math.PI * 2);
+            ctx.arc(markerX + sr * 1.1, markerY + sr * 0.35, sr * 0.82, 0, Math.PI * 2);
             ctx.fill();
           } else if (sector.kind === 'TRINARY_STAR') {
             const sr = Math.max(1.9, cellRef * 0.09);
             ctx.fillStyle = sector.stars[0]?.color ?? '#FCD34D';
             ctx.beginPath();
-            ctx.arc(midX, iconY - sr * 1.2, sr, 0, Math.PI * 2);
+            ctx.arc(markerX, markerY - sr * 1.2, sr, 0, Math.PI * 2);
             ctx.fill();
             ctx.fillStyle = sector.stars[1]?.color ?? '#93C5FD';
             ctx.beginPath();
-            ctx.arc(midX - sr * 1.15, iconY + sr * 0.9, sr * 0.85, 0, Math.PI * 2);
+            ctx.arc(markerX - sr * 1.15, markerY + sr * 0.9, sr * 0.85, 0, Math.PI * 2);
             ctx.fill();
             ctx.fillStyle = sector.stars[2]?.color ?? '#FB923C';
             ctx.beginPath();
-            ctx.arc(midX + sr * 1.15, iconY + sr * 0.9, sr * 0.85, 0, Math.PI * 2);
+            ctx.arc(markerX + sr * 1.15, markerY + sr * 0.9, sr * 0.85, 0, Math.PI * 2);
             ctx.fill();
           } else if (sector.kind === 'EXOTIC_SYSTEM' && primary) {
             const sr = Math.max(2.8, cellRef * 0.13);
@@ -329,11 +375,11 @@ export function renderSectorChartCanvas({
               ctx.strokeStyle = '#F59E0B';
               ctx.lineWidth = 1.6;
               ctx.beginPath();
-              ctx.ellipse(midX, iconY, sr * 1.85, sr * 0.72, -0.35, 0, Math.PI * 2);
+              ctx.ellipse(markerX, markerY, sr * 1.85, sr * 0.72, -0.35, 0, Math.PI * 2);
               ctx.stroke();
               ctx.fillStyle = '#02040A';
               ctx.beginPath();
-              ctx.arc(midX, iconY, sr * 0.95, 0, Math.PI * 2);
+              ctx.arc(markerX, markerY, sr * 0.95, 0, Math.PI * 2);
               ctx.fill();
               ctx.strokeStyle = '#FEF3C7';
               ctx.lineWidth = 1;
@@ -342,26 +388,26 @@ export function renderSectorChartCanvas({
               ctx.strokeStyle = 'rgba(103, 232, 249, 0.85)';
               ctx.lineWidth = 1.2;
               ctx.beginPath();
-              ctx.moveTo(midX - sr * 2.0, iconY - sr * 1.15);
-              ctx.lineTo(midX + sr * 2.0, iconY + sr * 1.15);
+              ctx.moveTo(markerX - sr * 2.0, markerY - sr * 1.15);
+              ctx.lineTo(markerX + sr * 2.0, markerY + sr * 1.15);
               ctx.stroke();
               ctx.fillStyle = '#ECFEFF';
               ctx.beginPath();
-              ctx.arc(midX, iconY, sr * 0.75, 0, Math.PI * 2);
+              ctx.arc(markerX, markerY, sr * 0.75, 0, Math.PI * 2);
               ctx.fill();
             } else {
               // White Dwarf
               ctx.strokeStyle = 'rgba(186, 230, 253, 0.75)';
               ctx.lineWidth = 1.1;
               ctx.beginPath();
-              ctx.moveTo(midX - sr * 1.55, iconY);
-              ctx.lineTo(midX + sr * 1.55, iconY);
-              ctx.moveTo(midX, iconY - sr * 1.55);
-              ctx.lineTo(midX, iconY + sr * 1.55);
+              ctx.moveTo(markerX - sr * 1.55, markerY);
+              ctx.lineTo(markerX + sr * 1.55, markerY);
+              ctx.moveTo(markerX, markerY - sr * 1.55);
+              ctx.lineTo(markerX, markerY + sr * 1.55);
               ctx.stroke();
               ctx.fillStyle = '#FFFFFF';
               ctx.beginPath();
-              ctx.arc(midX, iconY, sr * 0.7, 0, Math.PI * 2);
+              ctx.arc(markerX, markerY, sr * 0.7, 0, Math.PI * 2);
               ctx.fill();
             }
           } else if (sector.pois.length > 0) {

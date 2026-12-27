@@ -211,4 +211,110 @@ describe('Sector Hazard Classes & Ship Hazard Ratings', () => {
     const docked = evaluateSurgeShelter(sector, 99999, 99999, true, 0);
     expect(docked.sheltered).toBe(true);
   });
+
+  it('pulls a stationary ship inward during an unsheltered GRAVITY_WELL surge at 60 FPS', () => {
+    let state = undockShip(createUniverseState('GRAV-SURGE-PULL-1'));
+    const key = sectorKey(state.currentGridX, state.currentGridY);
+    const baseSector = state.sectors[key];
+    // Find a worldTime where the Class III surge is actively near peak
+    let activeTime = 0;
+    for (let t = 0; t < 25; t += 0.25) {
+      const h = evaluateAmbientSectorHazard(
+        { hazardClass: 3, hazardProfile: 'GRAVITY_WELL', seed: baseSector.seed },
+        t,
+      );
+      if (h.surgeActive && h.surgeIntensity > 0.8) {
+        activeTime = t;
+        break;
+      }
+    }
+
+    const startX = 6500;
+    const startY = 0;
+    state = {
+      ...state,
+      worldTime: activeTime,
+      sectors: {
+        ...state.sectors,
+        [key]: {
+          ...baseSector,
+          hazardClass: 3,
+          hazardProfile: 'GRAVITY_WELL',
+          planets: [],
+          stars: [],
+        },
+      },
+      ship: {
+        ...state.ship,
+        x: startX,
+        y: startY,
+        vx: 0,
+        vy: 0,
+        isDocked: false,
+      },
+    };
+
+    const initialShield = state.ship.shield;
+    for (let i = 0; i < 60; i++) {
+      state = updateSimulation(state, 1 / 60, IDLE_INPUT);
+    }
+
+    expect(state.ship.x).toBeLessThan(startX - 5);
+    expect(state.ship.shield).toBeLessThan(initialShield);
+    expect(state.ship.gravityPullIntensity).toBeGreaterThan(0);
+  });
+
+  it('deals shield damage, stalls shield regen, and applies turbulence during an EXOTIC_RIFT surge', () => {
+    let state = undockShip(createUniverseState('RIFT-SURGE-FX-1'));
+    const key = sectorKey(state.currentGridX, state.currentGridY);
+    const baseSector = state.sectors[key];
+    let activeTime = 0;
+    for (let t = 0; t < 25; t += 0.25) {
+      const h = evaluateAmbientSectorHazard(
+        { hazardClass: 3, hazardProfile: 'EXOTIC_RIFT', seed: baseSector.seed },
+        t,
+      );
+      if (h.surgeActive && h.surgeIntensity > 0.8) {
+        activeTime = t;
+        break;
+      }
+    }
+
+    const startX = 6500;
+    const startY = 6500;
+    state = {
+      ...state,
+      worldTime: activeTime,
+      sectors: {
+        ...state.sectors,
+        [key]: {
+          ...baseSector,
+          hazardClass: 3,
+          hazardProfile: 'EXOTIC_RIFT',
+          planets: [],
+          stars: [],
+        },
+      },
+      ship: {
+        ...state.ship,
+        x: startX,
+        y: startY,
+        vx: 0,
+        vy: 0,
+        isDocked: false,
+        shieldRegenCooldown: 0,
+      },
+    };
+
+    const initialShield = state.ship.shield;
+    for (let i = 0; i < 60; i++) {
+      state = updateSimulation(state, 1 / 60, IDLE_INPUT);
+    }
+
+    expect(state.ship.shield).toBeLessThan(initialShield);
+    expect(state.ship.shieldRegenCooldown).toBeGreaterThan(0);
+    expect(Math.hypot(state.ship.x - startX, state.ship.y - startY)).toBeGreaterThan(1);
+    expect(state.cameraShake).toBeGreaterThan(0);
+  });
 });
+

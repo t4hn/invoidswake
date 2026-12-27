@@ -321,7 +321,7 @@ export function evaluateAmbientSectorHazard(
   // Smooth bell-curve intensity over the active surge window
   const norm = phase / activeDuration;
   const surgeIntensity = Math.sin(norm * Math.PI);
-  const baseDps = sector.hazardClass >= 3 ? 11.5 : 6.5;
+  const baseDps = sector.hazardClass >= 3 ? 19.0 : 11.0;
 
   let shieldMultiplier = 1.0;
   let hullMultiplier = 1.0;
@@ -334,6 +334,9 @@ export function evaluateAmbientSectorHazard(
   } else if (sector.hazardProfile === 'EXOTIC_RIFT') {
     shieldMultiplier = 1.3;
     hullMultiplier = 1.15;
+  } else if (sector.hazardProfile === 'GRAVITY_WELL') {
+    shieldMultiplier = 0.9;
+    hullMultiplier = 1.25;
   }
 
   return {

@@ -227,4 +227,74 @@ describe('ship health, hazards, respawn, and paid repairs', () => {
     expect(atlas).toBeLessThan(aegis);
     expect(aegis).toBeLessThan(valkyrie);
   });
+
+  it('pauses player shield regeneration while in combat and resumes out of combat after delay', () => {
+    const base = createUniverseState('SHIELD-OOC-01');
+    const spec = getShipSpec('HELIOS_SURVEYOR');
+    const idleInput = {
+      moveX: 0,
+      moveY: 0,
+      shiftBoostHeld: false,
+      cruiseToggleJustPressed: false,
+      miningBeamHeld: false,
+    };
+
+    // Place ship in open space with depleted shields and an ENGAGE hostile nearby
+    let inCombatState: typeof base = {
+      ...base,
+      ship: {
+        ...base.ship,
+        x: 0,
+        y: 9000,
+        vx: 0,
+        vy: 0,
+        isDocked: false,
+        shield: 40,
+        shieldRegenCooldown: 0,
+      },
+      hostiles: [
+        {
+          id: 'test-raider-ooc',
+          archetypeId: 'RAIDER_SCOUT',
+          factionId: 'FRONTIER_RAIDERS',
+          name: 'Test Raider',
+          x: 600,
+          y: 9000,
+          vx: 0,
+          vy: 0,
+          angle: Math.PI,
+          anchorX: 600,
+          anchorY: 9000,
+          orbitRadius: 240,
+          orbitDirection: 1,
+          hull: 60,
+          maxHull: 60,
+          shield: 20,
+          maxShield: 40,
+          shieldRegenCooldown: 0,
+          shieldHitFlash: 0,
+          hullHitFlash: 0,
+          aiState: 'ENGAGE',
+          alertTimer: 0,
+          weaponCooldown: 99,
+        },
+      ],
+    };
+
+    inCombatState = updateSimulation(inCombatState, 0.5, idleInput);
+    expect(inCombatState.ship.shield).toBe(40);
+    expect(inCombatState.ship.shieldRegenCooldown).toBeGreaterThanOrEqual(
+      spec.shieldRegenDelay,
+    );
+
+    // Clear combat threat: shield waits out shieldRegenDelay then regenerates
+    let outOfCombatState: typeof base = { ...inCombatState, hostiles: [] };
+    outOfCombatState = updateSimulation(outOfCombatState, 0.5, idleInput);
+    expect(outOfCombatState.ship.shield).toBe(40);
+
+    for (let i = 0; i < 160; i++) {
+      outOfCombatState = updateSimulation(outOfCombatState, 0.05, idleInput);
+    }
+    expect(outOfCombatState.ship.shield).toBeGreaterThan(40);
+  });
 });

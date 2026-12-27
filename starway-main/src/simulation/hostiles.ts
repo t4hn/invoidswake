@@ -1065,7 +1065,14 @@ export function stepHostilesSimulation(
     let alertTimer = Math.max(0, h.alertTimer - dt);
     const behavior = spec.behaviorKind ?? 'ORBIT_SHOOT';
 
-    if (shieldRegenCooldown <= 0 && shield < h.maxShield && dt > 0) {
+    const hostileInCombat =
+      h.aiState === 'ALERT' || h.aiState === 'ENGAGE';
+    if (hostileInCombat) {
+      shieldRegenCooldown = Math.max(
+        shieldRegenCooldown,
+        spec.shieldRegenDelay,
+      );
+    } else if (shieldRegenCooldown <= 0 && shield < h.maxShield && dt > 0) {
       shield = Math.min(h.maxShield, shield + spec.shieldRegenRate * dt);
     }
 

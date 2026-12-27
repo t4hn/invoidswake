@@ -435,7 +435,7 @@ export function stepCombatAndSurvivability(
         );
       }
 
-      // 8. Class II–III sector ambient environmental surge (radiation / EM / gravity)
+      // 8. Class II–III sector ambient environmental surge (radiation / EM / gravity / exotic rift)
       if (
         ambientHazard.surgeActive &&
         ambientHazard.damagePerSecond > 0 &&
@@ -445,23 +445,38 @@ export function stepCombatAndSurvivability(
           shieldMultiplier: ambientHazard.shieldMultiplier,
           hullMultiplier: ambientHazard.hullMultiplier,
           resetShieldCooldown:
-            currentBeamSector.hazardProfile === 'EM_MAELSTROM',
+            currentBeamSector.hazardProfile === 'EM_MAELSTROM' ||
+            currentBeamSector.hazardProfile === 'EXOTIC_RIFT',
         });
-        if (currentBeamSector.hazardProfile === 'GRAVITY_WELL') {
-          const distCenter = Math.hypot(x, y);
-          if (distCenter > 220) {
-            const pull =
-              (currentBeamSector.hazardClass >= 3 ? 85 : 50) *
-              ambientHazard.surgeIntensity *
-              dt;
-            vx -= (x / distCenter) * pull;
-            vy -= (y / distCenter) * pull;
-          }
+        if (
+          currentBeamSector.hazardProfile === 'EXOTIC_RIFT' ||
+          currentBeamSector.hazardProfile === 'GRAVITY_WELL'
+        ) {
+          cameraShake = Math.max(
+            cameraShake,
+            ambientHazard.surgeIntensity * 1.8,
+          );
+        } else {
+          cameraShake = Math.max(
+            cameraShake,
+            ambientHazard.surgeIntensity * 1.1,
+          );
         }
       }
 
-      // Passive shield regeneration when out of danger
-      if (shieldRegenCooldown <= 0 && shield < maxShield && hull > 0) {
+      // Passive shield regeneration only occurs out of combat
+      const inCombat =
+        hostileStep.playerHits.length > 0 ||
+        hostileStep.nextHostiles.some(
+          (h) =>
+            h.hull > 0 && (h.aiState === 'ALERT' || h.aiState === 'ENGAGE'),
+        );
+      if (inCombat) {
+        shieldRegenCooldown = Math.max(
+          shieldRegenCooldown,
+          activeSpec.shieldRegenDelay,
+        );
+      } else if (shieldRegenCooldown <= 0 && shield < maxShield && hull > 0) {
         shield = Math.min(maxShield, shield + activeSpec.shieldRegenRate * dt);
       }
     }

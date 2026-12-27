@@ -30,6 +30,7 @@ import {
   getPlanetPosition,
   getPoiPosition,
   getSectorOutpost,
+  getSectorSystemCenter,
   getStarPosition,
   resolveWaypointTarget,
 } from "../../simulation/worldGen";
@@ -175,8 +176,9 @@ export function renderSystemMapFrame({
           }
           ctx.restore();
 
-          const originX = toScreenX(0);
-          const originY = toScreenY(0);
+          const sysCenter = getSectorSystemCenter(curSector);
+          const originX = toScreenX(sysCenter.x);
+          const originY = toScreenY(sysCenter.y);
 
           // Asteroid belts & live drifting asteroid blips
           for (const belt of curSector.asteroidBelts) {

@@ -18,6 +18,7 @@ import {
   generateSector,
   getCometPosition,
   getPhenomenonPosition,
+  getSectorSystemCenter,
   getStarPosition,
   sectorKey,
 } from './worldGen';
@@ -40,7 +41,7 @@ function getCometFocusPosition(sector: SectorData, worldTime: number): Vec2 {
   if (sector.stars.length === 1) {
     return getStarPosition(sector.stars[0], worldTime);
   }
-  return { x: 0, y: 0 };
+  return getSectorSystemCenter(sector);
 }
 
 /**

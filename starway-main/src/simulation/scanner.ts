@@ -61,6 +61,7 @@ import {
   getPhenomenonPosition,
   getPlanetPosition,
   getPoiPosition,
+  getSectorSystemCenter,
   getStarPosition,
   sectorKey,
 } from './worldGen';
@@ -261,9 +262,12 @@ export function collectSectorScanContacts(
   }
 
   // 3. Asteroid Belts (evaluated by radial proximity to the ring band, anchored at nearest point on belt)
+  const beltCenter = getSectorSystemCenter(sector);
   for (let bIdx = 0; bIdx < sector.asteroidBelts.length; bIdx++) {
     const belt = sector.asteroidBelts[bIdx];
-    const shipR = Math.hypot(shipX, shipY);
+    const relShipX = shipX - beltCenter.x;
+    const relShipY = shipY - beltCenter.y;
+    const shipR = Math.hypot(relShipX, relShipY);
     const midR = (belt.innerRadius + belt.outerRadius) * 0.5;
     let edgeDist = 0;
     let anchorR = shipR;
@@ -278,9 +282,9 @@ export function collectSectorScanContacts(
       anchorR = Math.max(belt.innerRadius + 30, Math.min(belt.outerRadius - 30, shipR));
     }
 
-    const shipAngle = shipR > 1 ? Math.atan2(shipY, shipX) : 0;
-    const anchorX = Math.cos(shipAngle) * (edgeDist === 0 ? midR : anchorR);
-    const anchorY = Math.sin(shipAngle) * (edgeDist === 0 ? midR : anchorR);
+    const shipAngle = shipR > 1 ? Math.atan2(relShipY, relShipX) : 0;
+    const anchorX = beltCenter.x + Math.cos(shipAngle) * (edgeDist === 0 ? midR : anchorR);
+    const anchorY = beltCenter.y + Math.sin(shipAngle) * (edgeDist === 0 ? midR : anchorR);
     const beltSpec = getLogbookSpec('BODY_ASTEROID_BELT');
     const deposits =
       belt.deposits ?? generateBeltDeposits(state.globalSeed, belt);
@@ -667,7 +671,11 @@ export function tickScannerRuntime(
         if (contact.targetKind === 'ASTEROID_BELT') {
           const belt = sector.asteroidBelts.find((b) => b.id === contact.targetId);
           if (belt) {
-            const origR = Math.hypot(pulse.originX, pulse.originY);
+            const sysCenter = getSectorSystemCenter(sector);
+            const origR = Math.hypot(
+              pulse.originX - sysCenter.x,
+              pulse.originY - sysCenter.y,
+            );
             if (origR < belt.innerRadius) distFromOrigin = belt.innerRadius - origR;
             else if (origR > belt.outerRadius)
               distFromOrigin = origR - belt.outerRadius;

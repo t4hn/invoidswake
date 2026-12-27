@@ -76,6 +76,7 @@ import {
   getOutpostRelativeVelocity,
   getPlanetPosition,
   getSectorOutpost,
+  getSectorSystemCenter,
   getStarPosition,
   HALF_SECTOR,
   sanitizeGalaxyConfig,
@@ -992,7 +993,8 @@ export function computeCruiseSafeModeCap(params: {
 
   // 2. Dense asteroid belt safe-passage throttle
   if (sector.asteroidBelts.length > 0) {
-    const rFromOrigin = Math.hypot(x, y);
+    const sysCenter = getSectorSystemCenter(sector);
+    const rFromOrigin = Math.hypot(x - sysCenter.x, y - sysCenter.y);
     for (const belt of sector.asteroidBelts) {
       if (
         rFromOrigin >= belt.innerRadius - 60 &&
@@ -1519,7 +1521,8 @@ export function updateSimulation(
 
     // Physical Asteroid Belt collision deflection (drifting orbiting rock clusters)
     if (dt > 0 && activeSector.asteroidBelts.length > 0) {
-      const rFromOrigin = Math.hypot(x, y);
+      const sysCenter = getSectorSystemCenter(activeSector);
+      const rFromOrigin = Math.hypot(x - sysCenter.x, y - sysCenter.y);
       let bumpedThisFrame = false;
 
       for (const belt of activeSector.asteroidBelts) {

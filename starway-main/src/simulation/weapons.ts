@@ -12,6 +12,7 @@ import {
   getAsteroidTransform,
   getMoonPosition,
   getPlanetPosition,
+  getSectorSystemCenter,
 } from './orbitalMath';
 import { SpatialHash2D } from './spatialHash';
 
@@ -126,7 +127,8 @@ function findProjectileWorldImpact(
     }
   }
 
-  const pr = Math.hypot(px, py);
+  const sysCenter = getSectorSystemCenter(sector);
+  const pr = Math.hypot(px - sysCenter.x, py - sysCenter.y);
   for (let b = 0; b < sector.asteroidBelts.length; b++) {
     const belt = sector.asteroidBelts[b];
     if (pr < belt.innerRadius - 80 || pr > belt.outerRadius + 80) continue;

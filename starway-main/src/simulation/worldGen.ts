@@ -22,12 +22,13 @@ import {
   StellarObjectKind,
   SystemArchetype,
   SystemMetadataTag,
+  Vec2,
 } from '../types/universe';
 import {
   applyHazardDepositScaling,
   computeSectorHazard,
 } from './hazards';
-import { SECTOR_HEX_APOTHEM } from './hexMath';
+import { clampPointToHex, SECTOR_HEX_APOTHEM } from './hexMath';
 import {
   deriveSectorSeed,
   hashStringToSeed,
@@ -73,6 +74,34 @@ export * from './orbitalMath';
 export * from './formatters';
 export type { GalacticBackdropSample };
 export { sampleGalacticBackdropAtWorldPos, sampleGalacticFields };
+
+/** Maximum deterministic barycenter shift inside a 20,000 u hex for star-bearing systems. */
+export const MAX_SYSTEM_CENTER_OFFSET = 4200;
+
+/**
+ * Deterministically shifts a star-bearing system's barycenter up to 4,200 u from (0, 0)
+ * while preserving a safe margin inside the hexagonal sector walls for outer planetary orbits.
+ * Empty DEEP_SPACE sectors always remain centered at { x: 0, y: 0 }.
+ */
+function computeSystemCenterOffset(sectorSeed: number, kind: SectorKind): Vec2 {
+  if (kind === 'DEEP_SPACE') {
+    return { x: 0, y: 0 };
+  }
+  const maxSafeOffset = Math.min(
+    MAX_SYSTEM_CENTER_OFFSET,
+    Math.max(0, SECTOR_HEX_APOTHEM - 11900),
+  );
+  if (maxSafeOffset <= 0) {
+    return { x: 0, y: 0 };
+  }
+  const offsetRng = new SeededRng((sectorSeed ^ 0x53595343) >>> 0);
+  const angle = offsetRng.range(0, Math.PI * 2);
+  const dist = Math.sqrt(offsetRng.next()) * maxSafeOffset;
+  return {
+    x: Math.round(Math.cos(angle) * dist),
+    y: Math.round(Math.sin(angle) * dist),
+  };
+}
 
 function pickSpectralSpec(
   rng: SeededRng,
@@ -739,6 +768,7 @@ function rollCosmicPhenomena(
   stars: StarData[],
   nebula: NebulaRegionInfo,
   phenomenaRarity: number,
+  systemCenter: Vec2,
 ): SectorPhenomenonData[] {
   if (phenomenaRarity <= 0.001) return [];
 
@@ -817,13 +847,18 @@ function rollCosmicPhenomena(
     const dist =
       stars.length === 0 ? rng.range(1350, 5200) : rng.range(4200, 6500);
     const outerRadius = rng.range(1550, 2150);
+    const clampedPos = clampPointToHex(
+      systemCenter.x + Math.cos(angle) * dist,
+      systemCenter.y + Math.sin(angle) * dist,
+      SECTOR_HEX_APOTHEM - outerRadius - 500,
+    );
     return [
       {
         id: `${key}-phen-snr`,
         kind: 'SUPERNOVA_REMNANT',
         name: `${sectorName} Remnant`,
-        x: Math.cos(angle) * dist,
-        y: Math.sin(angle) * dist,
+        x: clampedPos.x,
+        y: clampedPos.y,
         innerRadius: rng.range(28, 40),
         outerRadius,
         scanRadius: outerRadius + 780,
@@ -844,8 +879,8 @@ function rollCosmicPhenomena(
         id: `${key}-phen-magnetar`,
         kind: 'MAGNETAR',
         name: `${sectorName} Magnetar`,
-        x: 0,
-        y: 0,
+        x: systemCenter.x,
+        y: systemCenter.y,
         innerRadius: primaryStar.radius,
         outerRadius: 520,
         scanRadius: 2300,
@@ -866,13 +901,18 @@ function rollCosmicPhenomena(
     const dist =
       stars.length === 0 ? rng.range(1600, 5600) : rng.range(3100, 6400);
     const outerRadius = rng.range(1050, 1480);
+    const clampedPos = clampPointToHex(
+      systemCenter.x + Math.cos(angle) * dist,
+      systemCenter.y + Math.sin(angle) * dist,
+      SECTOR_HEX_APOTHEM - outerRadius - 500,
+    );
     return [
       {
         id: `${key}-phen-ionstorm`,
         kind: 'ION_STORM',
         name: `${sectorName} Ion Storm`,
-        x: Math.cos(angle) * dist,
-        y: Math.sin(angle) * dist,
+        x: clampedPos.x,
+        y: clampedPos.y,
         innerRadius: rng.range(210, 320),
         outerRadius,
         scanRadius: outerRadius + 820,
@@ -896,8 +936,8 @@ function rollCosmicPhenomena(
       id: `${key}-phen-protodisk`,
       kind: 'PROTO_PLANETARY_DISK',
       name: `${sectorName} Accretion Disk`,
-      x: 0,
-      y: 0,
+      x: systemCenter.x,
+      y: systemCenter.y,
       innerRadius,
       outerRadius,
       scanRadius: outerRadius + 680,
@@ -1128,6 +1168,7 @@ export function generateSector(
   }
 
   const name = generateSystemName(rng, kind, gridX, gridY);
+  const systemCenter = computeSystemCenterOffset(seed, kind);
   const stars: StarData[] = [];
   const planets: PlanetData[] = [];
   const asteroidBelts: AsteroidBeltData[] = [];
@@ -1255,6 +1296,11 @@ export function generateSector(
               : 'WHITE_DWARF'
           : undefined;
     stars.push(buildExoticStar(rng, key, name, forcedExotic));
+  }
+
+  for (const star of stars) {
+    star.centerX = systemCenter.x;
+    star.centerY = systemCenter.y;
   }
 
   if (kind !== 'DEEP_SPACE') {
@@ -1599,6 +1645,17 @@ export function generateSector(
     }
   }
 
+  for (const planet of planets) {
+    planet.centerX = systemCenter.x;
+    planet.centerY = systemCenter.y;
+  }
+  for (const belt of asteroidBelts) {
+    for (const ast of belt.asteroids) {
+      ast.centerX = systemCenter.x;
+      ast.centerY = systemCenter.y;
+    }
+  }
+
   // Archetype-specific guaranteed landmark POIs
   if (
     archetype === 'BIO_SANCTUARY' &&
@@ -1607,12 +1664,17 @@ export function generateSector(
     const pocketRng = new SeededRng((seed ^ 0x42494f4b) >>> 0);
     const angle = pocketRng.range(0, Math.PI * 2);
     const dist = pocketRng.range(3200, 6800);
+    const clampedPos = clampPointToHex(
+      systemCenter.x + Math.cos(angle) * dist,
+      systemCenter.y + Math.sin(angle) * dist,
+      SECTOR_HEX_APOTHEM - 1200,
+    );
     pois.push({
       id: `${key}-poi-sanctuary-pocket`,
       name: `Sanctuary Pocket ${stemCode(pocketRng)}`,
       kind: 'DENSE_NEBULA_POCKET',
-      x: Math.cos(angle) * dist,
-      y: Math.sin(angle) * dist,
+      x: clampedPos.x,
+      y: clampedPos.y,
       radius: pocketRng.range(310, 460),
       seed: pocketRng.int(1, 0x7fffffff),
       pulseSpeed: pocketRng.range(0.65, 1.05),
@@ -1629,12 +1691,17 @@ export function generateSector(
     for (let rIdx = 0; rIdx < ruinsCount; rIdx++) {
       const angle = baseAngle + rIdx * Math.PI + ruinsRng.range(-0.45, 0.45);
       const dist = ruinsRng.range(2800, 7400);
+      const clampedPos = clampPointToHex(
+        systemCenter.x + Math.cos(angle) * dist,
+        systemCenter.y + Math.sin(angle) * dist,
+        SECTOR_HEX_APOTHEM - 1200,
+      );
       pois.push({
         id: `${key}-ruins-${rIdx}`,
         name: `${ruinsRng.pick(ANCIENT_RUINS_PREFIXES)} ${stemCode(ruinsRng)}`,
         kind: 'ANCIENT_RUINS',
-        x: Math.cos(angle) * dist,
-        y: Math.sin(angle) * dist,
+        x: clampedPos.x,
+        y: clampedPos.y,
         radius: ruinsRng.range(48, 66),
         seed: ruinsRng.int(1, 0x7fffffff),
         pulseSpeed: ruinsRng.range(0.9, 1.45),
@@ -1675,6 +1742,7 @@ export function generateSector(
     stars,
     nebula,
     effectiveConfig.phenomenaRarity,
+    systemCenter,
   );
 
   const comets = rollEccentricComets(
@@ -1761,6 +1829,7 @@ export function generateSector(
     pois,
     nebula,
     effectiveConfig.salvageFrequency,
+    systemCenter,
   );
   pois.push(...salvagePois);
 
@@ -1806,6 +1875,7 @@ export function generateSector(
     seed,
     hazardClass,
     hazardProfile,
+    systemCenter,
     stars,
     planets,
     asteroidBelts,

@@ -18,6 +18,7 @@ import {
   getPlanetPosition,
   getPoiPosition,
   getSectorOutpost,
+  getSectorSystemCenter,
   getStarPosition,
   resolveWaypointTarget,
   sampleGalacticBackdropAtWorldPos,
@@ -373,6 +374,7 @@ export function renderUniverse(
     camY,
     cssWidth,
     cssHeight,
+    getSectorSystemCenter(sector),
   );
 
   const effectiveOrbitalPaths = showOrbitalPaths && guideFade > 0.01;

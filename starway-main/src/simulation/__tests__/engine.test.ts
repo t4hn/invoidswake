@@ -8,7 +8,12 @@ import {
   undockShip,
   updateSimulation,
 } from '../engine';
-import { getOutpostPosition, getSectorOutpost, getStarPosition } from '../orbitalMath';
+import {
+  getOutpostPosition,
+  getSectorOutpost,
+  getSectorSystemCenter,
+  getStarPosition,
+} from '../orbitalMath';
 import {
   createOwnedShipFromHull,
   getActiveOwnedShip,
@@ -151,13 +156,14 @@ describe('Core Flight, Docking & Hex Warp Simulation Engine', () => {
     expect(viperSpec.cruiseMaxSpeed).toBeGreaterThan(starterSpec.cruiseMaxSpeed * 1.5);
 
     // Open space & healthy hull -> unrestricted (safely outside all asteroid belts & stars)
+    const sysCenter = getSectorSystemCenter(sector);
     const maxBeltOuter = sector.asteroidBelts.reduce(
       (max, b) => Math.max(max, b.outerRadius),
       4000,
     );
-    const openY = maxBeltOuter + 250;
+    const openY = sysCenter.y + maxBeltOuter + 250;
     const openCap = computeCruiseSafeModeCap({
-      x: 0,
+      x: sysCenter.x,
       y: openY,
       worldTime: state.worldTime,
       sector,
@@ -208,8 +214,8 @@ describe('Core Flight, Docking & Hex Warp Simulation Engine', () => {
     if (belt) {
       const midR = (belt.innerRadius + belt.outerRadius) * 0.5;
       const beltCap = computeCruiseSafeModeCap({
-        x: midR,
-        y: 0,
+        x: sysCenter.x + midR,
+        y: sysCenter.y,
         worldTime: state.worldTime,
         sector,
         spec: starterSpec,
@@ -224,7 +230,7 @@ describe('Core Flight, Docking & Hex Warp Simulation Engine', () => {
 
     // Critical integrity -> capped with LOW_INTEGRITY
     const damagedCap = computeCruiseSafeModeCap({
-      x: 0,
+      x: sysCenter.x,
       y: openY,
       worldTime: state.worldTime,
       sector,

@@ -33,16 +33,32 @@ export function sectorKey(gridX: number, gridY: number): string {
 }
 
 /**
+ * Returns the sector's internal system barycenter offset, safely defaulting to `{ x: 0, y: 0 }`
+ * for empty deep-space sectors or older saves without `systemCenter`.
+ */
+export function getSectorSystemCenter(
+  sector?: Pick<SectorData, 'systemCenter'> | null,
+): Vec2 {
+  const sc = sector?.systemCenter;
+  if (sc && Number.isFinite(sc.x) && Number.isFinite(sc.y)) {
+    return sc;
+  }
+  return { x: 0, y: 0 };
+}
+
+/**
  * Deterministic star world position at worldTime.
  */
 export function getStarPosition(star: StarData, worldTime: number): Vec2 {
+  const cx = star.centerX ?? 0;
+  const cy = star.centerY ?? 0;
   if (star.orbitRadius === 0) {
-    return { x: 0, y: 0 };
+    return { x: cx, y: cy };
   }
   const angle = star.initialAngle + worldTime * star.orbitSpeed;
   return {
-    x: Math.cos(angle) * star.orbitRadius,
-    y: Math.sin(angle) * star.orbitRadius,
+    x: cx + Math.cos(angle) * star.orbitRadius,
+    y: cy + Math.sin(angle) * star.orbitRadius,
   };
 }
 
@@ -50,10 +66,12 @@ export function getStarPosition(star: StarData, worldTime: number): Vec2 {
  * Deterministic planet world position at worldTime.
  */
 export function getPlanetPosition(planet: PlanetData, worldTime: number): Vec2 {
+  const cx = planet.centerX ?? 0;
+  const cy = planet.centerY ?? 0;
   const angle = planet.initialAngle + worldTime * planet.orbitSpeed;
   return {
-    x: Math.cos(angle) * planet.orbitRadius,
-    y: Math.sin(angle) * planet.orbitRadius,
+    x: cx + Math.cos(angle) * planet.orbitRadius,
+    y: cy + Math.sin(angle) * planet.orbitRadius,
   };
 }
 
@@ -79,10 +97,12 @@ export function getAsteroidTransform(
   asteroid: PhysicalAsteroidData,
   worldTime: number,
 ): { x: number; y: number; rotation: number } {
+  const cx = asteroid.centerX ?? 0;
+  const cy = asteroid.centerY ?? 0;
   const angle = asteroid.initialAngle + worldTime * asteroid.orbitSpeed;
   return {
-    x: Math.cos(angle) * asteroid.orbitRadius,
-    y: Math.sin(angle) * asteroid.orbitRadius,
+    x: cx + Math.cos(angle) * asteroid.orbitRadius,
+    y: cy + Math.sin(angle) * asteroid.orbitRadius,
     rotation: asteroid.initialRotation + worldTime * asteroid.rotationSpeed,
   };
 }
@@ -451,7 +471,7 @@ export function resolveWaypointTarget(
     const focus =
       sector.stars.length === 1
         ? getStarPosition(sector.stars[0], worldTime)
-        : { x: 0, y: 0 };
+        : getSectorSystemCenter(sector);
     return {
       pos: getCometPosition(comet, focus, worldTime),
       radius: comet.nucleusRadius * 3.5,

@@ -15,8 +15,11 @@ import {
   getOutpostPosition,
   getPlanetPosition,
   getSectorOutpost,
+  getSectorSystemCenter,
   getStarPosition,
+  MAX_SYSTEM_CENTER_OFFSET,
   sanitizeGalaxyConfig,
+  SECTOR_HEX_APOTHEM,
   selectHomeOutpostPlanetIndex,
   START_GRID_X,
   START_GRID_Y,
@@ -198,9 +201,12 @@ describe('worldGen', () => {
       expect(Number.isFinite(pos.y)).toBe(true);
     }
 
+    const sysCenter = getSectorSystemCenter(sector);
     for (const planet of sector.planets) {
       const pPos = getPlanetPosition(planet, t);
-      expect(Math.hypot(pPos.x, pPos.y)).toBeCloseTo(planet.orbitRadius, 3);
+      expect(
+        Math.hypot(pPos.x - sysCenter.x, pPos.y - sysCenter.y),
+      ).toBeCloseTo(planet.orbitRadius, 3);
 
       for (const moon of planet.moons) {
         const mPos = getMoonPosition(moon, pPos, t);
@@ -223,6 +229,48 @@ describe('worldGen', () => {
       expect(Number.isFinite(oPos.x)).toBe(true);
       expect(Number.isFinite(oPos.y)).toBe(true);
     }
+  });
+
+  it('offsets star-bearing system centers deterministically up to 4,200 u while keeping empty sectors and legacy saves at (0, 0)', () => {
+    const config = createDefaultGalaxyConfig('OFFSET-CHECK-99');
+    let starBearingCount = 0;
+    let nonZeroOffsetCount = 0;
+    let deepSpaceCount = 0;
+
+    for (let q = 10; q < 22; q++) {
+      for (let r = 10; r < 22; r++) {
+        const sec = generateSector('OFFSET-CHECK-99', q, r, config);
+        const center = getSectorSystemCenter(sec);
+        const offsetDist = Math.hypot(center.x, center.y);
+
+        if (sec.kind === 'DEEP_SPACE') {
+          deepSpaceCount++;
+          expect(center).toEqual({ x: 0, y: 0 });
+        } else {
+          starBearingCount++;
+          expect(offsetDist).toBeLessThanOrEqual(MAX_SYSTEM_CENTER_OFFSET + 1);
+          if (offsetDist > 50) nonZeroOffsetCount++;
+
+          // Outermost planetary orbit stays cleanly inside the hex apothem wall
+          for (const planet of sec.planets) {
+            expect(offsetDist + planet.orbitRadius).toBeLessThan(
+              SECTOR_HEX_APOTHEM - 1000,
+            );
+          }
+        }
+      }
+    }
+
+    expect(starBearingCount).toBeGreaterThan(20);
+    expect(deepSpaceCount).toBeGreaterThan(20);
+    expect(nonZeroOffsetCount).toBeGreaterThan(starBearingCount * 0.9);
+
+    // Legacy sector data without systemCenter smoothly defaults to { x: 0, y: 0 }
+    expect(getSectorSystemCenter({ systemCenter: undefined })).toEqual({
+      x: 0,
+      y: 0,
+    });
+    expect(getSectorSystemCenter(null)).toEqual({ x: 0, y: 0 });
   });
 
   describe('System Archetypes', () => {

@@ -161,3 +161,27 @@ export interface HydroponicsState {
   harvestRollCounter: number;
 }
 
+export type DefencePlatformLevel = 1 | 2 | 3;
+
+export interface DefencePlatform {
+  id: string;
+  name: string;
+  sectorQ: number;
+  sectorR: number;
+  /** Slot index [0..2] around the sector's orbital outpost. */
+  slotIndex: number;
+  level: DefencePlatformLevel;
+  hull: number;
+  maxHull: number;
+  shield: number;
+  maxShield: number;
+  orbitAngle: number;
+  /** Remaining seconds for initial LVL 1 construction (0 when operational). */
+  buildRemainingSeconds: number;
+  buildTotalSeconds: number;
+  /** Active timed upgrade target level (2 or 3) when upgrading an operational platform. */
+  upgradeTargetLevel?: 2 | 3;
+  upgradeRemainingSeconds?: number;
+  upgradeTotalSeconds?: number;
+}
+

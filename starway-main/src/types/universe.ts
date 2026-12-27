@@ -58,6 +58,7 @@ import type {
 import type {
   ClaimedTerritory,
   CrewRosterState,
+  DefencePlatform,
   HydroponicsState,
   ObservatoryState,
   StationBuildCompletedEvent,
@@ -152,6 +153,8 @@ export interface UniverseState {
   stationColors: StationColorPalette;
   /** Crew Quarters roster of recruited specialists and available frontier applicants. */
   crewRoster: CrewRosterState;
+  /** Separate orbital defence platforms stationed around claimed sector outposts. */
+  defencePlatforms?: DefencePlatform[];
   /** Active user-selected Navigation Waypoint in the current sector (cleared on sector warp). */
   activeWaypoint: NavigationWaypoint | null;
   /** Active multi-sector plotted Galactic Route across hexes (persists across warps until arrival). */

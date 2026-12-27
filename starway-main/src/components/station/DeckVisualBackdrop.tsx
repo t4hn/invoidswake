@@ -598,6 +598,38 @@ export const DeckVisualBackdrop: React.FC<DeckVisualBackdropProps> = ({
           />
         ) : deckId === 'OBSERVATORY' ? (
           <ObservatoryCutawaySvg recharging={signals.observatoryRecharging} />
+        ) : deckId === 'DEFENCE' ? (
+          <svg
+            viewBox="0 0 800 260"
+            preserveAspectRatio="xMaxYMid slice"
+            className="w-full h-full"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="defence-bg" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#12090d" />
+                <stop offset="55%" stopColor="#261119" />
+                <stop offset="100%" stopColor="#3b1623" />
+              </linearGradient>
+              <radialGradient id="defence-glow" cx="72%" cy="48%" r="48%">
+                <stop offset="0%" stopColor="#fb7185" stopOpacity="0.32" />
+                <stop offset="100%" stopColor="#fb7185" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+            <rect width="800" height="260" fill="url(#defence-bg)" />
+            <rect width="800" height="260" fill="url(#defence-glow)" />
+            <g stroke="#fb7185" strokeOpacity="0.22" fill="none" strokeWidth="1.5">
+              <circle cx="580" cy="130" r="52" />
+              <circle cx="580" cy="130" r="96" strokeDasharray="6 8" />
+              <line x1="460" y1="130" x2="700" y2="130" />
+              <line x1="580" y1="15" x2="580" y2="245" />
+            </g>
+            <g fill="#fb7185" fillOpacity="0.55">
+              <polygon points="580,104 602,130 580,156 558,130" />
+              <circle cx="676" cy="130" r="6" />
+              <circle cx="532" cy="48" r="5" />
+            </g>
+          </svg>
         ) : deckId === 'HYDROPONICS' ? (
           <svg
             viewBox="0 0 800 260"

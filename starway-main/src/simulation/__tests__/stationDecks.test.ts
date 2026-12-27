@@ -119,6 +119,7 @@ describe('Station Deck Construction, Upgrades, Power Grid & Observatory', () => 
         HYDROPONICS: 0,
         POWER_CORE: 1,
         CREW_QUARTERS: 0,
+        DEFENCE: 0,
         SHIPYARD: 3,
       },
     };

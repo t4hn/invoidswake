@@ -36,6 +36,7 @@ import {
 } from '../../simulation/stationLayout';
 import { BridgeDeckView, BridgeFeedback } from './BridgeDeckView';
 import { CrewQuartersDeckView } from './CrewQuartersDeckView';
+import { DefenceDeckView } from './DefenceDeckView';
 import {
   HydroponicsDeckView,
   HydroponicsFeedback,
@@ -112,6 +113,8 @@ export interface StationModalProps {
   onSetShipLivery?: (shipId: string, liveryId: ShipLiveryId) => void;
   onConstructShip: (hullType: ShipHullType) => void;
   onCommissionSystemVessel?: (role: SystemVesselRole) => void;
+  onBuildDefencePlatform?: (slotIndex: number) => void;
+  onUpgradeDefencePlatform?: (platformId: string) => void;
   onCancelShipyardJob: (jobId: string) => void;
   onRepairShip: (shipId: string) => void;
   onInstallUpgrade: (shipId: string, slotId: ShipUpgradeSlotId) => void;
@@ -168,6 +171,10 @@ const DECK_META: Record<
     label: 'Crew Quarters',
     shortLabel: 'Crew',
   },
+  DEFENCE: {
+    label: 'Defence Deck',
+    shortLabel: 'Defence',
+  },
   STORAGE: {
     label: 'Storage Bays',
     shortLabel: 'Storage',
@@ -215,6 +222,8 @@ export const StationModal: React.FC<StationModalProps> = ({
   onSetShipLivery,
   onConstructShip,
   onCommissionSystemVessel,
+  onBuildDefencePlatform,
+  onUpgradeDefencePlatform,
   onCancelShipyardJob,
   onRepairShip,
   onInstallUpgrade,
@@ -621,6 +630,19 @@ export const StationModal: React.FC<StationModalProps> = ({
               onAssignCrew={(id, deck) => onAssignCrew?.(id, deck)}
               onDismissCrew={(id) => onDismissCrew?.(id)}
               onRefreshApplicants={() => onRefreshCrewApplicants?.()}
+            />
+          )}
+
+          {effectiveActiveDeck === 'DEFENCE' && (
+            <DefenceDeckView
+              state={state}
+              onBuildDefencePlatform={(slotIndex) =>
+                onBuildDefencePlatform?.(slotIndex)
+              }
+              onUpgradeDefencePlatform={(platformId) =>
+                onUpgradeDefencePlatform?.(platformId)
+              }
+              onCommissionPatrol={() => onCommissionSystemVessel?.('PATROL')}
             />
           )}
 

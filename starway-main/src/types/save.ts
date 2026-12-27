@@ -21,6 +21,7 @@ import type { HomeBaseConfig, OwnedShip, ShipyardJob } from './ship';
 import type {
   ClaimedTerritory,
   CrewRosterState,
+  DefencePlatform,
   HydroponicsState,
   ObservatoryState,
   StationBuildJob,
@@ -84,6 +85,7 @@ export interface HeliosSaveData {
   freeTraders?: FreeTraderVessel[];
   npcFactions?: NpcFaction[];
   playerSystemVessels?: LocalSystemVessel[];
+  defencePlatforms?: DefencePlatform[];
   homeBase: HomeBaseConfig | null;
   claimedTerritories?: Record<string, ClaimedTerritory>;
   customSectorNames?: Record<string, string>;

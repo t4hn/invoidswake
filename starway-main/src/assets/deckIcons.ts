@@ -17,5 +17,6 @@ export const STATION_DECK_ICONS: Readonly<Record<StationDeckLevelId, string | nu
   HYDROPONICS: null,
   POWER_CORE: powerCoreIconSrc,
   CREW_QUARTERS: crewQuartersIconSrc,
+  DEFENCE: null,
   STORAGE: storageIconSrc,
 };

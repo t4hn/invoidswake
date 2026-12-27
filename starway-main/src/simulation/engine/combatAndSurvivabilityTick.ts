@@ -30,6 +30,10 @@ import {
   stepHostilesSimulation,
 } from '../hostiles';
 import {
+  getResolvedOutpostPosition,
+  resolveActiveSectorOutpost,
+} from '../territory';
+import {
   createIdleWeaponRuntimeState,
   stepShipWeapons,
 } from '../weapons';
@@ -192,6 +196,15 @@ export function stepCombatAndSurvivability(
     (state.weaponOverheatCounter ?? 0) +
     (weaponStep.overheatedTriggered ? 1 : 0);
 
+  const resolvedOutpostForDefence = resolveActiveSectorOutpost(
+    currentBeamSector,
+    state.homeBase,
+    state.claimedTerritories,
+  );
+  const outpostPosForDefence = resolvedOutpostForDefence
+    ? getResolvedOutpostPosition(resolvedOutpostForDefence, worldTime)
+    : null;
+
   // --- Frontier Hostiles AI, Combat Resolution, & Outpost Patrol Interception ---
   const hostileStep = stepHostilesSimulation({
     globalSeed: state.globalSeed,
@@ -212,6 +225,8 @@ export function stepCombatAndSurvivability(
     isDestroyed: false,
     npcFactions: state.npcFactions,
     playerSystemVessels: state.playerSystemVessels,
+    defencePlatforms: state.defencePlatforms,
+    outpostPos: outpostPosForDefence,
     worldTime,
     dt,
     nextEventId: eventCounter,

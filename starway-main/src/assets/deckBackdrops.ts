@@ -23,4 +23,5 @@ export const DECK_BACKDROP_IMAGES: Readonly<
   HYDROPONICS: null,
   POWER_CORE: powerCoreDeckSrc,
   CREW_QUARTERS: crewQuartersDeckSrc,
+  DEFENCE: null,
 };

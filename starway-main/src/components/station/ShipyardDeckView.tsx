@@ -1099,7 +1099,7 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
           )}
 
           <div className="space-y-2">
-            {SYSTEM_VESSEL_ORDER.map((role) => {
+            {SYSTEM_VESSEL_ORDER.filter((role) => role !== 'PATROL').map((role) => {
               const bp = SYSTEM_VESSEL_CATALOG[role];
               const check = canCommissionSystemVessel(
                 state,

@@ -913,6 +913,8 @@ export default function App() {
     handleBuyFromFreeTrader,
     handleSellToFreeTrader,
     handleCommissionSystemVessel,
+    handleBuildDefencePlatform,
+    handleUpgradeDefencePlatform,
     handleHailNpcOutpost,
     handleCloseNpcOutpost,
     handleNpcOutpostRepair,
@@ -1241,6 +1243,8 @@ export default function App() {
                 onSetShipLivery={handleSetShipLivery}
                 onConstructShip={handleConstructShip}
                 onCommissionSystemVessel={handleCommissionSystemVessel}
+                onBuildDefencePlatform={handleBuildDefencePlatform}
+                onUpgradeDefencePlatform={handleUpgradeDefencePlatform}
                 onCancelShipyardJob={handleCancelShipyardJob}
                 onRepairShip={handleRepairShip}
                 onInstallUpgrade={handleInstallUpgrade}

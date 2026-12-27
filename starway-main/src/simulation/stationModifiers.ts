@@ -68,6 +68,10 @@ export interface StationModifiers {
   crewQuartersUnlocked: boolean;
   crewBerthCapacity: number;
   crewDreamMatchMultiplier: number;
+  // Defence Deck
+  defenceUnlocked: boolean;
+  defencePlatformSlots: number;
+  defencePatrolCap: number;
 }
 
 export function createInitialStationDecks(): StationDeckState {
@@ -81,6 +85,7 @@ export function createInitialStationDecks(): StationDeckState {
     POWER_CORE: 0,
     CREW_QUARTERS: 0,
     SHIPYARD: 0,
+    DEFENCE: 0,
   };
 }
 
@@ -165,6 +170,7 @@ export function getStationModifiers(
   const hydroLvl = decks.HYDROPONICS ?? 0;
   const powerLvl = decks.POWER_CORE ?? 0;
   const crewLvl = decks.CREW_QUARTERS ?? 0;
+  const defenceLvl = decks.DEFENCE ?? 0;
 
   const crewBonuses = computeCrewBonuses(
     state.crewRoster?.recruits ?? [],
@@ -284,5 +290,8 @@ export function getStationModifiers(
     crewQuartersUnlocked: crewLvl >= 1,
     crewBerthCapacity: getCrewBerthCapacityForLevel(crewLvl),
     crewDreamMatchMultiplier: getCrewDreamMatchMultiplierForLevel(crewLvl),
+    defenceUnlocked: defenceLvl >= 1,
+    defencePlatformSlots: Math.max(0, Math.min(3, defenceLvl)),
+    defencePatrolCap: Math.max(0, Math.min(3, defenceLvl)),
   };
 }

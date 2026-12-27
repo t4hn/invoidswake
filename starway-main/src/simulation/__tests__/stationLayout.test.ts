@@ -41,6 +41,7 @@ describe('Outpost Station Deck Layout & Reordering', () => {
       'HYDROPONICS',
       'POWER_CORE',
       'CREW_QUARTERS',
+      'DEFENCE',
     ]);
   });
 
@@ -66,6 +67,7 @@ describe('Outpost Station Deck Layout & Reordering', () => {
       'HYDROPONICS',
       'POWER_CORE',
       'CREW_QUARTERS',
+      'DEFENCE',
     ]);
     expect(isDefaultStationDeckOrder(movedTop)).toBe(false);
 
@@ -84,6 +86,7 @@ describe('Outpost Station Deck Layout & Reordering', () => {
       'HYDROPONICS',
       'POWER_CORE',
       'CREW_QUARTERS',
+      'DEFENCE',
     ]);
   });
 
@@ -104,6 +107,7 @@ describe('Outpost Station Deck Layout & Reordering', () => {
       'HYDROPONICS',
       'POWER_CORE',
       'CREW_QUARTERS',
+      'DEFENCE',
     ]);
 
     const json = exportSaveJson(state, {

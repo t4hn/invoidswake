@@ -5,12 +5,17 @@ import {
   Vec2,
 } from '../types/universe';
 import {
+  DEFENCE_PLATFORM_TIERS,
   DOCKING_MAX_REL_SPEED,
   getCurrentSector,
+  getDefencePlatformPosition,
+  getDefencePlatformsInSector,
   getResolvedOutpostPosition,
   getResolvedOutpostRelativeVelocity,
   getStationDeckLevel,
   getStationModifiers,
+  isDefencePlatformOperational,
+  isDefencePlatformUpgrading,
   ResolvedSectorOutpost,
   resolveActiveSectorOutpost,
   resolveStationDeckColor,
@@ -907,6 +912,90 @@ export function drawOrbitalOutpost(
           : 'RELEASE THRUST FOR STATION-KEEPING';
       ctx.fillText(hint, pos.x, labelWorldY + 13 / zoom);
     }
+    ctx.restore();
+  }
+
+  drawDefencePlatformsAroundOutpost(ctx, pos, state, zoom);
+}
+
+function drawDefencePlatformsAroundOutpost(
+  ctx: CanvasRenderingContext2D,
+  outpostPos: Vec2,
+  state: UniverseState,
+  zoom: number,
+): void {
+  const platforms = getDefencePlatformsInSector(
+    state.defencePlatforms,
+    state.currentGridX,
+    state.currentGridY,
+  );
+  if (platforms.length === 0) return;
+
+  for (const plat of platforms) {
+    const spec = DEFENCE_PLATFORM_TIERS[plat.level];
+    const pPos = getDefencePlatformPosition(plat, outpostPos, state.worldTime);
+    const isBuilding = !isDefencePlatformOperational(plat);
+    const isUpgrading = isDefencePlatformUpgrading(plat);
+    const baseSize = 11 + plat.level * 4;
+    const pulse = 0.55 + 0.45 * Math.sin(state.worldTime * 4.5 + plat.slotIndex);
+
+    ctx.save();
+    ctx.translate(pPos.x, pPos.y);
+
+    // Subtle range/orbit glow ring when under construction or upgrade
+    if (isBuilding || isUpgrading) {
+      ctx.beginPath();
+      ctx.arc(0, 0, baseSize + 9, 0, Math.PI * 2);
+      ctx.strokeStyle = isUpgrading
+        ? `rgba(245, 158, 11, ${(0.35 + 0.35 * pulse).toFixed(2)})`
+        : rgbaFromHex(spec.accentColor, 0.35 + 0.35 * pulse);
+      ctx.lineWidth = Math.max(1.2, 1.8 / zoom);
+      ctx.setLineDash([4 / zoom, 4 / zoom]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Platform hull silhouette (rotates slowly with level-distinct geometry)
+    ctx.rotate(state.worldTime * (isBuilding ? 0.15 : 0.45) + plat.slotIndex);
+    ctx.fillStyle = rgbaFromHex(spec.accentColor, isBuilding ? 0.16 : 0.28);
+    ctx.strokeStyle = rgbaFromHex(spec.accentColor, isBuilding ? 0.55 : 0.92);
+    ctx.lineWidth = Math.max(1, 1.6 / zoom);
+
+    const sides = plat.level === 1 ? 4 : plat.level === 2 ? 6 : 8;
+    ctx.beginPath();
+    for (let i = 0; i < sides; i++) {
+      const a = (i * Math.PI * 2) / sides;
+      const rad = i % 2 === 0 ? baseSize : baseSize * 0.72;
+      const px = Math.cos(a) * rad;
+      const py = Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Central turret core
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.2 + plat.level * 1.1, 0, Math.PI * 2);
+    ctx.fillStyle = isBuilding ? 'rgba(148, 163, 184, 0.7)' : '#F8FAFC';
+    ctx.fill();
+
+    // Label below platform
+    ctx.rotate(-(state.worldTime * (isBuilding ? 0.15 : 0.45) + plat.slotIndex));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.font = `600 ${Math.max(8, 9 / zoom)}px "IBM Plex Mono", monospace`;
+    ctx.fillStyle = rgbaFromHex(spec.accentColor, 0.88);
+    ctx.fillText(
+      isBuilding
+        ? `${plat.name} · BUILD`
+        : isUpgrading
+          ? `${plat.name} · UPGR`
+          : `${plat.name} · L${plat.level}`,
+      0,
+      baseSize + 6 / zoom,
+    );
     ctx.restore();
   }
 }

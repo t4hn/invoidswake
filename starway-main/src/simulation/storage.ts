@@ -17,6 +17,7 @@ import {
   SectorData,
   UniverseState,
 } from '../types/universe';
+import { sanitizeDefencePlatforms } from './defence';
 import { createSectorEcology } from './ecology';
 import {
   applySectorDiscovery,
@@ -1637,6 +1638,7 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     freeTraders: sanitizeFreeTraders(save.freeTraders, globalSeed, save.galaxyConfig),
     npcFactions: sanitizeNpcFactions(save.npcFactions, globalSeed, save.galaxyConfig),
     playerSystemVessels: sanitizePlayerSystemVessels(save.playerSystemVessels),
+    defencePlatforms: sanitizeDefencePlatforms(save.defencePlatforms),
     ambientNpcVessels: [],
     phenomenaState: restoredPhenomenaState,
     lastWarpInterlockEvent: null,

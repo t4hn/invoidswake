@@ -520,6 +520,56 @@ export const STATION_DECK_CATALOG: Readonly<
       },
     ],
   },
+  DEFENCE: {
+    id: 'DEFENCE',
+    name: 'Defence Deck',
+    shortName: 'Defence',
+    subtitle: 'Orbital Defence Platforms & Patrol Wing',
+    description:
+      'Construct and upgrade separate orbital defence platforms around each claimed outpost and coordinate autonomous system patrol corvettes.',
+    category: 'OPERATIONS',
+    startsUnlocked: false,
+    prerequisiteDecks: ['REFINERY'],
+    tiers: [
+      {
+        level: 1,
+        label: 'Mk I',
+        credits: 1400,
+        materials: [
+          { itemId: 'structural_plating', quantity: 10 },
+          { itemId: 'conduit_coil', quantity: 6 },
+          { itemId: 'reinforced_alloy', quantity: 4 },
+        ],
+        buildDurationSeconds: 240,
+        effectSummary: '1 Defence Platform slot & 1 Patrol ship per claimed sector',
+      },
+      {
+        level: 2,
+        label: 'Mk II',
+        credits: 2900,
+        materials: [
+          { itemId: 'reinforced_alloy', quantity: 10 },
+          { itemId: 'conduit_coil', quantity: 8 },
+          { itemId: 'flux_cell', quantity: 4 },
+        ],
+        buildDurationSeconds: 360,
+        effectSummary: '2 Defence Platform slots & 2 Patrol ships per claimed sector',
+      },
+      {
+        level: 3,
+        label: 'Mk III',
+        credits: 5400,
+        materials: [
+          { itemId: 'reinforced_alloy', quantity: 16 },
+          { itemId: 'flux_cell', quantity: 8 },
+          { itemId: 'quantum_matrix', quantity: 3 },
+          { itemId: 'fused_power_core', quantity: 2 },
+        ],
+        buildDurationSeconds: 480,
+        effectSummary: '3 Defence Platform slots & 3 Patrol ships per claimed sector',
+      },
+    ],
+  },
 };
 
 export function createInitialObservatoryState(): ObservatoryState {
@@ -1246,6 +1296,7 @@ export const DEFAULT_STATION_DECK_COLORS: Readonly<
   HYDROPONICS: '#10B981',
   POWER_CORE: '#FACC15',
   CREW_QUARTERS: '#C084FC',
+  DEFENCE: '#FB7185',
   STORAGE: '#2DD4BF',
 };
 

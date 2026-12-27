@@ -117,6 +117,7 @@ export type StationDeckLevelId =
   | 'HYDROPONICS'
   | 'POWER_CORE'
   | 'CREW_QUARTERS'
+  | 'DEFENCE'
   | 'STORAGE';
 
 export interface SavedOptions {

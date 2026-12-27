@@ -1,4 +1,5 @@
 import type {
+  DefencePlatform,
   FreeTraderVessel,
   HydroponicsState,
   LocalSystemVessel,
@@ -13,6 +14,7 @@ import type {
   UniverseState,
   WarehouseInventory,
 } from '../../types/universe';
+import { tickDefencePlatforms } from '../defence';
 import { tickFreeTraders } from '../freeTraders';
 import { getHydroponicsOdds, tickHydroponicsState } from '../hydroponics';
 import { getNpcFactionClaimAt, getNpcOutpostPosition } from '../npcFactions';
@@ -69,6 +71,7 @@ export interface StationAndFleetResult {
   stationBuildCompletedCounter: number;
   lastStationBuildCompletedEvent: StationBuildCompletedEvent | null;
   hydroponicsState: HydroponicsState;
+  defencePlatforms: DefencePlatform[];
 }
 
 export function stepStationAndFleet(
@@ -254,6 +257,9 @@ export function stepStationAndFleet(
     hydroOdds.effectiveSpeedMultiplier,
   );
 
+  // Advance timed orbital defence platform construction & upgrades across all claimed sectors
+  const defencePlatforms = tickDefencePlatforms(state.defencePlatforms, dt);
+
   return {
     freeTraders,
     playerSystemVessels: playerFleetTick.vessels,
@@ -273,5 +279,6 @@ export function stepStationAndFleet(
     stationBuildCompletedCounter,
     lastStationBuildCompletedEvent,
     hydroponicsState: hydroTick.nextState,
+    defencePlatforms,
   };
 }

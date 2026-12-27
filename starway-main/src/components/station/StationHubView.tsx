@@ -22,6 +22,7 @@ import {
   Wrench,
   X,
   Zap,
+  Shield,
 } from 'lucide-react';
 import { StationDeckLevelId, UniverseState } from '../../types/universe';
 import { formatCredits } from '../../simulation/contracts';
@@ -563,6 +564,27 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
               },
             ]
           : []),
+      ],
+    },
+    DEFENCE: {
+      id: 'DEFENCE',
+      title: STATION_DECK_CATALOG.DEFENCE.name,
+      subtitle: STATION_DECK_CATALOG.DEFENCE.subtitle,
+      description: STATION_DECK_CATALOG.DEFENCE.description,
+      accentBorder: 'border-rose-500/35 hover:border-rose-400/70',
+      accentBg: 'bg-ui-card/85 hover:bg-ui-band/90',
+      accentText: 'text-rose-300',
+      iconBg: 'border-rose-500/40 bg-rose-950/50 text-rose-300',
+      icon: Shield,
+      badges: [
+        {
+          label: `Slots ${stationMods.defencePlatformSlots}/3`,
+          tone: stationMods.defencePlatformSlots > 0 ? 'sky' : 'neutral',
+        },
+        {
+          label: `Patrols ${stationMods.defencePatrolCap}/3`,
+          tone: stationMods.defencePatrolCap > 0 ? 'emerald' : 'neutral',
+        },
       ],
     },
     STORAGE: {

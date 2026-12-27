@@ -116,6 +116,13 @@ export function getMaxPlayerSystemVesselsPerSector(
   return Math.max(2, Math.min(4, 1 + shipyardLvl));
 }
 
+export function getMaxPlayerPatrolVesselsPerSector(
+  state: Pick<UniverseState, 'stationDecks'>,
+): number {
+  const defenceLvl = getStationDeckLevel(state, 'DEFENCE');
+  return Math.max(0, Math.min(3, defenceLvl));
+}
+
 export function getPlayerSystemVesselsInSector(
   vessels: readonly LocalSystemVessel[] | undefined,
   q: number,
@@ -132,16 +139,32 @@ export function canCommissionSystemVessel(
   sectorR: number,
 ): {
   allowed: boolean;
-  reason?: 'CAP_REACHED' | 'INSUFFICIENT_CREDITS' | 'INSUFFICIENT_MATERIALS';
+  reason?:
+    | 'CAP_REACHED'
+    | 'DEFENCE_DECK_REQUIRED'
+    | 'INSUFFICIENT_CREDITS'
+    | 'INSUFFICIENT_MATERIALS';
 } {
-  const cap = getMaxPlayerSystemVesselsPerSector(state);
   const existing = getPlayerSystemVesselsInSector(
     state.playerSystemVessels,
     sectorQ,
     sectorR,
   );
-  if (existing.length >= cap) {
-    return { allowed: false, reason: 'CAP_REACHED' };
+  if (role === 'PATROL') {
+    const patrolCap = getMaxPlayerPatrolVesselsPerSector(state);
+    if (patrolCap <= 0) {
+      return { allowed: false, reason: 'DEFENCE_DECK_REQUIRED' };
+    }
+    const existingPatrols = existing.filter((v) => v.role === 'PATROL');
+    if (existingPatrols.length >= patrolCap) {
+      return { allowed: false, reason: 'CAP_REACHED' };
+    }
+  } else {
+    const cap = getMaxPlayerSystemVesselsPerSector(state);
+    const existingUtility = existing.filter((v) => v.role !== 'PATROL');
+    if (existingUtility.length >= cap) {
+      return { allowed: false, reason: 'CAP_REACHED' };
+    }
   }
   const bp = SYSTEM_VESSEL_CATALOG[role];
   if (state.credits < bp.creditsCost) {

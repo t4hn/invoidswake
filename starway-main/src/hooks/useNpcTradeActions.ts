@@ -16,6 +16,10 @@ import {
   repairShipAtNpcOutpost,
   sellToNpcOutpost,
 } from '../simulation/npcFactions';
+import {
+  buildDefencePlatform,
+  upgradeDefencePlatform,
+} from '../simulation/defence';
 import { commissionPlayerSystemVessel } from '../simulation/systemFleet';
 import type { SystemVesselRole, UniverseState } from '../types/universe';
 import { buildCockpitSnapshot, type CockpitSnapshot } from './cockpitSnapshot';
@@ -142,6 +146,39 @@ export function useNpcTradeActions({
     [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave],
   );
 
+  const handleBuildDefencePlatform = useCallback(
+    (slotIndex: number) => {
+      const live = universeRef.current;
+      const { nextState, platform } = buildDefencePlatform(
+        live,
+        live.currentGridX,
+        live.currentGridY,
+        slotIndex,
+      );
+      if (!platform) return;
+      universeRef.current = nextState;
+      setOverlaySnapshot(nextState);
+      setCockpit(buildCockpitSnapshot(nextState));
+      spaceAudio.playUiTick();
+      scheduleAutoSave(nextState);
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave],
+  );
+
+  const handleUpgradeDefencePlatform = useCallback(
+    (platformId: string) => {
+      const live = universeRef.current;
+      const { nextState, platform } = upgradeDefencePlatform(live, platformId);
+      if (!platform) return;
+      universeRef.current = nextState;
+      setOverlaySnapshot(nextState);
+      setCockpit(buildCockpitSnapshot(nextState));
+      spaceAudio.playUiTick();
+      scheduleAutoSave(nextState);
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave],
+  );
+
   const handleHailNpcOutpost = useCallback(
     (factionId: string) => {
       spaceAudio.playUiTick();
@@ -249,6 +286,8 @@ export function useNpcTradeActions({
     handleBuyFromFreeTrader,
     handleSellToFreeTrader,
     handleCommissionSystemVessel,
+    handleBuildDefencePlatform,
+    handleUpgradeDefencePlatform,
     handleHailNpcOutpost,
     handleCloseNpcOutpost,
     handleNpcOutpostRepair,

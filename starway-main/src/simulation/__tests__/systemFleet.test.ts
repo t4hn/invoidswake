@@ -49,15 +49,25 @@ describe('Autonomous Local System Fleet (Player & NPC Enclaves)', () => {
     expect(r2.vessel).not.toBeNull();
     expect(r2.nextState.playerSystemVessels).toHaveLength(2);
 
-    // 3rd ship blocked at Mk I Shipyard cap (2)
+    // 3rd utility ship blocked at Mk I Shipyard cap (2)
     const check3 = canCommissionSystemVessel(
       r2.nextState,
-      'PATROL',
+      'MINER',
       state.currentGridX,
       state.currentGridY,
     );
     expect(check3.allowed).toBe(false);
     expect(check3.reason).toBe('CAP_REACHED');
+
+    // PATROL now requires Defence Deck Mk I
+    const checkPatrol = canCommissionSystemVessel(
+      r2.nextState,
+      'PATROL',
+      state.currentGridX,
+      state.currentGridY,
+    );
+    expect(checkPatrol.allowed).toBe(false);
+    expect(checkPatrol.reason).toBe('DEFENCE_DECK_REQUIRED');
   });
 
   it('runs full MINER and SURVEYOR autonomous cycles yielding warehouse ore and Credits', () => {

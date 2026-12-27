@@ -1,5 +1,6 @@
 import {
   ClaimedTerritory,
+  DefencePlatform,
   ExhaustParticle,
   FaunaColorVariantSpec,
   HomeBaseConfig,
@@ -14,9 +15,15 @@ import {
   RefinedMaterialId,
   SalvagePoiResolution,
   SectorData,
+  Vec2,
   WeaponImpactEffect,
   WeaponProjectile,
 } from '../types/universe';
+import {
+  DEFENCE_PLATFORM_TIERS,
+  getDefencePlatformPosition,
+  isDefencePlatformOperational,
+} from './defence';
 import { applyShipDamage } from './health';
 import { hexDistance } from './hexMath';
 import { addItemToShipHold, getInventoryItemDef } from './inventory';
@@ -902,6 +909,8 @@ export interface StepHostilesParams {
   isDestroyed: boolean;
   npcFactions?: readonly NpcFaction[];
   playerSystemVessels?: readonly LocalSystemVessel[];
+  defencePlatforms?: readonly DefencePlatform[];
+  outpostPos?: Vec2 | null;
   worldTime: number;
   dt: number;
   nextEventId: number;
@@ -956,6 +965,8 @@ export function stepHostilesSimulation(
     isDestroyed,
     npcFactions,
     playerSystemVessels,
+    defencePlatforms,
+    outpostPos,
     worldTime,
     dt,
   } = params;
@@ -1401,6 +1412,69 @@ export function stepHostilesSimulation(
           coreColor: '#ECFDF5',
           boltLength: 20,
           boltWidth: 2.5,
+        });
+      }
+    }
+  }
+
+  // 2c. Orbital Defence Platform interception fire (separate from station hull)
+  if (defencePlatforms && defencePlatforms.length > 0 && outpostPos && updatedHostiles.length > 0) {
+    for (let pi = 0; pi < defencePlatforms.length; pi++) {
+      const plat = defencePlatforms[pi];
+      if (
+        plat.sectorQ !== sector.gridX ||
+        plat.sectorR !== sector.gridY ||
+        !isDefencePlatformOperational(plat)
+      ) {
+        continue;
+      }
+      const spec = DEFENCE_PLATFORM_TIERS[plat.level];
+      const phase = (plat.slotIndex * 0.31 + pi * 0.17) % 1;
+      const prevTick = Math.floor((worldTime - dt) * spec.weaponFireRate + phase);
+      const currTick = Math.floor(worldTime * spec.weaponFireRate + phase);
+      if (currTick <= prevTick) continue;
+
+      const pPos = getDefencePlatformPosition(plat, outpostPos, worldTime);
+      let nearest: HostileShip | null = null;
+      let nearestDistSq = spec.engageRange * spec.engageRange;
+      for (let hi = 0; hi < updatedHostiles.length; hi++) {
+        const h = updatedHostiles[hi];
+        if (h.hull <= 0) continue;
+        const dx = h.x - pPos.x;
+        const dy = h.y - pPos.y;
+        const dSq = dx * dx + dy * dy;
+        if (dSq < nearestDistSq) {
+          nearestDistSq = dSq;
+          nearest = h;
+        }
+      }
+      if (!nearest) continue;
+
+      const aim = Math.atan2(nearest.y - pPos.y, nearest.x - pPos.x);
+      const barrels = spec.salvoBarrels;
+      for (let b = 0; b < barrels; b++) {
+        const spread = barrels === 1 ? 0 : (b - (barrels - 1) * 0.5) * 0.055;
+        const shotAngle = aim + spread;
+        const lateralOffset = barrels === 1 ? 0 : (b - (barrels - 1) * 0.5) * 8;
+        eventId += 1;
+        workingProjectiles.push({
+          id: eventId,
+          owner: 'ALLY',
+          weaponKind: 'PULSE_LASER',
+          x: pPos.x + Math.cos(aim) * 18 - Math.sin(aim) * lateralOffset,
+          y: pPos.y + Math.sin(aim) * 18 + Math.cos(aim) * lateralOffset,
+          vx: Math.cos(shotAngle) * spec.weaponSpeed,
+          vy: Math.sin(shotAngle) * spec.weaponSpeed,
+          angle: shotAngle,
+          damage: spec.weaponDamage,
+          shieldMultiplier: 1.05,
+          hullMultiplier: 1.1,
+          age: 0,
+          maxAge: (spec.engageRange + 140) / spec.weaponSpeed,
+          accentColor: spec.accentColor,
+          coreColor: '#F8FAFC',
+          boltLength: 22 + plat.level * 4,
+          boltWidth: 2.4 + plat.level * 0.4,
         });
       }
     }

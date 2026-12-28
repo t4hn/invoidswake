@@ -7,6 +7,8 @@ import {
 import { resolvePlayerPrimaryColor } from "../../simulation/identity";
 import { axialToHexPlane, SECTOR_HEX_RADIUS, SQRT3 } from "../../simulation/hexMath";
 import { hashStringToSeed, SeededRng } from "../../simulation/prng";
+import { getHomeStationSprite } from "../../assets/stationSprite";
+import { drawShipHullMiniSilhouette } from "../../canvas/ship";
 import {
   getArchetypeAccentColor,
   getBioSpeciesAccentColor,
@@ -16,6 +18,7 @@ import {
   START_GRID_X,
   START_GRID_Y,
 } from "../../simulation/worldGen";
+import { getActiveShipSpec } from "../../simulation/ships";
 import type { SectorData, SpectralClass, Vec2 } from "../../types/universe";
 
 export const BASE_HEX_RADIUS = 22;
@@ -77,6 +80,38 @@ function drawSoftStarGlow(
   ctx.beginPath();
   ctx.arc(x, y, outerR, 0, Math.PI * 2);
   ctx.fill();
+}
+
+function drawDiffractionSpikes(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  hexColor: string,
+  alpha: number,
+): void {
+  const rgb = hexToRgbTriplet(hexColor);
+  ctx.save();
+  ctx.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
+  ctx.lineWidth = 0.85;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - radius, y);
+  ctx.lineTo(x + radius, y);
+  ctx.moveTo(x, y - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.stroke();
+
+  const diag = radius * 0.54;
+  ctx.strokeStyle = `rgba(${rgb}, ${(alpha * 0.55).toFixed(3)})`;
+  ctx.lineWidth = 0.65;
+  ctx.beginPath();
+  ctx.moveTo(x - diag, y - diag);
+  ctx.lineTo(x + diag, y + diag);
+  ctx.moveTo(x + diag, y - diag);
+  ctx.lineTo(x - diag, y + diag);
+  ctx.stroke();
+  ctx.restore();
 }
 
 /**
@@ -693,6 +728,20 @@ export function renderSectorChartCanvas({
             primary.color,
             specStyle.glowAlpha,
           );
+          if (
+            primary.spectralClass === 'O' ||
+            primary.spectralClass === 'B' ||
+            primary.spectralClass === 'A'
+          ) {
+            drawDiffractionSpikes(
+              ctx,
+              markerX,
+              markerY,
+              sr * (primary.spectralClass === 'O' ? 2.5 : primary.spectralClass === 'B' ? 2.15 : 1.75),
+              primary.coreColor || primary.color,
+              primary.spectralClass === 'O' ? 0.58 : 0.42,
+            );
+          }
           ctx.fillStyle = primary.color;
           ctx.beginPath();
           ctx.arc(markerX, markerY, sr, 0, Math.PI * 2);
@@ -743,7 +792,8 @@ export function renderSectorChartCanvas({
         } else if (sector.kind === 'EXOTIC_SYSTEM' && primary) {
           const sr = Math.max(2.6, cellRef * 0.125);
           if (primary.objectKind === 'BLACK_HOLE') {
-            drawSoftStarGlow(ctx, markerX, markerY, sr * 2.8, '#F59E0B', 0.36);
+            drawSoftStarGlow(ctx, markerX, markerY, sr * 3.0, '#F59E0B', 0.42);
+            drawDiffractionSpikes(ctx, markerX, markerY, sr * 2.2, '#FEF3C7', 0.28);
             ctx.strokeStyle = '#F59E0B';
             ctx.lineWidth = 1.6;
             ctx.beginPath();
@@ -757,7 +807,8 @@ export function renderSectorChartCanvas({
             ctx.lineWidth = 1;
             ctx.stroke();
           } else if (primary.objectKind === 'NEUTRON_STAR') {
-            drawSoftStarGlow(ctx, markerX, markerY, sr * 2.7, '#67E8F9', 0.44);
+            drawSoftStarGlow(ctx, markerX, markerY, sr * 2.9, '#67E8F9', 0.48);
+            drawDiffractionSpikes(ctx, markerX, markerY, sr * 2.15, '#ECFEFF', 0.34);
             ctx.strokeStyle = 'rgba(103, 232, 249, 0.85)';
             ctx.lineWidth = 1.2;
             ctx.beginPath();
@@ -770,31 +821,80 @@ export function renderSectorChartCanvas({
             ctx.fill();
           } else {
             // White Dwarf
-            drawSoftStarGlow(ctx, markerX, markerY, sr * 2.4, '#BAE6FD', 0.42);
-            ctx.strokeStyle = 'rgba(186, 230, 253, 0.75)';
-            ctx.lineWidth = 1.1;
-            ctx.beginPath();
-            ctx.moveTo(markerX - sr * 1.55, markerY);
-            ctx.lineTo(markerX + sr * 1.55, markerY);
-            ctx.moveTo(markerX, markerY - sr * 1.55);
-            ctx.lineTo(markerX, markerY + sr * 1.55);
-            ctx.stroke();
+            drawSoftStarGlow(ctx, markerX, markerY, sr * 2.6, '#BAE6FD', 0.46);
+            drawDiffractionSpikes(ctx, markerX, markerY, sr * 1.9, '#FFFFFF', 0.42);
             ctx.fillStyle = '#FFFFFF';
             ctx.beginPath();
             ctx.arc(markerX, markerY, sr * 0.7, 0, Math.PI * 2);
             ctx.fill();
           }
         } else if (sector.pois.length > 0) {
-          const sr = Math.max(2.5, cellRef * 0.12);
-          ctx.strokeStyle = sector.pois[0].color;
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.moveTo(midX, iconY - sr);
-          ctx.lineTo(midX + sr, iconY);
-          ctx.lineTo(midX, iconY + sr);
-          ctx.lineTo(midX - sr, iconY);
-          ctx.closePath();
-          ctx.stroke();
+          const primaryPoi = sector.pois[0];
+          const sr = Math.max(3.2, cellRef * 0.14);
+          const poiColor = primaryPoi.color;
+          ctx.save();
+          drawSoftStarGlow(ctx, midX, iconY, sr * 1.9, poiColor, 0.24);
+          ctx.strokeStyle = poiColor;
+          ctx.fillStyle = poiColor;
+          ctx.lineWidth = 1.1;
+
+          if (primaryPoi.kind === 'ROGUE_PLANET') {
+            ctx.beginPath();
+            ctx.arc(midX, iconY, sr * 0.68, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(midX - sr * 0.18, iconY - sr * 0.14, sr * 0.42, Math.PI * 0.2, Math.PI * 1.3);
+            ctx.fill();
+          } else if (primaryPoi.kind === 'COMET_CLUSTER') {
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(midX - sr * 0.9, iconY + sr * 0.65);
+            ctx.lineTo(midX + sr * 0.35, iconY - sr * 0.25);
+            ctx.moveTo(midX - sr * 0.55, iconY + sr * 0.85);
+            ctx.lineTo(midX + sr * 0.45, iconY + sr * 0.05);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(midX + sr * 0.45, iconY - sr * 0.2, sr * 0.32, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (primaryPoi.kind === 'ANCIENT_RUINS') {
+            ctx.beginPath();
+            ctx.moveTo(midX, iconY - sr * 0.95);
+            ctx.lineTo(midX + sr * 0.95, iconY);
+            ctx.lineTo(midX, iconY + sr * 0.95);
+            ctx.lineTo(midX - sr * 0.95, iconY);
+            ctx.closePath();
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(midX, iconY, sr * 0.26, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (primaryPoi.kind === 'DENSE_NEBULA_POCKET') {
+            ctx.globalAlpha = 0.82;
+            ctx.beginPath();
+            ctx.arc(midX - sr * 0.28, iconY + sr * 0.12, sr * 0.5, 0, Math.PI * 2);
+            ctx.arc(midX + sr * 0.26, iconY - sr * 0.12, sr * 0.44, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+            ctx.beginPath();
+            ctx.arc(midX, iconY, sr * 0.2, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            // Salvage / Signal POI: crisp crosshair beacon with center pip
+            const gapR = sr * 0.42;
+            ctx.beginPath();
+            ctx.moveTo(midX - sr * 0.9, iconY);
+            ctx.lineTo(midX - gapR, iconY);
+            ctx.moveTo(midX + gapR, iconY);
+            ctx.lineTo(midX + sr * 0.9, iconY);
+            ctx.moveTo(midX, iconY - sr * 0.9);
+            ctx.lineTo(midX, iconY - gapR);
+            ctx.moveTo(midX, iconY + gapR);
+            ctx.lineTo(midX, iconY + sr * 0.9);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(midX, iconY, sr * 0.26, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
         }
 
         if (showSubLabel) {
@@ -870,23 +970,38 @@ export function renderSectorChartCanvas({
         ctx.fill();
       }
 
-      // Player ship current sector beacon tucked near NE vertex
+      // Player ship current sector beacon tucked near NE vertex (active hull silhouette)
       if (cell.isCurrent) {
-        const badgeR = Math.max(2.6, Math.min(4.4, hexR * 0.16));
+        const badgeR = Math.max(4.4, Math.min(7.2, hexR * 0.24));
         const bx = midX + halfDrawR * 0.72;
         const by = midY - apothem * 0.56;
-        ctx.fillStyle = '#38BDF8';
+        const activeSpec = getActiveShipSpec(
+          state.hangarShips,
+          state.activeShipId,
+        );
+        ctx.save();
+        ctx.fillStyle = 'rgba(4, 7, 15, 0.88)';
         ctx.beginPath();
-        ctx.moveTo(bx, by - badgeR);
-        ctx.lineTo(bx + badgeR, by);
-        ctx.lineTo(bx, by + badgeR);
-        ctx.lineTo(bx - badgeR, by);
-        ctx.closePath();
+        ctx.arc(bx, by, badgeR * 0.92, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+        ctx.lineWidth = 0.85;
+        ctx.stroke();
+
+        ctx.translate(bx, by);
+        ctx.rotate(state.ship.angle);
+        drawShipHullMiniSilhouette(
+          ctx,
+          activeSpec.hullType,
+          Math.max(0.56, badgeR / 7.4),
+          '#38BDF8',
+          '#E0F2FE',
+        );
+        ctx.restore();
       }
     }
 
-    // Distinct Home Base Beacon highlight & iconic Home Beacon glyph on top of borders
+    // Distinct Home Base Beacon highlight & orbital station sprite glyph on top of borders
     if (homeCenter) {
       ctx.save();
       traceFlatTopHex(homeCenter.x, homeCenter.y, Math.max(2, drawR - 1.2));
@@ -894,30 +1009,46 @@ export function renderSectorChartCanvas({
       ctx.lineWidth = 1.65;
       ctx.stroke();
 
-      // Crisp golden Home Beacon house-spire glyph perched at top-center of hex
-      const s = Math.max(3.6, Math.min(6.4, hexR * 0.24));
+      // Home Capital Station sprite badge perched at top-center of hex
+      const s = Math.max(5.8, Math.min(10.5, hexR * 0.34));
       const hx = homeCenter.x;
       const hy = homeCenter.y - apothem * 0.62;
 
-      ctx.fillStyle = '#04070F';
+      ctx.fillStyle = 'rgba(4, 7, 15, 0.92)';
       ctx.beginPath();
-      ctx.arc(hx, hy, s * 1.15, 0, Math.PI * 2);
+      ctx.arc(hx, hy, s * 0.95, 0, Math.PI * 2);
       ctx.fill();
-
-      ctx.fillStyle = '#FBBF24';
-      ctx.strokeStyle = '#FEF3C7';
-      ctx.lineWidth = 0.9;
-      ctx.beginPath();
-      ctx.moveTo(hx, hy - s * 0.92);
-      ctx.lineTo(hx + s * 0.95, hy - s * 0.05);
-      ctx.lineTo(hx + s * 0.62, hy - s * 0.05);
-      ctx.lineTo(hx + s * 0.62, hy + s * 0.78);
-      ctx.lineTo(hx - s * 0.62, hy + s * 0.78);
-      ctx.lineTo(hx - s * 0.62, hy - s * 0.05);
-      ctx.lineTo(hx - s * 0.95, hy - s * 0.05);
-      ctx.closePath();
-      ctx.fill();
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.72)';
+      ctx.lineWidth = 1.0;
       ctx.stroke();
+
+      const stationSprite = getHomeStationSprite();
+      if (stationSprite) {
+        const spriteSize = s * 1.56;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(hx, hy, s * 0.82, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(
+          stationSprite,
+          hx - spriteSize * 0.5,
+          hy - spriteSize * 0.5,
+          spriteSize,
+          spriteSize,
+        );
+        ctx.restore();
+      } else {
+        // Minimal golden ring fallback while sprite finishes loading
+        ctx.strokeStyle = '#FBBF24';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(hx, hy, s * 0.42, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#FEF3C7';
+        ctx.beginPath();
+        ctx.arc(hx, hy, s * 0.16, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
 
@@ -970,15 +1101,37 @@ export function renderSectorChartCanvas({
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Center signal diamond pip
-        const pr = Math.max(3, Math.min(5.2, hexR * 0.2));
+        // Crisp radio signal beacon glyph with soft glow & dark backing for clarity over pings
+        const pr = Math.max(4.4, Math.min(7.8, hexR * 0.27));
+        drawSoftStarGlow(ctx, sx, sy, pr * 2.1, beaconColor, 0.36);
+
+        ctx.fillStyle = 'rgba(4, 7, 15, 0.88)';
         ctx.beginPath();
-        ctx.moveTo(sx, sy - pr);
-        ctx.lineTo(sx + pr, sy);
-        ctx.lineTo(sx, sy + pr);
-        ctx.lineTo(sx - pr, sy);
-        ctx.closePath();
+        ctx.arc(sx, sy, pr * 0.98, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = beaconColor;
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 1.15;
+        ctx.beginPath();
+        ctx.arc(sx, sy, pr * 0.72, -Math.PI * 0.34, Math.PI * 0.34);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(sx, sy, pr * 0.72, Math.PI * 0.66, Math.PI * 1.34);
+        ctx.stroke();
+
+        ctx.globalAlpha = 0.75;
+        ctx.beginPath();
+        ctx.arc(sx, sy, pr * 0.46, -Math.PI * 0.38, Math.PI * 0.38);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(sx, sy, pr * 0.46, Math.PI * 0.62, Math.PI * 1.38);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+
         ctx.fillStyle = beaconColor;
+        ctx.beginPath();
+        ctx.arc(sx, sy, Math.max(1.8, pr * 0.28), 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -1068,9 +1221,9 @@ export function renderSectorChartCanvas({
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = 'rgba(4, 7, 15, 0.82)';
-        ctx.fillText(empireLabel, avgX + 1, avgY + drawR * 0.56 + 1);
+        ctx.fillText(empireLabel, avgX + 1, avgY + drawR * 1.04 + 1);
         ctx.fillStyle = territoryPrimaryHex;
-        ctx.fillText(empireLabel, avgX, avgY + drawR * 0.56);
+        ctx.fillText(empireLabel, avgX, avgY + drawR * 1.04);
       }
       ctx.restore();
     }
@@ -1210,9 +1363,9 @@ export function renderSectorChartCanvas({
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillStyle = 'rgba(4, 7, 15, 0.78)';
-          ctx.fillText(faction.name.toUpperCase(), avgX + 1, avgY + drawR * 0.56 + 1);
+          ctx.fillText(faction.name.toUpperCase(), avgX + 1, avgY + drawR * 1.04 + 1);
           ctx.fillStyle = faction.colorHex;
-          ctx.fillText(faction.name.toUpperCase(), avgX, avgY + drawR * 0.56);
+          ctx.fillText(faction.name.toUpperCase(), avgX, avgY + drawR * 1.04);
         }
         ctx.restore();
       }

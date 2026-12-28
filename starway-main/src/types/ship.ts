@@ -58,6 +58,14 @@ export interface WarpInterlockBlockEvent {
     | 'EXOTIC_RIFT';
 }
 
+export interface WarpGateBlockEvent {
+  id: number;
+  requiredLevel: number;
+  currentLevel: number;
+  direction: HexDirection;
+  timestamp: number;
+}
+
 export interface ShipDeathEvent {
   id: number;
   shipName: string;

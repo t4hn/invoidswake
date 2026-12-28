@@ -76,6 +76,8 @@ export const COMMANDER_SKILL_CATALOG: Readonly<
 
 export const MAX_COMMANDER_LEVEL = 50;
 export const MAX_SKILL_LEVEL = 25;
+export const WARP_DRIVE_UNLOCK_LEVEL = 5;
+export const WARP_GATE_WARNING_COOLDOWN = 4.0;
 
 /**
  * Cumulative XP thresholds for overall Commander Level (index 0 = Lv 1, index 49 = Lv 50).
@@ -217,6 +219,16 @@ export function getCommanderLevelInfo(totalXp: number): LevelProgressInfo {
   return computeLevelProgressFromThresholds(
     totalXp,
     COMMANDER_LEVEL_XP_THRESHOLDS,
+  );
+}
+
+/** Returns true once the player has reached Commander Level 5 and unlocked interstellar sector warping. */
+export function isWarpDriveUnlocked(
+  progression: CommanderProgressionState | undefined,
+): boolean {
+  return (
+    getCommanderLevelInfo(progression?.totalXp ?? 0).level >=
+    WARP_DRIVE_UNLOCK_LEVEL
   );
 }
 

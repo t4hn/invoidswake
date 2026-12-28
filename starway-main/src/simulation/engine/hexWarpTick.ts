@@ -18,20 +18,28 @@ import type {
   SurveyContract,
   UniverseState,
   WarpEvent,
+  WarpGateBlockEvent,
   WarpInterlockBlockEvent,
 } from '../../types/universe';
 import { advanceContractsOnSectorVisit } from '../contracts';
 import { createSectorEcology } from '../ecology';
 import { canShipEnterHazardClass } from '../hazards';
 import {
+  HEX_EDGE_DEFS,
   HEX_WARP_INSET,
   checkHexBoundaryCross,
   clampPointToHex,
+  getHexApothem,
   getHexNeighborInDirection,
   wrapPositionAcrossHexEdge,
 } from '../hexMath';
 import { resolveSalvageLeadsOnArrival } from '../leads';
 import { createSectorPhenomenaState } from '../phenomena';
+import {
+  WARP_DRIVE_UNLOCK_LEVEL,
+  WARP_GATE_WARNING_COOLDOWN,
+  getCommanderLevelInfo,
+} from '../progression';
 import { reconcileRouteAfterWarp } from '../routing';
 import { applySectorDiscovery, pruneSectorCache } from '../sectorCache';
 import { generateSector, sectorKey } from '../worldGen';
@@ -99,6 +107,9 @@ export interface HexWarpTickResult {
   eventCounter: number;
   lastWarpEvent: WarpEvent | null;
   lastWarpInterlockEvent: WarpInterlockBlockEvent | null;
+  lastWarpGateBlockEvent: WarpGateBlockEvent | null;
+  lastWarpGateWarningTime: number | undefined;
+  disengageCruise: boolean;
   warpFlashAlpha: number;
   warpFlashDirection: HexDirection | null;
   warpFlashBlocked: boolean;
@@ -118,6 +129,11 @@ export function stepHexBoundaryWarp(
   let lastWarpEvent: WarpEvent | null = state.lastWarpEvent;
   let lastWarpInterlockEvent: WarpInterlockBlockEvent | null =
     state.lastWarpInterlockEvent ?? null;
+  let lastWarpGateBlockEvent: WarpGateBlockEvent | null =
+    state.lastWarpGateBlockEvent ?? null;
+  let lastWarpGateWarningTime: number | undefined =
+    state.lastWarpGateWarningTime;
+  let disengageCruise = false;
   let activeWaypoint = state.activeWaypoint;
   let galacticRoute = state.galacticRoute;
   let lastRouteArrivalEvent = state.lastRouteArrivalEvent;
@@ -157,29 +173,74 @@ export function stepHexBoundaryWarp(
   );
 
   if (exitDir !== null) {
-    const nextCoord = getHexNeighborInDirection(
-      currentGridX,
-      currentGridY,
-      exitDir,
-    );
-    const nextKey = sectorKey(nextCoord.q, nextCoord.r);
-    const peekTargetSector =
-      sectors[nextKey] ??
-      generateSector(
-        state.globalSeed,
-        nextCoord.q,
-        nextCoord.r,
-        state.galaxyConfig,
-      );
+    const commanderLevel = getCommanderLevelInfo(
+      state.progression?.totalXp ?? 0,
+    ).level;
 
-    const canEnterTarget =
-      Boolean(state.adminGodMode) ||
-      canShipEnterHazardClass(
-        activeSpec.hazardRating,
-        peekTargetSector.hazardClass,
-      );
+    if (commanderLevel < WARP_DRIVE_UNLOCK_LEVEL) {
+      // Level 5 Warp Drive Gate — softly clamp at hexagonal perimeter and zero outward normal velocity
+      // while preserving tangential sliding along the border.
+      const apothem = getHexApothem(state.sectorHexRadius);
+      const clamped = clampPointToHex(x, y, apothem);
+      x = clamped.x;
+      y = clamped.y;
 
-    if (!canEnterTarget) {
+      for (let i = 0; i < HEX_EDGE_DEFS.length; i++) {
+        const edge = HEX_EDGE_DEFS[i];
+        if (x * edge.nx + y * edge.ny >= apothem - 4) {
+          const vn = vx * edge.nx + vy * edge.ny;
+          if (vn > 0) {
+            vx -= edge.nx * vn;
+            vy -= edge.ny * vn;
+          }
+        }
+      }
+
+      disengageCruise = true;
+      warpFlashAlpha = 0.65;
+      warpFlashDirection = exitDir;
+      warpFlashBlocked = true;
+      cameraShake = Math.max(cameraShake, 1.5);
+
+      const canEmitWarning =
+        lastWarpGateWarningTime === undefined ||
+        worldTime < lastWarpGateWarningTime ||
+        worldTime - lastWarpGateWarningTime >= WARP_GATE_WARNING_COOLDOWN;
+      if (canEmitWarning) {
+        eventCounter += 1;
+        lastWarpGateWarningTime = worldTime;
+        lastWarpGateBlockEvent = {
+          id: eventCounter,
+          requiredLevel: WARP_DRIVE_UNLOCK_LEVEL,
+          currentLevel: commanderLevel,
+          direction: exitDir,
+          timestamp: worldTime,
+        };
+      }
+    } else {
+      const nextCoord = getHexNeighborInDirection(
+        currentGridX,
+        currentGridY,
+        exitDir,
+      );
+      const nextKey = sectorKey(nextCoord.q, nextCoord.r);
+      const peekTargetSector =
+        sectors[nextKey] ??
+        generateSector(
+          state.globalSeed,
+          nextCoord.q,
+          nextCoord.r,
+          state.galaxyConfig,
+        );
+
+      const canEnterTarget =
+        Boolean(state.adminGodMode) ||
+        canShipEnterHazardClass(
+          activeSpec.hazardRating,
+          peekTargetSector.hazardClass,
+        );
+
+      if (!canEnterTarget) {
       // Hard Warp Safety Interlock — bounce gently inside hex boundary
       const clamped = clampPointToHex(x, y, state.sectorHexRadius * 0.94);
       x = clamped.x;
@@ -355,7 +416,8 @@ export function stepHexBoundaryWarp(
       warpFlashAlpha = 1;
       warpFlashDirection = exitDir;
       warpFlashBlocked = false;
-      cameraShake = 4.5;
+        cameraShake = 4.5;
+      }
     }
   }
 
@@ -398,6 +460,9 @@ export function stepHexBoundaryWarp(
     eventCounter,
     lastWarpEvent,
     lastWarpInterlockEvent,
+    lastWarpGateBlockEvent,
+    lastWarpGateWarningTime,
+    disengageCruise,
     warpFlashAlpha,
     warpFlashDirection,
     warpFlashBlocked,

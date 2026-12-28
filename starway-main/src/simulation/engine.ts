@@ -799,6 +799,7 @@ export function createUniverseState(
     emPulseCounter: 0,
     lastWarpEvent: null,
     lastWarpInterlockEvent: null,
+    lastWarpGateBlockEvent: null,
     ambientSurgeWarning: false,
     ambientSurgeActive: false,
     ambientSurgeSheltered: false,
@@ -1067,12 +1068,12 @@ export function updateSimulation(
   const miningBeamFiring = Boolean(input.miningBeamHeld) && !state.ship.isDocked;
 
   // Engaging the Mining Beam automatically drops out of Cruise for precision aiming
-  const cruiseToggled = miningBeamFiring
+  let cruiseToggled = miningBeamFiring
     ? false
     : input.cruiseToggleJustPressed
       ? !state.ship.cruiseToggled
       : state.ship.cruiseToggled;
-  const cruiseActive = !miningBeamFiring && (cruiseToggled || input.shiftBoostHeld);
+  let cruiseActive = !miningBeamFiring && (cruiseToggled || input.shiftBoostHeld);
 
   // Sanitize input vector to unit disk
   let ix = input.moveX;
@@ -1854,8 +1855,15 @@ export function updateSimulation(
     discovery,
     lastWarpEvent,
     lastWarpInterlockEvent,
+    lastWarpGateBlockEvent,
+    lastWarpGateWarningTime,
+    disengageCruise,
     nextScannerState,
   } = warpResult;
+  if (disengageCruise) {
+    cruiseActive = false;
+    cruiseToggled = false;
+  }
   let { activeWaypoint, galacticRoute, lastRouteArrivalEvent } = warpResult;
   x = warpResult.x;
   y = warpResult.y;
@@ -2252,6 +2260,8 @@ export function updateSimulation(
     emPulseCounter,
     lastWarpEvent,
     lastWarpInterlockEvent,
+    lastWarpGateBlockEvent,
+    lastWarpGateWarningTime,
     ambientSurgeWarning,
     ambientSurgeActive,
     ambientSurgeSheltered,

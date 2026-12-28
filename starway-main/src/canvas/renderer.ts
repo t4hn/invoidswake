@@ -6,6 +6,7 @@ import {
 } from '../simulation/engine';
 import { evaluateAmbientSectorHazard } from '../simulation/hazards';
 import { evaluateSolarFlarePrecursors } from '../simulation/phenomena';
+import { isWarpDriveUnlocked } from '../simulation/progression';
 import {
   formatSalvagePoiShortLabel,
   getSalvagePoiStatus,
@@ -343,6 +344,7 @@ export function renderUniverse(
       camY,
       zoom,
       state.sectorHexRadius,
+      !isWarpDriveUnlocked(state.progression),
     );
     ctx.restore();
   }

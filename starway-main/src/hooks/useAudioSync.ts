@@ -12,6 +12,7 @@ import {
   getObservatoryCooldownRemaining,
   STATION_DECK_CATALOG,
 } from '../simulation/engine';
+import { WARP_DRIVE_UNLOCK_LEVEL } from '../simulation/progression';
 import { getActiveOwnedShip, getShipSpec } from '../simulation/ships';
 import { computeSoundscapeTargets } from '../simulation/soundscape';
 import {
@@ -53,6 +54,7 @@ export interface UseAudioSyncParams {
 interface EventCursors {
   warpEventId: number;
   warpInterlockEventId: number;
+  warpGateBlockEventId: number;
   dockingEventId: number;
   bioSightingId: number;
   phenomenonSightingId: number;
@@ -91,6 +93,7 @@ function buildCursorsFromState(state: UniverseState): EventCursors {
   return {
     warpEventId: state.lastWarpEvent?.id ?? 0,
     warpInterlockEventId: state.lastWarpInterlockEvent?.id ?? 0,
+    warpGateBlockEventId: state.lastWarpGateBlockEvent?.id ?? 0,
     dockingEventId: state.lastDockingEvent?.id ?? 0,
     bioSightingId: state.lastBioSightingEvent?.id ?? 0,
     phenomenonSightingId: state.lastPhenomenonSightingEvent?.id ?? 0,
@@ -696,6 +699,21 @@ export function useAudioSync({
         );
       }
 
+      // Handle Level 5 Warp Drive Gate warning toast (cooldown enforced in simulation)
+      const gateEvt = nextState.lastWarpGateBlockEvent;
+      if (gateEvt && gateEvt.id !== cursors.warpGateBlockEventId) {
+        cursors.warpGateBlockEventId = gateEvt.id;
+        spaceAudio.playWarpInterlock();
+        showToast(
+          {
+            title: 'WARP DRIVE OFFLINE — LEVEL 5 REQUIRED',
+            subtitle: `Commander Lv ${gateEvt.currentLevel}/${gateEvt.requiredLevel} · Interstellar transit locked`,
+            tone: 'warning',
+          },
+          3200,
+        );
+      }
+
       // Commander Level & Discipline Level-Up feedback (placed last so level-up takes toast priority)
       const levelUpEvt = nextState.lastLevelUpEvent;
       if (levelUpEvt && levelUpEvt.id !== cursors.levelUpEventId) {
@@ -706,17 +724,31 @@ export function useAudioSync({
         setOverlaySnapshot(nextState);
 
         if (levelUpEvt.kind === 'COMMANDER') {
-          const sourceLabel =
-            COMMANDER_SKILL_CATALOG[levelUpEvt.sourceSkill]?.shortLabel ??
-            'Frontier';
-          showToast(
-            {
-              title: `COMMANDER LEVEL ${levelUpEvt.newLevel}`,
-              subtitle: `${nextState.playerIdentity.commanderName} advanced via ${sourceLabel} · Open Commander in Ship OS`,
-              tone: 'info',
-            },
-            3600,
-          );
+          const unlockedWarpDrive =
+            levelUpEvt.previousLevel < WARP_DRIVE_UNLOCK_LEVEL &&
+            levelUpEvt.newLevel >= WARP_DRIVE_UNLOCK_LEVEL;
+          if (unlockedWarpDrive) {
+            showToast(
+              {
+                title: 'WARP DRIVE ONLINE — INTERSTELLAR TRANSIT UNLOCKED',
+                subtitle: `Commander Level ${levelUpEvt.newLevel} reached · All 6 sector borders open`,
+                tone: 'info',
+              },
+              4800,
+            );
+          } else {
+            const sourceLabel =
+              COMMANDER_SKILL_CATALOG[levelUpEvt.sourceSkill]?.shortLabel ??
+              'Frontier';
+            showToast(
+              {
+                title: `COMMANDER LEVEL ${levelUpEvt.newLevel}`,
+                subtitle: `${nextState.playerIdentity.commanderName} advanced via ${sourceLabel} · Open Commander in Ship OS`,
+                tone: 'info',
+              },
+              3600,
+            );
+          }
         } else if (levelUpEvt.skillId) {
           const skillMeta = COMMANDER_SKILL_CATALOG[levelUpEvt.skillId];
           const cmdLvl = getCommanderLevelInfo(

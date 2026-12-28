@@ -2095,6 +2095,7 @@ export function drawCoordinateGridAndBounds(
   camY: number,
   zoom: number,
   hexRadius: number,
+  warpLocked = false,
 ): void {
   const apothem = getHexApothem(hexRadius);
   const hexVerts = getHexVertices(hexRadius);
@@ -2176,15 +2177,19 @@ export function drawCoordinateGridAndBounds(
 
   ctx.restore();
 
-  // Subtle, faint hexagonal perimeter warp boundary line
+  // Subtle hexagonal perimeter warp boundary line (amber warning tint while Warp Drive is locked < Lv 5)
   ctx.save();
   traceHexPath();
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.11)';
+  ctx.strokeStyle = warpLocked
+    ? 'rgba(245, 158, 11, 0.14)'
+    : 'rgba(56, 189, 248, 0.11)';
   ctx.lineWidth = 7 / zoom;
   ctx.stroke();
   ctx.setLineDash([28 / zoom, 20 / zoom]);
   ctx.lineWidth = 2.0 / zoom;
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.44)';
+  ctx.strokeStyle = warpLocked
+    ? 'rgba(251, 191, 36, 0.56)'
+    : 'rgba(56, 189, 248, 0.44)';
   ctx.stroke();
   ctx.restore();
 }

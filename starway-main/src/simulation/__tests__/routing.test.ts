@@ -13,6 +13,10 @@ import {
   hexDistance,
 } from '../hexMath';
 import {
+  COMMANDER_LEVEL_XP_THRESHOLDS,
+  WARP_DRIVE_UNLOCK_LEVEL,
+} from '../progression';
+import {
   DEFAULT_SAVED_OPTIONS,
   hydrateSaveData,
   serializeSaveData,
@@ -91,6 +95,10 @@ describe('Multi-Sector Galactic Route Plotting', () => {
     state = plotGalacticRoute(state, targetQ, targetR, 'Next Sector');
     state = {
       ...state,
+      progression: {
+        ...state.progression!,
+        totalXp: COMMANDER_LEVEL_XP_THRESHOLDS[WARP_DRIVE_UNLOCK_LEVEL - 1],
+      },
       ship: {
         ...state.ship,
         x: 0,

@@ -17,6 +17,7 @@ import {
   isSalvagePoiKind,
 } from '../simulation/salvageCatalog';
 import { getHexVertices } from '../simulation/hexMath';
+import { isWarpDriveUnlocked } from '../simulation/progression';
 import {
   getActiveShipSpec,
   getShipBioRadarRange,
@@ -180,6 +181,8 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = React.memo(({
         ctx.fillText('N', half, half - dishRadius + 3);
 
         // Hexagonal sector perimeter wall in ship-relative radar space
+        const warpLocked = !isWarpDriveUnlocked(state.progression);
+        const perimeterStroke = warpLocked ? '#F59E0B' : activeTheme.accentHex;
         const hexVerts = getHexVertices(state.sectorHexRadius);
         ctx.save();
         ctx.beginPath();
@@ -190,13 +193,13 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = React.memo(({
           else ctx.lineTo(vx, vy);
         }
         ctx.closePath();
-        ctx.globalAlpha = 0.18;
-        ctx.strokeStyle = activeTheme.accentHex;
+        ctx.globalAlpha = warpLocked ? 0.22 : 0.18;
+        ctx.strokeStyle = perimeterStroke;
         ctx.lineWidth = 3.5;
         ctx.stroke();
         ctx.setLineDash([4, 3]);
-        ctx.globalAlpha = 0.65;
-        ctx.strokeStyle = activeTheme.accentHex;
+        ctx.globalAlpha = warpLocked ? 0.78 : 0.65;
+        ctx.strokeStyle = perimeterStroke;
         ctx.lineWidth = 1.25;
         ctx.stroke();
         ctx.globalAlpha = 1;

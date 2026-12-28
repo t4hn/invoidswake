@@ -50,6 +50,7 @@ import type {
   ShipyardCompletedEvent,
   ShipyardJob,
   WarpEvent,
+  WarpGateBlockEvent,
   WarpInterlockBlockEvent,
   WeaponImpactEffect,
   WeaponKind,
@@ -245,6 +246,10 @@ export interface UniverseState {
   lastWarpEvent: WarpEvent | null;
   /** Most recent blocked warp attempt due to insufficient Ship Hazard Rating. */
   lastWarpInterlockEvent: WarpInterlockBlockEvent | null;
+  /** Most recent blocked warp attempt due to locked Level 5 warp drive. */
+  lastWarpGateBlockEvent?: WarpGateBlockEvent | null;
+  /** World time when the last warp-drive-offline warning event was emitted (for cooldown). */
+  lastWarpGateWarningTime?: number;
   /** Live environmental surge state in Class II–III hazardous sectors. */
   ambientSurgeWarning: boolean;
   ambientSurgeActive: boolean;

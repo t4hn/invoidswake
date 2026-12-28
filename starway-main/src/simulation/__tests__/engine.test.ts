@@ -14,6 +14,13 @@ import {
   getSectorSystemCenter,
   getStarPosition,
 } from '../orbitalMath';
+import { HEX_EDGE_DEFS, isPointInHex } from '../hexMath';
+import {
+  COMMANDER_LEVEL_XP_THRESHOLDS,
+  isWarpDriveUnlocked,
+  WARP_DRIVE_UNLOCK_LEVEL,
+  WARP_GATE_WARNING_COOLDOWN,
+} from '../progression';
 import {
   createOwnedShipFromHull,
   getActiveOwnedShip,
@@ -71,9 +78,13 @@ describe('Core Flight, Docking & Hex Warp Simulation Engine', () => {
     const startX = state.currentGridX;
     const startY = state.currentGridY;
 
-    // Place ship right at the Northern hex boundary heading North (-Y)
+    // Unlock Warp Drive at Commander Level 5 and place ship right at the Northern hex boundary heading North (-Y)
     state = {
       ...state,
+      progression: {
+        ...state.progression!,
+        totalXp: COMMANDER_LEVEL_XP_THRESHOLDS[WARP_DRIVE_UNLOCK_LEVEL - 1],
+      },
       ship: {
         ...state.ship,
         x: 0,
@@ -97,6 +108,116 @@ describe('Core Flight, Docking & Hex Warp Simulation Engine', () => {
     expect(
       getDiscoveryState(state.discovery, state.currentGridX, state.currentGridY),
     ).toBe('VISITED');
+  });
+
+  it('locks interstellar warping below Level 5 with soft clamping, tangential sliding, cruise disengage, and cooldown warnings', () => {
+    const level4Xp = COMMANDER_LEVEL_XP_THRESHOLDS[WARP_DRIVE_UNLOCK_LEVEL - 2];
+    let state = createUniverseState('ENGINE-WARP-GATE-01');
+    const startX = state.currentGridX;
+    const startY = state.currentGridY;
+
+    state = {
+      ...state,
+      progression: {
+        ...state.progression!,
+        totalXp: level4Xp,
+      },
+      ship: {
+        ...state.ship,
+        x: 1200,
+        y: -(state.sectorApothem - 5),
+        vx: 500,
+        vy: -900,
+        angle: -Math.PI / 4,
+        cruiseActive: true,
+        cruiseToggled: true,
+      },
+    };
+    expect(isWarpDriveUnlocked(state.progression)).toBe(false);
+
+    // First impact against locked Northern perimeter
+    const hit1 = updateSimulation(state, 0.05, {
+      ...IDLE_INPUT,
+      moveY: -1,
+    });
+    expect(hit1.currentGridX).toBe(startX);
+    expect(hit1.currentGridY).toBe(startY);
+    expect(hit1.lastWarpEvent).toBeNull();
+    expect(isPointInHex(hit1.ship.x, hit1.ship.y, hit1.sectorHexRadius)).toBe(true);
+    // Outward normal velocity (-Y) zeroed while tangential velocity (+X) is preserved
+    expect(hit1.ship.vy).toBeGreaterThanOrEqual(0);
+    expect(hit1.ship.vx).toBeGreaterThan(400);
+    // Cruise disengaged on contact with locked wall
+    expect(hit1.ship.cruiseActive).toBe(false);
+    expect(hit1.ship.cruiseToggled).toBe(false);
+    expect(hit1.lastWarpGateBlockEvent).not.toBeNull();
+    expect(hit1.lastWarpGateBlockEvent?.requiredLevel).toBe(WARP_DRIVE_UNLOCK_LEVEL);
+    expect(hit1.lastWarpGateBlockEvent?.currentLevel).toBe(4);
+    const firstWarningId = hit1.lastWarpGateBlockEvent!.id;
+
+    // Immediate repeated contact inside cooldown window does not spam a new warning event
+    const hit2 = updateSimulation(
+      {
+        ...hit1,
+        ship: {
+          ...hit1.ship,
+          y: -(hit1.sectorApothem - 2),
+          vy: -600,
+        },
+      },
+      0.05,
+      { ...IDLE_INPUT, moveY: -1 },
+    );
+    expect(hit2.lastWarpGateBlockEvent?.id).toBe(firstWarningId);
+
+    // After cooldown expires, warning event fires again
+    const hit3 = updateSimulation(
+      {
+        ...hit2,
+        worldTime: hit2.worldTime + WARP_GATE_WARNING_COOLDOWN + 0.1,
+        ship: {
+          ...hit2.ship,
+          y: -(hit2.sectorApothem - 2),
+          vy: -600,
+        },
+      },
+      0.05,
+      { ...IDLE_INPUT, moveY: -1 },
+    );
+    expect(hit3.lastWarpGateBlockEvent?.id).toBeGreaterThan(firstWarningId);
+  });
+
+  it('unlocks warping across all 6 hexagonal edges once Commander reaches Level 5', () => {
+    const level5Xp = COMMANDER_LEVEL_XP_THRESHOLDS[WARP_DRIVE_UNLOCK_LEVEL - 1];
+    const base = createUniverseState('ENGINE-WARP-6EDGE-01');
+    expect(isWarpDriveUnlocked({ totalXp: level5Xp, skillXp: base.progression!.skillXp })).toBe(true);
+
+    for (const edge of HEX_EDGE_DEFS) {
+      const startState = {
+        ...base,
+        progression: {
+          ...base.progression!,
+          totalXp: level5Xp,
+        },
+        ship: {
+          ...base.ship,
+          x: edge.nx * (base.sectorApothem - 2),
+          y: edge.ny * (base.sectorApothem - 2),
+          vx: edge.nx * 900,
+          vy: edge.ny * 900,
+          angle: edge.normalAngle,
+        },
+      };
+      const next = updateSimulation(startState, 0.05, {
+        ...IDLE_INPUT,
+        moveX: edge.nx,
+        moveY: edge.ny,
+      });
+      expect(next.currentGridX).toBe(base.currentGridX + edge.dq);
+      expect(next.currentGridY).toBe(base.currentGridY + edge.dr);
+      expect(next.lastWarpEvent?.direction).toBe(edge.dir);
+      expect(next.lastWarpEvent?.blocked).toBe(false);
+    }
   });
 
   it('docks inside Home Outpost ring at low relative speed, allows ship swap, and undocks cleanly', () => {

@@ -6,6 +6,7 @@ import {
   Crosshair,
   Home,
   LocateFixed,
+  Lock,
   Maximize2,
   Minus,
   Navigation,
@@ -40,6 +41,10 @@ import {
   HEX_EDGE_DEFS,
   SECTOR_HEX_RADIUS,
 } from '../simulation/hexMath';
+import {
+  isWarpDriveUnlocked,
+  WARP_DRIVE_UNLOCK_LEVEL,
+} from '../simulation/progression';
 import { getActiveShipSpec } from '../simulation/ships';
 import {
   CelestialInspectorCard,
@@ -847,6 +852,12 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
                 >
                   {formatArchetypeLabel(sector.archetype)}
                 </span>
+                {!isWarpDriveUnlocked(getLiveState().progression) && (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded border border-amber-500/50 bg-amber-500/15 font-mono text-[9.5px] font-medium uppercase tracking-wider text-amber-300 shrink-0 whitespace-nowrap">
+                    <Lock className="w-2.5 h-2.5 shrink-0" />
+                    WARP DRIVE OFFLINE (LVL {WARP_DRIVE_UNLOCK_LEVEL})
+                  </span>
+                )}
               </>
             )}
           </div>

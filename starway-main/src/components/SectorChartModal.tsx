@@ -3,10 +3,15 @@ import {
   Bookmark,
   ChevronDown,
   ChevronUp,
+  Lock,
   Navigation,
   X,
 } from 'lucide-react';
 import { getDiscoveryState, getOrGenerateSector } from '../simulation/engine';
+import {
+  isWarpDriveUnlocked,
+  WARP_DRIVE_UNLOCK_LEVEL,
+} from '../simulation/progression';
 import { sectorKey } from '../simulation/worldGen';
 import { UniverseState } from '../types/universe';
 import { SectorBookmarksTab } from './sectorChart/SectorBookmarksTab';
@@ -327,9 +332,17 @@ export const SectorChartModal: React.FC<SectorChartModalProps> = ({
       {/* Layer 1: Compact Floating Translucent Top Header Bar */}
       <header className="fixed top-0 inset-x-0 z-30 h-14 px-3.5 sm:px-5 flex items-center justify-between gap-3 bg-ui-base/82 backdrop-blur-md border-b border-slate-800/80">
         <div className="min-w-0 flex flex-col justify-center">
-          <h2 className="font-display text-sm sm:text-base font-semibold tracking-tight text-slate-50 leading-tight truncate">
-            Galactic Star Chart
-          </h2>
+          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+            <h2 className="font-display text-sm sm:text-base font-semibold tracking-tight text-slate-50 leading-tight truncate">
+              Galactic Star Chart
+            </h2>
+            {!isWarpDriveUnlocked(state.progression) && (
+              <span className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded border border-amber-500/50 bg-amber-500/15 font-mono text-[9.5px] font-medium uppercase tracking-wider text-amber-300 shrink-0 whitespace-nowrap">
+                <Lock className="w-2.5 h-2.5 shrink-0" />
+                WARP DRIVE OFFLINE (LVL {WARP_DRIVE_UNLOCK_LEVEL})
+              </span>
+            )}
+          </div>
           <p className="font-mono text-[10.5px] sm:text-xs text-slate-400 tabular-nums leading-tight mt-0.5 truncate">
             Ship ({state.currentGridX}, {state.currentGridY}) · {visitedCount}{' '}
             charted · {scannedCount} scanned

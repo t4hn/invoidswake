@@ -17,6 +17,7 @@ import {
   getHexVertices,
   HEX_EDGE_DEFS,
 } from "../../simulation/hexMath";
+import { isWarpDriveUnlocked } from "../../simulation/progression";
 import { getActiveShipSpec } from "../../simulation/ships";
 import {
   formatBioSpeciesName,

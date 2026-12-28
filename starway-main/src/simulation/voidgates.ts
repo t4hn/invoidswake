@@ -648,7 +648,16 @@ export function transitThroughVoidgate(
   const discovery = discoveryRes.nextDiscovery;
   const newlyDiscovered = discoveryRes.newlyDiscovered;
   let sectors = discoveryRes.nextSectors;
-  let destSector: SectorData = sectors[targetSectorKey];
+  let destSector: SectorData = reconcileSectorVoidgateFromRecord(
+    sectors[targetSectorKey],
+    destRecord,
+  );
+  if (destSector !== sectors[targetSectorKey]) {
+    sectors = {
+      ...sectors,
+      [targetSectorKey]: destSector,
+    };
+  }
 
   // Apply persisted sightings onto destination sector if needed
   const persistedBio = state.bioSightings[targetSectorKey];
@@ -954,11 +963,52 @@ export function debugSpawnVoidgateInCurrentSector(
     },
   };
 
-  const awakenedState = awakenSectorVoidgate(withGate, curKey);
+  let awakenedState = awakenSectorVoidgate(withGate, curKey);
+  if (awakenedState.discoveredVoidgates[curKey]) {
+    awakenedState = {
+      ...awakenedState,
+      discoveredVoidgates: {
+        ...awakenedState.discoveredVoidgates,
+        [curKey]: {
+          ...awakenedState.discoveredVoidgates[curKey],
+          x: gate.x,
+          y: gate.y,
+        },
+      },
+    };
+  }
   return {
     state: awakenedState,
     gateName: gate.name,
     action: 'SPAWNED',
+  };
+}
+
+/**
+ * Re-attaches a persisted Voidgate (player-built or debug-spawned) onto a freshly
+ * generated/hydrated SectorData if `sector.voidgate` is absent and the record has coordinates.
+ */
+export function reconcileSectorVoidgateFromRecord(
+  sector: SectorData,
+  record: DiscoveredVoidgateRecord | undefined,
+): SectorData {
+  if (!record || sector.voidgate) return sector;
+  if (record.x === undefined || record.y === undefined) return sector;
+  return {
+    ...sector,
+    voidgate: {
+      id: `${sector.key}-voidgate`,
+      name: record.name,
+      x: record.x,
+      y: record.y,
+      radius: 146,
+      seed: (sector.seed ^ 0x504c4754) >>> 0,
+      rotationSpeed: record.isPlayerBuilt ? 0.2 : 0.18,
+      initialAngle: 0,
+      primaryColor: record.isPlayerBuilt ? '#A78BFA' : '#38BDF8',
+      secondaryColor: record.isPlayerBuilt ? '#38BDF8' : '#A78BFA',
+      isPlayerBuilt: record.isPlayerBuilt,
+    },
   };
 }
 

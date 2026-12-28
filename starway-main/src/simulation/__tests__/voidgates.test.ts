@@ -508,4 +508,33 @@ describe('Voidgates & Fallen Voidgate Wrecks', () => {
     );
     expect(deployed.state.sectors[curKey].voidgate?.isPlayerBuilt).toBe(true);
   });
+
+  it('persists debug-spawned Voidgates (including x/y coordinates) across save export and reload', () => {
+    const base = createUniverseState('VOIDGATE-DEBUG-PERSIST-7');
+    const curKey = sectorKey(base.currentGridX, base.currentGridY);
+    const clean = {
+      ...base,
+      sectors: {
+        ...base.sectors,
+        [curKey]: { ...base.sectors[curKey], voidgate: null },
+      },
+      ship: { ...base.ship, x: 900, y: -300, angle: 0, isDocked: false },
+    };
+
+    const spawned = debugSpawnVoidgateInCurrentSector(clean);
+    const originalGate = spawned.state.sectors[curKey].voidgate;
+    expect(originalGate).toBeTruthy();
+
+    const json = exportSaveJson(spawned.state, DEFAULT_SAVED_OPTIONS);
+    const imported = importSaveJson(json);
+    expect(imported.ok).toBe(true);
+    if (!imported.ok) return;
+
+    const restoredGate = imported.data.state.sectors[curKey].voidgate;
+    expect(restoredGate).toBeTruthy();
+    expect(restoredGate?.name).toBe(originalGate?.name);
+    expect(restoredGate?.x).toBe(originalGate?.x);
+    expect(restoredGate?.y).toBe(originalGate?.y);
+    expect(isVoidgateAwakened(imported.data.state, curKey)).toBe(true);
+  });
 });

@@ -118,6 +118,7 @@ import {
   START_GRID_Y,
 } from './worldGen';
 import {
+  reconcileSectorVoidgateFromRecord,
   sanitizeDiscoveredVoidgates,
   sanitizeGateCoresRecovered,
   sanitizeSalvagedVoidgateWrecks,
@@ -1687,7 +1688,18 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     lastSalvageDetonationEvent: null,
     salvageFuseAlarmCounter: 0,
     logbook: restoredLogbook,
-    discoveredVoidgates: sanitizeDiscoveredVoidgates(save.discoveredVoidgates),
+    discoveredVoidgates: (() => {
+      const restoredVoidgates = sanitizeDiscoveredVoidgates(save.discoveredVoidgates);
+      for (const [secKey, rec] of Object.entries(restoredVoidgates)) {
+        const existing = nextSectors[secKey];
+        if (!existing) continue;
+        const reconciled = reconcileSectorVoidgateFromRecord(existing, rec);
+        if (reconciled !== existing) {
+          nextSectors[secKey] = reconciled;
+        }
+      }
+      return restoredVoidgates;
+    })(),
     salvagedVoidgateWrecks: sanitizeSalvagedVoidgateWrecks(save.salvagedVoidgateWrecks),
     gateCoresRecovered: sanitizeGateCoresRecovered(save.gateCoresRecovered),
     lastVoidgateAwakenedEvent: null,

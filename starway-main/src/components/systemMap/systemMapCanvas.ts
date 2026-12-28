@@ -7,6 +7,8 @@ import {
   drawShipHullMiniSilhouette,
   drawVoidgateGlyph,
 } from "../../canvas/renderer";
+import { getHomeStationSprite } from "../../assets/stationSprite";
+import { hashStringToSeed, SeededRng } from "../../simulation/prng";
 import {
   getCurrentSector,
   getResolvedOutpostPosition,
@@ -67,6 +69,114 @@ export interface SystemMapRenderParams {
   showPhenomena: boolean;
 }
 
+const SYS_BG_TILE_SIZE = 320;
+const SYS_BG_STAR_COUNT = 38;
+const SYS_BG_CORE_PARALLAX = 0.12;
+const SYS_BG_STAR_PARALLAX = 0.3;
+
+interface SysBgStar {
+  x: number;
+  y: number;
+  size: number;
+  alpha: number;
+  rgb: string;
+}
+
+const sysBgStarTileCache = new Map<string, SysBgStar[]>();
+
+function positiveMod(n: number, m: number): number {
+  return ((n % m) + m) % m;
+}
+
+function hexToRgbTriplet(hex: string): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return '56, 189, 248';
+  const num = parseInt(clean, 16);
+  if (Number.isNaN(num)) return '56, 189, 248';
+  return `${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}`;
+}
+
+function getSysBgStarTile(seedKey: string): SysBgStar[] {
+  const cached = sysBgStarTileCache.get(seedKey);
+  if (cached) return cached;
+
+  const rng = new SeededRng(hashStringToSeed(`${seedKey}::SYSMAP_BG_STARS_V1`));
+  const stars: SysBgStar[] = [];
+  for (let i = 0; i < SYS_BG_STAR_COUNT; i++) {
+    const toneRoll = rng.next();
+    const rgb =
+      toneRoll < 0.48
+        ? '219, 234, 254'
+        : toneRoll < 0.78
+          ? '226, 232, 240'
+          : '254, 243, 199';
+    stars.push({
+      x: rng.range(0, SYS_BG_TILE_SIZE),
+      y: rng.range(0, SYS_BG_TILE_SIZE),
+      size: rng.range(0.5, 1.2),
+      alpha: rng.range(0.14, 0.32),
+      rgb,
+    });
+  }
+  if (sysBgStarTileCache.size >= 8) {
+    const oldest = sysBgStarTileCache.keys().next().value;
+    if (oldest !== undefined) sysBgStarTileCache.delete(oldest);
+  }
+  sysBgStarTileCache.set(seedKey, stars);
+  return stars;
+}
+
+function drawSoftGlow(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  outerR: number,
+  hexColor: string,
+  alpha: number,
+): void {
+  const rgb = hexToRgbTriplet(hexColor);
+  const grad = ctx.createRadialGradient(x, y, 0, x, y, outerR);
+  grad.addColorStop(0, `rgba(${rgb}, ${alpha.toFixed(3)})`);
+  grad.addColorStop(0.45, `rgba(${rgb}, ${(alpha * 0.42).toFixed(3)})`);
+  grad.addColorStop(1, `rgba(${rgb}, 0)`);
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(x, y, outerR, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawDiffractionSpikes(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  hexColor: string,
+  alpha: number,
+): void {
+  const rgb = hexToRgbTriplet(hexColor);
+  ctx.save();
+  ctx.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
+  ctx.lineWidth = 0.85;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - radius, y);
+  ctx.lineTo(x + radius, y);
+  ctx.moveTo(x, y - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.stroke();
+
+  const diag = radius * 0.54;
+  ctx.strokeStyle = `rgba(${rgb}, ${(alpha * 0.55).toFixed(3)})`;
+  ctx.lineWidth = 0.65;
+  ctx.beginPath();
+  ctx.moveTo(x - diag, y - diag);
+  ctx.lineTo(x + diag, y + diag);
+  ctx.moveTo(x + diag, y - diag);
+  ctx.lineTo(x - diag, y + diag);
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function renderSystemMapFrame({
   ctx,
   canvasWidth,
@@ -89,25 +199,58 @@ export function renderSystemMapFrame({
 
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-          // Base dark observatory background
-          ctx.fillStyle = '#040812';
+          // Base deep obsidian-blue void (aligned with Galactic Star Chart)
+          ctx.fillStyle = '#04070F';
           ctx.fillRect(0, 0, w, h);
 
-          // Subtle nebula tint if sector sits inside a nebula cloud
+          // Layer 1: Distant Galactic Core & Dust Wash (~0.12x pan parallax)
+          const panPxX = cam.cx * z;
+          const panPxY = cam.cy * z;
+          const coreX = w * 0.5 - panPxX * SYS_BG_CORE_PARALLAX + w * 0.05;
+          const coreY = h * 0.5 - panPxY * SYS_BG_CORE_PARALLAX - h * 0.04;
+          const coreR = Math.max(w, h) * 0.85;
+          const coreGrad = ctx.createRadialGradient(coreX, coreY, 0, coreX, coreY, coreR);
+          coreGrad.addColorStop(0, 'rgba(217, 155, 86, 0.075)');
+          coreGrad.addColorStop(0.3, 'rgba(116, 86, 152, 0.06)');
+          coreGrad.addColorStop(0.62, 'rgba(28, 42, 86, 0.07)');
+          coreGrad.addColorStop(1, 'rgba(4, 7, 15, 0)');
+          ctx.fillStyle = coreGrad;
+          ctx.fillRect(0, 0, w, h);
+
+          // Layer 2: Mid-depth tiling background starfield (~0.30x pan parallax)
+          const bgStars = getSysBgStarTile(`${state.globalSeed}::${curSector.key}`);
+          const bgOffX = positiveMod(-panPxX * SYS_BG_STAR_PARALLAX, SYS_BG_TILE_SIZE);
+          const bgOffY = positiveMod(-panPxY * SYS_BG_STAR_PARALLAX, SYS_BG_TILE_SIZE);
+          for (let tx = bgOffX - SYS_BG_TILE_SIZE; tx < w; tx += SYS_BG_TILE_SIZE) {
+            for (let ty = bgOffY - SYS_BG_TILE_SIZE; ty < h; ty += SYS_BG_TILE_SIZE) {
+              for (let i = 0; i < bgStars.length; i++) {
+                const s = bgStars[i];
+                const sx = tx + s.x;
+                const sy = ty + s.y;
+                if (sx < -2 || sx > w + 2 || sy < -2 || sy > h + 2) continue;
+                ctx.fillStyle = `rgba(${s.rgb}, ${s.alpha.toFixed(3)})`;
+                ctx.fillRect(sx - s.size * 0.5, sy - s.size * 0.5, s.size, s.size);
+              }
+            }
+          }
+
+          // Subtle nebula wash blending primary & secondary RGB
           if (curSector.nebula.isNebula) {
             const nebGrad = ctx.createRadialGradient(
-              w * 0.5,
-              h * 0.5,
+              w * 0.5 - panPxX * 0.18,
+              h * 0.5 - panPxY * 0.18,
               10,
-              w * 0.5,
-              h * 0.5,
-              Math.max(w, h) * 0.65,
+              w * 0.5 - panPxX * 0.18,
+              h * 0.5 - panPxY * 0.18,
+              Math.max(w, h) * 0.7,
             );
+            const alpha = 0.11 + curSector.nebula.intensity * 0.1;
+            nebGrad.addColorStop(0, `rgba(${curSector.nebula.rgb}, ${alpha.toFixed(3)})`);
             nebGrad.addColorStop(
-              0,
-              `rgba(${curSector.nebula.rgb}, ${(0.1 + curSector.nebula.intensity * 0.08).toFixed(3)})`,
+              0.48,
+              `rgba(${curSector.nebula.secondaryRgb || curSector.nebula.rgb}, ${(alpha * 0.45).toFixed(3)})`,
             );
-            nebGrad.addColorStop(1, 'rgba(4, 8, 18, 0)');
+            nebGrad.addColorStop(1, 'rgba(4, 7, 15, 0)');
             ctx.fillStyle = nebGrad;
             ctx.fillRect(0, 0, w, h);
           }
@@ -129,10 +272,21 @@ export function renderSystemMapFrame({
             ctx.closePath();
           };
 
-          // Subtle interior playspace tint & clipped coordinate grid
+          // Soft interior playspace radial wash & subtle clipped coordinate grid
           ctx.save();
           buildHexPath();
-          ctx.fillStyle = 'rgba(11, 22, 44, 0.32)';
+          const playGrad = ctx.createRadialGradient(
+            toScreenX(0),
+            toScreenY(0),
+            0,
+            toScreenX(0),
+            toScreenY(0),
+            hexRadius * z * 1.15,
+          );
+          playGrad.addColorStop(0, 'rgba(18, 30, 58, 0.22)');
+          playGrad.addColorStop(0.7, 'rgba(11, 22, 44, 0.14)');
+          playGrad.addColorStop(1, 'rgba(4, 7, 15, 0.04)');
+          ctx.fillStyle = playGrad;
           ctx.fill();
           ctx.clip();
 
@@ -141,7 +295,7 @@ export function renderSystemMapFrame({
           const by1 = toScreenY(-hexRadius);
           const by2 = toScreenY(hexRadius);
 
-          ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.045)';
           ctx.lineWidth = 1;
           ctx.beginPath();
           const gridStep = 2500;
@@ -157,7 +311,7 @@ export function renderSystemMapFrame({
           ctx.stroke();
 
           // Center axes
-          ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
           ctx.beginPath();
           ctx.moveTo(toScreenX(0), by1);
           ctx.lineTo(toScreenX(0), by2);
@@ -166,12 +320,15 @@ export function renderSystemMapFrame({
           ctx.stroke();
           ctx.restore();
 
-          // Hexagonal sector perimeter frame
+          // Hexagonal sector perimeter frame with soft outer glow
           ctx.save();
           buildHexPath();
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.1)';
+          ctx.lineWidth = 4.5;
+          ctx.stroke();
           ctx.setLineDash([6, 6]);
-          ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
-          ctx.lineWidth = 1.3;
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.36)';
+          ctx.lineWidth = 1.15;
           ctx.stroke();
           ctx.restore();
 
@@ -269,8 +426,10 @@ export function renderSystemMapFrame({
             const sr = Math.max(5.5, star.radius * z);
 
             if (star.objectKind === 'BLACK_HOLE') {
-              ctx.strokeStyle = 'rgba(245, 158, 11, 0.8)';
-              ctx.lineWidth = 2;
+              drawSoftGlow(ctx, sx, sy, sr * 2.8, '#F59E0B', 0.36);
+              drawDiffractionSpikes(ctx, sx, sy, sr * 2.1, '#FEF3C7', 0.25);
+              ctx.strokeStyle = 'rgba(245, 158, 11, 0.88)';
+              ctx.lineWidth = 1.8;
               ctx.beginPath();
               ctx.arc(sx, sy, sr + 3, 0, Math.PI * 2);
               ctx.stroke();
@@ -278,15 +437,50 @@ export function renderSystemMapFrame({
               ctx.beginPath();
               ctx.arc(sx, sy, sr, 0, Math.PI * 2);
               ctx.fill();
+            } else if (star.objectKind === 'NEUTRON_STAR') {
+              drawSoftGlow(ctx, sx, sy, sr * 3.0, '#67E8F9', 0.48);
+              drawDiffractionSpikes(ctx, sx, sy, sr * 2.2, '#ECFEFF', 0.34);
+              ctx.strokeStyle = 'rgba(103, 232, 249, 0.85)';
+              ctx.lineWidth = 1.3;
+              ctx.beginPath();
+              ctx.moveTo(sx - sr * 2.2, sy - sr * 1.25);
+              ctx.lineTo(sx + sr * 2.2, sy + sr * 1.25);
+              ctx.stroke();
+              ctx.fillStyle = '#ECFEFF';
+              ctx.beginPath();
+              ctx.arc(sx, sy, sr * 0.82, 0, Math.PI * 2);
+              ctx.fill();
+            } else if (star.objectKind === 'WHITE_DWARF') {
+              drawSoftGlow(ctx, sx, sy, sr * 2.6, '#BAE6FD', 0.46);
+              drawDiffractionSpikes(ctx, sx, sy, sr * 2.0, '#FFFFFF', 0.42);
+              ctx.fillStyle = '#FFFFFF';
+              ctx.beginPath();
+              ctx.arc(sx, sy, sr * 0.78, 0, Math.PI * 2);
+              ctx.fill();
             } else {
-              const g = ctx.createRadialGradient(sx, sy, sr * 0.2, sx, sy, sr * 2.8);
+              const isBright =
+                star.spectralClass === 'O' ||
+                star.spectralClass === 'B' ||
+                star.spectralClass === 'A';
+              const g = ctx.createRadialGradient(sx, sy, sr * 0.15, sx, sy, sr * (isBright ? 3.2 : 2.8));
               g.addColorStop(0, star.coreColor);
               g.addColorStop(0.45, star.color);
-              g.addColorStop(1, 'rgba(4, 8, 18, 0)');
+              g.addColorStop(1, 'rgba(4, 7, 15, 0)');
               ctx.fillStyle = g;
               ctx.beginPath();
-              ctx.arc(sx, sy, sr * 2.8, 0, Math.PI * 2);
+              ctx.arc(sx, sy, sr * (isBright ? 3.2 : 2.8), 0, Math.PI * 2);
               ctx.fill();
+
+              if (isBright) {
+                drawDiffractionSpikes(
+                  ctx,
+                  sx,
+                  sy,
+                  sr * (star.spectralClass === 'O' ? 2.5 : star.spectralClass === 'B' ? 2.15 : 1.75),
+                  star.coreColor || star.color,
+                  star.spectralClass === 'O' ? 0.52 : 0.36,
+                );
+              }
 
               ctx.fillStyle = star.coreColor;
               ctx.beginPath();
@@ -435,28 +629,59 @@ export function renderSystemMapFrame({
               ctx.stroke();
             }
 
-            // Crisp geometric station icon
-            ctx.save();
-            ctx.translate(ox, oy);
-            ctx.strokeStyle = '#38BDF8';
-            ctx.lineWidth = 1.6;
-            ctx.beginPath();
-            ctx.moveTo(-8, 0);
-            ctx.lineTo(8, 0);
-            ctx.stroke();
+            // Station icon (Home Station sprite badge for Capital, geometric diamond for Frontier)
+            const capitalSprite =
+              resolvedOutpost.kind === 'CAPITAL' ? getHomeStationSprite() : null;
+            if (resolvedOutpost.kind === 'CAPITAL') {
+              const sr = 9.2;
+              ctx.save();
+              ctx.fillStyle = 'rgba(4, 7, 15, 0.92)';
+              ctx.beginPath();
+              ctx.arc(ox, oy, sr, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = state.ship.isDocked
+                ? '#34D399'
+                : 'rgba(251, 191, 36, 0.78)';
+              ctx.lineWidth = 1.15;
+              ctx.stroke();
 
-            ctx.fillStyle = state.ship.isDocked ? '#34D399' : '#FBBF24';
-            ctx.strokeStyle = '#040812';
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(0, -5.5);
-            ctx.lineTo(5.5, 0);
-            ctx.lineTo(0, 5.5);
-            ctx.lineTo(-5.5, 0);
-            ctx.closePath();
-            ctx.fill();
-            ctx.stroke();
-            ctx.restore();
+              if (capitalSprite) {
+                const sz = sr * 1.62;
+                ctx.beginPath();
+                ctx.arc(ox, oy, sr - 1.2, 0, Math.PI * 2);
+                ctx.clip();
+                ctx.drawImage(capitalSprite, ox - sz * 0.5, oy - sz * 0.5, sz, sz);
+              } else {
+                ctx.strokeStyle = '#FBBF24';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.arc(ox, oy, sr * 0.44, 0, Math.PI * 2);
+                ctx.stroke();
+              }
+              ctx.restore();
+            } else {
+              ctx.save();
+              ctx.translate(ox, oy);
+              ctx.strokeStyle = '#38BDF8';
+              ctx.lineWidth = 1.6;
+              ctx.beginPath();
+              ctx.moveTo(-8, 0);
+              ctx.lineTo(8, 0);
+              ctx.stroke();
+
+              ctx.fillStyle = state.ship.isDocked ? '#34D399' : '#FBBF24';
+              ctx.strokeStyle = '#040812';
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(0, -5.5);
+              ctx.lineTo(5.5, 0);
+              ctx.lineTo(0, 5.5);
+              ctx.lineTo(-5.5, 0);
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            }
 
             const isOutpostWp =
               state.activeWaypoint?.targetKind === 'OUTPOST' &&
@@ -601,11 +826,72 @@ export function renderSystemMapFrame({
             }
 
             ctx.save();
-            ctx.translate(px, py);
             ctx.globalAlpha = salvageStatus ? 0.42 : 1;
-            ctx.rotate(Math.PI / 4);
-            ctx.fillStyle = salvageStatus ? '#64748B' : poi.color;
-            ctx.fillRect(-pr * 0.65, -pr * 0.65, pr * 1.3, pr * 1.3);
+            const poiColor = salvageStatus ? '#64748B' : poi.color;
+            const gr = Math.max(4.6, pr * 1.15);
+            if (!salvageStatus) {
+              drawSoftGlow(ctx, px, py, gr * 2.0, poiColor, 0.28);
+            }
+            ctx.strokeStyle = poiColor;
+            ctx.fillStyle = poiColor;
+            ctx.lineWidth = 1.25;
+
+            if (poi.kind === 'ROGUE_PLANET') {
+              ctx.beginPath();
+              ctx.arc(px, py, gr * 0.72, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(px - gr * 0.18, py - gr * 0.14, gr * 0.44, Math.PI * 0.2, Math.PI * 1.3);
+              ctx.fill();
+            } else if (poi.kind === 'COMET_CLUSTER') {
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(px - gr * 0.9, py + gr * 0.65);
+              ctx.lineTo(px + gr * 0.35, py - gr * 0.25);
+              ctx.moveTo(px - gr * 0.55, py + gr * 0.85);
+              ctx.lineTo(px + gr * 0.45, py + gr * 0.05);
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(px + gr * 0.45, py - gr * 0.2, gr * 0.32, 0, Math.PI * 2);
+              ctx.fill();
+            } else if (poi.kind === 'ANCIENT_RUINS') {
+              ctx.beginPath();
+              ctx.moveTo(px, py - gr * 0.95);
+              ctx.lineTo(px + gr * 0.95, py);
+              ctx.lineTo(px, py + gr * 0.95);
+              ctx.lineTo(px - gr * 0.95, py);
+              ctx.closePath();
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(px, py, gr * 0.28, 0, Math.PI * 2);
+              ctx.fill();
+            } else if (poi.kind === 'DENSE_NEBULA_POCKET') {
+              ctx.globalAlpha = salvageStatus ? 0.34 : 0.84;
+              ctx.beginPath();
+              ctx.arc(px - gr * 0.28, py + gr * 0.12, gr * 0.5, 0, Math.PI * 2);
+              ctx.arc(px + gr * 0.26, py - gr * 0.12, gr * 0.44, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.globalAlpha = salvageStatus ? 0.42 : 1;
+              ctx.beginPath();
+              ctx.arc(px, py, gr * 0.22, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              // Salvage / Signal POI: crisp crosshair beacon with center pip
+              const gapR = gr * 0.42;
+              ctx.beginPath();
+              ctx.moveTo(px - gr * 0.9, py);
+              ctx.lineTo(px - gapR, py);
+              ctx.moveTo(px + gapR, py);
+              ctx.lineTo(px + gr * 0.9, py);
+              ctx.moveTo(px, py - gr * 0.9);
+              ctx.lineTo(px, py - gapR);
+              ctx.moveTo(px, py + gapR);
+              ctx.lineTo(px, py + gr * 0.9);
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(px, py, gr * 0.28, 0, Math.PI * 2);
+              ctx.fill();
+            }
             ctx.restore();
 
             if (salvagePoi && !salvageStatus) {

@@ -124,7 +124,7 @@ function getLightingBuffer(
 /**
  * Resolves the star-colored rim highlight RGB triplet for the current sector's primary star.
  */
-function resolveSectorStarRimRgb(star: StarData | undefined): [number, number, number] {
+export function resolveSectorStarRimRgb(star: StarData | undefined): [number, number, number] {
   if (!star) return [226, 232, 240];
   if (star.objectKind === 'NEUTRON_STAR') return [167, 139, 250]; // Vivid violet-indigo
   if (star.objectKind === 'BLACK_HOLE') return [245, 158, 11]; // Accretion amber-gold
@@ -307,7 +307,7 @@ function drawRcsNozzleCones(
  * Draws slow-blinking port (red) / starboard (green) wingtip navigation strobes + stern beacon.
  * Below 50% / 25% hull integrity, lights flicker erratically for dramatic damaged-hull feedback.
  */
-function drawNavigationStrobes(
+export function drawNavigationStrobes(
   ctx: CanvasRenderingContext2D,
   hullType: ShipHullType,
   hullRatio: number,
@@ -597,7 +597,7 @@ export function drawShipHullMiniSilhouette(
   ctx.restore();
 }
 
-function drawThrusterPlumeAtPort(
+export function drawThrusterPlumeAtPort(
   ctx: CanvasRenderingContext2D,
   portX: number,
   portY: number,
@@ -640,7 +640,7 @@ function drawThrusterPlumeAtPort(
   ctx.fill();
 }
 
-function drawHullVectorGeometry(
+export function drawHullVectorGeometry(
   ctx: CanvasRenderingContext2D,
   spec: ShipSpec,
   cruiseActive: boolean,

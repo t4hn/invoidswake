@@ -36,6 +36,7 @@ import {
   pruneSectorCache,
 } from './sectorCache';
 import { getActiveOwnedShip } from './ships';
+import { createEmptyStationTrafficState } from './stationTraffic';
 import { createAmbientNpcVesselsForSector } from './systemFleet';
 
 /** Proximity distance (world units) at which flying near a dormant Voidgate awakens it. */
@@ -806,6 +807,7 @@ export function transitThroughVoidgate(
     phenomenaState,
     hostiles,
     ambientNpcVessels,
+    stationTraffic: createEmptyStationTrafficState(),
     activeWaypoint: null,
     galacticRoute,
     lastRouteArrivalEvent,

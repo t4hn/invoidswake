@@ -12,6 +12,7 @@ import type {
   StationBuildCompletedEvent,
   StationBuildJob,
   StationDeckState,
+  StationTrafficState,
   StationVitals,
   UniverseState,
   WarehouseInventory,
@@ -31,6 +32,7 @@ import { getSectorSystemCenter, sectorKey } from '../orbitalMath';
 import { tickRefineryJobs } from '../refinery';
 import { tickShipyardJobs } from '../shipyard';
 import { getStationModifiers, tickStationBuildJobs } from '../stationDecks';
+import { tickStationTraffic } from '../stationTraffic';
 import {
   applyWarehouseAdditions,
   createAmbientNpcVesselsForSector,
@@ -68,6 +70,7 @@ export interface StationAndFleetResult {
   freeTraders: FreeTraderVessel[];
   playerSystemVessels: LocalSystemVessel[];
   ambientNpcVessels: LocalSystemVessel[];
+  stationTraffic: StationTrafficState;
   lastNpcHailEvent: NpcHailEvent | null;
   lastNpcHailTime: number;
   outpostWarehouse: WarehouseInventory;
@@ -307,6 +310,18 @@ export function stepStationAndFleet(
   const lastStationBuildCompletedEvent =
     stationBuildTick.lastCompletedEvent ?? state.lastStationBuildCompletedEvent;
 
+  // Advance ephemeral ambient civilian traffic around player stations (Repair & Upgrade Bay Lv 2+)
+  const stationTraffic = tickStationTraffic({
+    traffic: state.stationTraffic,
+    didWarp,
+    sectorKey: currentBeamSector.key,
+    globalSeed: state.globalSeed,
+    stationDecks: stationBuildTick.nextDecks,
+    resolvedOutpost: resolvedPlayerOutpost,
+    worldTime,
+    dt,
+  });
+
   // Advance active Hydroponics Deck grow beds (paused if Critical)
   const hydroOdds = getHydroponicsOdds(state);
   const hydroTick = tickHydroponicsState(
@@ -326,6 +341,7 @@ export function stepStationAndFleet(
     freeTraders,
     playerSystemVessels: playerFleetTick.vessels,
     ambientNpcVessels,
+    stationTraffic,
     lastNpcHailEvent,
     lastNpcHailTime,
     outpostWarehouse: refineryTick.nextWarehouse,

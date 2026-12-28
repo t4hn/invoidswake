@@ -167,4 +167,62 @@ export interface LocalSystemVessel {
   buildTotalSeconds?: number;
 }
 
+export type StationVisitorPhase =
+  | 'INBOUND_CRUISE'
+  | 'HOLDING'
+  | 'DEPARTURE_CLEARANCE'
+  | 'OUTBOUND_CRUISE';
+
+export interface StationVisitorShip {
+  id: string;
+  callsign: string;
+  hullType: ShipHullType;
+  liveryId: ShipLiveryId;
+  accentColor: string;
+  /** Sector key ("q,r") this ephemeral visitor belongs to. */
+  sectorKey: string;
+  phase: StationVisitorPhase;
+  /** Live world-space position inside the current sector. */
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  /** Facing angle in radians. */
+  angle: number;
+  /** Normalized [0..1] thruster output for engine plume rendering. */
+  thrustLevel: number;
+  /** True during high-speed inbound/outbound Cruise burns. */
+  cruiseActive: boolean;
+  /** Assigned offset angle (radians) around the station docking perimeter. */
+  berthAngle: number;
+  /** Assigned radial distance from station center for holding/docking. */
+  berthRadius: number;
+  /** Target layover duration in seconds while holding station (~48-72s). */
+  holdDuration: number;
+  /** Elapsed layover time in seconds. */
+  holdElapsed: number;
+  /** Safe outward radial heading (radians) for slow departure clearance. */
+  clearanceAngle: number;
+  /** Distance from station center required before initiating outward Cruise burn. */
+  clearanceDistance: number;
+  /** Outbound Cruise heading (radians) toward the sector perimeter. */
+  outboundAngle: number;
+  /** Elapsed time in the current flight phase (seconds). */
+  phaseElapsed: number;
+  /** Per-vessel navigation strobe phase offset (seconds). */
+  navLightPhase: number;
+}
+
+export interface StationTrafficState {
+  /** Sector key ("q,r") where current ephemeral visitors reside (null when empty). */
+  sectorKey: string | null;
+  /** Active ephemeral civilian visitors in the current player-station sector. */
+  visitors: StationVisitorShip[];
+  /** Countdown in seconds until the next visitor spawn attempt. */
+  spawnCooldown: number;
+  /** Monotonic spawn counter for deterministic callsigns, hulls, liveries, and berths. */
+  spawnCounter: number;
+}
+
+
 

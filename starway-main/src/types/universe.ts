@@ -26,6 +26,7 @@ import type {
   LocalSystemVessel,
   NpcFaction,
   NpcHailEvent,
+  StationTrafficState,
 } from './npc';
 import type { PhenomenonSightingEvent, SectorPhenomenaState } from './phenomena';
 import type {
@@ -243,6 +244,8 @@ export interface UniverseState {
   playerSystemVessels: LocalSystemVessel[];
   /** Live ambient NPC enclave vessels operating in the currently occupied NPC sector. */
   ambientNpcVessels: LocalSystemVessel[];
+  /** Ephemeral ambient civilian visitors arriving at & departing from the player's station (never persisted). */
+  stationTraffic?: StationTrafficState;
   /** Most recent passive NPC enclave border/sector transponder hail event for toast notifications. */
   lastNpcHailEvent?: NpcHailEvent | null;
   /** World time when the last NPC transponder hail was emitted (cooldown gate). */

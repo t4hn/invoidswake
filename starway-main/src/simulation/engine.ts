@@ -226,6 +226,7 @@ import {
   getStationModifiers,
   tickStationBuildJobs,
 } from './stationDecks';
+import { createEmptyStationTrafficState } from './stationTraffic';
 import {
   awardProgressionXp,
   COMMANDER_LEVEL_XP_THRESHOLDS,
@@ -833,6 +834,7 @@ export function createUniverseState(
     defencePlatforms: [],
     stationVitals: {},
     ambientNpcVessels: [],
+    stationTraffic: createEmptyStationTrafficState(),
     hostiles: [],
     hostileAlertCounter: 0,
     hostileFireCounter: 0,
@@ -2138,6 +2140,7 @@ export function updateSimulation(
     defencePlatforms,
     stationVitals,
     ambientNpcVessels,
+    stationTraffic,
     lastNpcHailEvent,
     lastNpcHailTime,
     outpostWarehouse,
@@ -2323,6 +2326,7 @@ export function updateSimulation(
     playerSystemVessels,
     defencePlatforms,
     ambientNpcVessels,
+    stationTraffic,
     lastNpcHailEvent,
     lastNpcHailTime,
     hostiles: combatResult.hostiles,

@@ -75,6 +75,7 @@ import {
   drawSolarFlares,
 } from './phenomena';
 import { drawExhaustAndShip } from './ship';
+import { drawStationTrafficLayer } from './stationTraffic';
 import { drawHostilesLayer } from './hostiles';
 import { drawWeaponsLayer } from './weapons';
 import { drawSectorVoidgates } from './voidgates';
@@ -543,6 +544,17 @@ export function renderUniverse(
     drawHostilesLayer(
       ctx,
       state,
+      zoom,
+      camX,
+      camY,
+      cssWidth,
+      cssHeight,
+      showFlightLabels,
+    );
+    drawStationTrafficLayer(
+      ctx,
+      state,
+      primaryStarPos,
       zoom,
       camX,
       camY,

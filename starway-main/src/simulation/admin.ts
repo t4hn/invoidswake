@@ -19,6 +19,7 @@ import {
   getPlayerSystemVesselsInSector,
   SYSTEM_VESSEL_CATALOG,
 } from './systemFleet';
+import { createEmptyStationTrafficState } from './stationTraffic';
 import { createSectorEcology } from './ecology';
 import { createIdleScoopState } from './harvesting';
 import { hexDistance } from './hexMath';
@@ -544,6 +545,7 @@ export function adminTeleportToSector(
     miningPickups: [],
     activeSalvageFuses: [],
     salvageBlastEffects: [],
+    stationTraffic: createEmptyStationTrafficState(),
     particles: [],
     warpFlashAlpha: 0.75,
     warpFlashDirection: null,

@@ -53,6 +53,7 @@ import {
   sanitizeStationDecks,
   sanitizeStationPowerAllocation,
 } from './stationDecks';
+import { createEmptyStationTrafficState } from './stationTraffic';
 import {
   DEFAULT_STATION_DECK_ORDER,
   sanitizeStationDeckOrder,
@@ -1718,6 +1719,7 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     defencePlatforms: sanitizeDefencePlatforms(save.defencePlatforms),
     stationVitals: sanitizeStationVitals(save.stationVitals),
     ambientNpcVessels: [],
+    stationTraffic: createEmptyStationTrafficState(),
     phenomenaState: restoredPhenomenaState,
     lastWarpInterlockEvent: null,
     ambientSurgeWarning: false,

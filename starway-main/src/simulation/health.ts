@@ -26,6 +26,7 @@ import {
   resolveActiveSectorOutpost,
 } from './territory';
 import { getStationModifiers } from './stationModifiers';
+import { createEmptyStationTrafficState } from './stationTraffic';
 import { START_GRID_X, START_GRID_Y } from './worldGen';
 
 export const SHIP_RESPAWN_DELAY_SECONDS = 2.0;
@@ -536,6 +537,9 @@ export function respawnShipAtHomeBase(state: UniverseState): UniverseState {
     weaponProjectiles: sectorChanged ? [] : (state.weaponProjectiles ?? []),
     weaponImpacts: sectorChanged ? [] : (state.weaponImpacts ?? []),
     hostiles: sectorChanged ? [] : (state.hostiles ?? []),
+    stationTraffic: sectorChanged
+      ? createEmptyStationTrafficState()
+      : state.stationTraffic,
     particles: [],
     particleAccumulator: 0,
     cameraShake: 0,

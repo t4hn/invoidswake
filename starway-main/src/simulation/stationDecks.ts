@@ -215,7 +215,8 @@ export const STATION_DECK_CATALOG: Readonly<
           { itemId: 'conduit_coil', quantity: 4 },
         ],
         buildDurationSeconds: 180,
-        effectSummary: '-20% repair ore cost · Passive docked hull regen (2/s)',
+        effectSummary:
+          '-20% repair ore cost · Passive docked hull regen (2/s) · Attracts Tier I civilian traffic',
       },
       {
         level: 3,
@@ -227,7 +228,8 @@ export const STATION_DECK_CATALOG: Readonly<
           { itemId: 'hull_scrap', quantity: 4 },
         ],
         buildDurationSeconds: 300,
-        effectSummary: '-40% repair ore cost · Rapid docked hull regen (5/s)',
+        effectSummary:
+          '-40% repair ore cost · Rapid docked hull regen (5/s) · Expanded Tier I–III civilian traffic',
       },
     ],
   },

@@ -479,6 +479,29 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = React.memo(({
           }
         }
 
+        // Ephemeral ambient civilian station visitors (soft neutral blips, in-range only)
+        const stationVisitors =
+          state.stationTraffic?.sectorKey === sector.key
+            ? state.stationTraffic.visitors
+            : null;
+        if (stationVisitors && stationVisitors.length > 0) {
+          for (const visitor of stationVisitors) {
+            const dx = (visitor.x - sx0) * scale;
+            const dy = (visitor.y - sy0) * scale;
+            if (dx * dx + dy * dy > maxR * maxR) continue;
+            ctx.save();
+            ctx.translate(half + dx, half + dy);
+            ctx.fillStyle =
+              visitor.phase === 'HOLDING'
+                ? 'rgba(203, 213, 225, 0.56)'
+                : 'rgba(226, 232, 240, 0.72)';
+            ctx.beginPath();
+            ctx.arc(0, 0, 1.85, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+
         // Hostile contacts in the current sector (crimson triangle; pulsing ring when alerted/engaged)
         if (state.hostiles && state.hostiles.length > 0) {
           for (const h of state.hostiles) {

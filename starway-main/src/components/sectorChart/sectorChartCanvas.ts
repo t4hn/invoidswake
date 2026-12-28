@@ -9,6 +9,7 @@ import { axialToHexPlane, SECTOR_HEX_RADIUS, SQRT3 } from "../../simulation/hexM
 import { hashStringToSeed, SeededRng } from "../../simulation/prng";
 import { getHomeStationSprite } from "../../assets/stationSprite";
 import { drawShipHullMiniSilhouette } from "../../canvas/ship";
+import { drawVoidgateGlyph } from "../../canvas/voidgates";
 import {
   getArchetypeAccentColor,
   getBioSpeciesAccentColor,
@@ -1368,6 +1369,51 @@ export function renderSectorChartCanvas({
           ctx.fillText(faction.name.toUpperCase(), avgX, avgY + drawR * 1.04);
         }
         ctx.restore();
+      }
+    }
+
+    // Discovered Voidgate Network: faint dashed transit filaments & stargate icons
+    const discoveredGates = Object.values(state.discoveredVoidgates ?? {});
+    if (discoveredGates.length > 0) {
+      const gatePoints = discoveredGates.map((gate) => {
+        const plane = axialToHexPlane(gate.q, gate.r);
+        return {
+          gate,
+          sx: halfW + (plane.x - cx) * hexR,
+          sy: halfH + (plane.y - cy) * hexR,
+        };
+      });
+
+      if (gatePoints.length >= 2) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+        ctx.lineWidth = Math.max(1.0, Math.min(1.8, hexR * 0.065));
+        ctx.setLineDash([Math.max(3, hexR * 0.22), Math.max(4, hexR * 0.26)]);
+        ctx.beginPath();
+        for (let i = 0; i < gatePoints.length; i++) {
+          for (let j = i + 1; j < gatePoints.length; j++) {
+            ctx.moveTo(gatePoints[i].sx, gatePoints[i].sy);
+            ctx.lineTo(gatePoints[j].sx, gatePoints[j].sy);
+          }
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      const glyphR = Math.max(4.0, Math.min(8.5, hexR * 0.28));
+      for (const { gate, sx, sy } of gatePoints) {
+        if (sx < -40 || sx > width + 40 || sy < -40 || sy > height + 40) continue;
+        const badgeX = sx + drawR * 0.44;
+        const badgeY = sy - drawR * 0.36;
+        drawVoidgateGlyph(
+          ctx,
+          badgeX,
+          badgeY,
+          glyphR,
+          gate.isPlayerBuilt ? '#C084FC' : '#38BDF8',
+          true,
+        );
       }
     }
 

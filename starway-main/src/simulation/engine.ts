@@ -255,6 +255,31 @@ import {
 } from './engine/harvestingAndSalvageTick';
 import { stepHexBoundaryWarp } from './engine/hexWarpTick';
 import { stepStationAndFleet } from './engine/stationAndFleetTick';
+import { stepVoidgateProximity } from './voidgates';
+
+export {
+  awakenSectorVoidgate,
+  FALLEN_VOIDGATE_SALVAGE_RANGE,
+  GATE_CORE_MILESTONE_TARGET,
+  getEngageableVoidgate,
+  getSalvageableFallenVoidgate,
+  getVoidgateNetworkDestinations,
+  isFallenVoidgateSalvaged,
+  isVoidgateAwakened,
+  salvageFallenVoidgateCore,
+  stepVoidgateProximity,
+  transitThroughVoidgate,
+  VOIDGATE_APERTURE_RANGE,
+  VOIDGATE_AWAKEN_RANGE,
+  VOIDGATE_TRANSIT_WORLD_TIME_DELTA,
+} from './voidgates';
+export type {
+  EngageableVoidgateInfo,
+  SalvageableFallenVoidgateInfo,
+  SalvageFallenVoidgateResult,
+  VoidgateDestinationEntry,
+  VoidgateTransitResult,
+} from './voidgates';
 
 export {
   awardProgressionXp,
@@ -779,6 +804,12 @@ export function createUniverseState(
     lastSalvageDetonationEvent: null,
     salvageFuseAlarmCounter: 0,
     logbook: {},
+    discoveredVoidgates: {},
+    salvagedVoidgateWrecks: {},
+    gateCoresRecovered: 0,
+    lastVoidgateAwakenedEvent: null,
+    lastGateCoreRecoveredEvent: null,
+    lastVoidgateTransitEvent: null,
     scanner: createInitialScannerState(),
     ecology: startEcology,
     freeTraders: createInitialFreeTraders(globalSeed, galaxyConfig),
@@ -2384,7 +2415,8 @@ export function updateSimulation(
     return triggerShipDestruction(stepped, fatalCause ?? 'ASTEROID_IMPACT');
   }
 
-  return dt > 0 ? tickScannerRuntime(stepped, dt) : stepped;
+  const afterScanner = dt > 0 ? tickScannerRuntime(stepped, dt) : stepped;
+  return stepVoidgateProximity(afterScanner);
 }
 
 export {

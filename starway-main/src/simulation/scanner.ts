@@ -65,6 +65,12 @@ import {
   getStarPosition,
   sectorKey,
 } from './worldGen';
+import {
+  awakenSectorVoidgate,
+  isFallenVoidgateSalvaged,
+  isVoidgateAwakened,
+  salvageFallenVoidgateCore,
+} from './voidgates';
 
 export const SCAN_PULSE_DURATION_SEC = 1.15;
 export const SCAN_PULSE_COOLDOWN_SEC = 0.65;
@@ -517,6 +523,63 @@ export function collectSectorScanContacts(
     }
   }
 
+  // 7. Ancient Voidgate & Fallen Voidgate Wreck
+  if (sector.voidgate) {
+    const gate = sector.voidgate;
+    const edgeDist = Math.max(
+      0,
+      Math.hypot(gate.x - shipX, gate.y - shipY) - gate.radius,
+    );
+    const awakened = isVoidgateAwakened(state, sector.key);
+    const spec = getLogbookSpec('RELIC_VOIDGATE');
+    contacts.push({
+      targetId: gate.id,
+      targetKind: 'VOIDGATE',
+      name: gate.name,
+      classification: awakened ? 'Awakened Voidgate' : 'Dormant Ancient Voidgate',
+      archetypeId: 'RELIC_VOIDGATE',
+      x: gate.x,
+      y: gate.y,
+      visualRadius: gate.radius,
+      distance: edgeDist,
+      inRange: edgeDist <= sensorRange,
+      scanned: scannedSet.has(gate.id) || awakened,
+      accentColor: gate.primaryColor,
+      deposits: [],
+      scientificNote: spec.description,
+      waypointKind: 'VOIDGATE',
+    });
+  }
+
+  if (sector.fallenVoidgateWreck) {
+    const wreck = sector.fallenVoidgateWreck;
+    const edgeDist = Math.max(
+      0,
+      Math.hypot(wreck.x - shipX, wreck.y - shipY) - wreck.radius,
+    );
+    const salvaged = isFallenVoidgateSalvaged(state, sector.key);
+    const spec = getLogbookSpec('RELIC_FALLEN_VOIDGATE');
+    contacts.push({
+      targetId: wreck.id,
+      targetKind: 'FALLEN_VOIDGATE',
+      name: wreck.name,
+      classification: salvaged
+        ? 'Salvaged Voidgate Wreck'
+        : 'Fallen Voidgate Wreck · Gate Core',
+      archetypeId: 'RELIC_FALLEN_VOIDGATE',
+      x: wreck.x,
+      y: wreck.y,
+      visualRadius: wreck.radius,
+      distance: edgeDist,
+      inRange: edgeDist <= sensorRange,
+      scanned: scannedSet.has(wreck.id) && salvaged,
+      accentColor: salvaged ? '#94A3B8' : '#38BDF8',
+      deposits: [],
+      scientificNote: spec.description,
+      waypointKind: 'FALLEN_VOIDGATE',
+    });
+  }
+
   contacts.sort((a, b) => a.distance - b.distance);
   return contacts;
 }
@@ -643,6 +706,8 @@ export function tickScannerRuntime(
   let lastLogbookMilestoneEvent = state.lastLogbookMilestoneEvent;
   let lastDiscoveryEvent: ScanDiscoveryEvent | null = scanner.lastDiscoveryEvent;
   let explorationXpEarned = 0;
+  let shouldAwakenVoidgate = false;
+  let shouldSalvageFallenWreck = false;
 
   let cachedContacts: ScannerContact[] | null = null;
   const ensureContacts = () => {
@@ -702,6 +767,12 @@ export function tickScannerRuntime(
 
         // Wave front just swept over this target!
         analyzedSet.add(contact.targetId);
+
+        if (contact.targetKind === 'VOIDGATE') {
+          shouldAwakenVoidgate = true;
+        } else if (contact.targetKind === 'FALLEN_VOIDGATE') {
+          shouldSalvageFallenWreck = true;
+        }
 
         const wasAlreadyScanned = sectorScannedSet.has(contact.targetId);
         if (!wasAlreadyScanned) {
@@ -891,7 +962,7 @@ export function tickScannerRuntime(
     nextLastLevelUpEvent = xpRes.lastLevelUpEvent;
   }
 
-  return {
+  let nextState: UniverseState = {
     ...state,
     progression: nextProgression,
     lastLevelUpEvent: nextLastLevelUpEvent,
@@ -914,6 +985,16 @@ export function tickScannerRuntime(
       lastDiscoveryEvent,
     },
   };
+
+  if (sector && shouldAwakenVoidgate) {
+    nextState = awakenSectorVoidgate(nextState, sector.key);
+  }
+  if (sector && shouldSalvageFallenWreck) {
+    const salvageRes = salvageFallenVoidgateCore(nextState, sector.key);
+    nextState = salvageRes.state;
+  }
+
+  return nextState;
 }
 
 /**

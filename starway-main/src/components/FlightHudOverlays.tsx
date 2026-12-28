@@ -1,9 +1,11 @@
 import React, { RefObject } from 'react';
-import { CheckCircle2, ClipboardList, Cpu, Flame, Navigation, Package, Radar, Radio, Sparkles, X, Zap } from 'lucide-react';
+import { CheckCircle2, ClipboardList, Cpu, Flame, Navigation, Orbit, Package, Radar, Radio, Sparkles, X, Zap } from 'lucide-react';
 import type {
   ActiveSalvageFuseHud,
+  EngageableVoidgateHud,
   HailableFreeTraderHud,
   HailableNpcOutpostHud,
+  SalvageableFallenVoidgateHud,
   TrackedContractHud,
 } from '../hooks/cockpitSnapshot';
 import { ToastMessage } from '../hooks/useToast';
@@ -52,6 +54,8 @@ export interface FlightHudCockpitSlice {
   trackedContract: TrackedContractHud | null;
   hailableTrader: HailableFreeTraderHud | null;
   hailableNpcOutpost: HailableNpcOutpostHud | null;
+  engageableVoidgate: EngageableVoidgateHud | null;
+  salvageableFallenVoidgate: SalvageableFallenVoidgateHud | null;
 }
 
 export interface FlightHudOverlaysProps {
@@ -70,6 +74,8 @@ export interface FlightHudOverlaysProps {
   onTriggerScan: () => void;
   onHailFreeTrader: (traderId: string) => void;
   onHailNpcOutpost: (factionId: string) => void;
+  onEngageVoidgate: () => void;
+  onSalvageFallenVoidgate: () => void;
 }
 
 export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
@@ -89,6 +95,8 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
     onTriggerScan,
     onHailFreeTrader,
     onHailNpcOutpost,
+    onEngageVoidgate,
+    onSalvageFallenVoidgate,
   }) => {
     const showFallbackHealth =
       !radarEnabled &&
@@ -146,6 +154,38 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
             <Zap className="w-3.5 h-3.5 text-rose-400 shrink-0" />
             MINING RESTRICTED · SOVEREIGN TERRITORY
           </div>
+        );
+      }
+
+      if (cockpit.engageableVoidgate) {
+        const gate = cockpit.engageableVoidgate;
+        return (
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onEngageVoidgate}
+            aria-label={`Engage Voidgate ${gate.name}`}
+            className="pointer-events-auto px-3 py-1 rounded-md border border-sky-400/80 bg-[#071A32]/94 hover:bg-[#0B284A]/95 font-mono text-[10px] sm:text-[11px] font-semibold text-sky-100 tracking-wide flex items-center gap-1.5 whitespace-nowrap shadow-md transition-colors cursor-pointer"
+          >
+            <Orbit className="w-3.5 h-3.5 text-sky-300 shrink-0 animate-pulse" />
+            ENGAGE VOIDGATE · {gate.name.toUpperCase()}
+          </button>
+        );
+      }
+
+      if (cockpit.salvageableFallenVoidgate) {
+        const wreck = cockpit.salvageableFallenVoidgate;
+        return (
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onSalvageFallenVoidgate}
+            aria-label={`Recover Gate Core from ${wreck.name}`}
+            className="pointer-events-auto px-3 py-1 rounded-md border border-violet-400/80 bg-[#170C2E]/94 hover:bg-[#231245]/95 font-mono text-[10px] sm:text-[11px] font-semibold text-violet-100 tracking-wide flex items-center gap-1.5 whitespace-nowrap shadow-md transition-colors cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-sky-300 shrink-0 animate-pulse" />
+            RECOVER GATE CORE · {wreck.name.toUpperCase()} ({wreck.distance}u)
+          </button>
         );
       }
 

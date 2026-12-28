@@ -77,12 +77,14 @@ import {
 import { drawExhaustAndShip } from './ship';
 import { drawHostilesLayer } from './hostiles';
 import { drawWeaponsLayer } from './weapons';
+import { drawSectorVoidgates } from './voidgates';
 import type { RenderOptions } from './utils';
 
 export type { RenderOptions } from './utils';
 export type { DockedOutpostScreenBounds } from './outpost';
 export { getDockedOutpostScreenBounds } from './outpost';
 export { drawShipHullMiniSilhouette } from './ship';
+export { drawVoidgateGlyph } from './voidgates';
 
 /**
  * Selects the focal planet (or fallback star/POI) and frames it gently in the lower third
@@ -478,6 +480,9 @@ export function renderUniverse(
     state.activeSalvageFuses,
     state.salvageBlastEffects,
   );
+
+  // Ancient Voidgates & Fallen Voidgate Wrecks
+  drawSectorVoidgates(ctx, state, sector, state.worldTime, showFlightLabels);
 
   // Dynamic Eccentric Comets with anti-solar ion & dust tails
   drawEccentricComets(

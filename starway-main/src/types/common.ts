@@ -76,7 +76,9 @@ export type WaypointTargetKind =
   | 'POI'
   | 'COMET'
   | 'PHENOMENON'
-  | 'OUTPOST';
+  | 'OUTPOST'
+  | 'VOIDGATE'
+  | 'FALLEN_VOIDGATE';
 
 export type HexDirection = 'N' | 'NE' | 'SE' | 'S' | 'SW' | 'NW';
 

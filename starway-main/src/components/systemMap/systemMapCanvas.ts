@@ -3,10 +3,15 @@ import {
   NavigationWaypoint,
   UniverseState,
 } from "../../types/universe";
-import { drawShipHullMiniSilhouette } from "../../canvas/renderer";
+import {
+  drawShipHullMiniSilhouette,
+  drawVoidgateGlyph,
+} from "../../canvas/renderer";
 import {
   getCurrentSector,
   getResolvedOutpostPosition,
+  isFallenVoidgateSalvaged,
+  isVoidgateAwakened,
   resolveActiveSectorOutpost,
 } from "../../simulation/engine";
 import {
@@ -627,6 +632,76 @@ export function renderSystemMapFrame({
                 ? 'rgba(148, 163, 184, 0.5)'
                 : 'rgba(203, 213, 225, 0.8)';
             ctx.fillText(poi.name, px, py + pr + 6);
+          }
+
+          // Awakened Ancient Voidgate stargate icon on System Map
+          if (curSector.voidgate && isVoidgateAwakened(state, curSector.key)) {
+            const gate = curSector.voidgate;
+            const gx = toScreenX(gate.x);
+            const gy = toScreenY(gate.y);
+            const gr = Math.max(7.5, Math.min(13, gate.radius * z * 1.4));
+            const isWp =
+              state.activeWaypoint?.targetKind === 'VOIDGATE' &&
+              state.activeWaypoint.targetId === gate.id;
+
+            drawVoidgateGlyph(ctx, gx, gy, gr, '#38BDF8', true);
+
+            if (isWp) {
+              ctx.strokeStyle = '#34D399';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(gx, gy, gr + 6, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            ctx.font = '600 9.5px "IBM Plex Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+            ctx.fillStyle = isWp ? '#6EE7B7' : '#7DD3FC';
+            ctx.fillText(gate.name, gx, gy + gr + 6);
+          }
+
+          // Fallen Voidgate Wreck marker on System Map (if unsalvaged or scanned)
+          if (curSector.fallenVoidgateWreck) {
+            const wreck = curSector.fallenVoidgateWreck;
+            const salvaged = isFallenVoidgateSalvaged(state, curSector.key);
+            const scannedList = state.scannedBodies[curSector.key] ?? [];
+            const isScanned = scannedList.includes(wreck.id);
+            if (!salvaged || isScanned) {
+              const wx = toScreenX(wreck.x);
+              const wy = toScreenY(wreck.y);
+              const wr = Math.max(6, Math.min(10.5, wreck.radius * z * 1.25));
+              const isWp =
+                state.activeWaypoint?.targetKind === 'FALLEN_VOIDGATE' &&
+                state.activeWaypoint.targetId === wreck.id;
+
+              drawVoidgateGlyph(
+                ctx,
+                wx,
+                wy,
+                wr,
+                salvaged ? '#64748B' : '#A78BFA',
+                false,
+              );
+
+              if (isWp) {
+                ctx.strokeStyle = '#34D399';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(wx, wy, wr + 6, 0, Math.PI * 2);
+                ctx.stroke();
+              }
+
+              ctx.font = '600 9px "IBM Plex Mono", monospace';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'top';
+              ctx.fillStyle = isWp
+                ? '#6EE7B7'
+                : salvaged
+                  ? 'rgba(148, 163, 184, 0.55)'
+                  : '#C4B5FD';
+              ctx.fillText(wreck.name, wx, wy + wr + 6);
+            }
           }
 
           // Rare Cosmic Phenomena & Eccentric Comets Schematic Overlays

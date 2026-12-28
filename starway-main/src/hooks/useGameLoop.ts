@@ -41,6 +41,7 @@ export interface OverlayOpenRefs {
   cargoOpenRef: RefObject<boolean>;
   mapOpenRef: RefObject<boolean>;
   systemMapOpenRef: RefObject<boolean>;
+  voidgateModalOpenRef?: RefObject<boolean>;
   galaxyModalOpenRef: RefObject<boolean>;
   adminConsoleOpenRef: RefObject<boolean>;
 }
@@ -89,6 +90,7 @@ export function useGameLoop({
     cargoOpenRef,
     mapOpenRef,
     systemMapOpenRef,
+    voidgateModalOpenRef,
     galaxyModalOpenRef,
     adminConsoleOpenRef,
   } = overlayRefs;
@@ -139,6 +141,7 @@ export function useGameLoop({
         logbookOpenRef.current ||
         cargoOpenRef.current ||
         systemMapActive ||
+        Boolean(voidgateModalOpenRef?.current) ||
         galaxyModalOpenRef.current ||
         adminConsoleOpenRef.current;
       const controlsActive = isPlaying && !overlayActive;
@@ -463,6 +466,7 @@ export function useGameLoop({
     cargoOpenRef,
     mapOpenRef,
     systemMapOpenRef,
+    voidgateModalOpenRef,
     galaxyModalOpenRef,
     adminConsoleOpenRef,
     setScreen,

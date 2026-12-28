@@ -1,11 +1,16 @@
 import React, { useEffect, useRef } from 'react';
 import { Zap } from 'lucide-react';
 import { UiThemeId, UniverseState } from '../types/universe';
-import { drawShipHullMiniSilhouette } from '../canvas/renderer';
+import {
+  drawShipHullMiniSilhouette,
+  drawVoidgateGlyph,
+} from '../canvas/renderer';
 import {
   getCurrentSector,
   getLogbookMilestoneBonuses,
   getResolvedOutpostPosition,
+  isFallenVoidgateSalvaged,
+  isVoidgateAwakened,
   resolveActiveSectorOutpost,
 } from '../simulation/engine';
 import {
@@ -311,6 +316,29 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = React.memo(({
             ctx.fillStyle = hasFuse ? '#FB7185' : poi.color;
             ctx.fillRect(-2.4, -2.4, 4.8, 4.8);
             ctx.restore();
+          }
+        }
+
+        // Awakened Ancient Voidgate stargate icon on radar (clamped to dish edge if out of range)
+        if (sector.voidgate && isVoidgateAwakened(state, sector.key)) {
+          const dx = (sector.voidgate.x - sx0) * scale;
+          const dy = (sector.voidgate.y - sy0) * scale;
+          const distPx = Math.hypot(dx, dy);
+          const clampR = maxR - 4;
+          const rx = distPx > clampR ? (dx / distPx) * clampR : dx;
+          const ry = distPx > clampR ? (dy / distPx) * clampR : dy;
+          drawVoidgateGlyph(ctx, half + rx, half + ry, 4.2, '#38BDF8', true);
+        }
+
+        // Unsalvaged Fallen Voidgate Wreck icon when within radar range
+        if (
+          sector.fallenVoidgateWreck &&
+          !isFallenVoidgateSalvaged(state, sector.key)
+        ) {
+          const dx = (sector.fallenVoidgateWreck.x - sx0) * scale;
+          const dy = (sector.fallenVoidgateWreck.y - sy0) * scale;
+          if (dx * dx + dy * dy <= maxR * maxR) {
+            drawVoidgateGlyph(ctx, half + dx, half + dy, 3.6, '#A78BFA', false);
           }
         }
 

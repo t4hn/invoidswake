@@ -30,6 +30,7 @@ import type {
   StationPowerAllocation,
   StationVitals,
 } from './station';
+import type { DiscoveredVoidgateRecord } from './voidgates';
 
 export interface SavedSectorDelta {
   q: number;
@@ -97,5 +98,8 @@ export interface HeliosSaveData {
   galacticRoute?: GalacticRoute | null;
   visitedAndScannedSectors: Record<string, SavedSectorDelta>;
   logbook?: Record<string, LogbookEntry>;
+  discoveredVoidgates?: Record<string, DiscoveredVoidgateRecord>;
+  salvagedVoidgateWrecks?: Record<string, boolean>;
+  gateCoresRecovered?: number;
   options: SavedOptions;
 }

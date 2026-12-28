@@ -488,5 +488,23 @@ export function resolveWaypointTarget(
     };
   }
 
+  if (waypoint.targetKind === 'VOIDGATE') {
+    const gate = sector.voidgate;
+    if (!gate || gate.id !== waypoint.targetId) return null;
+    return {
+      pos: { x: gate.x, y: gate.y },
+      radius: gate.radius,
+    };
+  }
+
+  if (waypoint.targetKind === 'FALLEN_VOIDGATE') {
+    const wreck = sector.fallenVoidgateWreck;
+    if (!wreck || wreck.id !== waypoint.targetId) return null;
+    return {
+      pos: { x: wreck.x, y: wreck.y },
+      radius: wreck.radius,
+    };
+  }
+
   return null;
 }

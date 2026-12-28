@@ -43,7 +43,8 @@ export type SalvageItemId =
   | 'hull_scrap'
   | 'damaged_avionics'
   | 'fused_power_core'
-  | 'encrypted_black_box';
+  | 'encrypted_black_box'
+  | 'gate_core';
 
 export type DepositRichness = 'TRACE' | 'MODERATE' | 'RICH';
 

@@ -28,7 +28,10 @@ import {
   formatCredits,
   getClaimedTerritoryAt,
   getCurrentSector,
+  getEngageableVoidgate,
+  isFallenVoidgateSalvaged,
   isSectorClaimed,
+  isVoidgateAwakened,
   resolveActiveSectorOutpost,
 } from '../simulation/engine';
 import {
@@ -89,6 +92,7 @@ export interface SystemMapModalProps {
   onRenameBody?: (gridX: number, gridY: number, bodyId: string, newName: string) => void;
   onTriggerScan?: () => void;
   onRenameHomeBase: (stationName: string) => void;
+  onEngageVoidgate?: () => void;
 }
 
 interface TargetEntry {
@@ -124,6 +128,7 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
   onRenameBody,
   onTriggerScan,
   onRenameHomeBase,
+  onEngageVoidgate,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
@@ -243,6 +248,32 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
           ? `Frontier Outpost · Orbiting ${hostPlanet.name}`
           : 'Frontier Outpost · Home Base',
         color: '#FBBF24',
+      });
+    }
+    if (
+      sector.voidgate &&
+      initialState &&
+      isVoidgateAwakened(initialState, sector.key)
+    ) {
+      list.push({
+        kind: 'VOIDGATE',
+        id: sector.voidgate.id,
+        label: sector.voidgate.name,
+        sublabel: 'Awakened Voidgate · Transit Relay',
+        color: '#38BDF8',
+      });
+    }
+    if (
+      sector.fallenVoidgateWreck &&
+      initialState &&
+      !isFallenVoidgateSalvaged(initialState, sector.key)
+    ) {
+      list.push({
+        kind: 'FALLEN_VOIDGATE',
+        id: sector.fallenVoidgateWreck.id,
+        label: sector.fallenVoidgateWreck.name,
+        sublabel: 'Fallen Voidgate Wreck · Gate Core',
+        color: '#A78BFA',
       });
     }
     for (const phen of activePhenomenaList) {
@@ -645,7 +676,48 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
       }
     }
 
+    // Awakened Voidgate & Fallen Voidgate Wreck
+    if (curSector.voidgate && isVoidgateAwakened(state, curSector.key)) {
+      const gate = curSector.voidgate;
+      const d = Math.hypot(toScreenX(gate.x) - tapX, toScreenY(gate.y) - tapY);
+      if (d < Math.max(bestDist, 28)) {
+        bestDist = d;
+        bestTarget = {
+          kind: 'VOIDGATE',
+          id: gate.id,
+          label: gate.name,
+          sublabel: 'Awakened Voidgate · Transit Relay',
+          color: '#38BDF8',
+        };
+      }
+    }
+    if (
+      curSector.fallenVoidgateWreck &&
+      !isFallenVoidgateSalvaged(state, curSector.key)
+    ) {
+      const wreck = curSector.fallenVoidgateWreck;
+      const d = Math.hypot(toScreenX(wreck.x) - tapX, toScreenY(wreck.y) - tapY);
+      if (d < bestDist) {
+        bestDist = d;
+        bestTarget = {
+          kind: 'FALLEN_VOIDGATE',
+          id: wreck.id,
+          label: wreck.name,
+          sublabel: 'Fallen Voidgate Wreck · Gate Core',
+          color: '#A78BFA',
+        };
+      }
+    }
+
     if (bestTarget) {
+      if (
+        bestTarget.kind === 'VOIDGATE' &&
+        onEngageVoidgate &&
+        getEngageableVoidgate(state) !== null
+      ) {
+        onEngageVoidgate();
+        return;
+      }
       if (
         bestTarget.kind === 'PLANET' ||
         bestTarget.kind === 'STAR' ||

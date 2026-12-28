@@ -87,6 +87,8 @@ interface EventCursors {
   logbookMilestoneEventId: number;
   levelUpEventId: number;
   npcHailEventId: number;
+  voidgateAwakenedId: number;
+  gateCoreRecoveredId: number;
   lastRefineryUiSyncMs: number;
 }
 
@@ -127,6 +129,8 @@ function buildCursorsFromState(state: UniverseState): EventCursors {
     logbookMilestoneEventId: state.lastLogbookMilestoneEvent?.id ?? 0,
     levelUpEventId: state.lastLevelUpEvent?.id ?? 0,
     npcHailEventId: state.lastNpcHailEvent?.id ?? 0,
+    voidgateAwakenedId: state.lastVoidgateAwakenedEvent?.id ?? 0,
+    gateCoreRecoveredId: state.lastGateCoreRecoveredEvent?.id ?? 0,
     lastRefineryUiSyncMs: 0,
   };
 }
@@ -788,6 +792,45 @@ export function useAudioSync({
             2900,
           );
         }
+      }
+
+      // Ancient Voidgate awakening feedback & autosave
+      const awakenedEvt = nextState.lastVoidgateAwakenedEvent;
+      if (awakenedEvt && awakenedEvt.id !== cursors.voidgateAwakenedId) {
+        cursors.voidgateAwakenedId = awakenedEvt.id;
+        spaceAudio.playScanLock(true);
+        setOverlaySnapshot(nextState);
+        setCockpit(buildCockpitSnapshot(nextState));
+        scheduleAutoSave(nextState);
+        showToast(
+          {
+            title: `VOIDGATE AWAKENED · ${awakenedEvt.gateName.toUpperCase()}`,
+            subtitle:
+              awakenedEvt.networkCount >= 2
+                ? `Relay linked (${awakenedEvt.networkCount} active gates) · Slow inside aperture to transit`
+                : 'Logged to Voidgate Network & Logbook · Awaken another gate to establish transit',
+            tone: 'info',
+          },
+          4200,
+        );
+      }
+
+      // Fallen Voidgate Wreck Gate Core salvage feedback & autosave
+      const gateCoreEvt = nextState.lastGateCoreRecoveredEvent;
+      if (gateCoreEvt && gateCoreEvt.id !== cursors.gateCoreRecoveredId) {
+        cursors.gateCoreRecoveredId = gateCoreEvt.id;
+        spaceAudio.playScanLock(true);
+        setOverlaySnapshot(nextState);
+        setCockpit(buildCockpitSnapshot(nextState));
+        scheduleAutoSave(nextState);
+        showToast(
+          {
+            title: `GATE CORE RECOVERED · ${gateCoreEvt.totalRecovered}/${gateCoreEvt.milestoneTarget}`,
+            subtitle: `1× Gate Core deposited to Cargo Hold from ${gateCoreEvt.wreckName}`,
+            tone: 'info',
+          },
+          3800,
+        );
       }
     },
     [

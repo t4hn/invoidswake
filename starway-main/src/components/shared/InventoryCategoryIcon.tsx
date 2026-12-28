@@ -20,11 +20,12 @@ export const BESPOKE_INVENTORY_ICON_IDS = [
   'flux_cell',
   'quantum_matrix',
   'bio_catalyst',
-  // 4 Salvage Items
+  // 5 Salvage Items
   'hull_scrap',
   'damaged_avionics',
   'fused_power_core',
   'encrypted_black_box',
+  'gate_core',
 ] as const;
 
 export type BespokeInventoryIconId =
@@ -280,6 +281,23 @@ function renderBespokeItemIcon(
           <path d="M9.5 11.2V9.8a2.5 2.5 0 0 1 5 0v1.4" />
           <rect x="8.6" y="11.2" width="6.8" height="4.6" rx="1" />
           <path d="M7.5 3.5h9" opacity="0.65" />
+        </svg>
+      );
+
+    case 'gate_core':
+      // Ancient stargate hyper-spatial ring core with 4 chevrons & glowing aperture
+      return (
+        <svg {...baseSvg}>
+          <circle
+            cx="12"
+            cy="12"
+            r="7.8"
+            fill="currentColor"
+            fillOpacity="0.14"
+          />
+          <circle cx="12" cy="12" r="4.1" fill="currentColor" fillOpacity="0.28" />
+          <path d="M12 2.4v2.6M12 19v2.6M2.4 12H5M19 12h2.6" />
+          <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
         </svg>
       );
   }

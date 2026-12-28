@@ -117,8 +117,13 @@ import {
   START_GRID_X,
   START_GRID_Y,
 } from './worldGen';
+import {
+  sanitizeDiscoveredVoidgates,
+  sanitizeGateCoresRecovered,
+  sanitizeSalvagedVoidgateWrecks,
+} from './voidgates';
 
-export const CURRENT_SAVE_VERSION = 14;
+export const CURRENT_SAVE_VERSION = 15;
 export const SAVE_STORAGE_KEY = 'helios_drift_save_v3';
 
 const LEGACY_SAVE_STORAGE_KEY = 'helios_drift_save_v2';
@@ -1114,6 +1119,15 @@ export function migrateSaveData(
       : {}),
     visitedAndScannedSectors,
     logbook: sanitizeLogbook(working.logbook),
+    ...(Object.keys(sanitizeDiscoveredVoidgates(working.discoveredVoidgates)).length > 0
+      ? { discoveredVoidgates: sanitizeDiscoveredVoidgates(working.discoveredVoidgates) }
+      : {}),
+    ...(Object.keys(sanitizeSalvagedVoidgateWrecks(working.salvagedVoidgateWrecks)).length > 0
+      ? { salvagedVoidgateWrecks: sanitizeSalvagedVoidgateWrecks(working.salvagedVoidgateWrecks) }
+      : {}),
+    ...(sanitizeGateCoresRecovered(working.gateCoresRecovered) > 0
+      ? { gateCoresRecovered: sanitizeGateCoresRecovered(working.gateCoresRecovered) }
+      : {}),
     options: sanitizeOptions(working.options, fallbackOptions),
   };
 }
@@ -1341,6 +1355,19 @@ export function serializeSaveData(
       : {}),
     visitedAndScannedSectors,
     logbook: serializedLogbook,
+    ...(state.discoveredVoidgates && Object.keys(state.discoveredVoidgates).length > 0
+      ? {
+          discoveredVoidgates: Object.fromEntries(
+            Object.entries(state.discoveredVoidgates).map(([k, v]) => [k, { ...v }]),
+          ),
+        }
+      : {}),
+    ...(state.salvagedVoidgateWrecks && Object.keys(state.salvagedVoidgateWrecks).length > 0
+      ? { salvagedVoidgateWrecks: { ...state.salvagedVoidgateWrecks } }
+      : {}),
+    ...(state.gateCoresRecovered > 0
+      ? { gateCoresRecovered: state.gateCoresRecovered }
+      : {}),
     options: sanitizeOptions(options),
   };
 }
@@ -1660,6 +1687,12 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     lastSalvageDetonationEvent: null,
     salvageFuseAlarmCounter: 0,
     logbook: restoredLogbook,
+    discoveredVoidgates: sanitizeDiscoveredVoidgates(save.discoveredVoidgates),
+    salvagedVoidgateWrecks: sanitizeSalvagedVoidgateWrecks(save.salvagedVoidgateWrecks),
+    gateCoresRecovered: sanitizeGateCoresRecovered(save.gateCoresRecovered),
+    lastVoidgateAwakenedEvent: null,
+    lastGateCoreRecoveredEvent: null,
+    lastVoidgateTransitEvent: null,
     scanner: createInitialScannerState(),
     ecology: restoredEcology,
     freeTraders: sanitizeFreeTraders(save.freeTraders, globalSeed, save.galaxyConfig),

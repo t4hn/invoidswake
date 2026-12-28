@@ -68,6 +68,7 @@ import {
   sampleGalacticFields,
 } from './worldGen/galacticFields';
 import { rollSalvagePois, stemCode } from './worldGen/salvageGen';
+import { rollSectorVoidgateRelics } from './voidgates';
 
 export * from './galaxyConfig';
 export * from './orbitalMath';
@@ -1864,6 +1865,17 @@ export function generateSector(
     }
   }
 
+  const { voidgate, fallenVoidgateWreck } = rollSectorVoidgateRelics(
+    seed,
+    key,
+    kind,
+    archetype,
+    regionKind,
+    stars,
+    planets,
+    systemCenter,
+  );
+
   return {
     key,
     gridX,
@@ -1887,5 +1899,7 @@ export function generateSector(
     phenomena,
     comets,
     sightedPhenomena: [],
+    voidgate,
+    fallenVoidgateWreck,
   };
 }

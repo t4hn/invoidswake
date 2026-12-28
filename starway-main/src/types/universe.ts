@@ -70,6 +70,12 @@ import type {
   StationPowerAllocation,
   StationVitals,
 } from './station';
+import type {
+  DiscoveredVoidgateRecord,
+  GateCoreRecoveredEvent,
+  VoidgateAwakenedEvent,
+  VoidgateTransitEvent,
+} from './voidgates';
 
 export * from './common';
 export * from './contracts';
@@ -84,6 +90,7 @@ export * from './phenomena';
 export * from './sector';
 export * from './ship';
 export * from './station';
+export * from './voidgates';
 export * from './save';
 
 export interface UniverseState {
@@ -210,6 +217,18 @@ export interface UniverseState {
   salvageFuseAlarmCounter: number;
   /** Persistent Galactic Field Guide & Prospected Sites Logbook keyed by LogbookArchetypeId. */
   logbook: Record<string, LogbookEntry>;
+  /** Persisted discovered/awakened Voidgates keyed by "q,r". */
+  discoveredVoidgates: Record<string, DiscoveredVoidgateRecord>;
+  /** Persisted salvaged Fallen Voidgate Wrecks keyed by "q,r". */
+  salvagedVoidgateWrecks: Record<string, boolean>;
+  /** Total Gate Cores recovered from Fallen Voidgate Wrecks (tracked toward 5-Core unlock milestone). */
+  gateCoresRecovered: number;
+  /** Most recent Voidgate awakening event for toast/audio/autosave hooks. */
+  lastVoidgateAwakenedEvent?: VoidgateAwakenedEvent | null;
+  /** Most recent Fallen Voidgate Gate Core salvage event for toast/audio/autosave hooks. */
+  lastGateCoreRecoveredEvent?: GateCoreRecoveredEvent | null;
+  /** Most recent Voidgate-to-Voidgate transit event for toast/audio/autosave hooks. */
+  lastVoidgateTransitEvent?: VoidgateTransitEvent | null;
   /** Live runtime sonar pulse waves and diegetic telemetry highlight brackets. */
   scanner: ScannerRuntimeState;
   /** Live autonomous spaceborne ecosystem for the currently occupied sector. */

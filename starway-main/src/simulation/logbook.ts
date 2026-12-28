@@ -628,6 +628,28 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     fieldHint: 'Unclaimed Bio Sanctuaries, Exotic Systems, Ion Storms, and Nebula Clouds.',
     typicalResources: [],
   },
+  {
+    id: 'RELIC_VOIDGATE',
+    category: 'COSMIC_PHENOMENA',
+    title: 'Ancient Voidgate',
+    subtitle: 'Precursor Interstellar Stargate',
+    accentColor: '#38BDF8',
+    description:
+      'A colossal ring megalith forged by an extinct precursor civilization. Approaching within 450 u or sweeping it with a Sensor Pulse awakens its aperture and links it into your active galactic transit network.',
+    fieldHint: 'Rarely encountered across any sector (~3%), weighted toward Relic Anomalies and Galactic Voids.',
+    typicalResources: [],
+  },
+  {
+    id: 'RELIC_FALLEN_VOIDGATE',
+    category: 'COSMIC_PHENOMENA',
+    title: 'Fallen Voidgate Wreck',
+    subtitle: 'Shattered Precursor Megalith',
+    accentColor: '#A78BFA',
+    description:
+      'Fractured arc segments of a ruined stargate drifting silently through deep space. Approaching within 320 u or sweeping the wreck with a Sensor Pulse extracts an intact Gate Core.',
+    fieldHint: 'Rarely encountered in outer orbits and deep voids (~3.5% of sectors).',
+    typicalResources: [],
+  },
 ];
 
 export const LOGBOOK_SPEC_MAP: Readonly<

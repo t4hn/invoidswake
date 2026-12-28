@@ -40,6 +40,8 @@ import {
   getRouteGuidance,
   isSectorClaimed,
   plotGalacticRoute,
+  salvageFallenVoidgateCore,
+  transitThroughVoidgate,
 } from './simulation/engine';
 import { triggerSensorPulse } from './simulation/scanner';
 import { getActiveOwnedShip, getShipSpec } from './simulation/ships';
@@ -110,6 +112,11 @@ const SystemMapModal = lazy(() =>
     default: m.SystemMapModal,
   })),
 );
+const VoidgateModal = lazy(() =>
+  import('./components/VoidgateModal').then((m) => ({
+    default: m.VoidgateModal,
+  })),
+);
 
 export default function App() {
   // Initialize universe state & options once via versioned persistence module
@@ -157,6 +164,7 @@ export default function App() {
   const [cargoOpen, setCargoOpen] = useState<boolean>(false);
   const [mapOpen, setMapOpen] = useState<boolean>(false);
   const [systemMapOpen, setSystemMapOpen] = useState<boolean>(false);
+  const [voidgateModalOpen, setVoidgateModalOpen] = useState<boolean>(false);
   const [galaxyModalOpen, setGalaxyModalOpen] = useState<boolean>(false);
   const [adminConsoleOpen, setAdminConsoleOpen] = useState<boolean>(false);
   const [activeWaypoint, setActiveWaypoint] =
@@ -245,6 +253,8 @@ export default function App() {
   mapOpenRef.current = mapOpen;
   const systemMapOpenRef = useRef<boolean>(systemMapOpen);
   systemMapOpenRef.current = systemMapOpen;
+  const voidgateModalOpenRef = useRef<boolean>(voidgateModalOpen);
+  voidgateModalOpenRef.current = voidgateModalOpen;
   const galaxyModalOpenRef = useRef<boolean>(galaxyModalOpen);
   galaxyModalOpenRef.current = galaxyModalOpen;
   const adminConsoleOpenRef = useRef<boolean>(adminConsoleOpen);
@@ -893,6 +903,7 @@ export default function App() {
       cargoOpenRef,
       mapOpenRef,
       systemMapOpenRef,
+      voidgateModalOpenRef,
       galaxyModalOpenRef,
       adminConsoleOpenRef,
     },
@@ -929,9 +940,74 @@ export default function App() {
     scheduleAutoSave,
   });
 
+  const handleOpenVoidgateModal = useCallback(() => {
+    spaceAudio.playUiTick();
+    setSystemMapOpen(false);
+    setOverlaySnapshot(universeRef.current);
+    setVoidgateModalOpen(true);
+  }, []);
+
+  const handleTransitVoidgate = useCallback(
+    (targetSectorKey: string) => {
+      const res = transitThroughVoidgate(universeRef.current, targetSectorKey);
+      if (!res.ok) {
+        showToast(
+          {
+            title: 'VOIDGATE TRANSIT ABORTED',
+            subtitle: res.reason ?? 'Unable to establish relay lock',
+            tone: 'warning',
+          },
+          2800,
+        );
+        return;
+      }
+      universeRef.current = res.state;
+      setVoidgateModalOpen(false);
+      setActiveWaypoint(res.state.activeWaypoint);
+      setOverlaySnapshot(res.state);
+      setCockpit(buildCockpitSnapshot(res.state));
+      spaceAudio.playScanLock(true);
+      scheduleAutoSave(res.state);
+      const evt = res.state.lastVoidgateTransitEvent;
+      if (evt) {
+        showToast(
+          {
+            title: `VOIDGATE TRANSIT · ${evt.toGateName.toUpperCase()}`,
+            subtitle: `Arrived in Sector (${evt.toQ}, ${evt.toR}) · ${evt.hexDistance} hexes traversed`,
+            tone: 'info',
+          },
+          3600,
+        );
+      }
+    },
+    [scheduleAutoSave, showToast],
+  );
+
+  const handleSalvageFallenVoidgate = useCallback(() => {
+    const res = salvageFallenVoidgateCore(universeRef.current);
+    if (res.outcome === 'CARGO_FULL') {
+      spaceAudio.playUiTick();
+      showToast(
+        {
+          title: 'CARGO HOLD FULL',
+          subtitle: 'Free 1 cargo slot to recover the Gate Core',
+          tone: 'warning',
+        },
+        3000,
+      );
+      return;
+    }
+    if (res.outcome !== 'RECOVERED') return;
+    universeRef.current = res.state;
+    setOverlaySnapshot(res.state);
+    setCockpit(buildCockpitSnapshot(res.state));
+    scheduleAutoSave(res.state);
+  }, [scheduleAutoSave, showToast]);
+
   const anyOverlayOpen =
     mapOpen ||
     systemMapOpen ||
+    voidgateModalOpen ||
     drawerOpen ||
     shipyardOpen ||
     scannerOpen ||
@@ -1025,6 +1101,8 @@ export default function App() {
             onTriggerScan={handleTriggerScan}
             onHailFreeTrader={handleHailFreeTrader}
             onHailNpcOutpost={handleHailNpcOutpost}
+            onEngageVoidgate={handleOpenVoidgateModal}
+            onSalvageFallenVoidgate={handleSalvageFallenVoidgate}
           />
 
           {/* Mobile-First Cockpit Touch Controls & Keyboard Bridge */}
@@ -1279,6 +1357,20 @@ export default function App() {
                 onRenameBody={handleRenameCelestialBody}
                 onTriggerScan={handleTriggerScan}
                 onRenameHomeBase={handleRenameHomeBase}
+                onEngageVoidgate={handleOpenVoidgateModal}
+              />
+            )}
+
+            {/* Ancient Voidgate Transit Network Modal */}
+            {voidgateModalOpen && (
+              <VoidgateModal
+                isOpen={voidgateModalOpen}
+                state={overlaySnapshot}
+                onClose={() => {
+                  spaceAudio.playUiTick();
+                  setVoidgateModalOpen(false);
+                }}
+                onSelectDestination={handleTransitVoidgate}
               />
             )}
 

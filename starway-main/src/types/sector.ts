@@ -15,6 +15,7 @@ import type {
 import type { SectorBioSpawn } from './ecology';
 import type { ResourceDeposit } from './inventory';
 import type { EccentricCometData, SectorPhenomenonData } from './phenomena';
+import type { FallenVoidgateWreckData, VoidgateData } from './voidgates';
 
 export interface StarData {
   id: string;
@@ -202,4 +203,8 @@ export interface SectorData {
   comets: EccentricCometData[];
   /** Cosmic phenomena registered via proximity scan in this sector. */
   sightedPhenomena: CosmicPhenomenonKind[];
+  /** Deterministic rare intact Ancient Voidgate stargate in this sector (~3% of sectors). */
+  voidgate?: VoidgateData | null;
+  /** Deterministic rare Fallen / Shattered Voidgate Wreck in this sector (~3.5% of sectors). */
+  fallenVoidgateWreck?: FallenVoidgateWreckData | null;
 }

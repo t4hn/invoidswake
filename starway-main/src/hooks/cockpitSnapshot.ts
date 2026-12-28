@@ -1,8 +1,10 @@
 import {
+  getEngageableVoidgate,
   getNearestHailableFreeTrader,
   getNearestHailableNpcOutpost,
   getPinnedOrFirstActiveContract,
   getRouteGuidance,
+  getSalvageableFallenVoidgate,
 } from '../simulation/engine';
 import type { RouteGuidance } from '../simulation/routing';
 import {
@@ -51,6 +53,20 @@ export interface HailableNpcOutpostHud {
   stationName: string;
   colorHex: string;
   distance: number;
+}
+
+export interface EngageableVoidgateHud {
+  id: string;
+  name: string;
+  distance: number;
+  networkCount: number;
+}
+
+export interface SalvageableFallenVoidgateHud {
+  id: string;
+  name: string;
+  distance: number;
+  coresRecovered: number;
 }
 
 export type GameScreen = 'TITLE_MENU' | 'TRANSITIONING' | 'PLAYING';
@@ -106,6 +122,8 @@ export interface CockpitSnapshot {
   unresolvedLeadsCount: number;
   hailableTrader: HailableFreeTraderHud | null;
   hailableNpcOutpost: HailableNpcOutpostHud | null;
+  engageableVoidgate: EngageableVoidgateHud | null;
+  salvageableFallenVoidgate: SalvageableFallenVoidgateHud | null;
 }
 
 export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
@@ -126,6 +144,8 @@ export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
       : null;
   const nearestTrader = getNearestHailableFreeTrader(state);
   const nearestNpcOutpost = getNearestHailableNpcOutpost(state);
+  const engageableGate = getEngageableVoidgate(state);
+  const salvageableWreck = getSalvageableFallenVoidgate(state);
   return {
     cruiseActive: state.ship.cruiseActive,
     cruiseToggled: state.ship.cruiseToggled,
@@ -214,6 +234,22 @@ export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
           stationName: nearestNpcOutpost.faction.outpost.stationName,
           colorHex: nearestNpcOutpost.faction.colorHex,
           distance: Math.round(nearestNpcOutpost.distance),
+        }
+      : null,
+    engageableVoidgate: engageableGate
+      ? {
+          id: engageableGate.gate.id,
+          name: engageableGate.gate.name,
+          distance: Math.round(engageableGate.distance),
+          networkCount: engageableGate.networkCount,
+        }
+      : null,
+    salvageableFallenVoidgate: salvageableWreck
+      ? {
+          id: salvageableWreck.wreck.id,
+          name: salvageableWreck.wreck.name,
+          distance: Math.round(salvageableWreck.distance),
+          coresRecovered: salvageableWreck.coresRecovered,
         }
       : null,
   };
@@ -346,6 +382,32 @@ export function reconcileCockpitSnapshot(
   )
     ? prev.hailableNpcOutpost
     : next.hailableNpcOutpost;
+  const engageableVoidgate =
+    prev.engageableVoidgate === next.engageableVoidgate ||
+    (prev.engageableVoidgate !== null &&
+      next.engageableVoidgate !== null &&
+      prev.engageableVoidgate.id === next.engageableVoidgate.id &&
+      prev.engageableVoidgate.name === next.engageableVoidgate.name &&
+      prev.engageableVoidgate.networkCount ===
+        next.engageableVoidgate.networkCount &&
+      Math.abs(
+        prev.engageableVoidgate.distance - next.engageableVoidgate.distance,
+      ) < 10)
+      ? prev.engageableVoidgate
+      : next.engageableVoidgate;
+  const salvageableFallenVoidgate =
+    prev.salvageableFallenVoidgate === next.salvageableFallenVoidgate ||
+    (prev.salvageableFallenVoidgate !== null &&
+      next.salvageableFallenVoidgate !== null &&
+      prev.salvageableFallenVoidgate.id === next.salvageableFallenVoidgate.id &&
+      prev.salvageableFallenVoidgate.coresRecovered ===
+        next.salvageableFallenVoidgate.coresRecovered &&
+      Math.abs(
+        prev.salvageableFallenVoidgate.distance -
+          next.salvageableFallenVoidgate.distance,
+      ) < 10)
+      ? prev.salvageableFallenVoidgate
+      : next.salvageableFallenVoidgate;
 
   if (
     prev.cruiseActive === next.cruiseActive &&
@@ -397,7 +459,9 @@ export function reconcileCockpitSnapshot(
     activeSalvageFuse === prev.activeSalvageFuse &&
     trackedContract === prev.trackedContract &&
     hailableTrader === prev.hailableTrader &&
-    hailableNpcOutpost === prev.hailableNpcOutpost
+    hailableNpcOutpost === prev.hailableNpcOutpost &&
+    engageableVoidgate === prev.engageableVoidgate &&
+    salvageableFallenVoidgate === prev.salvageableFallenVoidgate
   ) {
     return prev;
   }
@@ -410,5 +474,7 @@ export function reconcileCockpitSnapshot(
     trackedContract,
     hailableTrader,
     hailableNpcOutpost,
+    engageableVoidgate,
+    salvageableFallenVoidgate,
   };
 }

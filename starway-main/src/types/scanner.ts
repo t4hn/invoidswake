@@ -8,7 +8,9 @@ export type ScanTargetKind =
   | 'POI'
   | 'COMET'
   | 'PHENOMENON'
-  | 'BIO';
+  | 'BIO'
+  | 'VOIDGATE'
+  | 'FALLEN_VOIDGATE';
 
 export type LogbookCategory =
   | 'STARS_REMNANTS'
@@ -55,7 +57,9 @@ export type LogbookArchetypeId =
   | 'BIO_AETHER_JELLY'
   | 'BIO_RIFT_STALKER'
   | 'BIO_CRAG_LEECH'
-  | 'BIO_SPORE_MEDUSA';
+  | 'BIO_SPORE_MEDUSA'
+  | 'RELIC_VOIDGATE'
+  | 'RELIC_FALLEN_VOIDGATE';
 
 export interface ProspectedSiteRecord {
   bodyId: string;

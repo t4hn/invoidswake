@@ -13,6 +13,8 @@ import {
   getPhenomenonAccentColor,
   getSectorSystemCenter,
   sectorKey,
+  START_GRID_X,
+  START_GRID_Y,
 } from "../../simulation/worldGen";
 import type { SectorData, SpectralClass, Vec2 } from "../../types/universe";
 
@@ -105,6 +107,126 @@ function positiveMod(n: number, m: number): number {
   return ((n % m) + m) % m;
 }
 
+const CHART_BG_TILE_SIZE = 320;
+const CHART_BG_STAR_COUNT = 42;
+const CHART_BG_CORE_PARALLAX = 0.12;
+const CHART_BG_STAR_PARALLAX = 0.3;
+
+interface ChartBgStar {
+  x: number;
+  y: number;
+  size: number;
+  alpha: number;
+  rgb: string;
+}
+
+const chartBgStarTileCache = new Map<string, ChartBgStar[]>();
+
+function getChartBgStarTile(globalSeed: string): ChartBgStar[] {
+  const cached = chartBgStarTileCache.get(globalSeed);
+  if (cached) return cached;
+
+  const rng = new SeededRng(
+    hashStringToSeed(`${globalSeed}::CHART_PARALLAX_STARS_V1`),
+  );
+  const stars: ChartBgStar[] = [];
+  for (let i = 0; i < CHART_BG_STAR_COUNT; i++) {
+    const toneRoll = rng.next();
+    const rgb =
+      toneRoll < 0.48
+        ? '219, 234, 254' // subtle blue-white
+        : toneRoll < 0.78
+          ? '226, 232, 240' // soft cool white
+          : '254, 243, 199'; // pale gold
+    stars.push({
+      x: rng.range(0, CHART_BG_TILE_SIZE),
+      y: rng.range(0, CHART_BG_TILE_SIZE),
+      size: rng.range(0.5, 1.2),
+      alpha: rng.range(0.15, 0.35),
+      rgb,
+    });
+  }
+
+  if (chartBgStarTileCache.size >= 6) {
+    const oldestKey = chartBgStarTileCache.keys().next().value;
+    if (oldestKey !== undefined) chartBgStarTileCache.delete(oldestKey);
+  }
+  chartBgStarTileCache.set(globalSeed, stars);
+  return stars;
+}
+
+function drawChartParallaxBackdrop(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  cx: number,
+  cy: number,
+  zoom: number,
+  hexR: number,
+  globalSeed: string,
+): void {
+  const halfW = width * 0.5;
+  const halfH = height * 0.5;
+
+  // Base deep obsidian-blue void
+  ctx.fillStyle = '#04070F';
+  ctx.fillRect(0, 0, width, height);
+
+  // Layer 1: Distant Galactic Core & Dust Wash (~0.12x pan parallax, gentle zoom scaling)
+  const startPlane = axialToHexPlane(START_GRID_X, START_GRID_Y);
+  const panPxX = (cx - startPlane.x) * hexR;
+  const panPxY = (cy - startPlane.y) * hexR;
+  const zoomScale = 0.88 + Math.max(-0.18, Math.min(0.45, (zoom - 1) * 0.16));
+
+  const coreX = halfW - panPxX * CHART_BG_CORE_PARALLAX + width * 0.06;
+  const coreY = halfH - panPxY * CHART_BG_CORE_PARALLAX - height * 0.05;
+  const coreR = Math.max(width, height) * 0.88 * zoomScale;
+
+  const coreGrad = ctx.createRadialGradient(coreX, coreY, 0, coreX, coreY, coreR);
+  coreGrad.addColorStop(0, 'rgba(217, 155, 86, 0.095)');
+  coreGrad.addColorStop(0.28, 'rgba(116, 86, 152, 0.072)');
+  coreGrad.addColorStop(0.6, 'rgba(28, 42, 86, 0.08)');
+  coreGrad.addColorStop(1, 'rgba(4, 7, 15, 0)');
+  ctx.fillStyle = coreGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Soft secondary cool-indigo dust lobe for gentle galactic asymmetry
+  const dustX = halfW - panPxX * CHART_BG_CORE_PARALLAX - width * 0.24;
+  const dustY = halfH - panPxY * CHART_BG_CORE_PARALLAX + height * 0.18;
+  const dustR = Math.max(width, height) * 0.65 * zoomScale;
+
+  const dustGrad = ctx.createRadialGradient(dustX, dustY, 0, dustX, dustY, dustR);
+  dustGrad.addColorStop(0, 'rgba(56, 84, 156, 0.068)');
+  dustGrad.addColorStop(0.52, 'rgba(30, 41, 82, 0.036)');
+  dustGrad.addColorStop(1, 'rgba(4, 7, 15, 0)');
+  ctx.fillStyle = dustGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Layer 2: Mid-depth seamlessly tiling background starfield (~0.30x pan parallax)
+  const stars = getChartBgStarTile(globalSeed);
+  const offsetX = positiveMod(
+    -cx * hexR * CHART_BG_STAR_PARALLAX,
+    CHART_BG_TILE_SIZE,
+  );
+  const offsetY = positiveMod(
+    -cy * hexR * CHART_BG_STAR_PARALLAX,
+    CHART_BG_TILE_SIZE,
+  );
+
+  for (let tx = offsetX - CHART_BG_TILE_SIZE; tx < width; tx += CHART_BG_TILE_SIZE) {
+    for (let ty = offsetY - CHART_BG_TILE_SIZE; ty < height; ty += CHART_BG_TILE_SIZE) {
+      for (let i = 0; i < stars.length; i++) {
+        const s = stars[i];
+        const sx = tx + s.x;
+        const sy = ty + s.y;
+        if (sx < -2 || sx > width + 2 || sy < -2 || sy > height + 2) continue;
+        ctx.fillStyle = `rgba(${s.rgb}, ${s.alpha.toFixed(3)})`;
+        ctx.fillRect(sx - s.size * 0.5, sy - s.size * 0.5, s.size, s.size);
+      }
+    }
+  }
+}
+
 function hexToRgbTriplet(hex: string): string {
   const clean = hex.replace('#', '');
   if (clean.length !== 6) return '56, 189, 248';
@@ -139,9 +261,17 @@ export function renderSectorChartCanvas({
     const hexR = BASE_HEX_RADIUS * zoom;
     const cellRef = hexR * 1.65;
 
-    // Clear deep chart canvas
-    ctx.fillStyle = '#04070F';
-    ctx.fillRect(0, 0, width, height);
+    // Clear & draw multi-layer parallax deep-space backdrop behind the hex map
+    drawChartParallaxBackdrop(
+      ctx,
+      width,
+      height,
+      cx,
+      cy,
+      zoom,
+      hexR,
+      state.globalSeed,
+    );
 
     const halfW = width * 0.5;
     const halfH = height * 0.5;

@@ -509,14 +509,17 @@ export function renderSystemMapFrame({
             const pPos = getPlanetPosition(planet, state.worldTime);
             const px = toScreenX(pPos.x);
             const py = toScreenY(pPos.y);
-            const pr = Math.max(4.2, planet.radius * z);
+            const pr = Math.max(4.4, planet.radius * z);
+            const lightAngle = Math.atan2(originY - py, originX - px);
+            const lx = Math.cos(lightAngle);
+            const ly = Math.sin(lightAngle);
 
-            // Moon orbits & moons
+            // Moon orbits & shaded moons
             for (const moon of planet.moons) {
               const mOrbR = moon.orbitRadius * z;
               if (mOrbR > 4) {
-                ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
-                ctx.lineWidth = 0.85;
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+                ctx.lineWidth = 0.8;
                 ctx.beginPath();
                 ctx.arc(px, py, mOrbR, 0, Math.PI * 2);
                 ctx.stroke();
@@ -524,12 +527,32 @@ export function renderSystemMapFrame({
               const mPos = getMoonPosition(moon, pPos, state.worldTime);
               const mx = toScreenX(mPos.x);
               const my = toScreenY(mPos.y);
-              const mr = Math.max(2.1, moon.radius * z);
+              const mr = Math.max(2.2, moon.radius * z);
+              const mAngle = Math.atan2(originY - my, originX - mx);
+              const mlx = Math.cos(mAngle);
+              const mly = Math.sin(mAngle);
 
-              ctx.fillStyle = moon.color;
+              ctx.save();
               ctx.beginPath();
               ctx.arc(mx, my, mr, 0, Math.PI * 2);
+              ctx.fillStyle = moon.color;
               ctx.fill();
+
+              // Directional day/night terminator on moon
+              const mShade = ctx.createRadialGradient(
+                mx + mlx * mr * 0.42,
+                my + mly * mr * 0.42,
+                mr * 0.08,
+                mx - mlx * mr * 0.28,
+                my - mly * mr * 0.28,
+                mr * 1.35,
+              );
+              mShade.addColorStop(0, 'rgba(255, 255, 255, 0.28)');
+              mShade.addColorStop(0.55, 'rgba(0, 0, 0, 0)');
+              mShade.addColorStop(1, 'rgba(2, 6, 18, 0.72)');
+              ctx.fillStyle = mShade;
+              ctx.fill();
+              ctx.restore();
 
               if (
                 state.activeWaypoint?.targetKind === 'MOON' &&
@@ -543,23 +566,108 @@ export function renderSystemMapFrame({
               }
             }
 
-            // Ring bar schematic
-            if (planet.hasRings) {
+            // Soft radial atmosphere halo behind planet
+            if (planet.atmosphereColor) {
+              const atmoR = pr * 1.55;
+              const atmoGrad = ctx.createRadialGradient(px, py, pr * 0.75, px, py, atmoR);
+              atmoGrad.addColorStop(0, planet.atmosphereColor);
+              atmoGrad.addColorStop(1, 'rgba(4, 7, 15, 0)');
+              ctx.fillStyle = atmoGrad;
+              ctx.beginPath();
+              ctx.arc(px, py, atmoR, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            // Back half of planetary rings (drawn behind sphere)
+            const drawRingHalf = (front: boolean) => {
+              if (!planet.hasRings) return;
               ctx.save();
               ctx.translate(px, py);
               ctx.rotate(planet.ringTilt);
-              ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
-              ctx.lineWidth = 1.4;
-              ctx.beginPath();
-              ctx.ellipse(0, 0, pr * 1.9, pr * 0.55, 0, 0, Math.PI * 2);
-              ctx.stroke();
+              const startA = front ? 0 : Math.PI;
+              const endA = front ? Math.PI : Math.PI * 2;
+              if (planet.ringBands.length > 0) {
+                for (let b = 0; b < planet.ringBands.length; b++) {
+                  const band = planet.ringBands[b];
+                  const midScale = (band.innerScale + band.outerScale) * 0.5;
+                  const bandWidth = Math.max(0.9, (band.outerScale - band.innerScale) * pr * 0.85);
+                  ctx.strokeStyle = band.color;
+                  ctx.globalAlpha = band.opacity * (front ? 0.92 : 0.62);
+                  ctx.lineWidth = bandWidth;
+                  ctx.beginPath();
+                  ctx.ellipse(0, 0, pr * midScale, pr * midScale * 0.28, 0, startA, endA);
+                  ctx.stroke();
+                }
+              } else {
+                ctx.strokeStyle = 'rgba(226, 232, 240, 0.5)';
+                ctx.globalAlpha = front ? 0.85 : 0.55;
+                ctx.lineWidth = Math.max(1.1, pr * 0.14);
+                ctx.beginPath();
+                ctx.ellipse(0, 0, pr * 1.85, pr * 0.52, 0, startA, endA);
+                ctx.stroke();
+              }
               ctx.restore();
-            }
+            };
 
-            ctx.fillStyle = planet.color;
+            drawRingHalf(false);
+
+            // Clipped 3D shaded planet sphere with subtle secondary color band
+            ctx.save();
             ctx.beginPath();
             ctx.arc(px, py, pr, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.clip();
+
+            ctx.fillStyle = planet.color;
+            ctx.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+
+            if (planet.secondaryColor) {
+              const isGiant =
+                planet.category === 'GAS_GIANT' ||
+                planet.category === 'ICE_GIANT';
+              ctx.fillStyle = planet.secondaryColor;
+              ctx.globalAlpha = isGiant ? 0.36 : 0.28;
+              if (isGiant) {
+                ctx.save();
+                ctx.translate(px, py);
+                ctx.rotate(planet.ringTilt);
+                ctx.fillRect(-pr, -pr * 0.42, pr * 2, pr * 0.24);
+                ctx.fillRect(-pr, pr * 0.16, pr * 2, pr * 0.2);
+                ctx.restore();
+              } else {
+                ctx.beginPath();
+                ctx.arc(px + lx * pr * 0.22, py + ly * pr * 0.22, pr * 0.52, 0, Math.PI * 2);
+                ctx.fill();
+              }
+              ctx.globalAlpha = 1;
+            }
+
+            // Directional star-lit gradient & night-side terminator
+            const shade = ctx.createRadialGradient(
+              px + lx * pr * 0.48,
+              py + ly * pr * 0.48,
+              pr * 0.08,
+              px - lx * pr * 0.35,
+              py - ly * pr * 0.35,
+              pr * 1.48,
+            );
+            shade.addColorStop(0, 'rgba(255, 255, 255, 0.26)');
+            shade.addColorStop(0.5, 'rgba(0, 0, 0, 0)');
+            shade.addColorStop(1, 'rgba(2, 6, 18, 0.78)');
+            ctx.fillStyle = shade;
+            ctx.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+            ctx.restore();
+
+            // Delicate sunlit rim highlight
+            ctx.save();
+            ctx.strokeStyle = planet.atmosphereColor ?? 'rgba(226, 232, 240, 0.32)';
+            ctx.lineWidth = 0.85;
+            ctx.beginPath();
+            ctx.arc(px, py, pr, lightAngle - Math.PI * 0.48, lightAngle + Math.PI * 0.48);
+            ctx.stroke();
+            ctx.restore();
+
+            // Front half of planetary rings (drawn in front of sphere)
+            drawRingHalf(true);
 
             const isWp =
               state.activeWaypoint?.targetKind === 'PLANET' &&

@@ -35,6 +35,7 @@ import { spaceAudio } from './simulation/audio';
 import {
   clearGalacticRoute,
   createUniverseState,
+  debugSpawnVoidgateInCurrentSector,
   DEFAULT_SEED,
   getDiscoveryState,
   getRouteGuidance,
@@ -1004,6 +1005,31 @@ export default function App() {
     scheduleAutoSave(res.state);
   }, [scheduleAutoSave, showToast]);
 
+  const handleDebugSpawnVoidgate = useCallback(() => {
+    const res = debugSpawnVoidgateInCurrentSector(universeRef.current);
+    universeRef.current = res.state;
+    setOverlaySnapshot(res.state);
+    setCockpit(buildCockpitSnapshot(res.state));
+    spaceAudio.playScanLock(true);
+    scheduleAutoSave(res.state);
+    showToast(
+      {
+        title:
+          res.action === 'AWAKENED_EXISTING'
+            ? `VOIDGATE AWAKENED · ${res.gateName.toUpperCase()}`
+            : res.action === 'ALREADY_ACTIVE'
+              ? `VOIDGATE ONLINE · ${res.gateName.toUpperCase()}`
+              : `VOIDGATE SPAWNED · ${res.gateName.toUpperCase()}`,
+        subtitle:
+          res.action === 'ALREADY_ACTIVE'
+            ? 'An awakened Voidgate is already active in this sector'
+            : 'Placed ahead of ship · Fly into aperture (< 180 u) to transit',
+        tone: 'info',
+      },
+      3600,
+    );
+  }, [scheduleAutoSave, showToast]);
+
   const anyOverlayOpen =
     mapOpen ||
     systemMapOpen ||
@@ -1200,6 +1226,7 @@ export default function App() {
                 onImportSave={handleImportSave}
                 onOpenNewGalaxyModal={handleOpenNewGalaxyModal}
                 onOpenAdminConsole={handleOpenAdminConsole}
+                onSpawnDebugVoidgate={handleDebugSpawnVoidgate}
                 onTogglePinContract={handleTogglePinContract}
                 onAbandonContract={handleAbandonContract}
                 onPlotRoute={handlePlotRoute}

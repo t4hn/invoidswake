@@ -259,6 +259,7 @@ import { stepVoidgateProximity } from './voidgates';
 
 export {
   awakenSectorVoidgate,
+  debugSpawnVoidgateInCurrentSector,
   FALLEN_VOIDGATE_SALVAGE_RANGE,
   GATE_CORE_MILESTONE_TARGET,
   getEngageableVoidgate,
@@ -274,6 +275,7 @@ export {
   VOIDGATE_TRANSIT_WORLD_TIME_DELTA,
 } from './voidgates';
 export type {
+  DebugSpawnVoidgateResult,
   EngageableVoidgateInfo,
   SalvageableFallenVoidgateInfo,
   SalvageFallenVoidgateResult,

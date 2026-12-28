@@ -3,6 +3,7 @@ import type { FallenVoidgateWreckData, VoidgateData } from '../../types/universe
 import {
   awakenSectorVoidgate,
   createUniverseState,
+  debugSpawnVoidgateInCurrentSector,
   FALLEN_VOIDGATE_SALVAGE_RANGE,
   GATE_CORE_MILESTONE_TARGET,
   getEngageableVoidgate,
@@ -393,5 +394,52 @@ describe('Voidgates & Fallen Voidgate Wrecks', () => {
     expect(legacyImported.data.state.discoveredVoidgates).toEqual({});
     expect(legacyImported.data.state.salvagedVoidgateWrecks).toEqual({});
     expect(legacyImported.data.state.gateCoresRecovered).toBe(0);
+  });
+
+  it('debugSpawnVoidgateInCurrentSector spawns an awakened gate ahead of ship or awakens an existing dormant gate', () => {
+    const base = createUniverseState('VOIDGATE-DEBUG-5');
+    const curKey = sectorKey(base.currentGridX, base.currentGridY);
+    const cleanSector = {
+      ...base,
+      sectors: {
+        ...base.sectors,
+        [curKey]: { ...base.sectors[curKey], voidgate: null },
+      },
+      ship: {
+        ...base.ship,
+        x: 1200,
+        y: -400,
+        angle: 0,
+        isDocked: false,
+      },
+    };
+
+    const spawned = debugSpawnVoidgateInCurrentSector(cleanSector);
+    expect(spawned.action).toBe('SPAWNED');
+    const gate = spawned.state.sectors[curKey].voidgate;
+    expect(gate).toBeTruthy();
+    expect(isVoidgateAwakened(spawned.state, curKey)).toBe(true);
+    expect(spawned.state.logbook['RELIC_VOIDGATE']).toBeDefined();
+    expect(Math.hypot((gate?.x ?? 0) - 1200, (gate?.y ?? 0) - -400)).toBeGreaterThanOrEqual(350);
+
+    // Calling again on an already-awakened sector does not duplicate
+    const repeat = debugSpawnVoidgateInCurrentSector(spawned.state);
+    expect(repeat.action).toBe('ALREADY_ACTIVE');
+    expect(repeat.gateName).toBe(gate?.name);
+
+    // Existing dormant gate -> awakens it immediately instead of spawning a new one
+    const dormantGate = makeTestGate(curKey, 'Dormant Khor-Vael IX', 2000, 1000);
+    const withDormant = {
+      ...cleanSector,
+      sectors: {
+        ...cleanSector.sectors,
+        [curKey]: { ...cleanSector.sectors[curKey], voidgate: dormantGate },
+      },
+    };
+    const awakened = debugSpawnVoidgateInCurrentSector(withDormant);
+    expect(awakened.action).toBe('AWAKENED_EXISTING');
+    expect(awakened.gateName).toBe('Dormant Khor-Vael IX');
+    expect(isVoidgateAwakened(awakened.state, curKey)).toBe(true);
+    expect(awakened.state.sectors[curKey].voidgate?.x).toBe(2000);
   });
 });

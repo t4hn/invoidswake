@@ -849,6 +849,119 @@ export function transitThroughVoidgate(
   return { state: nextState, ok: true };
 }
 
+export interface DebugSpawnVoidgateResult {
+  state: UniverseState;
+  gateName: string;
+  action: 'SPAWNED' | 'AWAKENED_EXISTING' | 'ALREADY_ACTIVE';
+}
+
+/**
+ * Debug / QA helper: spawns an intact, awakened Ancient Voidgate ~380 u ahead of the
+ * player ship's current heading (clear of stars/planets) in the active sector, registers it
+ * in `discoveredVoidgates`, and logs it to the Logbook.
+ * If the sector already has a dormant Voidgate, awakens it immediately instead of spawning a duplicate.
+ */
+export function debugSpawnVoidgateInCurrentSector(
+  state: UniverseState,
+): DebugSpawnVoidgateResult {
+  const curKey = sectorKey(state.currentGridX, state.currentGridY);
+  const sector = state.sectors[curKey];
+  if (!sector) {
+    return { state, gateName: 'Unknown Gate', action: 'ALREADY_ACTIVE' };
+  }
+
+  // Existing gate in this sector -> awaken if dormant, otherwise keep it
+  if (sector.voidgate) {
+    if (isVoidgateAwakened(state, curKey)) {
+      return {
+        state,
+        gateName: sector.voidgate.name,
+        action: 'ALREADY_ACTIVE',
+      };
+    }
+    const awakenedState = awakenSectorVoidgate(state, curKey);
+    return {
+      state: awakenedState,
+      gateName: sector.voidgate.name,
+      action: 'AWAKENED_EXISTING',
+    };
+  }
+
+  const rng = new SeededRng((sector.seed ^ 0x44424756) >>> 0);
+  const heading = state.ship.angle;
+  const maxSafeApothem = Math.max(2400, SECTOR_HEX_APOTHEM - 1000);
+  const spawnDist = 380;
+
+  // Prefer ~380 u ahead of the ship; if overlapping a star or planet, step outward along safe angles
+  let chosenX = state.ship.x + Math.cos(heading) * spawnDist;
+  let chosenY = state.ship.y + Math.sin(heading) * spawnDist;
+  const isClear = (cx: number, cy: number) => {
+    for (const star of sector.stars) {
+      const sx = star.centerX ?? sector.systemCenter?.x ?? 0;
+      const sy = star.centerY ?? sector.systemCenter?.y ?? 0;
+      if (Math.hypot(cx - sx, cy - sy) < star.radius + 220) return false;
+    }
+    for (const planet of sector.planets) {
+      const px = (planet.centerX ?? sector.systemCenter?.x ?? 0) + Math.cos(planet.initialAngle) * planet.orbitRadius;
+      const py = (planet.centerY ?? sector.systemCenter?.y ?? 0) + Math.sin(planet.initialAngle) * planet.orbitRadius;
+      if (Math.hypot(cx - px, cy - py) < planet.radius + 180) return false;
+    }
+    return true;
+  };
+
+  let clamped = clampPointToHex(chosenX, chosenY, maxSafeApothem);
+  if (!isClear(clamped.x, clamped.y)) {
+    for (let step = 1; step <= 8; step++) {
+      const angle = heading + step * (Math.PI / 4);
+      const dist = spawnDist + (step > 4 ? 260 : 0);
+      const candidate = clampPointToHex(
+        state.ship.x + Math.cos(angle) * dist,
+        state.ship.y + Math.sin(angle) * dist,
+        maxSafeApothem,
+      );
+      if (isClear(candidate.x, candidate.y)) {
+        clamped = candidate;
+        break;
+      }
+    }
+  }
+
+  const prefix = rng.pick(VOIDGATE_PREFIXES);
+  const suffix = rng.pick(VOIDGATE_SUFFIXES);
+  const numeral = rng.pick(VOIDGATE_NUMERALS);
+  const gate: VoidgateData = {
+    id: `${curKey}-voidgate`,
+    name: `${prefix} ${suffix} ${numeral}`,
+    x: Math.round(clamped.x),
+    y: Math.round(clamped.y),
+    radius: 146,
+    seed: rng.int(1, 0x7fffffff),
+    rotationSpeed: 0.18,
+    initialAngle: rng.range(0, Math.PI * 2),
+    primaryColor: '#38BDF8',
+    secondaryColor: '#A78BFA',
+    isPlayerBuilt: false,
+  };
+
+  const withGate: UniverseState = {
+    ...state,
+    sectors: {
+      ...state.sectors,
+      [curKey]: {
+        ...sector,
+        voidgate: gate,
+      },
+    },
+  };
+
+  const awakenedState = awakenSectorVoidgate(withGate, curKey);
+  return {
+    state: awakenedState,
+    gateName: gate.name,
+    action: 'SPAWNED',
+  };
+}
+
 /**
  * Sanitizes persisted `discoveredVoidgates` records during save hydration.
  */

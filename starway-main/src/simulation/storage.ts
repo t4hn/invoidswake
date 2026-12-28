@@ -118,7 +118,7 @@ import {
   START_GRID_Y,
 } from './worldGen';
 
-export const CURRENT_SAVE_VERSION = 13;
+export const CURRENT_SAVE_VERSION = 14;
 export const SAVE_STORAGE_KEY = 'helios_drift_save_v3';
 
 const LEGACY_SAVE_STORAGE_KEY = 'helios_drift_save_v2';

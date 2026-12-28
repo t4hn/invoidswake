@@ -25,6 +25,7 @@ import type {
   FreeTraderVessel,
   LocalSystemVessel,
   NpcFaction,
+  NpcHailEvent,
 } from './npc';
 import type { PhenomenonSightingEvent, SectorPhenomenaState } from './phenomena';
 import type {
@@ -223,6 +224,10 @@ export interface UniverseState {
   playerSystemVessels: LocalSystemVessel[];
   /** Live ambient NPC enclave vessels operating in the currently occupied NPC sector. */
   ambientNpcVessels: LocalSystemVessel[];
+  /** Most recent passive NPC enclave border/sector transponder hail event for toast notifications. */
+  lastNpcHailEvent?: NpcHailEvent | null;
+  /** World time when the last NPC transponder hail was emitted (cooldown gate). */
+  lastNpcHailTime?: number;
   /** Live hostile vessels & derelict defense drones in the currently occupied sector (cleared/regenerated on warp). */
   hostiles?: HostileShip[];
   /** Incremented whenever a hostile enters ALERT state for warning audio feedback. */

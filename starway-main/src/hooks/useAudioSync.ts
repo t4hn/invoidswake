@@ -86,6 +86,7 @@ interface EventCursors {
   salvageLeadEventId: number;
   logbookMilestoneEventId: number;
   levelUpEventId: number;
+  npcHailEventId: number;
   lastRefineryUiSyncMs: number;
 }
 
@@ -125,6 +126,7 @@ function buildCursorsFromState(state: UniverseState): EventCursors {
     salvageLeadEventId: state.lastSalvageLeadEvent?.id ?? 0,
     logbookMilestoneEventId: state.lastLogbookMilestoneEvent?.id ?? 0,
     levelUpEventId: state.lastLevelUpEvent?.id ?? 0,
+    npcHailEventId: state.lastNpcHailEvent?.id ?? 0,
     lastRefineryUiSyncMs: 0,
   };
 }
@@ -682,6 +684,29 @@ export function useAudioSync({
         }
         showWarpToast(evt);
         setCockpit(buildCockpitSnapshot(nextState));
+      }
+
+      // Passive NPC enclave transponder hail when entering claimed territory (cooldown-gated)
+      const hailEvt = nextState.lastNpcHailEvent;
+      if (hailEvt && hailEvt.id !== cursors.npcHailEventId) {
+        cursors.npcHailEventId = hailEvt.id;
+        const roleLabel =
+          hailEvt.sectorRole === 'CAPITAL'
+            ? 'Capital System'
+            : hailEvt.sectorRole === 'CORE'
+              ? 'Core Territory'
+              : 'Frontier Border';
+        showToast(
+          {
+            title: `[${hailEvt.shortCode}] ${hailEvt.factionName} — ${roleLabel}`,
+            subtitle:
+              hailEvt.sectorRole === 'CAPITAL'
+                ? 'Docks open · Extraction laws enforced'
+                : 'Automated extraction restrictions active',
+            tone: 'info',
+          },
+          3400,
+        );
       }
 
       // Handle Warp Safety Interlock (insufficient Ship Hazard Rating)

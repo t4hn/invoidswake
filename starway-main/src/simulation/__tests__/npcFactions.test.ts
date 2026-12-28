@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assignNpcSectorRoles,
   buyFromNpcOutpost,
   createInitialNpcFactions,
   getNearestHailableNpcOutpost,
   getNpcFactionClaimAt,
   getNpcOutpostPosition,
+  getNpcSecondaryInfrastructure,
+  getNpcSectorRoleAt,
+  NPC_BEACON_RADIUS,
   NPC_CORE_RADIUS,
   NPC_HOME_BUFFER_RADIUS,
+  NPC_RELAY_RADIUS,
   repairShipAtNpcOutpost,
   sanitizeNpcFactions,
   seedOuterMacroRegionNpcFactions,
   sellToNpcOutpost,
 } from '../npcFactions';
+import { createAmbientNpcVesselsForSector } from '../systemFleet';
 import { createUniverseState, undockShip, updateSimulation } from '../engine';
 import {
   createDefaultGalaxyConfig,
@@ -122,7 +128,7 @@ describe('Procedural NPC Enclaves, Claims & Outposts', () => {
             ...f,
             claimedCoords: [
               ...f.claimedCoords,
-              { q: state.currentGridX, r: state.currentGridY },
+              { q: state.currentGridX, r: state.currentGridY, role: 'BORDER' as const },
             ],
           }
         : f,
@@ -331,5 +337,68 @@ describe('Procedural NPC Enclaves, Claims & Outposts', () => {
     );
     expect(second.macroRegionKey).toBeNull();
     expect(second.addedFactions).toEqual([]);
+  });
+
+  it('assigns CAPITAL/CORE/BORDER roles, spawns relays/beacons, and scales ambient traffic by role', () => {
+    const seed = 'NPC-ROLES-TEST';
+    const cfg = createDefaultGalaxyConfig(seed);
+    const baseFaction = createInitialNpcFactions(seed, cfg)[0];
+    const centerQ = 40;
+    const centerR = 40;
+    const coreQ = 41;
+    const coreR = 40;
+
+    // Surround (coreQ, coreR) on all 6 hex sides with the same faction so it becomes CORE
+    const ringOffsets: Array<[number, number]> = [
+      [1, 0],
+      [0, 1],
+      [-1, 1],
+      [-1, 0],
+      [0, -1],
+      [1, -1],
+    ];
+    const coords = [
+      { q: centerQ, r: centerR, role: 'CAPITAL' as const },
+      { q: coreQ, r: coreR, role: 'BORDER' as const },
+      ...ringOffsets.map(([dq, dr]) => ({
+        q: coreQ + dq,
+        r: coreR + dr,
+        role: 'BORDER' as const,
+      })),
+    ];
+    const [assigned] = assignNpcSectorRoles([
+      {
+        ...baseFaction,
+        capitalQ: centerQ,
+        capitalR: centerR,
+        claimedCoords: coords,
+      },
+    ]);
+
+    expect(getNpcSectorRoleAt(assigned, centerQ, centerR)).toBe('CAPITAL');
+    expect(getNpcSectorRoleAt(assigned, coreQ, coreR)).toBe('CORE');
+    expect(getNpcSectorRoleAt(assigned, coreQ + 1, coreR)).toBe('BORDER');
+
+    const capSector = generateSector(seed, centerQ, centerR, cfg);
+    const coreSector = generateSector(seed, coreQ, coreR, cfg);
+    const borderSector = generateSector(seed, coreQ + 1, coreR, cfg);
+
+    expect(getNpcSecondaryInfrastructure(assigned, capSector, 0)).toBeNull();
+
+    const relay = getNpcSecondaryInfrastructure(assigned, coreSector, 0);
+    expect(relay?.kind).toBe('RELAY');
+    expect(relay?.radius).toBe(NPC_RELAY_RADIUS);
+
+    const beacon = getNpcSecondaryInfrastructure(assigned, borderSector, 0);
+    expect(beacon?.kind).toBe('BEACON');
+    expect(beacon?.radius).toBe(NPC_BEACON_RADIUS);
+
+    const capShips = createAmbientNpcVesselsForSector(assigned, capSector, 0);
+    expect(capShips.some((v) => v.role === 'PATROL')).toBe(true);
+    expect(capShips.some((v) => v.role === 'SURVEYOR')).toBe(true);
+
+    const borderShips = createAmbientNpcVesselsForSector(assigned, borderSector, 0);
+    expect(borderShips).toHaveLength(1);
+    expect(borderShips[0].role === 'PATROL' || borderShips[0].role === 'SURVEYOR').toBe(true);
   });
 });

@@ -49,8 +49,13 @@ import {
   drawFreeTraders,
   drawLocalSystemVessels,
   drawNpcFactionOutpost,
+  drawNpcSecondaryInfrastructure,
 } from './npc';
-import { getNpcCapitalFactionAt } from '../simulation/npcFactions';
+import {
+  getNpcCapitalFactionAt,
+  getNpcFactionClaimAt,
+  getNpcSecondaryInfrastructure,
+} from '../simulation/npcFactions';
 import { drawMiningBeam, drawMiningPickupReadouts } from './mining';
 import { drawFrontierOutpost, drawOrbitalOutpost } from './outpost';
 import {
@@ -550,7 +555,7 @@ export function renderUniverse(
 
   ctx.restore();
 
-  // 3a. Screen-space NPC outposts, local autonomous system vessels, and Free Traders
+  // 3a. Screen-space NPC outposts, secondary relays/beacons, local autonomous vessels, and Free Traders
   const npcCapitalFaction = getNpcCapitalFactionAt(
     state.npcFactions,
     state.currentGridX,
@@ -572,6 +577,33 @@ export function renderUniverse(
       showFlightLabels,
       primaryStarPos,
     );
+  } else {
+    const npcClaimOwner = getNpcFactionClaimAt(
+      state.npcFactions,
+      state.currentGridX,
+      state.currentGridY,
+    );
+    if (npcClaimOwner) {
+      const infra = getNpcSecondaryInfrastructure(
+        npcClaimOwner,
+        sector,
+        state.worldTime,
+      );
+      if (infra) {
+        drawNpcSecondaryInfrastructure(
+          ctx,
+          npcClaimOwner,
+          infra,
+          state.worldTime,
+          zoom,
+          camX,
+          camY,
+          cssWidth,
+          cssHeight,
+          showFlightLabels,
+        );
+      }
+    }
   }
 
   const combinedLocalVessels = [

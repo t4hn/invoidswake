@@ -22,7 +22,11 @@ import {
   getHazardClassColor,
 } from '../../simulation/hazards';
 import { analyzeRouteHazards } from '../../simulation/routing';
-import { getNpcFactionClaimAt } from '../../simulation/npcFactions';
+import {
+  formatNpcSectorRoleLabel,
+  getNpcFactionClaimAt,
+  getNpcSectorRoleAt,
+} from '../../simulation/npcFactions';
 import {
   formatArchetypeLabel,
   formatArchetypeSubtitle,
@@ -195,9 +199,13 @@ export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
                 selectedCoords.y,
               );
               if (!npcOwner) return null;
-              const isCap =
-                npcOwner.capitalQ === selectedCoords.x &&
-                npcOwner.capitalR === selectedCoords.y;
+              const role =
+                getNpcSectorRoleAt(
+                  npcOwner,
+                  selectedCoords.x,
+                  selectedCoords.y,
+                ) ?? 'BORDER';
+              const roleLabel = formatNpcSectorRoleLabel(role);
               return (
                 <span
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[10.5px] font-medium uppercase tracking-wider"
@@ -208,8 +216,8 @@ export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
                   }}
                 >
                   <Flag className="w-3 h-3 shrink-0" />
-                  {npcOwner.name}
-                  {isCap ? ` · ${npcOwner.outpost.stationName}` : ' · Claimed'}
+                  {npcOwner.name} · {roleLabel}
+                  {role === 'CAPITAL' ? ` (${npcOwner.outpost.stationName})` : ''}
                 </span>
               );
             })()}

@@ -10,7 +10,9 @@ import {
 } from '../simulation/engine';
 import {
   getNpcCapitalFactionAt,
+  getNpcFactionClaimAt,
   getNpcOutpostPosition,
+  getNpcSecondaryInfrastructure,
 } from '../simulation/npcFactions';
 import {
   getSalvagePoiStatus,
@@ -342,6 +344,56 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = React.memo(({
           ctx.fillStyle = npcCapFaction.colorHex;
           ctx.fillRect(-1.8, -1.8, 3.6, 3.6);
           ctx.restore();
+        } else {
+          const npcClaimOwner = getNpcFactionClaimAt(
+            state.npcFactions,
+            state.currentGridX,
+            state.currentGridY,
+          );
+          const npcInfra = npcClaimOwner
+            ? getNpcSecondaryInfrastructure(
+                npcClaimOwner,
+                sector,
+                state.worldTime,
+              )
+            : null;
+          if (npcClaimOwner && npcInfra) {
+            const dx = (npcInfra.position.x - sx0) * scale;
+            const dy = (npcInfra.position.y - sy0) * scale;
+            const distSq = dx * dx + dy * dy;
+            let px = dx;
+            let py = dy;
+            if (distSq > maxR * maxR) {
+              const d = Math.sqrt(distSq);
+              px = (dx / d) * (maxR - 2);
+              py = (dy / d) * (maxR - 2);
+            }
+            ctx.save();
+            ctx.translate(half + px, half + py);
+            ctx.strokeStyle = npcClaimOwner.colorHex;
+            ctx.fillStyle = npcClaimOwner.colorHex;
+            ctx.lineWidth = 1.25;
+            if (npcInfra.kind === 'RELAY') {
+              ctx.beginPath();
+              for (let i = 0; i < 6; i++) {
+                const a = (i * Math.PI * 2) / 6;
+                const vx = Math.cos(a) * 3.4;
+                const vy = Math.sin(a) * 3.4;
+                if (i === 0) ctx.moveTo(vx, vy);
+                else ctx.lineTo(vx, vy);
+              }
+              ctx.closePath();
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(0, 0, 1.3, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              ctx.rotate(Math.PI / 4);
+              ctx.strokeRect(-2.4, -2.4, 4.8, 4.8);
+              ctx.fillRect(-1, -1, 2, 2);
+            }
+            ctx.restore();
+          }
         }
 
         // Local autonomous system vessels (player fleet & NPC enclave traffic)

@@ -65,9 +65,22 @@ export interface FreeTraderTradeResult {
   quantity: number;
 }
 
+export type NpcSectorRole = 'CAPITAL' | 'CORE' | 'BORDER';
+
 export interface NpcFactionCoord {
   q: number;
   r: number;
+  role: NpcSectorRole;
+}
+
+export interface NpcHailEvent {
+  id: number;
+  factionId: string;
+  shortCode: string;
+  factionName: string;
+  sectorRole: NpcSectorRole;
+  message: string;
+  worldTime: number;
 }
 
 export interface NpcFactionOutpost {

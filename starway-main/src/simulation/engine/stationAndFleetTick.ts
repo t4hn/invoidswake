@@ -3,6 +3,7 @@ import type {
   FreeTraderVessel,
   HydroponicsState,
   LocalSystemVessel,
+  NpcHailEvent,
   OwnedShip,
   RefineryJob,
   SectorData,
@@ -18,7 +19,14 @@ import type {
 import { tickDefencePlatforms, tickStationVitals } from '../defence';
 import { tickFreeTraders } from '../freeTraders';
 import { getHydroponicsOdds, tickHydroponicsState } from '../hydroponics';
-import { getNpcFactionClaimAt, getNpcOutpostPosition } from '../npcFactions';
+import {
+  formatNpcBorderHailMessage,
+  getNpcFactionClaimAt,
+  getNpcOutpostPosition,
+  getNpcSecondaryInfrastructure,
+  getNpcSectorRoleAt,
+  NPC_HAIL_COOLDOWN_SECONDS,
+} from '../npcFactions';
 import { getSectorSystemCenter, sectorKey } from '../orbitalMath';
 import { tickRefineryJobs } from '../refinery';
 import { tickShipyardJobs } from '../shipyard';
@@ -60,6 +68,8 @@ export interface StationAndFleetResult {
   freeTraders: FreeTraderVessel[];
   playerSystemVessels: LocalSystemVessel[];
   ambientNpcVessels: LocalSystemVessel[];
+  lastNpcHailEvent: NpcHailEvent | null;
+  lastNpcHailTime: number;
   outpostWarehouse: WarehouseInventory;
   credits: number;
   hull: number;
@@ -149,6 +159,9 @@ export function stepStationAndFleet(
     credits += playerFleetTick.creditsEarned;
   }
 
+  let lastNpcHailEvent: NpcHailEvent | null = state.lastNpcHailEvent ?? null;
+  let lastNpcHailTime = state.lastNpcHailTime ?? -Infinity;
+
   const sectorNpcOwner = getNpcFactionClaimAt(
     state.npcFactions,
     currentGridX,
@@ -163,6 +176,30 @@ export function stepStationAndFleet(
           worldTime,
         )
       : [];
+    if (
+      sectorNpcOwner &&
+      worldTime - lastNpcHailTime >= NPC_HAIL_COOLDOWN_SECONDS
+    ) {
+      const role =
+        getNpcSectorRoleAt(sectorNpcOwner, currentGridX, currentGridY) ??
+        'BORDER';
+      const formatted = formatNpcBorderHailMessage(
+        sectorNpcOwner,
+        role,
+        state.playerIdentity.empireName,
+      );
+      eventCounter += 1;
+      lastNpcHailEvent = {
+        id: eventCounter,
+        factionId: sectorNpcOwner.id,
+        shortCode: sectorNpcOwner.shortCode,
+        factionName: sectorNpcOwner.name,
+        sectorRole: role,
+        message: `${formatted.title}. ${formatted.subtitle}`,
+        worldTime,
+      };
+      lastNpcHailTime = worldTime;
+    }
   } else if (sectorNpcOwner && ambientNpcVessels.length === 0) {
     ambientNpcVessels = createAmbientNpcVesselsForSector(
       sectorNpcOwner,
@@ -174,11 +211,18 @@ export function stepStationAndFleet(
   }
 
   if (sectorNpcOwner && ambientNpcVessels.length > 0) {
+    const npcInfra = getNpcSecondaryInfrastructure(
+      sectorNpcOwner,
+      currentBeamSector,
+      worldTime,
+    );
     const npcAnchor =
       sectorNpcOwner.capitalQ === currentGridX &&
       sectorNpcOwner.capitalR === currentGridY
         ? getNpcOutpostPosition(sectorNpcOwner, currentBeamSector, worldTime)
-        : getSectorSystemCenter(currentBeamSector);
+        : npcInfra
+          ? npcInfra.position
+          : getSectorSystemCenter(currentBeamSector);
     ambientNpcVessels = tickLocalSystemVessels(
       ambientNpcVessels,
       currentBeamSector,
@@ -282,6 +326,8 @@ export function stepStationAndFleet(
     freeTraders,
     playerSystemVessels: playerFleetTick.vessels,
     ambientNpcVessels,
+    lastNpcHailEvent,
+    lastNpcHailTime,
     outpostWarehouse: refineryTick.nextWarehouse,
     credits,
     hull,

@@ -10,6 +10,12 @@ import {
   resolveActiveSectorOutpost,
 } from "../../simulation/engine";
 import {
+  getNpcCapitalFactionAt,
+  getNpcFactionClaimAt,
+  getNpcOutpostPosition,
+  getNpcSecondaryInfrastructure,
+} from "../../simulation/npcFactions";
+import {
   getSalvagePoiStatus,
   isSalvagePoiKind,
 } from "../../simulation/salvageCatalog";
@@ -460,6 +466,78 @@ export function renderSystemMapFrame({
 
             ctx.fillStyle = isOutpostWp || state.ship.isDocked ? '#6EE7B7' : '#FDE68A';
             ctx.fillText(curOutpost.stationName, ox, oy + 9);
+          }
+
+          // NPC Enclave Capital Outpost, Mining Relay, or Frontier Claim Beacon
+          const npcCapFaction = getNpcCapitalFactionAt(
+            state.npcFactions,
+            curSector.gridX,
+            curSector.gridY,
+          );
+          if (npcCapFaction) {
+            const npcPos = getNpcOutpostPosition(
+              npcCapFaction,
+              curSector,
+              state.worldTime,
+            );
+            const nx = toScreenX(npcPos.x);
+            const ny = toScreenY(npcPos.y);
+            ctx.save();
+            ctx.translate(nx, ny);
+            ctx.strokeStyle = npcCapFaction.colorHex;
+            ctx.lineWidth = 1.6;
+            ctx.strokeRect(-5.5, -5.5, 11, 11);
+            ctx.fillStyle = npcCapFaction.colorHex;
+            ctx.fillRect(-2.8, -2.8, 5.6, 5.6);
+            ctx.restore();
+            ctx.fillStyle = npcCapFaction.colorHex;
+            ctx.fillText(
+              `[${npcCapFaction.shortCode}] ${npcCapFaction.outpost.stationName}`,
+              nx,
+              ny + 9,
+            );
+          } else {
+            const npcClaimOwner = getNpcFactionClaimAt(
+              state.npcFactions,
+              curSector.gridX,
+              curSector.gridY,
+            );
+            const npcInfra = npcClaimOwner
+              ? getNpcSecondaryInfrastructure(
+                  npcClaimOwner,
+                  curSector,
+                  state.worldTime,
+                )
+              : null;
+            if (npcClaimOwner && npcInfra) {
+              const ix = toScreenX(npcInfra.position.x);
+              const iy = toScreenY(npcInfra.position.y);
+              ctx.save();
+              ctx.translate(ix, iy);
+              ctx.strokeStyle = npcClaimOwner.colorHex;
+              ctx.fillStyle = '#040812';
+              ctx.lineWidth = 1.4;
+              if (npcInfra.kind === 'RELAY') {
+                ctx.beginPath();
+                for (let i = 0; i < 6; i++) {
+                  const a = (i * Math.PI * 2) / 6;
+                  const vx = Math.cos(a) * 5;
+                  const vy = Math.sin(a) * 5;
+                  if (i === 0) ctx.moveTo(vx, vy);
+                  else ctx.lineTo(vx, vy);
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+              } else {
+                ctx.rotate(Math.PI / 4);
+                ctx.fillRect(-3.8, -3.8, 7.6, 7.6);
+                ctx.strokeRect(-3.8, -3.8, 7.6, 7.6);
+              }
+              ctx.restore();
+              ctx.fillStyle = npcClaimOwner.colorHex;
+              ctx.fillText(npcInfra.name, ix, iy + 8);
+            }
           }
 
           // Deep-Space Natural & Salvage POIs

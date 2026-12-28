@@ -6,6 +6,7 @@ import { FREE_TRADER_HAIL_RANGE } from '../simulation/freeTraders';
 import {
   getNpcOutpostPosition,
   NPC_OUTPOST_HAIL_RANGE,
+  NpcSecondaryInfrastructure,
 } from '../simulation/npcFactions';
 import {
   FreeTraderVessel,
@@ -353,6 +354,151 @@ export function drawNpcFactionOutpost(
       inHailRange ? `${faction.name} · IN HAIL RANGE` : faction.name,
       0,
       labelY + 13,
+    );
+  }
+
+  ctx.restore();
+}
+
+export function drawNpcSecondaryInfrastructure(
+  ctx: CanvasRenderingContext2D,
+  faction: NpcFaction,
+  infra: NpcSecondaryInfrastructure,
+  worldTime: number,
+  zoom: number,
+  camX: number,
+  camY: number,
+  cssWidth: number,
+  cssHeight: number,
+  showFlightLabels: boolean,
+): void {
+  const sx = (infra.position.x - camX) * zoom + cssWidth * 0.5;
+  const sy = (infra.position.y - camY) * zoom + cssHeight * 0.5;
+  const margin = 180;
+  if (
+    sx < -margin ||
+    sx > cssWidth + margin ||
+    sy < -margin ||
+    sy > cssHeight + margin
+  ) {
+    return;
+  }
+
+  const r = Math.max(9, infra.radius * zoom);
+  const pulse = 0.5 + 0.5 * Math.sin(worldTime * (infra.kind === 'BEACON' ? 3.2 : 2.1));
+
+  ctx.save();
+  ctx.translate(sx, sy);
+
+  if (infra.kind === 'RELAY') {
+    // Automated Orbital Mining Relay: rotating transponder sweep + hexagonal array
+    const sweepR = Math.max(r * 2.8, 120 * zoom);
+    ctx.save();
+    const sweepAngle = worldTime * 0.8;
+    const sweepGrad = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, sweepR);
+    sweepGrad.addColorStop(0, `rgba(${faction.colorRgb}, 0)`);
+    sweepGrad.addColorStop(0.8, `rgba(${faction.colorRgb}, 0.11)`);
+    sweepGrad.addColorStop(1, `rgba(${faction.colorRgb}, 0.03)`);
+    ctx.fillStyle = sweepGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, sweepR, sweepAngle - 0.5, sweepAngle);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Subtle perimeter ring
+    ctx.strokeStyle = `rgba(${faction.colorRgb}, ${0.22 + pulse * 0.16})`;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 5]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.9, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Core hexagonal relay body + rotating solar/dish booms
+    ctx.save();
+    ctx.rotate(worldTime * 0.18);
+    ctx.strokeStyle = faction.colorHex;
+    ctx.lineWidth = Math.max(1.5, 2.2 * zoom);
+    for (let i = 0; i < 3; i++) {
+      const a = (i * Math.PI * 2) / 3;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r * 0.4, Math.sin(a) * r * 0.4);
+      ctx.lineTo(Math.cos(a) * r * 1.35, Math.sin(a) * r * 1.35);
+      ctx.stroke();
+      ctx.fillStyle = faction.colorHex;
+      ctx.beginPath();
+      ctx.arc(
+        Math.cos(a) * r * 1.35,
+        Math.sin(a) * r * 1.35,
+        Math.max(1.8, r * 0.16),
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+    }
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI * 2) / 6;
+      const vx = Math.cos(a) * r * 0.85;
+      const vy = Math.sin(a) * r * 0.85;
+      if (i === 0) ctx.moveTo(vx, vy);
+      else ctx.lineTo(vx, vy);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#0F172A';
+    ctx.fill();
+    ctx.strokeStyle = faction.colorHex;
+    ctx.lineWidth = Math.max(1.2, 1.8 * zoom);
+    ctx.stroke();
+    ctx.restore();
+  } else {
+    // Frontier Claim Beacon: pulsing boundary signal rings + diamond mast
+    for (let w = 0; w < 2; w++) {
+      const phase = (worldTime * 0.45 + w * 0.5) % 1;
+      const waveR = r * 0.9 + phase * Math.max(r * 3.8, 105 * zoom);
+      ctx.strokeStyle = `rgba(${faction.colorRgb}, ${((1 - phase) * 0.36).toFixed(3)})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, waveR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.rotate(Math.PI / 4 + worldTime * 0.12);
+    ctx.fillStyle = '#0B1220';
+    ctx.strokeStyle = faction.colorHex;
+    ctx.lineWidth = Math.max(1.4, 2 * zoom);
+    ctx.fillRect(-r * 0.72, -r * 0.72, r * 1.44, r * 1.44);
+    ctx.strokeRect(-r * 0.72, -r * 0.72, r * 1.44, r * 1.44);
+    ctx.restore();
+
+    ctx.fillStyle = `rgba(248, 250, 252, ${(0.65 + pulse * 0.35).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(2.2, r * 0.28), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  if (showFlightLabels) {
+    const labelY = r * 1.55 + 10;
+    ctx.font = '700 9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = faction.colorHex;
+    ctx.fillText(
+      infra.kind === 'RELAY'
+        ? `[${faction.shortCode}] MINING RELAY`
+        : `[${faction.shortCode}] CLAIM BEACON`,
+      0,
+      labelY,
+    );
+    ctx.font = '500 8.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = 'rgba(203, 213, 225, 0.8)';
+    ctx.fillText(
+      infra.kind === 'RELAY' ? 'CORE TERRITORY' : 'BOUNDARY SIGNAL',
+      0,
+      labelY + 11,
     );
   }
 

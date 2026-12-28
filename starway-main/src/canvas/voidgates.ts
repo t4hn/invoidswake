@@ -10,6 +10,7 @@ import {
   isVoidgateAwakened,
   VOIDGATE_APERTURE_RANGE,
 } from '../simulation/voidgates';
+import { getVoidgateSprite } from '../assets/voidgateSprites';
 
 /**
  * Reusable crisp stargate ring-with-chevrons glyph for Minimap Radar, System Map, and Galactic Star Chart.
@@ -82,119 +83,150 @@ function drawIntactVoidgate(
   const innerR = r * 0.72;
   const spin = gate.initialAngle + worldTime * gate.rotationSpeed * (awakened ? 1 : 0.14);
   const pulse = 0.5 + 0.5 * Math.sin(worldTime * 2.4 + gate.seed * 0.001);
+  const sprite = getVoidgateSprite(awakened ? 'active' : 'dormant');
 
   ctx.save();
   ctx.translate(gate.x, gate.y);
 
-  // 1. Awakened event-horizon vortex & outer resonance aura
-  if (awakened) {
-    const outerAura = ctx.createRadialGradient(0, 0, innerR * 0.5, 0, 0, r * 2.1);
-    outerAura.addColorStop(0, 'rgba(56, 189, 248, 0.24)');
-    outerAura.addColorStop(0.5, 'rgba(139, 92, 246, 0.12)');
-    outerAura.addColorStop(1, 'rgba(15, 23, 42, 0)');
-    ctx.fillStyle = outerAura;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 2.1, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Shimmering translucent aperture event horizon
-    const horizonGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, innerR);
-    horizonGrad.addColorStop(0, `rgba(224, 242, 254, ${(0.34 + pulse * 0.16).toFixed(3)})`);
-    horizonGrad.addColorStop(0.45, `rgba(56, 189, 248, ${(0.24 + pulse * 0.12).toFixed(3)})`);
-    horizonGrad.addColorStop(0.82, 'rgba(124, 58, 237, 0.22)');
-    horizonGrad.addColorStop(1, 'rgba(15, 23, 42, 0.05)');
-    ctx.fillStyle = horizonGrad;
-    ctx.beginPath();
-    ctx.arc(0, 0, innerR, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Swirling energy filaments inside aperture
-    ctx.save();
-    ctx.rotate(-spin * 1.45);
-    ctx.strokeStyle = 'rgba(125, 211, 252, 0.34)';
-    ctx.lineWidth = 2.2;
-    for (let i = 0; i < 4; i++) {
-      const a0 = (i * Math.PI) / 2;
+  if (sprite) {
+    // Soft resonance aura behind awakened sprite
+    if (awakened) {
+      const outerAura = ctx.createRadialGradient(0, 0, innerR * 0.45, 0, 0, r * 1.9);
+      outerAura.addColorStop(0, `rgba(56, 189, 248, ${(0.22 + pulse * 0.12).toFixed(3)})`);
+      outerAura.addColorStop(0.55, `rgba(139, 92, 246, ${(0.1 + pulse * 0.06).toFixed(3)})`);
+      outerAura.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = outerAura;
       ctx.beginPath();
-      ctx.arc(0, 0, innerR * (0.36 + i * 0.12), a0, a0 + Math.PI * 0.78);
-      ctx.stroke();
+      ctx.arc(0, 0, r * 1.9, 0, Math.PI * 2);
+      ctx.fill();
     }
-    ctx.restore();
-  } else {
-    // Dormant shadow halo
-    const dimGrad = ctx.createRadialGradient(0, 0, innerR * 0.6, 0, 0, r * 1.4);
-    dimGrad.addColorStop(0, 'rgba(15, 23, 42, 0.28)');
-    dimGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
-    ctx.fillStyle = dimGrad;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 1.4, 0, Math.PI * 2);
-    ctx.fill();
-  }
 
-  // 2. Main ancient obsidian-alloy ring megalith
-  ctx.save();
-  ctx.rotate(spin);
-
-  // Base structural ring
-  ctx.strokeStyle = awakened ? '#1E293B' : '#111827';
-  ctx.lineWidth = r * 0.26;
-  ctx.beginPath();
-  ctx.arc(0, 0, (r + innerR) * 0.5, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Outer bevel & inner bevel
-  ctx.strokeStyle = awakened ? 'rgba(125, 211, 252, 0.72)' : 'rgba(100, 116, 139, 0.45)';
-  ctx.lineWidth = 2.6;
-  ctx.beginPath();
-  ctx.arc(0, 0, r, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.strokeStyle = awakened ? 'rgba(167, 139, 250, 0.85)' : 'rgba(71, 85, 105, 0.45)';
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.arc(0, 0, innerR, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // 8 Ancient Chevron Pylons around the ring
-  const chevronCount = 8;
-  for (let i = 0; i < chevronCount; i++) {
-    const angle = (i * Math.PI * 2) / chevronCount;
+    const drawSize = r * 2.45;
     ctx.save();
-    ctx.rotate(angle);
+    // Subtle slow rotational shimmer for awakened/player-built gates
+    const spriteAngle = awakened
+      ? gate.initialAngle * 0.25 + worldTime * gate.rotationSpeed * 0.35
+      : gate.initialAngle * 0.25;
+    ctx.rotate(spriteAngle);
+    ctx.drawImage(sprite, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+    ctx.restore();
 
-    // Pylon housing
-    ctx.fillStyle = awakened ? '#334155' : '#1F2937';
-    ctx.strokeStyle = awakened ? '#38BDF8' : '#475569';
-    ctx.lineWidth = 1.6;
+    if (awakened) {
+      // Subtle counter-rotating cyan/violet shimmer ring over the aperture
+      ctx.save();
+      ctx.rotate(-spin * 0.9);
+      ctx.strokeStyle = `rgba(125, 211, 252, ${(0.22 + pulse * 0.16).toFixed(3)})`;
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 3; i++) {
+        const a0 = (i * Math.PI * 2) / 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, innerR * (0.48 + i * 0.1), a0, a0 + Math.PI * 0.55);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  } else {
+    // Graceful vector fallback while sprite decodes
+    if (awakened) {
+      const outerAura = ctx.createRadialGradient(0, 0, innerR * 0.5, 0, 0, r * 2.1);
+      outerAura.addColorStop(0, 'rgba(56, 189, 248, 0.24)');
+      outerAura.addColorStop(0.5, 'rgba(139, 92, 246, 0.12)');
+      outerAura.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = outerAura;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      const horizonGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, innerR);
+      horizonGrad.addColorStop(0, `rgba(224, 242, 254, ${(0.34 + pulse * 0.16).toFixed(3)})`);
+      horizonGrad.addColorStop(0.45, `rgba(56, 189, 248, ${(0.24 + pulse * 0.12).toFixed(3)})`);
+      horizonGrad.addColorStop(0.82, 'rgba(124, 58, 237, 0.22)');
+      horizonGrad.addColorStop(1, 'rgba(15, 23, 42, 0.05)');
+      ctx.fillStyle = horizonGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, innerR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.rotate(-spin * 1.45);
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.34)';
+      ctx.lineWidth = 2.2;
+      for (let i = 0; i < 4; i++) {
+        const a0 = (i * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, innerR * (0.36 + i * 0.12), a0, a0 + Math.PI * 0.78);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else {
+      const dimGrad = ctx.createRadialGradient(0, 0, innerR * 0.6, 0, 0, r * 1.4);
+      dimGrad.addColorStop(0, 'rgba(15, 23, 42, 0.28)');
+      dimGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = dimGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.save();
+    ctx.rotate(spin);
+
+    ctx.strokeStyle = awakened ? '#1E293B' : '#111827';
+    ctx.lineWidth = r * 0.26;
     ctx.beginPath();
-    ctx.moveTo(innerR - 6, -9);
-    ctx.lineTo(r + 12, -13);
-    ctx.lineTo(r + 17, 0);
-    ctx.lineTo(r + 12, 13);
-    ctx.lineTo(innerR - 6, 9);
-    ctx.closePath();
-    ctx.fill();
+    ctx.arc(0, 0, (r + innerR) * 0.5, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Luminous chevron rune inset
-    ctx.fillStyle = awakened
-      ? i % 2 === 0
-        ? `rgba(56, 189, 248, ${(0.75 + pulse * 0.25).toFixed(2)})`
-        : `rgba(192, 132, 252, ${(0.7 + (1 - pulse) * 0.28).toFixed(2)})`
-      : 'rgba(56, 189, 248, 0.16)';
+    ctx.strokeStyle = awakened ? 'rgba(125, 211, 252, 0.72)' : 'rgba(100, 116, 139, 0.45)';
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
-    ctx.moveTo(innerR + 4, -4);
-    ctx.lineTo(r + 5, -5.5);
-    ctx.lineTo(r + 9, 0);
-    ctx.lineTo(r + 5, 5.5);
-    ctx.lineTo(innerR + 4, 4);
-    ctx.closePath();
-    ctx.fill();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = awakened ? 'rgba(167, 139, 250, 0.85)' : 'rgba(71, 85, 105, 0.45)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, innerR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const chevronCount = 8;
+    for (let i = 0; i < chevronCount; i++) {
+      const angle = (i * Math.PI * 2) / chevronCount;
+      ctx.save();
+      ctx.rotate(angle);
+
+      ctx.fillStyle = awakened ? '#334155' : '#1F2937';
+      ctx.strokeStyle = awakened ? '#38BDF8' : '#475569';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(innerR - 6, -9);
+      ctx.lineTo(r + 12, -13);
+      ctx.lineTo(r + 17, 0);
+      ctx.lineTo(r + 12, 13);
+      ctx.lineTo(innerR - 6, 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = awakened
+        ? i % 2 === 0
+          ? `rgba(56, 189, 248, ${(0.75 + pulse * 0.25).toFixed(2)})`
+          : `rgba(192, 132, 252, ${(0.7 + (1 - pulse) * 0.28).toFixed(2)})`
+        : 'rgba(56, 189, 248, 0.16)';
+      ctx.beginPath();
+      ctx.moveTo(innerR + 4, -4);
+      ctx.lineTo(r + 5, -5.5);
+      ctx.lineTo(r + 9, 0);
+      ctx.lineTo(r + 5, 5.5);
+      ctx.lineTo(innerR + 4, 4);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
 
     ctx.restore();
   }
-
-  ctx.restore();
 
   // 3. Interactive aperture guide ring when ship is inside engagement range
   if (awakened && inApertureRange) {
@@ -241,6 +273,7 @@ function drawFallenVoidgateWreck(
   const innerR = r * 0.72;
   const baseAngle = wreck.initialAngle + worldTime * wreck.driftSpeed;
   const flicker = 0.5 + 0.5 * Math.sin(worldTime * 4.8 + wreck.seed * 0.01);
+  const sprite = getVoidgateSprite('fallen');
 
   ctx.save();
   ctx.translate(wreck.x, wreck.y);
@@ -257,49 +290,57 @@ function drawFallenVoidgateWreck(
     ctx.restore();
   }
 
-  // Fractured megalith arc segments drifting around the shattered ring
-  const segCount = Math.max(3, Math.min(5, wreck.fragmentCount));
-  for (let i = 0; i < segCount; i++) {
-    const segAngle = baseAngle + (i * Math.PI * 2) / segCount;
-    const radialDrift = 14 + ((wreck.seed + i * 37) % 28);
-    const tilt = (((wreck.seed + i * 53) % 100) / 100 - 0.5) * 0.35;
-    const arcSpan = (Math.PI * 2) / segCount * 0.56;
-
+  if (sprite) {
+    const drawSize = r * 2.55;
     ctx.save();
-    ctx.translate(Math.cos(segAngle) * radialDrift, Math.sin(segAngle) * radialDrift);
-    ctx.rotate(tilt);
-
-    // Fractured arc hull
-    ctx.strokeStyle = salvaged ? '#1E293B' : '#334155';
-    ctx.lineWidth = r * 0.24;
-    ctx.lineCap = 'butt';
-    ctx.beginPath();
-    ctx.arc(0, 0, (r + innerR) * 0.5, segAngle - arcSpan * 0.5, segAngle + arcSpan * 0.5);
-    ctx.stroke();
-
-    // Edge highlight
-    ctx.strokeStyle = salvaged
-      ? 'rgba(100, 116, 139, 0.35)'
-      : 'rgba(148, 163, 184, 0.62)';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.arc(0, 0, r, segAngle - arcSpan * 0.5, segAngle + arcSpan * 0.5);
-    ctx.stroke();
-
-    // Residual chevron spark on the first two segments if unsalvaged
-    if (!salvaged && i < 2) {
-      const mx = Math.cos(segAngle) * ((r + innerR) * 0.5);
-      const my = Math.sin(segAngle) * ((r + innerR) * 0.5);
-      const glow = ctx.createRadialGradient(mx, my, 1, mx, my, 24);
-      glow.addColorStop(0, `rgba(56, 189, 248, ${(0.55 + flicker * 0.35).toFixed(2)})`);
-      glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(mx, my, 24, 0, Math.PI * 2);
-      ctx.fill();
+    ctx.rotate(baseAngle * 0.35);
+    if (salvaged) {
+      ctx.globalAlpha = 0.62;
     }
-
+    ctx.drawImage(sprite, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
     ctx.restore();
+  } else {
+    // Graceful vector fallback while sprite decodes
+    const segCount = Math.max(3, Math.min(5, wreck.fragmentCount));
+    for (let i = 0; i < segCount; i++) {
+      const segAngle = baseAngle + (i * Math.PI * 2) / segCount;
+      const radialDrift = 14 + ((wreck.seed + i * 37) % 28);
+      const tilt = (((wreck.seed + i * 53) % 100) / 100 - 0.5) * 0.35;
+      const arcSpan = ((Math.PI * 2) / segCount) * 0.56;
+
+      ctx.save();
+      ctx.translate(Math.cos(segAngle) * radialDrift, Math.sin(segAngle) * radialDrift);
+      ctx.rotate(tilt);
+
+      ctx.strokeStyle = salvaged ? '#1E293B' : '#334155';
+      ctx.lineWidth = r * 0.24;
+      ctx.lineCap = 'butt';
+      ctx.beginPath();
+      ctx.arc(0, 0, (r + innerR) * 0.5, segAngle - arcSpan * 0.5, segAngle + arcSpan * 0.5);
+      ctx.stroke();
+
+      ctx.strokeStyle = salvaged
+        ? 'rgba(100, 116, 139, 0.35)'
+        : 'rgba(148, 163, 184, 0.62)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, segAngle - arcSpan * 0.5, segAngle + arcSpan * 0.5);
+      ctx.stroke();
+
+      if (!salvaged && i < 2) {
+        const mx = Math.cos(segAngle) * ((r + innerR) * 0.5);
+        const my = Math.sin(segAngle) * ((r + innerR) * 0.5);
+        const glow = ctx.createRadialGradient(mx, my, 1, mx, my, 24);
+        glow.addColorStop(0, `rgba(56, 189, 248, ${(0.55 + flicker * 0.35).toFixed(2)})`);
+        glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(mx, my, 24, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
   }
 
   // Exposed pulsing Gate Core relic inside the center debris field if unsalvaged

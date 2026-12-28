@@ -58,6 +58,7 @@ import {
   StorageDeckView,
   StorageTransferFeedback,
 } from './StorageDeckView';
+import { VoidgateAssemblyCard } from './VoidgateAssemblyCard';
 
 export type OutpostTab = StationDeckId;
 export type {
@@ -132,6 +133,10 @@ export interface StationModalProps {
     itemId: string,
     quantity: number | 'ALL',
   ) => void;
+  onFabricateVoidgate?: (options: {
+    mode: 'CARGO' | 'DEPLOY_NOW';
+    customName?: string;
+  }) => void;
 }
 
 const DECK_META: Record<
@@ -236,6 +241,7 @@ export const StationModal: React.FC<StationModalProps> = ({
   onTransferShipToWarehouse,
   onOffloadAllToWarehouse,
   onTransferWarehouseToShip,
+  onFabricateVoidgate,
 }) => {
   const [activeDeck, setActiveDeck] = useState<StationDeckId>(initialTab);
 
@@ -544,22 +550,35 @@ export const StationModal: React.FC<StationModalProps> = ({
           )}
 
           {effectiveActiveDeck === 'SHIPYARD' && (
-            <ShipyardDeckView
-              state={state}
-              lastFeedback={lastShipyardFeedback}
-              onBoardShip={onBoardShip}
-              onRenameShip={onRenameShip}
-              onSetShipLivery={onSetShipLivery}
-              onConstructShip={onConstructShip}
-              onCommissionSystemVessel={onCommissionSystemVessel}
-              onCancelShipyardJob={onCancelShipyardJob}
-              onOpenRepairUpgrade={() => setActiveDeck('REPAIR_UPGRADE')}
-              onOpenRefinery={() =>
-                isStationDeckUnlocked(state, 'REFINERY')
-                  ? setActiveDeck('REFINERY')
-                  : setActiveDeck('HUB')
-              }
-            />
+            <div className="space-y-4">
+              <ShipyardDeckView
+                state={state}
+                lastFeedback={lastShipyardFeedback}
+                onBoardShip={onBoardShip}
+                onRenameShip={onRenameShip}
+                onSetShipLivery={onSetShipLivery}
+                onConstructShip={onConstructShip}
+                onCommissionSystemVessel={onCommissionSystemVessel}
+                onCancelShipyardJob={onCancelShipyardJob}
+                onOpenRepairUpgrade={() => setActiveDeck('REPAIR_UPGRADE')}
+                onOpenRefinery={() =>
+                  isStationDeckUnlocked(state, 'REFINERY')
+                    ? setActiveDeck('REFINERY')
+                    : setActiveDeck('HUB')
+                }
+              />
+              {isHomeCapitalSector(
+                state,
+                state.currentGridX,
+                state.currentGridY,
+              ) &&
+                onFabricateVoidgate && (
+                  <VoidgateAssemblyCard
+                    state={state}
+                    onFabricateVoidgate={onFabricateVoidgate}
+                  />
+                )}
+            </div>
           )}
 
           {effectiveActiveDeck === 'REPAIR_UPGRADE' && (

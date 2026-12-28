@@ -4,12 +4,16 @@ import {
   awakenSectorVoidgate,
   createUniverseState,
   debugSpawnVoidgateInCurrentSector,
+  deployVoidgateKitFromCargo,
+  evaluateVoidgateFabrication,
+  fabricateVoidgateKit,
   FALLEN_VOIDGATE_SALVAGE_RANGE,
   GATE_CORE_MILESTONE_TARGET,
   getEngageableVoidgate,
   getSalvageableFallenVoidgate,
   getVoidgateNetworkDestinations,
   isFallenVoidgateSalvaged,
+  isVoidgateAssemblyUnlocked,
   isVoidgateAwakened,
   salvageFallenVoidgateCore,
   stepVoidgateProximity,
@@ -441,5 +445,67 @@ describe('Voidgates & Fallen Voidgate Wrecks', () => {
     expect(awakened.gateName).toBe('Dormant Khor-Vael IX');
     expect(isVoidgateAwakened(awakened.state, curKey)).toBe(true);
     expect(awakened.state.sectors[curKey].voidgate?.x).toBe(2000);
+  });
+
+  it('unlocks Voidgate Assembly at 5 Gate Cores (Cargo + Warehouse) and fabricates/deploys player-built Voidgates', () => {
+    const base = createUniverseState('VOIDGATE-FAB-6');
+    const curKey = sectorKey(base.currentGridX, base.currentGridY);
+    const stocked = {
+      ...base,
+      sectors: {
+        ...base.sectors,
+        [curKey]: { ...base.sectors[curKey], voidgate: null },
+      },
+      hangarShips: base.hangarShips.map((s) =>
+        s.id === base.activeShipId
+          ? { ...s, cargo: [{ itemId: 'gate_core', quantity: 2 }] }
+          : s,
+      ),
+      outpostWarehouse: {
+        ...base.outpostWarehouse,
+        gate_core: 3,
+        reinforced_alloy: 20,
+        quantum_matrix: 10,
+        flux_cell: 12,
+        void_matter: 8,
+      },
+    };
+
+    // 2 in Cargo + 3 in Warehouse = 5 Gate Cores -> unlocked & ready
+    expect(isVoidgateAssemblyUnlocked(stocked)).toBe(true);
+    const evalStatus = evaluateVoidgateFabrication(stocked);
+    expect(evalStatus.unlocked).toBe(true);
+    expect(evalStatus.gateCoresTotal).toBe(5);
+    expect(evalStatus.canFabricateToCargo).toBe(true);
+    expect(evalStatus.canDeployInCurrentSector).toBe(true);
+
+    // Fabricate to Cargo -> consumes 5 Gate Cores + warehouse mats, deposits 1x voidgate_kit
+    const fabCargo = fabricateVoidgateKit(stocked, { mode: 'CARGO' });
+    expect(fabCargo.ok).toBe(true);
+    expect(fabCargo.state.outpostWarehouse.gate_core).toBeUndefined();
+    expect(fabCargo.state.outpostWarehouse.reinforced_alloy).toBe(8);
+    const shipAfterFab = getActiveOwnedShip(
+      fabCargo.state.hangarShips,
+      fabCargo.state.activeShipId,
+    );
+    expect(
+      shipAfterFab.cargo.find((c) => c.itemId === 'gate_core'),
+    ).toBeUndefined();
+    expect(
+      shipAfterFab.cargo.find((c) => c.itemId === 'voidgate_kit')?.quantity,
+    ).toBe(1);
+
+    // Deploy kit from Cargo with custom designation -> registers awakened player-built Voidgate
+    const deployed = deployVoidgateKitFromCargo(
+      fabCargo.state,
+      'Solstice Prime Gate',
+    );
+    expect(deployed.ok).toBe(true);
+    expect(deployed.gateName).toBe('Solstice Prime Gate');
+    expect(deployed.state.discoveredVoidgates[curKey]?.isPlayerBuilt).toBe(true);
+    expect(deployed.state.discoveredVoidgates[curKey]?.name).toBe(
+      'Solstice Prime Gate',
+    );
+    expect(deployed.state.sectors[curKey].voidgate?.isPlayerBuilt).toBe(true);
   });
 });

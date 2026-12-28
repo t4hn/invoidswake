@@ -20,12 +20,13 @@ export const BESPOKE_INVENTORY_ICON_IDS = [
   'flux_cell',
   'quantum_matrix',
   'bio_catalyst',
-  // 5 Salvage Items
+  // 6 Salvage Items
   'hull_scrap',
   'damaged_avionics',
   'fused_power_core',
   'encrypted_black_box',
   'gate_core',
+  'voidgate_kit',
 ] as const;
 
 export type BespokeInventoryIconId =
@@ -298,6 +299,20 @@ function renderBespokeItemIcon(
           <circle cx="12" cy="12" r="4.1" fill="currentColor" fillOpacity="0.28" />
           <path d="M12 2.4v2.6M12 19v2.6M2.4 12H5M19 12h2.6" />
           <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+        </svg>
+      );
+
+    case 'voidgate_kit':
+      // Deployable Voidgate assembly crate with folded stargate ring & beacon pylons
+      return (
+        <svg {...baseSvg}>
+          <polygon
+            points="12 2.5 20 7 20 17 12 21.5 4 17 4 7"
+            fill="currentColor"
+            fillOpacity="0.14"
+          />
+          <circle cx="12" cy="12" r="4.6" fill="currentColor" fillOpacity="0.24" />
+          <path d="M12 5.2v2.2M12 16.6v2.2M5.2 12h2.2M16.6 12h2.2" />
         </svg>
       );
   }

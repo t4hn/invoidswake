@@ -37,6 +37,8 @@ import {
   createUniverseState,
   debugSpawnVoidgateInCurrentSector,
   DEFAULT_SEED,
+  deployVoidgateKitFromCargo,
+  fabricateVoidgateKit,
   getDiscoveryState,
   getRouteGuidance,
   isSectorClaimed,
@@ -1032,6 +1034,77 @@ export default function App() {
     );
   }, [scheduleAutoSave, showToast]);
 
+  const handleFabricateVoidgate = useCallback(
+    (options: { mode: 'CARGO' | 'DEPLOY_NOW'; customName?: string }) => {
+      const res = fabricateVoidgateKit(universeRef.current, options);
+      if (!res.ok) {
+        spaceAudio.playUiTick();
+        showToast(
+          {
+            title: 'VOIDGATE ASSEMBLY BLOCKED',
+            subtitle: res.reason ?? 'Unable to fabricate Voidgate',
+            tone: 'warning',
+          },
+          3000,
+        );
+        return;
+      }
+      universeRef.current = res.state;
+      setOverlaySnapshot(res.state);
+      setCockpit(buildCockpitSnapshot(res.state));
+      spaceAudio.playScanLock(true);
+      scheduleAutoSave(res.state);
+      showToast(
+        {
+          title:
+            res.mode === 'DEPLOY_NOW'
+              ? `VOIDGATE DEPLOYED · ${(res.gateName ?? 'RELAY').toUpperCase()}`
+              : 'VOIDGATE KIT FABRICATED',
+          subtitle:
+            res.mode === 'DEPLOY_NOW'
+              ? 'Linked to your Voidgate transit network'
+              : 'Deposited 1× Deployable Voidgate Kit into Ship Cargo Hold',
+          tone: 'info',
+        },
+        3800,
+      );
+    },
+    [scheduleAutoSave, showToast],
+  );
+
+  const handleDeployVoidgateKit = useCallback(
+    (customName?: string) => {
+      const res = deployVoidgateKitFromCargo(universeRef.current, customName);
+      if (!res.ok) {
+        spaceAudio.playUiTick();
+        showToast(
+          {
+            title: 'DEPLOYMENT BLOCKED',
+            subtitle: res.reason ?? 'Unable to deploy Voidgate Kit',
+            tone: 'warning',
+          },
+          3000,
+        );
+        return;
+      }
+      universeRef.current = res.state;
+      setCargoOpen(false);
+      setOverlaySnapshot(res.state);
+      setCockpit(buildCockpitSnapshot(res.state));
+      spaceAudio.playScanLock(true);
+      scheduleAutoSave(res.state);
+      showToast(
+        {
+          title: `VOIDGATE DEPLOYED · ${(res.gateName ?? 'RELAY').toUpperCase()}`,
+          subtitle: 'Player-built stargate awakened & linked to transit network',
+          tone: 'info',
+        },
+        3800,
+      );
+    },
+    [scheduleAutoSave, showToast],
+  );
+
   const anyOverlayOpen =
     mapOpen ||
     systemMapOpen ||
@@ -1274,6 +1347,7 @@ export default function App() {
                 }}
                 onJettisonSlot={handleJettisonCargoSlot}
                 onOpenStationStorage={handleOpenStationStorageFromCargo}
+                onDeployVoidgateKit={handleDeployVoidgateKit}
               />
             )}
 
@@ -1363,6 +1437,7 @@ export default function App() {
                 onTransferShipToWarehouse={handleTransferShipToWarehouse}
                 onOffloadAllToWarehouse={handleOffloadAllToWarehouse}
                 onTransferWarehouseToShip={handleTransferWarehouseToShip}
+                onFabricateVoidgate={handleFabricateVoidgate}
               />
             )}
 

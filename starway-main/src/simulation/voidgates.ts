@@ -962,6 +962,417 @@ export function debugSpawnVoidgateInCurrentSector(
   };
 }
 
+export interface VoidgateFabricationMaterialCost {
+  itemId: string;
+  quantity: number;
+}
+
+/** Late-game refined/exotic stockpile required from Outpost Warehouse alongside 5x Gate Cores. */
+export const VOIDGATE_FABRICATION_MATERIALS: readonly VoidgateFabricationMaterialCost[] =
+  [
+    { itemId: 'reinforced_alloy', quantity: 12 },
+    { itemId: 'quantum_matrix', quantity: 6 },
+    { itemId: 'flux_cell', quantity: 8 },
+    { itemId: 'void_matter', quantity: 4 },
+  ];
+
+export interface GateCoreAvailability {
+  inCargo: number;
+  inWarehouse: number;
+  total: number;
+}
+
+export interface VoidgateFabricationMaterialCheck {
+  itemId: string;
+  required: number;
+  available: number;
+  satisfied: boolean;
+}
+
+export interface VoidgateFabricationStatus {
+  unlocked: boolean;
+  gateCoresInCargo: number;
+  gateCoresInWarehouse: number;
+  gateCoresTotal: number;
+  gateCoresRequired: number;
+  materials: VoidgateFabricationMaterialCheck[];
+  hasAllResources: boolean;
+  hasExistingGateInSector: boolean;
+  canFabricateToCargo: boolean;
+  canDeployInCurrentSector: boolean;
+  kitsInCargo: number;
+  reason?: string;
+}
+
+export interface FabricateVoidgateResult {
+  state: UniverseState;
+  ok: boolean;
+  mode: 'CARGO' | 'DEPLOY_NOW';
+  gateName?: string;
+  reason?: string;
+}
+
+export interface DeployVoidgateKitResult {
+  state: UniverseState;
+  ok: boolean;
+  gateName?: string;
+  reason?: string;
+}
+
+function countItemInShipCargo(
+  cargo: ReadonlyArray<{ itemId: string; quantity: number }>,
+  itemId: string,
+): number {
+  let total = 0;
+  for (const slot of cargo) {
+    if (slot.itemId === itemId) total += slot.quantity;
+  }
+  return total;
+}
+
+function consumeItemFromShipCargo(
+  cargo: ReadonlyArray<{ itemId: string; quantity: number }>,
+  itemId: string,
+  amount: number,
+): { nextCargo: Array<{ itemId: string; quantity: number }>; consumed: number } {
+  let remaining = Math.max(0, Math.floor(amount));
+  const nextCargo: Array<{ itemId: string; quantity: number }> = [];
+  for (const slot of cargo) {
+    if (slot.itemId === itemId && remaining > 0) {
+      const take = Math.min(slot.quantity, remaining);
+      remaining -= take;
+      const left = slot.quantity - take;
+      if (left > 0) {
+        nextCargo.push({ itemId: slot.itemId, quantity: left });
+      }
+    } else {
+      nextCargo.push({ ...slot });
+    }
+  }
+  return { nextCargo, consumed: Math.max(0, Math.floor(amount)) - remaining };
+}
+
+/**
+ * Counts Gate Cores currently held across the active ship's Cargo Hold and the Outpost Warehouse.
+ */
+export function getAvailableGateCores(state: UniverseState): GateCoreAvailability {
+  const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
+  const inCargo = countItemInShipCargo(activeShip.cargo, 'gate_core');
+  const inWarehouse = Math.max(0, Math.floor(state.outpostWarehouse?.gate_core ?? 0));
+  return { inCargo, inWarehouse, total: inCargo + inWarehouse };
+}
+
+/**
+ * Returns true once the player has unlocked the Voidgate Assembly schematic
+ * (5+ Gate Cores recovered or currently held across Ship Cargo and Outpost Warehouse).
+ */
+export function isVoidgateAssemblyUnlocked(state: UniverseState): boolean {
+  const avail = getAvailableGateCores(state);
+  return (
+    (state.gateCoresRecovered ?? 0) >= GATE_CORE_MILESTONE_TARGET ||
+    avail.total >= GATE_CORE_MILESTONE_TARGET
+  );
+}
+
+/**
+ * Evaluates unlock status, Gate Core & warehouse material availability, and deployment eligibility
+ * for Voidgate Fabrication at the docked Home Outpost.
+ */
+export function evaluateVoidgateFabrication(
+  state: UniverseState,
+): VoidgateFabricationStatus {
+  const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
+  const cores = getAvailableGateCores(state);
+  const unlocked = isVoidgateAssemblyUnlocked(state);
+  const materials: VoidgateFabricationMaterialCheck[] =
+    VOIDGATE_FABRICATION_MATERIALS.map((req) => {
+      const available = Math.max(
+        0,
+        Math.floor(state.outpostWarehouse?.[req.itemId] ?? 0),
+      );
+      return {
+        itemId: req.itemId,
+        required: req.quantity,
+        available,
+        satisfied: available >= req.quantity,
+      };
+    });
+
+  const hasAllResources =
+    cores.total >= GATE_CORE_MILESTONE_TARGET &&
+    materials.every((m) => m.satisfied);
+
+  const curKey = sectorKey(state.currentGridX, state.currentGridY);
+  const curSector = state.sectors[curKey];
+  const hasExistingGateInSector = Boolean(curSector?.voidgate);
+  const kitsInCargo = countItemInShipCargo(activeShip.cargo, 'voidgate_kit');
+
+  const maxSlots = getShipCargoCapacity(activeShip, state);
+  const probeHold = addItemToShipHold(activeShip.cargo, maxSlots, 'voidgate_kit', 1);
+  const hasCargoSpace = probeHold.added > 0;
+
+  let reason: string | undefined;
+  if (!unlocked) {
+    reason = `Recover ${GATE_CORE_MILESTONE_TARGET} Gate Cores from Fallen Voidgate Wrecks to unlock Voidgate Assembly.`;
+  } else if (cores.total < GATE_CORE_MILESTONE_TARGET) {
+    reason = `Need ${GATE_CORE_MILESTONE_TARGET - cores.total} more Gate Core(s) in Cargo or Warehouse.`;
+  } else if (!hasAllResources) {
+    reason = 'Insufficient refined materials in Outpost Warehouse.';
+  }
+
+  return {
+    unlocked,
+    gateCoresInCargo: cores.inCargo,
+    gateCoresInWarehouse: cores.inWarehouse,
+    gateCoresTotal: cores.total,
+    gateCoresRequired: GATE_CORE_MILESTONE_TARGET,
+    materials,
+    hasAllResources,
+    hasExistingGateInSector,
+    canFabricateToCargo: unlocked && hasAllResources && hasCargoSpace,
+    canDeployInCurrentSector:
+      unlocked && hasAllResources && !hasExistingGateInSector,
+    kitsInCargo,
+    reason,
+  };
+}
+
+function placePlayerBuiltVoidgateInSector(
+  state: UniverseState,
+  customName?: string,
+): { state: UniverseState; gateName: string } {
+  const curKey = sectorKey(state.currentGridX, state.currentGridY);
+  const sector = state.sectors[curKey];
+  const rng = new SeededRng((sector.seed ^ 0x504c4754) >>> 0);
+  const trimmed = (customName ?? '').trim().slice(0, 48);
+  const fallbackName = `${sector.name} Gate`;
+  const gateName = trimmed.length > 0 ? trimmed : fallbackName;
+
+  const heading = state.ship.angle;
+  const maxSafeApothem = Math.max(2400, SECTOR_HEX_APOTHEM - 1000);
+  const spawnDist = 420;
+  let clamped = clampPointToHex(
+    state.ship.x + Math.cos(heading) * spawnDist,
+    state.ship.y + Math.sin(heading) * spawnDist,
+    maxSafeApothem,
+  );
+
+  // Keep clear of stars
+  for (const star of sector.stars) {
+    const sx = star.centerX ?? sector.systemCenter?.x ?? 0;
+    const sy = star.centerY ?? sector.systemCenter?.y ?? 0;
+    if (Math.hypot(clamped.x - sx, clamped.y - sy) < star.radius + 320) {
+      const awayAngle = Math.atan2(clamped.y - sy, clamped.x - sx);
+      clamped = clampPointToHex(
+        sx + Math.cos(awayAngle) * (star.radius + 480),
+        sy + Math.sin(awayAngle) * (star.radius + 480),
+        maxSafeApothem,
+      );
+    }
+  }
+
+  const gate: VoidgateData = {
+    id: `${curKey}-voidgate`,
+    name: gateName,
+    x: Math.round(clamped.x),
+    y: Math.round(clamped.y),
+    radius: 146,
+    seed: rng.int(1, 0x7fffffff),
+    rotationSpeed: 0.2,
+    initialAngle: rng.range(0, Math.PI * 2),
+    primaryColor: '#A78BFA',
+    secondaryColor: '#38BDF8',
+    isPlayerBuilt: true,
+  };
+
+  const withGate: UniverseState = {
+    ...state,
+    sectors: {
+      ...state.sectors,
+      [curKey]: {
+        ...sector,
+        voidgate: gate,
+      },
+    },
+  };
+
+  let awakened = awakenSectorVoidgate(withGate, curKey);
+  // Persist exact world coordinates on the player-built record
+  if (awakened.discoveredVoidgates[curKey]) {
+    awakened = {
+      ...awakened,
+      discoveredVoidgates: {
+        ...awakened.discoveredVoidgates,
+        [curKey]: {
+          ...awakened.discoveredVoidgates[curKey],
+          isPlayerBuilt: true,
+          x: gate.x,
+          y: gate.y,
+        },
+      },
+    };
+  }
+  return { state: awakened, gateName };
+}
+
+/**
+ * Fabricates a Deployable Voidgate Kit at the docked Home Outpost (consuming 5x Gate Cores
+ * from Warehouse + Ship Cargo and refined materials from Outpost Warehouse), either depositing
+ * the kit into Ship Cargo or deploying it immediately in the current sector.
+ */
+export function fabricateVoidgateKit(
+  state: UniverseState,
+  options: { mode: 'CARGO' | 'DEPLOY_NOW'; customName?: string },
+): FabricateVoidgateResult {
+  const status = evaluateVoidgateFabrication(state);
+  if (!status.unlocked) {
+    return {
+      state,
+      ok: false,
+      mode: options.mode,
+      reason: status.reason ?? 'Voidgate Assembly schematic is locked.',
+    };
+  }
+  if (!status.hasAllResources) {
+    return {
+      state,
+      ok: false,
+      mode: options.mode,
+      reason: status.reason ?? 'Insufficient materials for Voidgate Assembly.',
+    };
+  }
+  if (options.mode === 'DEPLOY_NOW' && status.hasExistingGateInSector) {
+    return {
+      state,
+      ok: false,
+      mode: options.mode,
+      reason: 'This sector already hosts a Voidgate.',
+    };
+  }
+  if (options.mode === 'CARGO' && !status.canFabricateToCargo) {
+    return {
+      state,
+      ok: false,
+      mode: options.mode,
+      reason: 'Free 1 Cargo Hold slot to store the Deployable Voidgate Kit.',
+    };
+  }
+
+  // Consume 5x gate_core (warehouse first, then active ship cargo)
+  const nextWarehouse: Record<string, number> = { ...(state.outpostWarehouse ?? {}) };
+  const fromWarehouse = Math.min(
+    Math.max(0, Math.floor(nextWarehouse.gate_core ?? 0)),
+    GATE_CORE_MILESTONE_TARGET,
+  );
+  if (fromWarehouse > 0) {
+    const left = (nextWarehouse.gate_core ?? 0) - fromWarehouse;
+    if (left > 0) nextWarehouse.gate_core = left;
+    else delete nextWarehouse.gate_core;
+  }
+
+  const fromCargoNeeded = GATE_CORE_MILESTONE_TARGET - fromWarehouse;
+  const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
+  let nextCargo = activeShip.cargo.map((s) => ({ ...s }));
+  if (fromCargoNeeded > 0) {
+    nextCargo = consumeItemFromShipCargo(
+      nextCargo,
+      'gate_core',
+      fromCargoNeeded,
+    ).nextCargo;
+  }
+
+  // Consume refined/exotic warehouse materials
+  for (const req of VOIDGATE_FABRICATION_MATERIALS) {
+    const left = Math.max(0, (nextWarehouse[req.itemId] ?? 0) - req.quantity);
+    if (left > 0) nextWarehouse[req.itemId] = left;
+    else delete nextWarehouse[req.itemId];
+  }
+
+  if (options.mode === 'CARGO') {
+    const maxSlots = getShipCargoCapacity(activeShip, state);
+    const holdRes = addItemToShipHold(nextCargo, maxSlots, 'voidgate_kit', 1);
+    if (holdRes.added <= 0) {
+      return {
+        state,
+        ok: false,
+        mode: 'CARGO',
+        reason: 'Cargo Hold is full.',
+      };
+    }
+    nextCargo = holdRes.nextCargo;
+  }
+
+  let nextState: UniverseState = {
+    ...state,
+    outpostWarehouse: nextWarehouse,
+    hangarShips: state.hangarShips.map((ship) =>
+      ship.id === activeShip.id ? { ...ship, cargo: nextCargo } : ship,
+    ),
+  };
+
+  nextState = grantStateXp(nextState, 'ENGINEERING', 250);
+
+  if (options.mode === 'DEPLOY_NOW') {
+    const placed = placePlayerBuiltVoidgateInSector(nextState, options.customName);
+    return {
+      state: placed.state,
+      ok: true,
+      mode: 'DEPLOY_NOW',
+      gateName: placed.gateName,
+    };
+  }
+
+  return {
+    state: nextState,
+    ok: true,
+    mode: 'CARGO',
+  };
+}
+
+/**
+ * Deploys a fabricated Deployable Voidgate Kit from the active ship's Cargo Hold
+ * into the current sector with a custom player-chosen designation.
+ */
+export function deployVoidgateKitFromCargo(
+  state: UniverseState,
+  customName?: string,
+): DeployVoidgateKitResult {
+  const curKey = sectorKey(state.currentGridX, state.currentGridY);
+  const sector = state.sectors[curKey];
+  if (!sector) {
+    return { state, ok: false, reason: 'Current sector unavailable.' };
+  }
+  if (sector.voidgate) {
+    return { state, ok: false, reason: 'This sector already hosts a Voidgate.' };
+  }
+
+  const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
+  const consumedRes = consumeItemFromShipCargo(activeShip.cargo, 'voidgate_kit', 1);
+  if (consumedRes.consumed < 1) {
+    return {
+      state,
+      ok: false,
+      reason: 'No Deployable Voidgate Kit in Cargo Hold.',
+    };
+  }
+
+  const withConsumed: UniverseState = {
+    ...state,
+    hangarShips: state.hangarShips.map((ship) =>
+      ship.id === activeShip.id
+        ? { ...ship, cargo: consumedRes.nextCargo }
+        : ship,
+    ),
+  };
+
+  const placed = placePlayerBuiltVoidgateInSector(withConsumed, customName);
+  return {
+    state: placed.state,
+    ok: true,
+    gateName: placed.gateName,
+  };
+}
+
 /**
  * Sanitizes persisted `discoveredVoidgates` records during save hydration.
  */
@@ -986,6 +1397,14 @@ export function sanitizeDiscoveredVoidgates(
       typeof rec.awakenedAt === 'number' && Number.isFinite(rec.awakenedAt)
         ? Math.max(0, rec.awakenedAt)
         : 0;
+    const x =
+      typeof rec.x === 'number' && Number.isFinite(rec.x)
+        ? Math.round(rec.x)
+        : undefined;
+    const y =
+      typeof rec.y === 'number' && Number.isFinite(rec.y)
+        ? Math.round(rec.y)
+        : undefined;
     result[canonicalKey || k] = {
       sectorKey: canonicalKey,
       q,
@@ -993,6 +1412,7 @@ export function sanitizeDiscoveredVoidgates(
       name,
       isPlayerBuilt,
       awakenedAt,
+      ...(x !== undefined && y !== undefined ? { x, y } : {}),
     };
   }
   return result;

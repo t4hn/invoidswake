@@ -39,6 +39,9 @@ export interface DiscoveredVoidgateRecord {
   name: string;
   isPlayerBuilt: boolean;
   awakenedAt: number;
+  /** Optional world coordinates for player-built Voidgates so they persist across cache reloads. */
+  x?: number;
+  y?: number;
 }
 
 export interface VoidgateAwakenedEvent {

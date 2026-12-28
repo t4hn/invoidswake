@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Package, Trash2, Warehouse, X } from 'lucide-react';
+import { Orbit, Package, Trash2, Warehouse, X } from 'lucide-react';
 import { UniverseState } from '../types/universe';
 import {
   formatInventoryCategory,
@@ -20,6 +20,7 @@ export interface CargoModalProps {
   onClose: () => void;
   onJettisonSlot: (slotIndex: number) => void;
   onOpenStationStorage?: () => void;
+  onDeployVoidgateKit?: (customName?: string) => void;
 }
 
 import { InventoryCategoryIcon } from './shared/InventoryCategoryIcon';
@@ -32,10 +33,15 @@ export const CargoModal: React.FC<CargoModalProps> = ({
   onClose,
   onJettisonSlot,
   onOpenStationStorage,
+  onDeployVoidgateKit,
 }) => {
   const [confirmingSlotIndex, setConfirmingSlotIndex] = useState<number | null>(
     null,
   );
+  const [deployingSlotIndex, setDeployingSlotIndex] = useState<number | null>(
+    null,
+  );
+  const [deployGateName, setDeployGateName] = useState<string>('');
 
   const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
   const activeSpec = getShipSpec(activeShip.hullType);
@@ -266,6 +272,23 @@ export const CargoModal: React.FC<CargoModalProps> = ({
                         </div>
 
                         <div className="shrink-0 flex items-center gap-1.5">
+                          {slot.itemId === 'voidgate_kit' &&
+                            onDeployVoidgateKit &&
+                            !isConfirming && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDeployingSlotIndex(
+                                    deployingSlotIndex === index ? null : index,
+                                  );
+                                  setDeployGateName('');
+                                }}
+                                className="min-h-[36px] px-3 rounded-lg border border-sky-400/65 bg-sky-500/20 hover:bg-sky-500/35 text-sky-100 font-display text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                <Orbit className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                                Deploy Gate
+                              </button>
+                            )}
                           {isConfirming ? (
                             <>
                               <button
@@ -298,6 +321,32 @@ export const CargoModal: React.FC<CargoModalProps> = ({
                           )}
                         </div>
                       </div>
+
+                      {slot.itemId === 'voidgate_kit' &&
+                        deployingSlotIndex === index &&
+                        onDeployVoidgateKit && (
+                          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
+                            <input
+                              type="text"
+                              maxLength={48}
+                              value={deployGateName}
+                              onChange={(e) => setDeployGateName(e.target.value)}
+                              placeholder="Custom Voidgate designation (optional)"
+                              className="flex-1 h-9 px-3 rounded-lg border border-sky-500/40 bg-slate-950/85 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeployVoidgateKit(deployGateName);
+                                setDeployingSlotIndex(null);
+                                setDeployGateName('');
+                              }}
+                              className="h-9 px-3.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-display text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              Confirm Deploy
+                            </button>
+                          </div>
+                        )}
 
                       <div className="h-1 w-full rounded-full bg-slate-900 overflow-hidden">
                         <div

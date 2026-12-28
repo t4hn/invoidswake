@@ -77,33 +77,33 @@ describe('worldGen', () => {
     expect(sanitized.planetAbundance).toBe(0.4);
     expect(sanitized.salvageFrequency).toBe(2.5);
     expect(sanitized.npcEnclaveCount).toBe(4);
-    expect(sanitized.npcEnclaveDistance).toBe('STANDARD');
+    expect(sanitized.npcEnclaveTopology).toBe('POLITIES');
     expect(sanitized.startingSectorTheme).toBe('BALANCED');
 
     const customPolitics = sanitizeGalaxyConfig(
       {
         seed: 'POLITICS-01',
         npcEnclaveCount: 99,
-        npcEnclaveDistance: 'DISTANT',
+        npcEnclaveTopology: 'HEGEMONIES',
         startingSectorTheme: 'FRONTIER_BELT',
       },
       'FALLBACK-100A',
     );
     expect(customPolitics.npcEnclaveCount).toBe(8);
-    expect(customPolitics.npcEnclaveDistance).toBe('DISTANT');
+    expect(customPolitics.npcEnclaveTopology).toBe('HEGEMONIES');
     expect(customPolitics.startingSectorTheme).toBe('FRONTIER_BELT');
 
     const negativeEnclaves = sanitizeGalaxyConfig(
       {
         seed: 'POLITICS-02',
         npcEnclaveCount: -3,
-        npcEnclaveDistance: 'INVALID' as never,
+        npcEnclaveTopology: 'INVALID' as never,
         startingSectorTheme: 'INVALID' as never,
       },
       'FALLBACK-100A',
     );
     expect(negativeEnclaves.npcEnclaveCount).toBe(0);
-    expect(negativeEnclaves.npcEnclaveDistance).toBe('STANDARD');
+    expect(negativeEnclaves.npcEnclaveTopology).toBe('POLITIES');
     expect(negativeEnclaves.startingSectorTheme).toBe('BALANCED');
 
     for (const preset of GALAXY_PRESETS) {

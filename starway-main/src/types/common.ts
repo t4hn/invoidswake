@@ -173,7 +173,7 @@ export interface SectorBookmark {
   createdAt: number;
 }
 
-export type NpcEnclaveDistance = 'CLOSE' | 'STANDARD' | 'DISTANT';
+export type NpcEnclaveTopology = 'CITY_STATES' | 'POLITIES' | 'HEGEMONIES';
 
 export type StartingSectorTheme =
   | 'BALANCED'
@@ -197,10 +197,10 @@ export interface GalaxyConfig {
   planetAbundance: number;
   /** Scales ship graveyards, derelict wrecks, survey probes, and signal caches (0.0 disables salvage; 2.5 is abundant, default 1.0). */
   salvageFrequency: number;
-  /** Number of procedural independent NPC enclaves generated at launch (0 to 8, default 4). */
+  /** Number of procedural independent NPC enclaves generated in the core region at launch (0 to 8, default 4). */
   npcEnclaveCount?: number;
-  /** Frontier distance band controlling NPC enclave capital placement rings (default 'STANDARD'). */
-  npcEnclaveDistance?: NpcEnclaveDistance;
+  /** Enclave territory topology controlling cluster size and capital spacing (default 'POLITIES'). */
+  npcEnclaveTopology?: NpcEnclaveTopology;
   /** Theme shaping the player's starting home system (16, 16) while keeping hazardClass 0 (default 'BALANCED'). */
   startingSectorTheme?: StartingSectorTheme;
 }

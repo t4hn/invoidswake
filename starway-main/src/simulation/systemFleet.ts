@@ -16,6 +16,7 @@ import {
   getPlanetPosition,
   getPoiPosition,
   getSectorOutpost,
+  getSectorSystemCenter,
   sectorKey,
 } from './orbitalMath';
 import { hashStringToSeed, SeededRng } from './prng';
@@ -229,7 +230,11 @@ function pickLocalWorkTarget(
       const belt = rng.pick(sector.asteroidBelts);
       const midR = (belt.innerRadius + belt.outerRadius) * 0.5;
       const a = rng.range(0, Math.PI * 2);
-      return { x: Math.cos(a) * midR, y: Math.sin(a) * midR };
+      const center = getSectorSystemCenter(sector);
+      return {
+        x: center.x + Math.cos(a) * midR,
+        y: center.y + Math.sin(a) * midR,
+      };
     }
   }
 
@@ -369,7 +374,7 @@ export function createAmbientNpcVesselsForSector(
     faction.capitalQ === sector.gridX && faction.capitalR === sector.gridY;
   const anchor = isCapital
     ? getNpcOutpostPosition(faction, sector, worldTime)
-    : { x: 0, y: 0 };
+    : getSectorSystemCenter(sector);
 
   const roles: SystemVesselRole[] = [];
   if (sector.asteroidBelts.length > 0) roles.push('MINER');

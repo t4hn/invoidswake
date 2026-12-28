@@ -118,7 +118,7 @@ import {
   START_GRID_Y,
 } from './worldGen';
 
-export const CURRENT_SAVE_VERSION = 12;
+export const CURRENT_SAVE_VERSION = 13;
 export const SAVE_STORAGE_KEY = 'helios_drift_save_v3';
 
 const LEGACY_SAVE_STORAGE_KEY = 'helios_drift_save_v2';
@@ -1316,6 +1316,12 @@ export function serializeSaveData(
       outpost: { ...f.outpost },
       supplies: f.supplies.map((s) => ({ ...s })),
     })),
+    ...(state.initializedNpcMacroRegions &&
+    state.initializedNpcMacroRegions.length > 0
+      ? {
+          initializedNpcMacroRegions: [...state.initializedNpcMacroRegions],
+        }
+      : {}),
     ...(state.playerSystemVessels && state.playerSystemVessels.length > 0
       ? {
           playerSystemVessels: state.playerSystemVessels.map((v) => ({ ...v })),
@@ -1658,6 +1664,11 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     ecology: restoredEcology,
     freeTraders: sanitizeFreeTraders(save.freeTraders, globalSeed, save.galaxyConfig),
     npcFactions: sanitizeNpcFactions(save.npcFactions, globalSeed, save.galaxyConfig),
+    initializedNpcMacroRegions: Array.isArray(save.initializedNpcMacroRegions)
+      ? save.initializedNpcMacroRegions.filter(
+          (k): k is string => typeof k === 'string' && k.length > 0,
+        )
+      : [],
     playerSystemVessels: sanitizePlayerSystemVessels(save.playerSystemVessels),
     defencePlatforms: sanitizeDefencePlatforms(save.defencePlatforms),
     stationVitals: sanitizeStationVitals(save.stationVitals),

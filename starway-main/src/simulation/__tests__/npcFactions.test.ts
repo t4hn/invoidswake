@@ -5,15 +5,18 @@ import {
   getNearestHailableNpcOutpost,
   getNpcFactionClaimAt,
   getNpcOutpostPosition,
-  NPC_FACTION_COUNT,
-  NPC_FACTION_MAX_RING,
-  NPC_FACTION_MIN_RING,
+  NPC_CORE_RADIUS,
+  NPC_HOME_BUFFER_RADIUS,
   repairShipAtNpcOutpost,
   sanitizeNpcFactions,
+  seedOuterMacroRegionNpcFactions,
   sellToNpcOutpost,
 } from '../npcFactions';
 import { createUniverseState, undockShip, updateSimulation } from '../engine';
-import { createDefaultGalaxyConfig } from '../galaxyConfig';
+import {
+  createDefaultGalaxyConfig,
+  NPC_ENCLAVE_COUNT_BOUNDS,
+} from '../galaxyConfig';
 import { hexDistance } from '../hexMath';
 import { addItemToShipHold } from '../inventory';
 import {
@@ -36,13 +39,13 @@ const IDLE_INPUT: SimulationInput = {
 };
 
 describe('Procedural NPC Enclaves, Claims & Outposts', () => {
-  it('generates distant (8–12 ring) Stellaris-style factions with non-overlapping 1–3 hex clusters', () => {
+  it('generates organic filament-following POLITIES factions across the 50-hex core outside the 5-hex home buffer', () => {
     const seed = 'NPC-ENCLAVE-SEED-1';
     const cfg = createDefaultGalaxyConfig(seed);
     const factionsA = createInitialNpcFactions(seed, cfg);
     const factionsB = createInitialNpcFactions(seed, cfg);
 
-    expect(factionsA).toHaveLength(NPC_FACTION_COUNT);
+    expect(factionsA).toHaveLength(NPC_ENCLAVE_COUNT_BOUNDS.default);
     expect(factionsA).toEqual(factionsB);
 
     const seenHexes = new Set<string>();
@@ -58,16 +61,19 @@ describe('Procedural NPC Enclaves, Claims & Outposts', () => {
         f.capitalQ,
         f.capitalR,
       );
-      expect(capDist).toBeGreaterThanOrEqual(NPC_FACTION_MIN_RING);
-      expect(capDist).toBeLessThanOrEqual(NPC_FACTION_MAX_RING);
+      expect(capDist).toBeGreaterThan(NPC_HOME_BUFFER_RADIUS);
+      expect(capDist).toBeLessThanOrEqual(NPC_CORE_RADIUS);
 
-      expect(f.claimedCoords.length).toBeGreaterThanOrEqual(1);
-      expect(f.claimedCoords.length).toBeLessThanOrEqual(3);
+      expect(f.claimedCoords.length).toBeGreaterThanOrEqual(3);
+      expect(f.claimedCoords.length).toBeLessThanOrEqual(6);
 
       for (const c of f.claimedCoords) {
         const key = `${c.q},${c.r}`;
         expect(seenHexes.has(key)).toBe(false);
         seenHexes.add(key);
+        expect(hexDistance(START_GRID_X, START_GRID_Y, c.q, c.r)).toBeGreaterThan(
+          NPC_HOME_BUFFER_RADIUS,
+        );
         expect(getNpcFactionClaimAt(factionsA, c.q, c.r)?.id).toBe(f.id);
       }
     }
@@ -210,11 +216,11 @@ describe('Procedural NPC Enclaves, Claims & Outposts', () => {
     expect(sellRes.result.creditsDelta).toBeGreaterThan(0);
   });
 
-  it('backfills NPC factions safely for legacy saves', () => {
+  it('backfills NPC factions safely when sanitizeNpcFactions receives undefined', () => {
     const seed = 'NPC-LEGACY-5';
     const cfg = createDefaultGalaxyConfig(seed);
     const restored = sanitizeNpcFactions(undefined, seed, cfg);
-    expect(restored).toHaveLength(NPC_FACTION_COUNT);
+    expect(restored).toHaveLength(NPC_ENCLAVE_COUNT_BOUNDS.default);
   });
 
   it('supports zero enclaves cleanly when npcEnclaveCount is 0', () => {
@@ -228,12 +234,12 @@ describe('Procedural NPC Enclaves, Claims & Outposts', () => {
     expect(sanitizeNpcFactions([], seed, cfg)).toEqual([]);
   });
 
-  it('places up to 8 distinct non-overlapping CLOSE enclaves safely outside the home bubble', () => {
-    const seed = 'CROWDED-CLOSE-8';
+  it('places up to 8 distinct non-overlapping CITY_STATES enclaves (1–3 hexes) outside the 5-hex home buffer', () => {
+    const seed = 'CROWDED-CITY-8';
     const cfg = {
       ...createDefaultGalaxyConfig(seed),
       npcEnclaveCount: 8,
-      npcEnclaveDistance: 'CLOSE' as const,
+      npcEnclaveTopology: 'CITY_STATES' as const,
     };
     const factions = createInitialNpcFactions(seed, cfg);
     expect(factions).toHaveLength(8);
@@ -243,6 +249,8 @@ describe('Procedural NPC Enclaves, Claims & Outposts', () => {
     for (const f of factions) {
       expect(seenNames.has(f.name)).toBe(false);
       seenNames.add(f.name);
+      expect(f.claimedCoords.length).toBeGreaterThanOrEqual(1);
+      expect(f.claimedCoords.length).toBeLessThanOrEqual(3);
 
       const capDist = hexDistance(
         START_GRID_X,
@@ -250,37 +258,78 @@ describe('Procedural NPC Enclaves, Claims & Outposts', () => {
         f.capitalQ,
         f.capitalR,
       );
-      expect(capDist).toBeGreaterThanOrEqual(5);
-      expect(capDist).toBeLessThanOrEqual(8);
+      expect(capDist).toBeGreaterThan(NPC_HOME_BUFFER_RADIUS);
+      expect(capDist).toBeLessThanOrEqual(NPC_CORE_RADIUS);
 
       for (const hex of f.claimedCoords) {
         const key = sectorKey(hex.q, hex.r);
         expect(seenHexes.has(key)).toBe(false);
         seenHexes.add(key);
-        expect(hexDistance(START_GRID_X, START_GRID_Y, hex.q, hex.r)).toBeGreaterThan(1);
+        expect(hexDistance(START_GRID_X, START_GRID_Y, hex.q, hex.r)).toBeGreaterThan(
+          NPC_HOME_BUFFER_RADIUS,
+        );
       }
     }
   });
 
-  it('places DISTANT enclave capitals within rings 12–16', () => {
-    const seed = 'OUTER-RIM-DISTANT';
+  it('places HEGEMONIES enclaves with 5–10 connected hexes across the core', () => {
+    const seed = 'OUTER-RIM-HEGEMONIES';
     const cfg = {
       ...createDefaultGalaxyConfig(seed),
-      npcEnclaveCount: 6,
-      npcEnclaveDistance: 'DISTANT' as const,
+      npcEnclaveCount: 4,
+      npcEnclaveTopology: 'HEGEMONIES' as const,
     };
     const factions = createInitialNpcFactions(seed, cfg);
-    expect(factions).toHaveLength(6);
+    expect(factions).toHaveLength(4);
 
     for (const f of factions) {
-      const capDist = hexDistance(
-        START_GRID_X,
-        START_GRID_Y,
-        f.capitalQ,
-        f.capitalR,
-      );
-      expect(capDist).toBeGreaterThanOrEqual(12);
-      expect(capDist).toBeLessThanOrEqual(16);
+      expect(f.claimedCoords.length).toBeGreaterThanOrEqual(5);
+      expect(f.claimedCoords.length).toBeLessThanOrEqual(10);
     }
+  });
+
+  it('lazily seeds 0–2 deterministic frontier enclaves once per 64x64 outer-rim macro-region', () => {
+    const seed = 'OUTER-MACRO-SEED-7';
+    const cfg = createDefaultGalaxyConfig(seed);
+    const core = createInitialNpcFactions(seed, cfg);
+
+    // Inside core (radius <= 50) does not trigger outer-rim seeding
+    const coreCheck = seedOuterMacroRegionNpcFactions(
+      seed,
+      cfg,
+      START_GRID_X + 20,
+      START_GRID_Y - 10,
+      core,
+      [],
+    );
+    expect(coreCheck.macroRegionKey).toBeNull();
+    expect(coreCheck.addedFactions).toEqual([]);
+
+    // Outside core (|q - 16| > 50) initializes the 64x64 macro-region deterministically
+    const outerQ = START_GRID_X + 80;
+    const outerR = START_GRID_Y + 20;
+    const first = seedOuterMacroRegionNpcFactions(
+      seed,
+      cfg,
+      outerQ,
+      outerR,
+      core,
+      [],
+    );
+    expect(first.macroRegionKey).not.toBeNull();
+    expect(first.addedFactions.length).toBeGreaterThanOrEqual(0);
+    expect(first.addedFactions.length).toBeLessThanOrEqual(2);
+
+    // Re-entering an already initialized macro-region is a no-op
+    const second = seedOuterMacroRegionNpcFactions(
+      seed,
+      cfg,
+      outerQ + 2,
+      outerR + 2,
+      [...core, ...first.addedFactions],
+      [first.macroRegionKey!],
+    );
+    expect(second.macroRegionKey).toBeNull();
+    expect(second.addedFactions).toEqual([]);
   });
 });

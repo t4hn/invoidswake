@@ -161,6 +161,7 @@ import {
   getNpcOutpostRepairQuote,
   isSectorClaimedByNpc,
   repairShipAtNpcOutpost,
+  seedOuterMacroRegionNpcFactions,
   sellToNpcOutpost,
 } from './npcFactions';
 import {
@@ -782,6 +783,7 @@ export function createUniverseState(
     ecology: startEcology,
     freeTraders: createInitialFreeTraders(globalSeed, galaxyConfig),
     npcFactions: createInitialNpcFactions(globalSeed, galaxyConfig),
+    initializedNpcMacroRegions: [],
     playerSystemVessels: [],
     defencePlatforms: [],
     stationVitals: {},
@@ -1893,8 +1895,34 @@ export function updateSimulation(
   const currentBeamSector =
     sectors[sectorKey(currentGridX, currentGridY)] ?? activeSector;
 
+  let npcFactions = state.npcFactions ?? [];
+  let initializedNpcMacroRegions = state.initializedNpcMacroRegions ?? [];
+  if (didWarp) {
+    const outerSeed = seedOuterMacroRegionNpcFactions(
+      state.globalSeed,
+      state.galaxyConfig,
+      currentGridX,
+      currentGridY,
+      npcFactions,
+      initializedNpcMacroRegions,
+    );
+    if (outerSeed.macroRegionKey) {
+      initializedNpcMacroRegions = [
+        ...initializedNpcMacroRegions,
+        outerSeed.macroRegionKey,
+      ];
+      if (outerSeed.addedFactions.length > 0) {
+        npcFactions = [...npcFactions, ...outerSeed.addedFactions];
+      }
+    }
+  }
+  const stateWithNpcFactions =
+    npcFactions === state.npcFactions
+      ? state
+      : { ...state, npcFactions, initializedNpcMacroRegions };
+
   const harvestResult = stepHarvestingAndSalvage({
-    state,
+    state: stateWithNpcFactions,
     dt,
     worldTime,
     exitDir,
@@ -1960,7 +1988,7 @@ export function updateSimulation(
   let { miningPickups } = harvestResult;
 
   const combatResult = stepCombatAndSurvivability({
-    state,
+    state: stateWithNpcFactions,
     dt,
     worldTime,
     didWarp,
@@ -2034,7 +2062,7 @@ export function updateSimulation(
   let { hull, hullChanged } = combatResult;
 
   const stationFleetResult = stepStationAndFleet({
-    state,
+    state: stateWithNpcFactions,
     dt,
     worldTime,
     didWarp,
@@ -2243,7 +2271,8 @@ export function updateSimulation(
     scanner: nextScannerState,
     ecology,
     freeTraders,
-    npcFactions: state.npcFactions ?? [],
+    npcFactions,
+    initializedNpcMacroRegions,
     playerSystemVessels,
     defencePlatforms,
     ambientNpcVessels,

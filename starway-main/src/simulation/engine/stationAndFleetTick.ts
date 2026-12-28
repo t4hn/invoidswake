@@ -19,7 +19,7 @@ import { tickDefencePlatforms, tickStationVitals } from '../defence';
 import { tickFreeTraders } from '../freeTraders';
 import { getHydroponicsOdds, tickHydroponicsState } from '../hydroponics';
 import { getNpcFactionClaimAt, getNpcOutpostPosition } from '../npcFactions';
-import { sectorKey } from '../orbitalMath';
+import { getSectorSystemCenter, sectorKey } from '../orbitalMath';
 import { tickRefineryJobs } from '../refinery';
 import { tickShipyardJobs } from '../shipyard';
 import { getStationModifiers, tickStationBuildJobs } from '../stationDecks';
@@ -178,7 +178,7 @@ export function stepStationAndFleet(
       sectorNpcOwner.capitalQ === currentGridX &&
       sectorNpcOwner.capitalR === currentGridY
         ? getNpcOutpostPosition(sectorNpcOwner, currentBeamSector, worldTime)
-        : { x: 0, y: 0 };
+        : getSectorSystemCenter(currentBeamSector);
     ambientNpcVessels = tickLocalSystemVessels(
       ambientNpcVessels,
       currentBeamSector,

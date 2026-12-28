@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Dices, Orbit, Rocket, Shield, X } from 'lucide-react';
 import {
   GalaxyConfig,
-  NpcEnclaveDistance,
+  NpcEnclaveTopology,
   PlayerIdentity,
   StartingSectorTheme,
 } from '../types/universe';
@@ -22,12 +22,12 @@ import {
   GALAXY_PRESETS,
   GalaxyModifierKey,
   GalaxyPreset,
-  getNpcEnclaveDistanceSpec,
+  getNpcEnclaveTopologySpec,
   getStartingSectorThemeSpec,
   NPC_ENCLAVE_COUNT_BOUNDS,
-  NPC_ENCLAVE_DISTANCE_SPECS,
+  NPC_ENCLAVE_TOPOLOGY_SPECS,
   resolveNpcEnclaveCount,
-  resolveNpcEnclaveDistance,
+  resolveNpcEnclaveTopology,
   resolveStartingSectorTheme,
   sanitizeGalaxyConfig,
   STARTING_SECTOR_THEME_SPECS,
@@ -159,8 +159,8 @@ export const NewGalaxyModal: React.FC<NewGalaxyModalProps> = ({
 
   const matchedPreset = detectGalaxyPreset(draft);
   const enclaveCount = resolveNpcEnclaveCount(draft);
-  const enclaveDistance = resolveNpcEnclaveDistance(draft);
-  const enclaveDistanceSpec = getNpcEnclaveDistanceSpec(enclaveDistance);
+  const enclaveTopology = resolveNpcEnclaveTopology(draft);
+  const enclaveTopologySpec = getNpcEnclaveTopologySpec(enclaveTopology);
   const enclaveCountLabel = formatNpcEnclaveCountLabel(enclaveCount);
   const startingTheme = resolveStartingSectorTheme(draft);
   const startingThemeSpec = getStartingSectorThemeSpec(startingTheme);
@@ -215,8 +215,8 @@ export const NewGalaxyModal: React.FC<NewGalaxyModalProps> = ({
     setDraft((prev) => ({ ...prev, npcEnclaveCount: clamped }));
   };
 
-  const handleEnclaveDistanceChange = (distance: NpcEnclaveDistance) => {
-    setDraft((prev) => ({ ...prev, npcEnclaveDistance: distance }));
+  const handleEnclaveTopologyChange = (topology: NpcEnclaveTopology) => {
+    setDraft((prev) => ({ ...prev, npcEnclaveTopology: topology }));
   };
 
   const handleStartingThemeChange = (theme: StartingSectorTheme) => {
@@ -533,7 +533,7 @@ export const NewGalaxyModal: React.FC<NewGalaxyModalProps> = ({
               </div>
             </div>
 
-            {/* Enclave Frontier Distance Picker */}
+            {/* Enclave Topology Picker */}
             <div
               className={`space-y-2 transition-opacity ${
                 enclaveCount === 0 ? 'opacity-50' : ''
@@ -541,24 +541,24 @@ export const NewGalaxyModal: React.FC<NewGalaxyModalProps> = ({
             >
               <div className="flex items-baseline justify-between gap-2">
                 <span className="font-display text-sm font-medium text-slate-100">
-                  Enclave Frontier Distance
+                  Enclave Topology
                 </span>
                 <span className="font-mono text-[11px] text-slate-400 tabular-nums whitespace-nowrap">
                   {enclaveCount === 0
                     ? 'Disabled'
-                    : enclaveDistanceSpec.rangeLabel}
+                    : enclaveTopologySpec.rangeLabel}
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-2">
-                {NPC_ENCLAVE_DISTANCE_SPECS.map((spec) => {
-                  const isActive = enclaveDistance === spec.id;
+                {NPC_ENCLAVE_TOPOLOGY_SPECS.map((spec) => {
+                  const isActive = enclaveTopology === spec.id;
                   return (
                     <button
                       key={spec.id}
                       type="button"
                       disabled={enclaveCount === 0}
                       aria-pressed={isActive}
-                      onClick={() => handleEnclaveDistanceChange(spec.id)}
+                      onClick={() => handleEnclaveTopologyChange(spec.id)}
                       className={`min-h-[48px] px-2 py-2 rounded-lg border text-center transition-all ${
                         enclaveCount === 0
                           ? 'cursor-not-allowed border-slate-800/80 bg-ui-card/50 text-slate-500'
@@ -579,8 +579,8 @@ export const NewGalaxyModal: React.FC<NewGalaxyModalProps> = ({
               </div>
               <p className="text-[11px] text-slate-400 leading-snug">
                 {enclaveCount === 0
-                  ? 'No enclaves will spawn — raise Rival Enclaves above 0 to configure frontier distance.'
-                  : enclaveDistanceSpec.summary}
+                  ? 'No enclaves will spawn — raise Rival Enclaves above 0 to configure enclave topology.'
+                  : enclaveTopologySpec.summary}
               </p>
             </div>
 

@@ -182,6 +182,8 @@ export function sampleGalacticFields(
   regionKind: GalacticRegionKind;
   density: number;
   macroField: number;
+  spiralRidge: number;
+  detailDensity: number;
   nebula: NebulaRegionInfo;
 } {
   const starDensity = galaxyConfig?.starDensity ?? 1.0;
@@ -193,12 +195,8 @@ export function sampleGalacticFields(
   const hx = hexPos.x / SQRT3;
   const hy = hexPos.y / SQRT3;
 
-  const { density, macroField } = evaluateGalacticDensityAtHexPlane(
-    seeds,
-    hx,
-    hy,
-    starDensity,
-  );
+  const { density, macroField, spiralRidge, detailDensity } =
+    evaluateGalacticDensityAtHexPlane(seeds, hx, hy, starDensity);
 
   let regionKind: GalacticRegionKind;
   if (density >= 0.65) {
@@ -255,6 +253,8 @@ export function sampleGalacticFields(
     regionKind,
     density,
     macroField,
+    spiralRidge,
+    detailDensity,
     nebula: {
       isNebula,
       rgb: palette.rgb,

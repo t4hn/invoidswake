@@ -5,10 +5,10 @@ import {
   formatModifierValueLabel,
   formatNpcEnclaveCountLabel,
   GalaxyModifierKey,
-  getNpcEnclaveDistanceSpec,
+  getNpcEnclaveTopologySpec,
   getStartingSectorThemeSpec,
   resolveNpcEnclaveCount,
-  resolveNpcEnclaveDistance,
+  resolveNpcEnclaveTopology,
   resolveStartingSectorTheme,
 } from '../../simulation/worldGen';
 
@@ -72,19 +72,19 @@ export const GalaxyModifierBadges: React.FC<{ config: GalaxyConfig }> = ({
   config,
 }) => {
   const enclaveCount = resolveNpcEnclaveCount(config);
-  const enclaveDistance = resolveNpcEnclaveDistance(config);
-  const enclaveDistSpec = getNpcEnclaveDistanceSpec(enclaveDistance);
+  const enclaveTopology = resolveNpcEnclaveTopology(config);
+  const enclaveTopoSpec = getNpcEnclaveTopologySpec(enclaveTopology);
   const enclaveCountLabel = formatNpcEnclaveCountLabel(enclaveCount);
   const startingTheme = resolveStartingSectorTheme(config);
   const startingThemeSpec = getStartingSectorThemeSpec(startingTheme);
 
-  const isDefaultEnclaves = enclaveCount === 4 && enclaveDistance === 'STANDARD';
+  const isDefaultEnclaves = enclaveCount === 4 && enclaveTopology === 'POLITIES';
   const enclaveBadgeClass =
     enclaveCount === 0
       ? 'border-slate-700/80 bg-ui-band text-slate-400'
       : isDefaultEnclaves
         ? 'border-slate-800/90 bg-ui-card/80 text-slate-300'
-        : enclaveCount > 4 || enclaveDistance === 'CLOSE'
+        : enclaveCount > 4 || enclaveTopology === 'HEGEMONIES'
           ? 'border-sky-500/40 bg-sky-950/35 text-sky-200'
           : 'border-amber-500/35 bg-amber-950/25 text-amber-200';
 
@@ -121,7 +121,7 @@ export const GalaxyModifierBadges: React.FC<{ config: GalaxyConfig }> = ({
         title={
           enclaveCount === 0
             ? 'No rival NPC enclaves'
-            : `${enclaveCountLabel} frontier · ${enclaveDistSpec.rangeLabel}`
+            : `${enclaveCountLabel} frontier · ${enclaveTopoSpec.rangeLabel}`
         }
         className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border font-mono text-[10.5px] leading-none tabular-nums whitespace-nowrap ${enclaveBadgeClass}`}
       >
@@ -129,7 +129,7 @@ export const GalaxyModifierBadges: React.FC<{ config: GalaxyConfig }> = ({
         <span className="font-medium">
           {enclaveCount === 0
             ? 'None'
-            : `${enclaveCount} · ${enclaveDistSpec.label}`}
+            : `${enclaveCount} · ${enclaveTopoSpec.label}`}
         </span>
       </span>
       {startingTheme !== 'BALANCED' && (

@@ -85,6 +85,7 @@ export interface HeliosSaveData {
   crewRoster?: CrewRosterState;
   freeTraders?: FreeTraderVessel[];
   npcFactions?: NpcFaction[];
+  initializedNpcMacroRegions?: string[];
   playerSystemVessels?: LocalSystemVessel[];
   defencePlatforms?: DefencePlatform[];
   stationVitals?: Record<string, StationVitals>;

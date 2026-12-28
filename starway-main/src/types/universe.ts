@@ -217,6 +217,8 @@ export interface UniverseState {
   freeTraders: FreeTraderVessel[];
   /** Procedurally generated independent NPC enclaves & their claimed territories. */
   npcFactions: NpcFaction[];
+  /** Outer-rim 64x64 macro-region keys ("rx,ry") that have already been lazily seeded with frontier enclaves. */
+  initializedNpcMacroRegions?: string[];
   /** Player-commissioned autonomous local system ships (miners, surveyors, patrols). */
   playerSystemVessels: LocalSystemVessel[];
   /** Live ambient NPC enclave vessels operating in the currently occupied NPC sector. */

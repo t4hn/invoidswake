@@ -191,7 +191,7 @@ describe('storage', () => {
     const cfg = {
       ...createDefaultGalaxyConfig('SOLO-BELT-9'),
       npcEnclaveCount: 0,
-      npcEnclaveDistance: 'DISTANT' as const,
+      npcEnclaveTopology: 'HEGEMONIES' as const,
       startingSectorTheme: 'FRONTIER_BELT' as const,
     };
     const base = createUniverseState(cfg);
@@ -204,7 +204,7 @@ describe('storage', () => {
 
     const restored = imported.data.state;
     expect(restored.galaxyConfig.npcEnclaveCount).toBe(0);
-    expect(restored.galaxyConfig.npcEnclaveDistance).toBe('DISTANT');
+    expect(restored.galaxyConfig.npcEnclaveTopology).toBe('HEGEMONIES');
     expect(restored.galaxyConfig.startingSectorTheme).toBe('FRONTIER_BELT');
     expect(restored.npcFactions).toEqual([]);
   });

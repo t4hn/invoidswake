@@ -25,6 +25,7 @@ export const DEFAULT_SHIP_OS_APP_ORDER: readonly ShipOsAppId[] = [
   'CARGO',
   'COMMS',
   'OPTIONS',
+  'ADMIN',
 ];
 
 interface ShipOsAppTileConfig {
@@ -55,6 +56,7 @@ export interface DrawerHomeViewProps {
   onOpenLogbook: () => void;
   onOpenCargo: () => void;
   onOpenComms: () => void;
+  onOpenAdminConsole: () => void;
 }
 
 export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
@@ -73,6 +75,7 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
   onOpenLogbook,
   onOpenCargo,
   onOpenComms,
+  onOpenAdminConsole,
 }) => {
   const activeOwnedShip = getActiveOwnedShip(
     state.hangarShips,
@@ -135,6 +138,15 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
       focusRingClass: 'group-focus-visible:ring-sky-400',
       hoverGlowClass: 'group-hover:shadow-[0_0_20px_rgba(56,189,248,0.18)]',
       onClick: onOpenOptions,
+    },
+    ADMIN: {
+      label: 'Admin',
+      hoverBorderClass: 'group-hover:border-emerald-400/75',
+      focusRingClass: 'group-focus-visible:ring-emerald-400',
+      hoverGlowClass: 'group-hover:shadow-[0_0_20px_rgba(16,185,129,0.22)]',
+      caption: 'F9 / ~',
+      captionColorClass: 'text-emerald-300/70',
+      onClick: onOpenAdminConsole,
     },
     SCANNER: {
       label: 'Scanner',

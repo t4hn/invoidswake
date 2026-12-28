@@ -12,7 +12,8 @@ export type ShipOsAppId =
   | 'LOGBOOK'
   | 'CARGO'
   | 'COMMS'
-  | 'COMMANDER';
+  | 'COMMANDER'
+  | 'ADMIN';
 
 const WEBP_APP_ICONS: Partial<Record<ShipOsAppId, string>> = {
   STAR_CHART: starChartIconSrc,
@@ -465,6 +466,70 @@ const CommanderEmblemSvg: React.FC<{ className?: string }> = ({ className }) => 
   </svg>
 );
 
+const AdminEmblemSvg: React.FC<{ className?: string }> = ({ className }) => (
+  <svg viewBox="0 0 128 128" className={className} aria-hidden="true">
+    <defs>
+      <radialGradient id="os-admin-bg" cx="50%" cy="50%" r="48%">
+        <stop offset="0%" stopColor="#10B981" stopOpacity="0.22" />
+        <stop offset="100%" stopColor="#07101E" stopOpacity="0" />
+      </radialGradient>
+      <linearGradient id="os-admin-metal" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#94A3B8" />
+        <stop offset="50%" stopColor="#475569" />
+        <stop offset="100%" stopColor="#1E293B" />
+      </linearGradient>
+      <linearGradient id="os-admin-screen" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#0E1C28" />
+        <stop offset="100%" stopColor="#07111A" />
+      </linearGradient>
+      <filter id="os-admin-glow" x="-30%" y="-30%" width="160%" height="160%">
+        <feGaussianBlur stdDeviation="2.2" result="blur" />
+        <feMerge>
+          <feMergeNode in="blur" />
+          <feMergeNode in="SourceGraphic" />
+        </feMerge>
+      </filter>
+    </defs>
+    <rect width="128" height="128" fill="#07101E" />
+    <circle cx="64" cy="64" r="56" fill="url(#os-admin-bg)" />
+
+    {/* Armored terminal chassis */}
+    <rect
+      x="22"
+      y="28"
+      width="84"
+      height="72"
+      rx="10"
+      fill="url(#os-admin-screen)"
+      stroke="url(#os-admin-metal)"
+      strokeWidth="3.5"
+    />
+    {/* Header bar */}
+    <path
+      d="M24 44 H104"
+      stroke="#334155"
+      strokeWidth="2"
+    />
+    <circle cx="34" cy="36" r="2.6" fill="#34D399" />
+    <circle cx="43" cy="36" r="2.6" fill="#FBBF24" opacity="0.8" />
+    <circle cx="52" cy="36" r="2.6" fill="#64748B" />
+
+    {/* Prompt chevron & cursor */}
+    <g filter="url(#os-admin-glow)">
+      <path
+        d="M36 58 L50 69 L36 80"
+        fill="none"
+        stroke="#6EE7B7"
+        strokeWidth="4.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <rect x="57" y="76" width="20" height="4.5" rx="2.2" fill="#34D399" />
+    </g>
+    <rect x="57" y="59" width="32" height="3.2" rx="1.6" fill="#10B981" opacity="0.45" />
+  </svg>
+);
+
 export const ShipOsAppIcon: React.FC<ShipOsAppIconProps> = ({
   appId,
   className = 'w-full h-full object-cover',
@@ -496,5 +561,7 @@ export const ShipOsAppIcon: React.FC<ShipOsAppIconProps> = ({
       return <CommsEmblemSvg className={className} />;
     case 'COMMANDER':
       return <CommanderEmblemSvg className={className} />;
+    case 'ADMIN':
+      return <AdminEmblemSvg className={className} />;
   }
 };

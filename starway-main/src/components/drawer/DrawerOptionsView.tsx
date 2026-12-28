@@ -54,7 +54,6 @@ export interface DrawerOptionsViewProps {
   onExportSave: () => void;
   onImportSave: (jsonText: string) => { ok: boolean; error?: string };
   onOpenNewGalaxyModal: () => void;
-  onOpenAdminConsole: () => void;
 }
 
 const ToggleSwitch: React.FC<{
@@ -121,7 +120,6 @@ export const DrawerOptionsView: React.FC<DrawerOptionsViewProps> = ({
   onExportSave,
   onImportSave,
   onOpenNewGalaxyModal,
-  onOpenAdminConsole,
 }) => {
   const [activeTab, setActiveTab] = useState<OptionsTab>('DISPLAY');
   const [importFeedback, setImportFeedback] = useState<{
@@ -572,25 +570,6 @@ export const DrawerOptionsView: React.FC<DrawerOptionsViewProps> = ({
             >
               <RefreshCw className="w-4 h-4" />
               New Seed
-            </button>
-          </div>
-
-          <div className="rounded-xl border border-slate-800/85 bg-ui-band/70 p-4 space-y-2.5">
-            <div>
-              <div className="font-display text-sm font-semibold text-slate-100">
-                Developer &amp; QA Tools
-              </div>
-              <div className="text-xs text-slate-400 mt-0.5">
-                Spawn encounters, manage cargo/ships, teleport, and test systems
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenAdminConsole}
-              className="w-full h-10 px-4 rounded-lg border border-emerald-400/55 bg-emerald-500/20 hover:bg-emerald-500/30 active:scale-[0.99] text-emerald-100 font-display text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
-            >
-              <Terminal className="w-4 h-4 text-emerald-300 shrink-0" />
-              Open Admin Console (F9 / ~)
             </button>
           </div>
         </div>

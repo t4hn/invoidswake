@@ -300,4 +300,43 @@ describe('Ambient Civilian Station Traffic', () => {
     });
     expect(afterWarp.visitors.length).toBe(0);
   });
+
+  it('cleanly captures into HOLDING with idle thrusters at 60fps (dt = 1/60)', () => {
+    const base = createUniverseState('TRAFFIC-60FPS-05');
+    const sector = getCurrentSector(base);
+    const outpost = resolveActiveSectorOutpost(
+      sector,
+      base.homeBase,
+      base.claimedTerritories,
+    )!;
+    const decks = { ...base.stationDecks, REPAIR_UPGRADE: 2 as const };
+
+    let traffic = createEmptyStationTrafficState();
+    let worldTime = base.worldTime;
+    const dt = 1 / 60;
+    let reachedHolding = false;
+
+    for (let step = 0; step < 3600; step++) {
+      worldTime += dt;
+      traffic = tickStationTraffic({
+        traffic,
+        didWarp: false,
+        sectorKey: sector.key,
+        globalSeed: base.globalSeed,
+        stationDecks: decks,
+        resolvedOutpost: outpost,
+        worldTime,
+        dt,
+      });
+      const holding = traffic.visitors.find((v) => v.phase === 'HOLDING');
+      if (holding) {
+        expect(holding.thrustLevel).toBe(0);
+        expect(holding.cruiseActive).toBe(false);
+        reachedHolding = true;
+        break;
+      }
+    }
+
+    expect(reachedHolding).toBe(true);
+  });
 });

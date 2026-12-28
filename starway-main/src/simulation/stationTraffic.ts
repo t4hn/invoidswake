@@ -18,7 +18,6 @@ import { getShipSpec } from './ships';
 import { getStationDeckLevel } from './stationModifiers';
 import {
   getResolvedOutpostPosition,
-  getResolvedOutpostRelativeVelocity,
   ResolvedSectorOutpost,
 } from './territory';
 
@@ -337,10 +336,12 @@ function stepVisitor(
     const dist = Math.hypot(dx, dy);
 
     const decelDist = 2600;
+    const t = Math.max(0, Math.min(1, dist / decelDist));
+    // Linear near berth (dist * 0.7) blending smoothly up to cruiseSpeed so speed approaches 0 cleanly
     const desiredApproachSpeed =
       dist >= decelDist
         ? cruiseSpeed
-        : cruiseSpeed * Math.pow(Math.max(0, dist / decelDist), 0.62);
+        : Math.min(cruiseSpeed, dist * 0.72 + cruiseSpeed * t * t * 0.65);
 
     const dirX = dist > 1e-4 ? dx / dist : Math.cos(v.angle);
     const dirY = dist > 1e-4 ? dy / dist : Math.sin(v.angle);
@@ -370,7 +371,7 @@ function stepVisitor(
     );
 
     const nextDist = Math.hypot(berthX - nextX, berthY - nextY);
-    if (nextDist <= 22 && relSpeed <= 45) {
+    if ((nextDist <= 28 && relSpeed <= 65) || nextDist <= 14) {
       return {
         ...v,
         phase: 'HOLDING',
@@ -389,7 +390,7 @@ function stepVisitor(
     const cruiseActive = nextDist > 720 && relSpeed > 520;
     const thrustLevel = cruiseActive
       ? 0.86 + 0.14 * Math.min(1, relSpeed / cruiseSpeed)
-      : Math.max(0.18, Math.min(0.6, relSpeed / 650));
+      : Math.min(0.6, relSpeed / 520);
 
     return {
       ...v,
@@ -588,10 +589,15 @@ export function tickStationTraffic(
   }
 
   const stationPos = getResolvedOutpostPosition(resolvedOutpost, worldTime);
-  const stationVel = getResolvedOutpostRelativeVelocity(
+  const velSampleDt = 0.1;
+  const prevStationPos = getResolvedOutpostPosition(
     resolvedOutpost,
-    worldTime,
+    worldTime - velSampleDt,
   );
+  const stationVel: Vec2 = {
+    x: (stationPos.x - prevStationPos.x) / velSampleDt,
+    y: (stationPos.y - prevStationPos.y) / velSampleDt,
+  };
   const dockingRingRadius = resolvedOutpost.outpost.dockingRingRadius;
 
   // Reset ephemeral visitors whenever the player enters a new sector (or first initializes)

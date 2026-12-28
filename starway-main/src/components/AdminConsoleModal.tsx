@@ -7,6 +7,7 @@ import {
   Flame,
   FlaskConical,
   Home,
+  Orbit,
   Package,
   Radar,
   Rocket,
@@ -15,6 +16,7 @@ import {
   Sprout,
   Terminal,
   Trash2,
+  TrendingUp,
   Wrench,
   X,
   Zap,
@@ -27,6 +29,7 @@ import {
 } from '../simulation/admin';
 import { formatCredits } from '../simulation/contracts';
 import { getFarmingLevelInfo } from '../simulation/hydroponics';
+import { getCommanderLevelInfo } from '../simulation/progression';
 import { SAVE_STORAGE_KEY } from '../simulation/storage';
 import {
   SalvageHazardKind,
@@ -55,6 +58,7 @@ export interface AdminConsoleModalProps {
   onRevealHexRadius: (radius: number) => void;
   onSpawnSalvage: (poiKind: SalvagePoiKind, hazardKind: SalvageHazardKind) => void;
   onSpawnSystemVessel: (role: SystemVesselRole) => void;
+  onSpawnVoidgate: () => void;
   onSpawnPhenomenaNearShip: () => void;
   onSpawnBioNearShip: () => void;
   onSpawnFaunaNearShip: (choice: AdminFaunaSpawnChoice) => void;
@@ -69,6 +73,8 @@ export interface AdminConsoleModalProps {
   onUnlockAllLogbook: () => void;
   onGrantFarmingXp: (deltaXp: number) => void;
   onMaxFarmingLevel: () => void;
+  onGrantCommanderXp: (deltaXp: number) => void;
+  onLevelUpCommander: () => void;
 }
 
 const ARCHETYPE_BUTTONS: ReadonlyArray<{
@@ -104,6 +110,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({
   onRevealHexRadius,
   onSpawnSalvage,
   onSpawnSystemVessel,
+  onSpawnVoidgate,
   onSpawnPhenomenaNearShip,
   onSpawnBioNearShip,
   onSpawnFaunaNearShip,
@@ -118,6 +125,8 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({
   onUnlockAllLogbook,
   onGrantFarmingXp,
   onMaxFarmingLevel,
+  onGrantCommanderXp,
+  onLevelUpCommander,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('WORLD');
   const [targetQ, setTargetQ] = useState<string>(String(state.currentGridX));
@@ -515,14 +524,28 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({
               </div>
 
               <div className="pt-3 border-t border-slate-800/80 space-y-2">
-                <div className="font-display text-xs uppercase tracking-wider text-slate-400">
-                  Ecology &amp; Phenomena Spawners
+                <div className="font-display text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Voidgates &amp; Relics
+                </div>
+                <button
+                  type="button"
+                  onClick={onSpawnVoidgate}
+                  className="w-full h-10 px-3 rounded-lg border border-sky-400/60 bg-sky-950/35 hover:bg-sky-900/45 text-sky-100 font-display text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Orbit className="w-4 h-4 text-sky-300" />
+                  Spawn a Gate
+                </button>
+              </div>
+
+              <div className="pt-3 border-t border-slate-800/80 space-y-2">
+                <div className="font-display text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Ecology &amp; Phenomena
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={onSpawnPhenomenaNearShip}
-                    className="h-10 px-3 rounded-lg border border-fuchsia-500/45 bg-fuchsia-950/30 hover:bg-fuchsia-900/40 text-fuchsia-200 font-display text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
+                    className="h-10 px-3 rounded-lg border border-fuchsia-500/45 bg-fuchsia-950/30 hover:bg-fuchsia-900/40 text-fuchsia-200 font-display text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
                     <Sparkles className="w-4 h-4" />
                     Spawn Phenomenon &amp; Comet
@@ -530,7 +553,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({
                   <button
                     type="button"
                     onClick={onSpawnBioNearShip}
-                    className="h-10 px-3 rounded-lg border border-teal-500/45 bg-teal-950/35 hover:bg-teal-900/45 text-teal-200 font-display text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
+                    className="h-10 px-3 rounded-lg border border-teal-500/45 bg-teal-950/35 hover:bg-teal-900/45 text-teal-200 font-display text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
                     <FlaskConical className="w-4 h-4" />
                     Spawn Bio Near Ship
@@ -643,9 +666,49 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({
 
           {activeTab === 'PROGRESSION' && (
             <>
-              <div className="space-y-2">
-                <div className="font-display text-xs uppercase tracking-wider text-slate-400">
-                  Fleet, Station &amp; Progression Unlocks
+              <div className="rounded-xl border border-slate-800/90 bg-slate-950/55 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-display text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Commander Level &amp; XP
+                  </div>
+                  <div className="font-mono text-[11px] text-sky-300 tabular-nums">
+                    {(() => {
+                      const info = getCommanderLevelInfo(
+                        state.progression?.totalXp ?? 0,
+                      );
+                      return `Lv ${info.level} · ${info.totalXp.toLocaleString()} XP`;
+                    })()}
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onGrantCommanderXp(500)}
+                    className="h-9 px-3 rounded-lg border border-sky-500/45 bg-sky-950/30 hover:bg-sky-900/40 text-sky-200 font-display text-xs font-medium transition-colors cursor-pointer"
+                  >
+                    +500 XP
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onGrantCommanderXp(2500)}
+                    className="h-9 px-3 rounded-lg border border-indigo-400/45 bg-indigo-950/30 hover:bg-indigo-900/40 text-indigo-200 font-display text-xs font-medium transition-colors cursor-pointer"
+                  >
+                    +2,500 XP
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onLevelUpCommander}
+                    className="h-9 px-3 rounded-lg border border-amber-400/55 bg-amber-950/30 hover:bg-amber-900/40 text-amber-200 font-display text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <TrendingUp className="w-3.5 h-3.5" />
+                    +1 Level
+                  </button>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-800/80 space-y-2">
+                <div className="font-display text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Fleet, Station &amp; Unlocks
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button

@@ -7,7 +7,6 @@ import {
   HardDrive,
   Monitor,
   RefreshCw,
-  Sparkles,
   Terminal,
   Upload,
   Volume2,
@@ -56,7 +55,6 @@ export interface DrawerOptionsViewProps {
   onImportSave: (jsonText: string) => { ok: boolean; error?: string };
   onOpenNewGalaxyModal: () => void;
   onOpenAdminConsole: () => void;
-  onSpawnDebugVoidgate?: () => void;
 }
 
 const ToggleSwitch: React.FC<{
@@ -124,7 +122,6 @@ export const DrawerOptionsView: React.FC<DrawerOptionsViewProps> = ({
   onImportSave,
   onOpenNewGalaxyModal,
   onOpenAdminConsole,
-  onSpawnDebugVoidgate,
 }) => {
   const [activeTab, setActiveTab] = useState<OptionsTab>('DISPLAY');
   const [importFeedback, setImportFeedback] = useState<{
@@ -595,16 +592,6 @@ export const DrawerOptionsView: React.FC<DrawerOptionsViewProps> = ({
               <Terminal className="w-4 h-4 text-emerald-300 shrink-0" />
               Open Admin Console (F9 / ~)
             </button>
-            {onSpawnDebugVoidgate && (
-              <button
-                type="button"
-                onClick={onSpawnDebugVoidgate}
-                className="w-full h-10 px-4 rounded-lg border border-sky-400/55 bg-sky-500/18 hover:bg-sky-500/30 active:scale-[0.99] text-sky-100 font-display text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
-              >
-                <Sparkles className="w-4 h-4 text-sky-300 shrink-0" />
-                Spawn a Gate
-              </button>
-            )}
           </div>
         </div>
       )}

@@ -41,6 +41,7 @@ import {
 } from './orbitalMath';
 import { createSectorPhenomenaState } from './phenomena';
 import { hashStringToSeed, SeededRng } from './prng';
+import { getCommanderLevelInfo, grantStateXp } from './progression';
 import { REFINED_MATERIAL_REGISTRY, tickRefineryJobs } from './refinery';
 import { RESOURCE_LIST } from './resources';
 import { reconcileRouteAfterWarp } from './routing';
@@ -362,6 +363,29 @@ export function adminMaxFarmingLevel(state: UniverseState): UniverseState {
       farmingXp: Math.max(state.hydroponicsState.farmingXp, maxXp),
     },
   };
+}
+
+/**
+ * Grants Commander XP via the standard progression helper so level-ups and events fire cleanly.
+ */
+export function adminGrantCommanderXp(
+  state: UniverseState,
+  deltaXp: number,
+): UniverseState {
+  if (!Number.isFinite(deltaXp) || deltaXp <= 0) return state;
+  return grantStateXp(state, 'EXPLORATION', Math.floor(deltaXp));
+}
+
+/**
+ * Advances the Commander directly to the next level threshold (no-op if already at max level).
+ */
+export function adminLevelUpCommander(state: UniverseState): UniverseState {
+  const info = getCommanderLevelInfo(state.progression?.totalXp ?? 0);
+  if (info.isMaxLevel || info.nextLevelXp === null || info.nextLevelXp <= info.totalXp) {
+    return state;
+  }
+  const needed = Math.max(1, info.nextLevelXp - info.totalXp);
+  return grantStateXp(state, 'EXPLORATION', needed);
 }
 
 /**

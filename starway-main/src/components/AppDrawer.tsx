@@ -56,7 +56,6 @@ export interface AppDrawerProps {
   onImportSave: (jsonText: string) => { ok: boolean; error?: string };
   onOpenNewGalaxyModal: () => void;
   onOpenAdminConsole: () => void;
-  onSpawnDebugVoidgate?: () => void;
   onTogglePinContract: (contractId: string) => void;
   onAbandonContract: (contractId: string) => void;
   onPlotRoute: (gridX: number, gridY: number, label?: string) => void;
@@ -100,7 +99,6 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
   onImportSave,
   onOpenNewGalaxyModal,
   onOpenAdminConsole,
-  onSpawnDebugVoidgate,
   onTogglePinContract,
   onAbandonContract,
   onPlotRoute,
@@ -353,7 +351,6 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
                 onImportSave={onImportSave}
                 onOpenNewGalaxyModal={onOpenNewGalaxyModal}
                 onOpenAdminConsole={onOpenAdminConsole}
-                onSpawnDebugVoidgate={onSpawnDebugVoidgate}
               />
             )}
           </div>

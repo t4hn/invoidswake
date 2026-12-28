@@ -871,6 +871,8 @@ export default function App() {
     handleAdminUnlockAllLogbook,
     handleAdminGrantFarmingXp,
     handleAdminMaxFarmingLevel,
+    handleAdminGrantCommanderXp,
+    handleAdminLevelUpCommander,
   } = useAdminActions({
     screen,
     universeRef,
@@ -1226,7 +1228,6 @@ export default function App() {
                 onImportSave={handleImportSave}
                 onOpenNewGalaxyModal={handleOpenNewGalaxyModal}
                 onOpenAdminConsole={handleOpenAdminConsole}
-                onSpawnDebugVoidgate={handleDebugSpawnVoidgate}
                 onTogglePinContract={handleTogglePinContract}
                 onAbandonContract={handleAbandonContract}
                 onPlotRoute={handlePlotRoute}
@@ -1444,6 +1445,10 @@ export default function App() {
                 onRevealHexRadius={handleAdminRevealHexRadius}
                 onSpawnSalvage={handleAdminSpawnSalvage}
                 onSpawnSystemVessel={handleAdminSpawnSystemVessel}
+                onSpawnVoidgate={() => {
+                  setAdminConsoleOpen(false);
+                  handleDebugSpawnVoidgate();
+                }}
                 onSpawnPhenomenaNearShip={() => {
                   setAdminConsoleOpen(false);
                   handleDebugSpawnPhenomenaNearShip();
@@ -1464,6 +1469,8 @@ export default function App() {
                 onUnlockAllLogbook={handleAdminUnlockAllLogbook}
                 onGrantFarmingXp={handleAdminGrantFarmingXp}
                 onMaxFarmingLevel={handleAdminMaxFarmingLevel}
+                onGrantCommanderXp={handleAdminGrantCommanderXp}
+                onLevelUpCommander={handleAdminLevelUpCommander}
               />
             )}
           </Suspense>

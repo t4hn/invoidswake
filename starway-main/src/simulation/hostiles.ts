@@ -112,7 +112,7 @@ export const HOSTILE_ARCHETYPE_CATALOG: Readonly<
     bountyCredits: 320,
     accentColor: '#38BDF8',
     coreColor: '#E0F2FE',
-    drawWidth: 32,
+    drawWidth: 36,
   },
   RAIDER_INTERCEPTOR: {
     id: 'RAIDER_INTERCEPTOR',

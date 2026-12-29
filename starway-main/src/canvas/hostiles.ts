@@ -77,7 +77,7 @@ export function drawHostilesLayer(
     const coreColor = variant?.coreColor ?? spec.coreColor;
     const isRareMorph = Boolean(variant && variant.rarity !== 'COMMON');
     const isApexMorph = variant?.rarity === 'APEX';
-    const sprite = getHostileSprite(h.archetypeId);
+    const sprite = getHostileSprite(h.archetypeId, h.id);
     const speed = Math.hypot(h.vx, h.vy);
     const isLocked = lockedId === h.id;
     const isFauna = h.factionId === 'VOID_FAUNA';
@@ -209,7 +209,7 @@ export function drawHostilesLayer(
           0,
           baseLen,
           isLunging ? 6.5 : 4,
-          isFauna,
+          isFauna || h.archetypeId === 'ANCIENT_DEFENCE_DRONE',
         );
       }
     }
@@ -219,7 +219,7 @@ export function drawHostilesLayer(
       const drawH = drawW * sprite.heightToWidth;
       const drawCanvas = variant
         ? getTintedHostileCanvas(
-            h.archetypeId,
+            `${h.archetypeId}:${sprite.variantIndex}`,
             sprite.canvas,
             variant.hueRotateDeg,
             variant.saturate,

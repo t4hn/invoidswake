@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import {
+  getHostileSpriteVariantIndex,
+  HOSTILE_SPRITE_VARIANTS,
+} from '../../assets/hostileSprites';
 import type {
   FallenVoidgateWreckData,
   UniverseState,
@@ -411,6 +415,17 @@ describe('Voidgates & Fallen Voidgate Wrecks', () => {
     const spec = getHostileSpec('ANCIENT_DEFENCE_DRONE');
     expect(spec.maxHull + spec.maxShield).toBeGreaterThanOrEqual(300);
     expect(spec.salvoBarrels).toBeGreaterThanOrEqual(2);
+
+    // Cosmetic sprite variation: 2 distinct assets distributed across the guardian squad
+    const droneSprites = HOSTILE_SPRITE_VARIANTS.ANCIENT_DEFENCE_DRONE ?? [];
+    expect(droneSprites).toHaveLength(2);
+    expect(droneSprites[0]).not.toBe(droneSprites[1]);
+    const assignedVariants = new Set(
+      guardians.map((g) =>
+        getHostileSpriteVariantIndex('ANCIENT_DEFENCE_DRONE', g.id),
+      ),
+    );
+    expect(assignedVariants.size).toBe(2);
 
     // Once salvaged, no Ancient Defence Drones spawn for that wreck
     const afterSalvage = createSectorHostiles({

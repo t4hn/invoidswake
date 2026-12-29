@@ -1,3 +1,5 @@
+import ancientDefenceDroneASrc from './hostiles/ancient-defence-drone-a.webp';
+import ancientDefenceDroneBSrc from './hostiles/ancient-defence-drone-b.webp';
 import cragLeechSrc from './hostiles/crag-leech.webp';
 import raiderCorvetteSrc from './hostiles/raider-corvette.webp';
 import raiderScoutSrc from './hostiles/raider-scout.webp';
@@ -11,12 +13,14 @@ export interface ProcessedHostileSprite {
   width: number;
   height: number;
   heightToWidth: number;
+  variantIndex: number;
 }
 
 export const HOSTILE_SPRITE_SOURCES: Readonly<
   Partial<Record<HostileArchetypeId, string>>
 > = {
   SENTINEL_DRONE: sentinelDroneSrc,
+  ANCIENT_DEFENCE_DRONE: ancientDefenceDroneASrc,
   RAIDER_SCOUT: raiderScoutSrc,
   RAIDER_CORVETTE: raiderCorvetteSrc,
   RIFT_STALKER: riftStalkerSrc,
@@ -24,11 +28,39 @@ export const HOSTILE_SPRITE_SOURCES: Readonly<
   SPORE_MEDUSA: sporeMedusaSrc,
 };
 
-const spriteCache = new Map<HostileArchetypeId, ProcessedHostileSprite>();
-const loadPromises = new Map<
-  HostileArchetypeId,
-  Promise<ProcessedHostileSprite | null>
->();
+/** Optional cosmetic sprite variants (purely visual, deterministically selected per instance). */
+export const HOSTILE_SPRITE_VARIANTS: Readonly<
+  Partial<Record<HostileArchetypeId, readonly string[]>>
+> = {
+  ANCIENT_DEFENCE_DRONE: [ancientDefenceDroneASrc, ancientDefenceDroneBSrc],
+};
+
+const spriteCache = new Map<string, ProcessedHostileSprite>();
+const loadPromises = new Map<string, Promise<ProcessedHostileSprite | null>>();
+
+export function getHostileSpriteVariantIndex(
+  archetypeId: HostileArchetypeId,
+  variantKey?: string,
+): number {
+  const variants = HOSTILE_SPRITE_VARIANTS[archetypeId];
+  if (!variants || variants.length <= 1 || !variantKey) return 0;
+  let sum = 0;
+  for (let i = 0; i < variantKey.length; i++) {
+    sum += variantKey.charCodeAt(i);
+  }
+  return Math.abs(sum) % variants.length;
+}
+
+function getHostileSpriteSource(
+  archetypeId: HostileArchetypeId,
+  variantIndex: number,
+): string | null {
+  const variants = HOSTILE_SPRITE_VARIANTS[archetypeId];
+  if (variants && variants.length > 0) {
+    return variants[Math.abs(variantIndex) % variants.length] ?? null;
+  }
+  return HOSTILE_SPRITE_SOURCES[archetypeId] ?? null;
+}
 
 /**
  * Flood-fills exterior pure-black background pixels from the outer edges,
@@ -37,6 +69,7 @@ const loadPromises = new Map<
  */
 function processHostileImage(
   img: HTMLImageElement,
+  variantIndex: number,
 ): ProcessedHostileSprite | null {
   if (typeof document === 'undefined') return null;
   const naturalW = img.naturalWidth || img.width;
@@ -131,7 +164,13 @@ function processHostileImage(
   ctx.putImageData(imageData, 0, 0);
 
   if (maxX <= minX || maxY <= minY) {
-    return { canvas: work, width: w, height: h, heightToWidth: h / w };
+    return {
+      canvas: work,
+      width: w,
+      height: h,
+      heightToWidth: h / w,
+      variantIndex,
+    };
   }
 
   const pad = 4;
@@ -152,21 +191,24 @@ function processHostileImage(
     width: cw,
     height: ch,
     heightToWidth: ch / Math.max(1, cw),
+    variantIndex,
   };
 }
 
 export function preloadHostileSprite(
   archetypeId: HostileArchetypeId,
+  variantIndex: number = 0,
 ): Promise<ProcessedHostileSprite | null> {
-  const cached = spriteCache.get(archetypeId);
+  const cacheKey = `${archetypeId}:${variantIndex}`;
+  const cached = spriteCache.get(cacheKey);
   if (cached) return Promise.resolve(cached);
 
-  let promise = loadPromises.get(archetypeId);
+  let promise = loadPromises.get(cacheKey);
   if (!promise) {
     if (typeof window === 'undefined' || typeof Image === 'undefined') {
       return Promise.resolve(null);
     }
-    const src = HOSTILE_SPRITE_SOURCES[archetypeId];
+    const src = getHostileSpriteSource(archetypeId, variantIndex);
     if (!src) {
       return Promise.resolve(null);
     }
@@ -175,8 +217,8 @@ export function preloadHostileSprite(
       img.decoding = 'async';
       img.onload = () => {
         try {
-          const processed = processHostileImage(img);
-          if (processed) spriteCache.set(archetypeId, processed);
+          const processed = processHostileImage(img, variantIndex);
+          if (processed) spriteCache.set(cacheKey, processed);
           resolve(processed);
         } catch {
           resolve(null);
@@ -185,18 +227,21 @@ export function preloadHostileSprite(
       img.onerror = () => resolve(null);
       img.src = src;
     });
-    loadPromises.set(archetypeId, promise);
+    loadPromises.set(cacheKey, promise);
   }
   return promise;
 }
 
 export function getHostileSprite(
   archetypeId: HostileArchetypeId,
+  variantKey?: string,
 ): ProcessedHostileSprite | null {
-  const cached = spriteCache.get(archetypeId);
+  const variantIndex = getHostileSpriteVariantIndex(archetypeId, variantKey);
+  const cacheKey = `${archetypeId}:${variantIndex}`;
+  const cached = spriteCache.get(cacheKey);
   if (cached) return cached;
-  if (!loadPromises.has(archetypeId)) {
-    void preloadHostileSprite(archetypeId);
+  if (!loadPromises.has(cacheKey)) {
+    void preloadHostileSprite(archetypeId, variantIndex);
   }
   return null;
 }

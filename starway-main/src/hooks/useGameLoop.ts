@@ -4,6 +4,10 @@ import {
   renderUniverse,
 } from '../canvas/renderer';
 import {
+  tickDefencePlatforms,
+  tickStationVitals,
+} from '../simulation/defence';
+import {
   advanceWorldTimeOnly,
   getCurrentSector,
   getLogbookMilestoneBonuses,
@@ -338,6 +342,30 @@ export function useGameLoop({
             ...nextState,
             playerSystemVessels: nextVessels,
           };
+        }
+        if (nextState.defencePlatforms && nextState.defencePlatforms.length > 0) {
+          const nextPlatforms = tickDefencePlatforms(
+            nextState.defencePlatforms,
+            dt,
+          );
+          if (nextPlatforms !== nextState.defencePlatforms) {
+            nextState = {
+              ...nextState,
+              defencePlatforms: nextPlatforms,
+            };
+          }
+        }
+        if (
+          nextState.stationVitals &&
+          Object.keys(nextState.stationVitals).length > 0
+        ) {
+          const nextVitals = tickStationVitals(nextState.stationVitals, dt);
+          if (nextVitals !== nextState.stationVitals) {
+            nextState = {
+              ...nextState,
+              stationVitals: nextVitals,
+            };
+          }
         }
         if (
           stationMods.observatoryUnlocked &&

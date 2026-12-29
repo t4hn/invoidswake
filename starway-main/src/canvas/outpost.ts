@@ -29,6 +29,7 @@ import {
   getPlanetPosition,
   getSectorOutpost,
 } from '../simulation/worldGen';
+import { getDefencePlatformSprite } from '../assets/defencePlatformSprite';
 import { getHomeStationSprite } from '../assets/stationSprite';
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
@@ -958,46 +959,78 @@ function drawDefencePlatformsAroundOutpost(
       ctx.setLineDash([]);
     }
 
-    // Platform hull silhouette (rotates slowly with level-distinct geometry)
+    // Platform sprite (with geometric fallback while loading)
     const hullColor = isDisabled ? '#64748B' : spec.accentColor;
+    const platSprite = getDefencePlatformSprite();
     ctx.rotate(
-      state.worldTime * (isBuilding || isDisabled ? 0.08 : 0.45) + plat.slotIndex,
+      state.worldTime * (isBuilding || isDisabled ? 0.08 : 0.25) + plat.slotIndex,
     );
-    ctx.fillStyle = rgbaFromHex(hullColor, isBuilding || isDisabled ? 0.14 : 0.28);
-    ctx.strokeStyle = rgbaFromHex(hullColor, isBuilding || isDisabled ? 0.5 : 0.92);
-    ctx.lineWidth = Math.max(1, 1.6 / zoom);
+    if (platSprite) {
+      const drawSize = baseSize * 2.7;
+      ctx.save();
+      if (isBuilding || isDisabled) {
+        ctx.globalAlpha = 0.48;
+      }
+      // Subtle tier-colored outer ring so LVL 1 / 2 / 3 remain easy to distinguish
+      ctx.beginPath();
+      ctx.arc(0, 0, baseSize + 2, 0, Math.PI * 2);
+      ctx.strokeStyle = rgbaFromHex(hullColor, isDisabled ? 0.45 : 0.42);
+      ctx.lineWidth = Math.max(1, 1.4 / zoom);
+      ctx.stroke();
 
-    const sides = plat.level === 1 ? 4 : plat.level === 2 ? 6 : 8;
-    ctx.beginPath();
-    for (let i = 0; i < sides; i++) {
-      const a = (i * Math.PI * 2) / sides;
-      const rad = i % 2 === 0 ? baseSize : baseSize * 0.72;
-      const px = Math.cos(a) * rad;
-      const py = Math.sin(a) * rad;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+      ctx.drawImage(
+        platSprite,
+        -drawSize * 0.5,
+        -drawSize * 0.5,
+        drawSize,
+        drawSize,
+      );
+      if (isDisabled) {
+        ctx.beginPath();
+        ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.85)';
+        ctx.fill();
+      }
+      ctx.restore();
+    } else {
+      ctx.fillStyle = rgbaFromHex(hullColor, isBuilding || isDisabled ? 0.14 : 0.28);
+      ctx.strokeStyle = rgbaFromHex(hullColor, isBuilding || isDisabled ? 0.5 : 0.92);
+      ctx.lineWidth = Math.max(1, 1.6 / zoom);
+
+      const sides = plat.level === 1 ? 4 : plat.level === 2 ? 6 : 8;
+      ctx.beginPath();
+      for (let i = 0; i < sides; i++) {
+        const a = (i * Math.PI * 2) / sides;
+        const rad = i % 2 === 0 ? baseSize : baseSize * 0.72;
+        const px = Math.cos(a) * rad;
+        const py = Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Central turret core
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.2 + plat.level * 1.1, 0, Math.PI * 2);
+      ctx.fillStyle = isDisabled
+        ? 'rgba(244, 63, 94, 0.7)'
+        : isBuilding
+          ? 'rgba(148, 163, 184, 0.7)'
+          : '#F8FAFC';
+      ctx.fill();
     }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Central turret core
-    ctx.beginPath();
-    ctx.arc(0, 0, 3.2 + plat.level * 1.1, 0, Math.PI * 2);
-    ctx.fillStyle = isDisabled
-      ? 'rgba(244, 63, 94, 0.7)'
-      : isBuilding
-        ? 'rgba(148, 163, 184, 0.7)'
-        : '#F8FAFC';
-    ctx.fill();
 
     // Label below platform
     ctx.rotate(
-      -(state.worldTime * (isBuilding || isDisabled ? 0.08 : 0.45) + plat.slotIndex),
+      -(state.worldTime * (isBuilding || isDisabled ? 0.08 : 0.25) + plat.slotIndex),
     );
 
-    // Compact diegetic shield/hull bar when damaged or disabled
-    if (!isBuilding && (plat.hull < plat.maxHull || plat.shield < plat.maxShield)) {
+    // Compact diegetic shield/hull bar ONLY when under attack or disabled
+    const isUnderAttack = (plat.shieldRegenCooldown ?? 0) > 0;
+    const showHpBar = !isBuilding && (isUnderAttack || isDisabled);
+    if (showHpBar) {
       const barW = baseSize * 2.1;
       const barH = Math.max(2.5, 3 / zoom);
       const barY = baseSize + 3 / zoom;
@@ -1026,46 +1059,50 @@ function drawDefencePlatformsAroundOutpost(
             ? `${plat.name} · UPGR`
             : `${plat.name} · L${plat.level}`,
       0,
-      baseSize +
-        (!isBuilding && (plat.hull < plat.maxHull || plat.shield < plat.maxShield)
-          ? 12 / zoom
-          : 6 / zoom),
+      baseSize + (showHpBar ? 12 / zoom : 6 / zoom),
     );
     ctx.restore();
   }
+}
 
-  // Diegetic Station HP bar if the sector outpost is damaged or in Critical Lockdown
+function drawStationVitalsBar(
+  ctx: CanvasRenderingContext2D,
+  outpostPos: Vec2,
+  state: UniverseState,
+  zoom: number,
+): void {
+  // Diegetic Station HP bar ONLY when under attack or in Critical Lockdown
   const stVitals = getOrCreateStationVitals(
     state,
     state.currentGridX,
     state.currentGridY,
   );
-  if (stVitals.hull < stVitals.maxHull || stVitals.shield < stVitals.maxShield) {
-    const barW = 92;
-    const barH = Math.max(3.5, 4 / zoom);
-    const barX = outpostPos.x - barW * 0.5;
-    const barY = outpostPos.y - 84;
-    const sFrac = Math.max(
-      0,
-      Math.min(1, stVitals.shield / Math.max(1, stVitals.maxShield)),
-    );
-    const hFrac = Math.max(
-      0,
-      Math.min(1, stVitals.hull / Math.max(1, stVitals.maxHull)),
-    );
-    ctx.save();
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-    ctx.fillRect(barX - 1, barY - 1, barW + 2, barH * 2 + 4);
-    ctx.fillStyle = '#38BDF8';
-    ctx.fillRect(barX, barY, barW * sFrac, barH);
-    ctx.fillStyle = stVitals.isCritical
-      ? '#F43F5E'
-      : hFrac < 0.45
-        ? '#F59E0B'
-        : '#34D399';
-    ctx.fillRect(barX, barY + barH + 2, barW * hFrac, barH);
-    ctx.restore();
-  }
+  if (stVitals.shieldRegenCooldown <= 0 && !stVitals.isCritical) return;
+
+  const barW = 92;
+  const barH = Math.max(3.5, 4 / zoom);
+  const barX = outpostPos.x - barW * 0.5;
+  const barY = outpostPos.y - 84;
+  const sFrac = Math.max(
+    0,
+    Math.min(1, stVitals.shield / Math.max(1, stVitals.maxShield)),
+  );
+  const hFrac = Math.max(
+    0,
+    Math.min(1, stVitals.hull / Math.max(1, stVitals.maxHull)),
+  );
+  ctx.save();
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+  ctx.fillRect(barX - 1, barY - 1, barW + 2, barH * 2 + 4);
+  ctx.fillStyle = '#38BDF8';
+  ctx.fillRect(barX, barY, barW * sFrac, barH);
+  ctx.fillStyle = stVitals.isCritical
+    ? '#F43F5E'
+    : hFrac < 0.45
+      ? '#F59E0B'
+      : '#34D399';
+  ctx.fillRect(barX, barY + barH + 2, barW * hFrac, barH);
+  ctx.restore();
 }
 
 export interface DockedOutpostScreenBounds {

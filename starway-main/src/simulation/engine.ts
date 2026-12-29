@@ -270,6 +270,7 @@ export {
   getShipCruiseFuel,
   isRefuelItemId,
   LOW_CRUISE_FUEL_RATIO,
+  RAW_HELIUM_FUEL_GAIN,
   RAW_HYDROGEN_FUEL_GAIN,
   refuelActiveShipFromCargo,
 } from './fuel';

@@ -6,6 +6,7 @@ import {
   estimateCruiseHexRange,
   getCargoItemCount,
   LOW_CRUISE_FUEL_RATIO,
+  RAW_HELIUM_FUEL_GAIN,
   RAW_HYDROGEN_FUEL_GAIN,
   RefuelItemId,
 } from '../simulation/fuel';
@@ -70,6 +71,7 @@ export const CargoModal: React.FC<CargoModalProps> = ({
   const isFuelEmpty = currentFuel <= 0.05;
   const isFuelLow = !isFuelEmpty && fuelRatio <= LOW_CRUISE_FUEL_RATIO;
   const fuelCellsInCargo = getCargoItemCount(activeShip.cargo, 'cruise_fuel_cell');
+  const heliumInCargo = getCargoItemCount(activeShip.cargo, 'helium');
   const hydrogenInCargo = getCargoItemCount(activeShip.cargo, 'hydrogen');
 
   useEffect(() => {
@@ -231,6 +233,21 @@ export const CargoModal: React.FC<CargoModalProps> = ({
                       Use Fuel Cell (+{CRUISE_FUEL_CELL_GAIN}u)
                     </button>
                   )}
+                  {heliumInCargo > 0 && (
+                    <button
+                      type="button"
+                      disabled={tankFull}
+                      onClick={() => onRefuelFromCargo('helium')}
+                      className={`h-7 px-2.5 rounded-lg border font-mono text-[10.5px] font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                        tankFull
+                          ? 'border-slate-800 bg-ui-base/50 text-slate-500 cursor-not-allowed'
+                          : 'border-yellow-400/60 bg-yellow-500/15 hover:bg-yellow-500/30 text-yellow-100 cursor-pointer'
+                      }`}
+                    >
+                      <Flame className="w-3 h-3 shrink-0" />
+                      Burn He (+{RAW_HELIUM_FUEL_GAIN}u)
+                    </button>
+                  )}
                   {hydrogenInCargo > 0 && (
                     <button
                       type="button"
@@ -384,6 +401,25 @@ export const CargoModal: React.FC<CargoModalProps> = ({
                                 {tankFull
                                   ? 'Tank Full'
                                   : `Use Cell (+${CRUISE_FUEL_CELL_GAIN}u)`}
+                              </button>
+                            )}
+                          {slot.itemId === 'helium' &&
+                            onRefuelFromCargo &&
+                            !isConfirming && (
+                              <button
+                                type="button"
+                                disabled={tankFull}
+                                onClick={() => onRefuelFromCargo('helium')}
+                                className={`min-h-[36px] px-3 rounded-lg border font-display text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                                  tankFull
+                                    ? 'border-slate-800 bg-ui-base/50 text-slate-500 cursor-not-allowed'
+                                    : 'border-yellow-400/60 bg-yellow-500/15 hover:bg-yellow-500/30 text-yellow-100 cursor-pointer'
+                                }`}
+                              >
+                                <Flame className="w-3.5 h-3.5 text-yellow-300 shrink-0" />
+                                {tankFull
+                                  ? 'Tank Full'
+                                  : `Burn He (+${RAW_HELIUM_FUEL_GAIN}u)`}
                               </button>
                             )}
                           {slot.itemId === 'hydrogen' &&

@@ -1215,7 +1215,9 @@ export default function App() {
           title:
             itemId === 'cruise_fuel_cell'
               ? `CRUISE FUEL CELL CONSUMED (+${Math.round(res.fuelAdded)} u)`
-              : `RAW HYDROGEN BURNED (+${Math.round(res.fuelAdded)} u)`,
+              : itemId === 'helium'
+                ? `RAW HELIUM BURNED (+${Math.round(res.fuelAdded)} u)`
+                : `RAW HYDROGEN BURNED (+${Math.round(res.fuelAdded)} u)`,
           subtitle: `Cruise Fuel: ${Math.round(res.newFuel)} / ${res.maxFuel} u`,
           tone: 'info',
         },
@@ -1338,6 +1340,7 @@ export default function App() {
             cruiseFuel={cockpit.cruiseFuel}
             maxCruiseFuel={cockpit.maxCruiseFuel}
             hydrogenInCargo={cockpit.hydrogenInCargo}
+            heliumInCargo={cockpit.heliumInCargo}
             fuelCellsInCargo={cockpit.fuelCellsInCargo}
             passiveMiningEnabled={cockpit.passiveMiningEnabled}
             speedReadoutRef={speedReadoutRef}

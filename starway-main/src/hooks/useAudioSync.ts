@@ -210,7 +210,7 @@ export function useAudioSync({
           {
             title: 'CRUISE FUEL DEPLETED — SUB-LIGHT THRUSTERS ACTIVE',
             subtitle:
-              'Refuel from Cargo (Hydrogen +15 u or Cruise Fuel Cell +100 u)',
+              'Refuel from Cargo (H2 +10 u, He +20 u, or Fuel Cell +100 u)',
             tone: 'warning',
           },
           3400,

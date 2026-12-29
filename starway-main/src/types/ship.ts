@@ -276,7 +276,7 @@ export interface ShipSpec {
   sightingRangeMultiplier: number;
   /** Number of discrete onboard cargo slots for this hull class. */
   cargoSlots: number;
-  /** Maximum Cruise Drive fuel tank capacity in fuel units (u), scaled for ~10–15 hexes. */
+  /** Maximum Cruise Drive fuel tank capacity in fuel units (u), scaled for ~8–12 hexes. */
   maxCruiseFuel: number;
   /** Maximum structural hull integrity points. */
   maxHull: number;

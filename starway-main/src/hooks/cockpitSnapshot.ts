@@ -81,6 +81,7 @@ export interface CockpitSnapshot {
   cruiseFuel: number;
   maxCruiseFuel: number;
   hydrogenInCargo: number;
+  heliumInCargo: number;
   fuelCellsInCargo: number;
   speed: number;
   miningBeamActive: boolean;
@@ -165,6 +166,7 @@ export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
     cruiseFuel,
     maxCruiseFuel,
     hydrogenInCargo: getCargoItemCount(activeShip.cargo, 'hydrogen'),
+    heliumInCargo: getCargoItemCount(activeShip.cargo, 'helium'),
     fuelCellsInCargo: getCargoItemCount(activeShip.cargo, 'cruise_fuel_cell'),
     speed: Math.round(state.ship.speed),
     miningBeamActive: state.ship.miningBeam.active,
@@ -435,6 +437,7 @@ export function reconcileCockpitSnapshot(
     (prev.cruiseFuel > 0) === (next.cruiseFuel > 0) &&
     prev.maxCruiseFuel === next.maxCruiseFuel &&
     prev.hydrogenInCargo === next.hydrogenInCargo &&
+    prev.heliumInCargo === next.heliumInCargo &&
     prev.fuelCellsInCargo === next.fuelCellsInCargo &&
     prev.miningBeamActive === next.miningBeamActive &&
     prev.miningExtractionStatus === next.miningExtractionStatus &&

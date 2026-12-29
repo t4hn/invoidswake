@@ -18,7 +18,10 @@ export const CRUISE_FUEL_PER_WORLD_UNIT =
   CRUISE_FUEL_PER_HEX / CRUISE_HEX_CROSSING_DISTANCE;
 
 /** Inefficient emergency Cruise fuel restored by burning 1× raw Hydrogen from cargo. */
-export const RAW_HYDROGEN_FUEL_GAIN = 15;
+export const RAW_HYDROGEN_FUEL_GAIN = 10;
+
+/** Mid-tier raw Cruise fuel restored by burning 1× raw Helium from cargo. */
+export const RAW_HELIUM_FUEL_GAIN = 20;
 
 /** High-efficiency Cruise fuel restored by consuming 1× refined Cruise Fuel Cell from cargo. */
 export const CRUISE_FUEL_CELL_GAIN = 100;
@@ -26,7 +29,7 @@ export const CRUISE_FUEL_CELL_GAIN = 100;
 /** Fuel fraction below which HUD highlights low-fuel warning & quick-refuel prompt. */
 export const LOW_CRUISE_FUEL_RATIO = 0.25;
 
-export type RefuelItemId = 'hydrogen' | 'cruise_fuel_cell';
+export type RefuelItemId = 'hydrogen' | 'helium' | 'cruise_fuel_cell';
 
 export interface RefuelShipResult {
   nextState: UniverseState;
@@ -39,11 +42,16 @@ export interface RefuelShipResult {
 }
 
 export function isRefuelItemId(itemId: string): itemId is RefuelItemId {
-  return itemId === 'hydrogen' || itemId === 'cruise_fuel_cell';
+  return (
+    itemId === 'hydrogen' ||
+    itemId === 'helium' ||
+    itemId === 'cruise_fuel_cell'
+  );
 }
 
 export function getFuelGainForItem(itemId: string): number {
   if (itemId === 'cruise_fuel_cell') return CRUISE_FUEL_CELL_GAIN;
+  if (itemId === 'helium') return RAW_HELIUM_FUEL_GAIN;
   if (itemId === 'hydrogen') return RAW_HYDROGEN_FUEL_GAIN;
   return 0;
 }

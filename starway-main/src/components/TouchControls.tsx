@@ -12,6 +12,7 @@ import {
 import {
   CRUISE_FUEL_CELL_GAIN,
   LOW_CRUISE_FUEL_RATIO,
+  RAW_HELIUM_FUEL_GAIN,
   RAW_HYDROGEN_FUEL_GAIN,
   RefuelItemId,
 } from '../simulation/fuel';
@@ -30,6 +31,7 @@ export interface TouchControlsProps {
   cruiseFuel: number;
   maxCruiseFuel: number;
   hydrogenInCargo: number;
+  heliumInCargo?: number;
   fuelCellsInCargo: number;
   passiveMiningEnabled: boolean;
   speedReadoutRef: RefObject<HTMLSpanElement | null>;
@@ -92,6 +94,7 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
   cruiseFuel,
   maxCruiseFuel,
   hydrogenInCargo,
+  heliumInCargo = 0,
   fuelCellsInCargo,
   passiveMiningEnabled,
   speedReadoutRef,
@@ -790,13 +793,19 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
             Boolean(onQuickRefuel) &&
             (isEmpty || isLow) &&
             cruiseFuel < safeMax - 0.05 &&
-            (fuelCellsInCargo > 0 || hydrogenInCargo > 0);
+            (fuelCellsInCargo > 0 || heliumInCargo > 0 || hydrogenInCargo > 0);
           const quickItemId: RefuelItemId =
-            fuelCellsInCargo > 0 ? 'cruise_fuel_cell' : 'hydrogen';
+            fuelCellsInCargo > 0
+              ? 'cruise_fuel_cell'
+              : heliumInCargo > 0
+                ? 'helium'
+                : 'hydrogen';
           const quickLabel =
             quickItemId === 'cruise_fuel_cell'
               ? `REFUEL CELL (+${CRUISE_FUEL_CELL_GAIN}u)`
-              : `BURN H2 (+${RAW_HYDROGEN_FUEL_GAIN}u)`;
+              : quickItemId === 'helium'
+                ? `BURN He (+${RAW_HELIUM_FUEL_GAIN}u)`
+                : `BURN H2 (+${RAW_HYDROGEN_FUEL_GAIN}u)`;
 
           return (
             <div className="flex items-center gap-1.5">
@@ -808,12 +817,16 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
                   aria-label={`Quick refuel using ${
                     quickItemId === 'cruise_fuel_cell'
                       ? 'Cruise Fuel Cell'
-                      : 'Raw Hydrogen'
+                      : quickItemId === 'helium'
+                        ? 'Raw Helium'
+                        : 'Raw Hydrogen'
                   }`}
                   className={`px-2.5 py-1 rounded-full border backdrop-blur-md font-mono text-[10px] font-semibold tracking-wide inline-flex items-center gap-1 transition-all active:scale-[0.96] cursor-pointer whitespace-nowrap shadow-md ${
                     quickItemId === 'cruise_fuel_cell'
                       ? 'border-cyan-400/80 bg-cyan-950/85 hover:bg-cyan-900/90 text-cyan-100'
-                      : 'border-amber-400/80 bg-amber-950/85 hover:bg-amber-900/90 text-amber-100'
+                      : quickItemId === 'helium'
+                        ? 'border-yellow-400/80 bg-yellow-950/85 hover:bg-yellow-900/90 text-yellow-100'
+                        : 'border-amber-400/80 bg-amber-950/85 hover:bg-amber-900/90 text-amber-100'
                   }`}
                 >
                   <Fuel className="w-3 h-3 shrink-0" />

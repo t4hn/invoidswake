@@ -7,6 +7,7 @@ import {
   CRUISE_HEX_CROSSING_DISTANCE,
   getRefineryRecipeById,
   queueRefineryJob,
+  RAW_HELIUM_FUEL_GAIN,
   RAW_HYDROGEN_FUEL_GAIN,
   refuelActiveShipFromCargo,
   tickRefineryJobs,
@@ -28,17 +29,21 @@ import {
 import { hasBespokeInventoryIcon } from '../../components/shared/InventoryCategoryIcon';
 
 describe('Cruise Fuel & Cruise Fuel Cell System', () => {
-  it('assigns hull-scaled Cruise Fuel capacities across all hulls (10–15+ hex range)', () => {
+  it('assigns hull-scaled Cruise Fuel capacities across all hulls (8–12 hex range)', () => {
     for (const hull of SHIP_HULL_ORDER) {
       const spec = SHIP_HULL_CATALOG[hull];
-      expect(spec.maxCruiseFuel).toBeGreaterThanOrEqual(100);
+      expect(spec.maxCruiseFuel).toBeGreaterThanOrEqual(80);
+      if (!spec.isAdminTestShip) {
+        expect(spec.maxCruiseFuel).toBeLessThanOrEqual(120);
+      }
     }
 
-    expect(SHIP_HULL_CATALOG.VANGUARD_DART.maxCruiseFuel).toBe(100);
-    expect(SHIP_HULL_CATALOG.HELIOS_SURVEYOR.maxCruiseFuel).toBe(130);
-    expect(SHIP_HULL_CATALOG.ATLAS_FREIGHTER.maxCruiseFuel).toBeGreaterThanOrEqual(160);
-    expect(SHIP_HULL_CATALOG.AEGIS_CARTOGRAPHER.maxCruiseFuel).toBeGreaterThanOrEqual(160);
-    expect(SHIP_HULL_CATALOG.TITAN_HAULER.maxCruiseFuel).toBe(180);
+    expect(SHIP_HULL_CATALOG.VANGUARD_DART.maxCruiseFuel).toBe(80);
+    expect(SHIP_HULL_CATALOG.HELIOS_SURVEYOR.maxCruiseFuel).toBe(100);
+    expect(SHIP_HULL_CATALOG.ATLAS_FREIGHTER.maxCruiseFuel).toBe(115);
+    expect(SHIP_HULL_CATALOG.AEGIS_CARTOGRAPHER.maxCruiseFuel).toBe(120);
+    expect(SHIP_HULL_CATALOG.TITAN_HAULER.maxCruiseFuel).toBe(120);
+    expect(SHIP_HULL_CATALOG.HEAVY_CRUISER.maxCruiseFuel).toBe(200);
   });
 
   it('registers Cruise Fuel Cell as a stackable refined item with bespoke icon and 4x Hydrogen recipe', () => {
@@ -187,10 +192,10 @@ describe('Cruise Fuel & Cruise Fuel Cell System', () => {
     expect(retry.cruiseFuelDepletedCounter).toBe(2);
   });
 
-  it('refuels in flight from Cargo with raw Hydrogen (+15 u) and Cruise Fuel Cells (+100 u, capped at max)', () => {
+  it('refuels in flight from Cargo with raw Hydrogen (+10 u), Helium (+20 u), and Cruise Fuel Cells (+100 u, capped at max)', () => {
     let state = createUniverseState('FUEL-REFUEL-TEST');
     const active = getActiveOwnedShip(state.hangarShips, state.activeShipId);
-    const maxFuel = getShipSpec(active.hullType).maxCruiseFuel; // 130 u
+    const maxFuel = getShipSpec(active.hullType).maxCruiseFuel; // 100 u
 
     state = {
       ...state,
@@ -201,7 +206,8 @@ describe('Cruise Fuel & Cruise Fuel Cell System', () => {
               cruiseFuel: 10,
               cargo: [
                 { itemId: 'hydrogen', quantity: 2 },
-                { itemId: 'cruise_fuel_cell', quantity: 2 },
+                { itemId: 'helium', quantity: 1 },
+                { itemId: 'cruise_fuel_cell', quantity: 1 },
               ],
             }
           : s,
@@ -209,12 +215,13 @@ describe('Cruise Fuel & Cruise Fuel Cell System', () => {
       ship: { ...state.ship, cruiseFuel: 10, maxCruiseFuel: maxFuel },
     };
 
-    // Burn 1x raw Hydrogen -> +15 u (10 -> 25)
+    // Burn 1x raw Hydrogen -> +10 u (10 -> 20)
     const hydroRes = refuelActiveShipFromCargo(state, 'hydrogen');
     expect(hydroRes.refueled).toBe(true);
     expect(hydroRes.fuelAdded).toBe(RAW_HYDROGEN_FUEL_GAIN);
-    expect(hydroRes.newFuel).toBe(25);
-    expect(hydroRes.nextState.ship.cruiseFuel).toBe(25);
+    expect(hydroRes.fuelAdded).toBe(10);
+    expect(hydroRes.newFuel).toBe(20);
+    expect(hydroRes.nextState.ship.cruiseFuel).toBe(20);
     expect(
       getActiveOwnedShip(
         hydroRes.nextState.hangarShips,
@@ -222,32 +229,38 @@ describe('Cruise Fuel & Cruise Fuel Cell System', () => {
       ).cargo.find((c) => c.itemId === 'hydrogen')?.quantity,
     ).toBe(1);
 
-    // Use 1x Cruise Fuel Cell -> +100 u (25 -> 125)
-    const cellRes1 = refuelActiveShipFromCargo(
-      hydroRes.nextState,
-      'cruise_fuel_cell',
-    );
-    expect(cellRes1.refueled).toBe(true);
-    expect(cellRes1.fuelAdded).toBe(CRUISE_FUEL_CELL_GAIN);
-    expect(cellRes1.newFuel).toBe(125);
-
-    // Use 2nd Cruise Fuel Cell -> capped at 130 u (+5 u actual gain)
-    const cellRes2 = refuelActiveShipFromCargo(
-      cellRes1.nextState,
-      'cruise_fuel_cell',
-    );
-    expect(cellRes2.refueled).toBe(true);
-    expect(cellRes2.newFuel).toBe(maxFuel);
-    expect(cellRes2.fuelAdded).toBe(5);
+    // Burn 1x raw Helium -> +20 u (20 -> 40)
+    const heliumRes = refuelActiveShipFromCargo(hydroRes.nextState, 'helium');
+    expect(heliumRes.refueled).toBe(true);
+    expect(heliumRes.fuelAdded).toBe(RAW_HELIUM_FUEL_GAIN);
+    expect(heliumRes.fuelAdded).toBe(20);
+    expect(heliumRes.newFuel).toBe(40);
+    expect(heliumRes.nextState.ship.cruiseFuel).toBe(40);
     expect(
       getActiveOwnedShip(
-        cellRes2.nextState.hangarShips,
-        cellRes2.nextState.activeShipId,
+        heliumRes.nextState.hangarShips,
+        heliumRes.nextState.activeShipId,
+      ).cargo.find((c) => c.itemId === 'helium'),
+    ).toBeUndefined();
+
+    // Use 1x Cruise Fuel Cell -> +100 u capped at max (40 -> 100, +60 u actual gain)
+    const cellRes = refuelActiveShipFromCargo(
+      heliumRes.nextState,
+      'cruise_fuel_cell',
+    );
+    expect(cellRes.refueled).toBe(true);
+    expect(cellRes.newFuel).toBe(maxFuel);
+    expect(cellRes.fuelAdded).toBe(60);
+    expect(CRUISE_FUEL_CELL_GAIN).toBe(100);
+    expect(
+      getActiveOwnedShip(
+        cellRes.nextState.hangarShips,
+        cellRes.nextState.activeShipId,
       ).cargo.find((c) => c.itemId === 'cruise_fuel_cell'),
     ).toBeUndefined();
 
     // Tank full rejects further refueling without consuming Hydrogen
-    const fullRes = refuelActiveShipFromCargo(cellRes2.nextState, 'hydrogen');
+    const fullRes = refuelActiveShipFromCargo(cellRes.nextState, 'hydrogen');
     expect(fullRes.refueled).toBe(false);
     expect(fullRes.reason).toBe('TANK_FULL');
     expect(
@@ -277,10 +290,10 @@ describe('Cruise Fuel & Cruise Fuel Cell System', () => {
       },
     };
 
-    // Board Vanguard Dart -> ship.cruiseFuel updates to 42.5 / 100
+    // Board Vanguard Dart -> ship.cruiseFuel updates to 42.5 / 80
     const swapped = boardHangarShip(state, dart.id);
     expect(swapped.ship.cruiseFuel).toBe(42.5);
-    expect(swapped.ship.maxCruiseFuel).toBe(100);
+    expect(swapped.ship.maxCruiseFuel).toBe(80);
 
     // Save & restore preserves both ships' fuel reserves
     const json = exportSaveJson(swapped, DEFAULT_SAVED_OPTIONS);
@@ -290,7 +303,7 @@ describe('Cruise Fuel & Cruise Fuel Cell System', () => {
     const restored = imported.data.state;
 
     expect(restored.ship.cruiseFuel).toBe(42.5);
-    expect(restored.ship.maxCruiseFuel).toBe(100);
+    expect(restored.ship.maxCruiseFuel).toBe(80);
     const restoredHelios = restored.hangarShips.find(
       (s) => s.hullType === 'HELIOS_SURVEYOR',
     );

@@ -6,6 +6,7 @@ import heavyCruiserSrc from './heavy-cruiser.webp';
 import heliosSurveyorSrc from './helios-surveyor.webp';
 import magpieSkiffSrc from './magpie-skiff.webp';
 import meridianCorvetteSrc from './meridian-corvette.webp';
+import shadeInterceptorSrc from './shade-interceptor.webp';
 import solarisFrigateSrc from './solaris-frigate.webp';
 import titanHaulerSrc from './titan-hauler.webp';
 import vanguardDartSrc from './vanguard-dart.webp';
@@ -46,6 +47,7 @@ export const SHIP_SPRITE_SOURCES: Readonly<Record<ShipHullType, string>> = {
   SOLARIS_FRIGATE: solarisFrigateSrc,
   VANGUARD_ESCORT: vanguardEscortSrc,
   VIPER_INTERCEPTOR: viperInterceptorSrc,
+  SHADE_INTERCEPTOR: shadeInterceptorSrc,
   HEAVY_CRUISER: heavyCruiserSrc,
 };
 
@@ -67,6 +69,7 @@ export const SHIP_SPRITE_DRAW_WIDTH: Readonly<Record<ShipHullType, number>> = {
   SOLARIS_FRIGATE: 45,
   VANGUARD_ESCORT: 44,
   VIPER_INTERCEPTOR: 44,
+  SHADE_INTERCEPTOR: 44,
   HEAVY_CRUISER: 52,
 };
 
@@ -519,6 +522,7 @@ export function preloadAllShipSprites(): void {
     'SOLARIS_FRIGATE',
     'VANGUARD_ESCORT',
     'VIPER_INTERCEPTOR',
+    'SHADE_INTERCEPTOR',
     'HEAVY_CRUISER',
   ];
   for (const hull of hulls) {

@@ -20,6 +20,7 @@ export const SHIP_HULL_ORDER: readonly ShipHullType[] = [
   'SOLARIS_FRIGATE',
   'VANGUARD_ESCORT',
   'VIPER_INTERCEPTOR',
+  'SHADE_INTERCEPTOR',
   'HEAVY_CRUISER',
 ];
 
@@ -894,6 +895,72 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
       firepower: 96,
     },
   },
+  SHADE_INTERCEPTOR: {
+    hullType: 'SHADE_INTERCEPTOR',
+    modelName: 'Shade Black-Ops Interceptor',
+    roleLabel: 'Tier IV · Shade-Class Black Ops',
+    tagline:
+      'Classified matte-obsidian stealth interceptor pairing 2,650 u/s Cruise, 1.6× deep recon arrays, Class III shielding, and twin phase lances.',
+    defaultName: 'Shade Interceptor',
+    accentColor: '#22C55E',
+    secondaryAccent: '#86EFAC',
+    plumeStyle: 'EMERALD_TRIPLE',
+    maneuverMaxSpeed: 640,
+    cruiseMaxSpeed: 2650,
+    maneuverAccel: 1400,
+    cruiseAccel: 2950,
+    maneuverTurnSpeed: 12.4,
+    cruiseTurnSpeed: 9.0,
+    maneuverDamping: 1.72,
+    cruiseDamping: 0.88,
+    maneuverCoastDrag: 2.12,
+    cruiseCoastDrag: 0.98,
+    collisionRadius: 20,
+    radarRangeMultiplier: 1.6,
+    sightingRangeMultiplier: 1.55,
+    cargoSlots: 10,
+    maxCruiseFuel: 120,
+    maxHull: 520,
+    maxShield: 780,
+    hazardRating: 3,
+    shieldRegenRate: 46,
+    shieldRegenDelay: 2.4,
+    thrusterPorts: [
+      { x: -29.1, y: -5.9, widthScale: 0.78, lengthScale: 1.08 },
+      { x: -33.5, y: 0, widthScale: 0.56, lengthScale: 1.24 },
+      { x: -29.1, y: 5.9, widthScale: 0.78, lengthScale: 1.08 },
+    ],
+    weapon: {
+      kind: 'HEAVY_PLASMA_ARRAY',
+      name: 'Twin Black-Ops Phase Lances',
+      shortLabel: 'Phase Lance',
+      mountMode: 'FORWARD_GIMBAL',
+      damagePerShot: 38,
+      fireRatePerSec: 4.8,
+      projectileSpeed: 1750,
+      projectileRange: 1420,
+      heatPerShot: 0.052,
+      coolRatePerSec: 0.52,
+      shieldMultiplier: 1.25,
+      hullMultiplier: 1.22,
+      accentColor: '#22C55E',
+      coreColor: '#DCFCE7',
+      boltLength: 30,
+      boltWidth: 3.5,
+      hardpoints: [
+        { x: 24, y: -5.6 },
+        { x: 24, y: 5.6 },
+      ],
+    },
+    statRatings: {
+      maneuverability: 95,
+      cruiseSpeed: 98,
+      sensorRange: 96,
+      cargoCapacity: 56,
+      durability: 92,
+      firepower: 98,
+    },
+  },
   HEAVY_CRUISER: {
     hullType: 'HEAVY_CRUISER',
     modelName: 'Valkyrie Heavy Cruiser',
@@ -979,6 +1046,7 @@ export function isValidShipHullType(value: unknown): value is ShipHullType {
     value === 'SOLARIS_FRIGATE' ||
     value === 'VANGUARD_ESCORT' ||
     value === 'VIPER_INTERCEPTOR' ||
+    value === 'SHADE_INTERCEPTOR' ||
     value === 'HEAVY_CRUISER'
   );
 }
@@ -1022,6 +1090,8 @@ export function getDefaultShipIdForHull(hullType: ShipHullType): string {
       return 'ship-vanguard-escort';
     case 'VIPER_INTERCEPTOR':
       return 'ship-viper-interceptor';
+    case 'SHADE_INTERCEPTOR':
+      return 'ship-shade-interceptor';
     case 'HEAVY_CRUISER':
       return 'ship-heavy-cruiser';
   }

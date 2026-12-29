@@ -142,6 +142,7 @@ describe('Earned Ship Progression, Timed Shipyard Construction & Atlas Freighter
       'SOLARIS_FRIGATE',
       'VANGUARD_ESCORT',
       'VIPER_INTERCEPTOR',
+      'SHADE_INTERCEPTOR',
       'HEAVY_CRUISER',
     ]);
     expect(canQueueShipConstruction(base, 'VANGUARD_DART')).toBe(false);

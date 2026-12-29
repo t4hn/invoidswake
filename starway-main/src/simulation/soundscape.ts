@@ -124,6 +124,8 @@ export function getHullEnginePitchScale(hullType: ShipHullType): number {
       return 1.06;
     case 'HELIOS_SURVEYOR':
       return 1.0;
+    case 'SHADE_INTERCEPTOR':
+      return 0.96;
     case 'VIPER_INTERCEPTOR':
       return 0.94;
     case 'AEGIS_CARTOGRAPHER':

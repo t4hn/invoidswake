@@ -92,6 +92,11 @@ const HULL_NAV_STROBES: Readonly<Record<ShipHullType, NavStrobeLayout>> = {
     starboard: { x: -11.1, y: 21.9 },
     stern: { x: -32.2, y: 0 },
   },
+  SHADE_INTERCEPTOR: {
+    port: { x: -17.7, y: -21.9 },
+    starboard: { x: -17.8, y: 21.9 },
+    stern: { x: -33.5, y: 0 },
+  },
   HEAVY_CRUISER: {
     port: { x: 1.5, y: -24.8 },
     starboard: { x: 1.5, y: 24.8 },
@@ -573,6 +578,24 @@ export function drawShipHullMiniSilhouette(
     ctx.lineTo(2.4, 3.9);
     ctx.lineTo(0.8, 1.8);
     ctx.lineTo(3.8, 1.3);
+  } else if (hullType === 'SHADE_INTERCEPTOR') {
+    // Faceted stealth delta Shade-class black-ops silhouette with swept wings and triple tail
+    ctx.moveTo(7.4, 0);
+    ctx.lineTo(3.4, -1.8);
+    ctx.lineTo(0.8, -2.9);
+    ctx.lineTo(-3.4, -5.8);
+    ctx.lineTo(-4.4, -4.4);
+    ctx.lineTo(-3.6, -2.4);
+    ctx.lineTo(-5.8, -1.7);
+    ctx.lineTo(-5.4, -0.8);
+    ctx.lineTo(-6.8, 0);
+    ctx.lineTo(-5.4, 0.8);
+    ctx.lineTo(-5.8, 1.7);
+    ctx.lineTo(-3.6, 2.4);
+    ctx.lineTo(-4.4, 4.4);
+    ctx.lineTo(-3.4, 5.8);
+    ctx.lineTo(0.8, 2.9);
+    ctx.lineTo(3.4, 1.8);
   } else if (hullType === 'HEAVY_CRUISER') {
     // Void Sovereign / Valkyrie Heavy Cruiser — crescent-winged obsidian warship silhouette
     ctx.moveTo(7.0, 0);
@@ -1481,7 +1504,9 @@ export function drawExhaustAndShip(
     const pulse = 0.88 + 0.12 * Math.sin(worldTime * 19.5);
     const isHeavyCruiser = activeSpec.hullType === 'HEAVY_CRUISER';
     const isEmeraldHull =
-      isHeavyCruiser || activeSpec.hullType === 'VIPER_INTERCEPTOR';
+      isHeavyCruiser ||
+      activeSpec.hullType === 'VIPER_INTERCEPTOR' ||
+      activeSpec.hullType === 'SHADE_INTERCEPTOR';
     const bowRadius = isHeavyCruiser
       ? 46
       : activeSpec.hullType === 'TITAN_HAULER'
@@ -1490,8 +1515,10 @@ export function drawExhaustAndShip(
           ? 46
           : activeSpec.hullType === 'VANGUARD_ESCORT'
             ? 44
-            : activeSpec.hullType === 'VIPER_INTERCEPTOR'
-            ? 38
+            : activeSpec.hullType === 'SHADE_INTERCEPTOR'
+              ? 40
+              : activeSpec.hullType === 'VIPER_INTERCEPTOR'
+                ? 38
             : activeSpec.hullType === 'ATLAS_FREIGHTER'
               ? 34
               : activeSpec.hullType === 'AEGIS_CARTOGRAPHER'

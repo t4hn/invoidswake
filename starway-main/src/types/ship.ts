@@ -95,6 +95,7 @@ export type ShipHullType =
   | 'SOLARIS_FRIGATE'
   | 'VANGUARD_ESCORT'
   | 'VIPER_INTERCEPTOR'
+  | 'SHADE_INTERCEPTOR'
   | 'HEAVY_CRUISER';
 
 export type ShipLiveryId =

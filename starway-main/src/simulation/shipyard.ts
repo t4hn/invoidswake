@@ -272,6 +272,25 @@ export const SHIPYARD_BLUEPRINTS: readonly ShipBlueprintSpec[] = [
     traitBadge: '2,350 u/s Cruise · Twin Plasma Lances',
   },
   {
+    hullType: 'SHADE_INTERCEPTOR',
+    tier: 'LATE',
+    tierLabel: 'Tier IV · Black Ops Interceptor',
+    buildDurationSeconds: 140,
+    costs: [
+      { itemId: 'structural_plating', quantity: 30 },
+      { itemId: 'reinforced_alloy', quantity: 30 },
+      { itemId: 'conduit_coil', quantity: 22 },
+      { itemId: 'avionics_core', quantity: 18 },
+      { itemId: 'cryo_coolant', quantity: 16 },
+      { itemId: 'flux_cell', quantity: 16 },
+      { itemId: 'bio_catalyst', quantity: 10 },
+      { itemId: 'quantum_matrix', quantity: 12 },
+    ],
+    summary:
+      'Classified Shade-class stealth black-ops interceptor with faceted matte-obsidian armor, triple emerald drive cores, 1.6× deep recon sensors, 2,650 u/s Cruise, and twin phase lances.',
+    traitBadge: 'Black Ops · 2,650 u/s · 1.6× Recon',
+  },
+  {
     hullType: 'HEAVY_CRUISER',
     tier: 'LATE',
     tierLabel: 'Tier IV · Endgame Flagship',

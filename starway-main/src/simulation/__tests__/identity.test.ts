@@ -53,6 +53,7 @@ describe('player identity', () => {
       'Belt Syndicate',
       'Free Haulers',
       'Void Salvagers',
+      'Dark Core',
     ]);
     expect(POLITY_TYPE_CATALOG).toHaveLength(7);
 

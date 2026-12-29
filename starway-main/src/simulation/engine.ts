@@ -219,6 +219,7 @@ import {
   createOriginStarterSalvageLead,
   createOriginWarehouseInventory,
   getOriginLoadoutSpec,
+  resolveOriginStartingHull,
 } from './origins';
 import { DEFAULT_SHIP_LIVERY_ID } from './liveries';
 import {
@@ -241,6 +242,7 @@ import {
   computeMiningHarvestXp,
   computeSalvageCompletionXp,
   createInitialProgressionState,
+  createInitialProgressionStateForLevel,
   getCommanderLevelInfo,
   getSkillLevelInfo,
   grantStateXp,
@@ -327,6 +329,7 @@ export {
   COMMANDER_SKILL_ORDER,
   computeCommanderBonuses,
   createInitialProgressionState,
+  createInitialProgressionStateForLevel,
   getCommanderLevelInfo,
   getSkillLevelInfo,
   grantStateXp,
@@ -435,8 +438,10 @@ export {
   applyOriginInitialScanRadius,
   createOriginStarterSalvageLead,
   createOriginWarehouseInventory,
+  DARK_CORE_TIER_3_4_HULLS,
   getOriginLoadoutSpec,
   ORIGIN_LOADOUT_CATALOG,
+  resolveOriginStartingHull,
 } from './origins';
 export type { OriginLoadoutSpec } from './origins';
 export {
@@ -701,9 +706,13 @@ export function createUniverseState(
   const startSector = nextSectors[sectorKey(START_GRID_X, START_GRID_Y)];
   const startEcology = createSectorEcology(startSector, 0);
   const startPhenomena = createSectorPhenomenaState(startSector, 0);
+  const starterHull = resolveOriginStartingHull(
+    playerIdentity.originId,
+    globalSeed,
+  );
   const starterHangarShips = createStarterHangarShips(
     Boolean(options?.includeAdminTestCruiser),
-    originLoadout.startingHull,
+    starterHull,
   );
   if (starterHangarShips.length > 0) {
     if (playerIdentity.starterLiveryId !== DEFAULT_SHIP_LIVERY_ID) {
@@ -762,7 +771,9 @@ export function createUniverseState(
     globalSeed,
     galaxyConfig,
     playerIdentity,
-    progression: createInitialProgressionState(),
+    progression: createInitialProgressionStateForLevel(
+      originLoadout.startingCommanderLevel ?? 1,
+    ),
     lastLevelUpEvent: null,
     sectorSize: SECTOR_SIZE,
     halfSector: HALF_SECTOR,

@@ -253,7 +253,17 @@ export const IdentitySetupTab: React.FC<IdentitySetupTabProps> = ({
         {renderAccordionRow(
           'ORIGIN',
           'Origin & Loadout',
-          `${originMeta.name} · ${originHullSpec.modelName}`,
+          `${originMeta.name} · ${
+            originLoadout.startingHullPool &&
+            originLoadout.startingHullPool.length > 1
+              ? 'Random Tier III–IV'
+              : originHullSpec.modelName
+          }${
+            originLoadout.startingCommanderLevel &&
+            originLoadout.startingCommanderLevel > 1
+              ? ` · Lv ${originLoadout.startingCommanderLevel}`
+              : ''
+          }`,
           undefined,
           <OriginPicker
             selectedOriginId={identity.originId}

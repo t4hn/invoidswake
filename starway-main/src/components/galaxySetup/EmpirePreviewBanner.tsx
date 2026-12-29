@@ -99,8 +99,11 @@ export const EmpirePreviewBanner: React.FC<EmpirePreviewBannerProps> = ({
           liveryId={identity.starterLiveryId}
           size="sm"
         />
-        <span className="font-mono text-[10px] text-slate-400 truncate max-w-[84px]">
-          {starterHull.modelName}
+        <span className="font-mono text-[10px] text-slate-400 truncate max-w-[96px]">
+          {originLoadout.startingHullPool &&
+          originLoadout.startingHullPool.length > 1
+            ? 'Tier III–IV Pool'
+            : starterHull.modelName}
         </span>
       </div>
     </div>

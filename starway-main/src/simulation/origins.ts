@@ -10,6 +10,16 @@ import type {
 import { hexDistance } from './hexMath';
 import { findNearbySalvageLeadTarget } from './leads';
 import { sectorKey } from './orbitalMath';
+import { hashStringToSeed, SeededRng } from './prng';
+
+/** Tier III & IV combat/black-ops hulls eligible for the Dark Core admin/testing loadout. */
+export const DARK_CORE_TIER_3_4_HULLS: readonly ShipHullType[] = [
+  'SOLARIS_FRIGATE',
+  'VANGUARD_ESCORT',
+  'VIPER_INTERCEPTOR',
+  'SHADE_INTERCEPTOR',
+  'HEAVY_CRUISER',
+];
 
 export interface OriginLoadoutSpec {
   id: PlayerOriginId;
@@ -17,6 +27,12 @@ export interface OriginLoadoutSpec {
   roleBadge: string;
   tagline: string;
   startingHull: ShipHullType;
+  /** Optional pool to deterministically pick a random starting hull from at galaxy launch. */
+  startingHullPool?: readonly ShipHullType[];
+  /** Optional starting Commander level (default 1). */
+  startingCommanderLevel?: number;
+  /** Marks admin/testing loadouts so normal randomization skips them and the UI badges them. */
+  isAdminTest?: boolean;
   startingCredits: number;
   warehouseBundle: Readonly<WarehouseInventory>;
   /** Hex discovery scan radius around starting sector (1 = default immediate neighbors). */
@@ -119,6 +135,23 @@ export const ORIGIN_LOADOUT_CATALOG: readonly OriginLoadoutSpec[] = [
     recommendedStartingTheme: 'QUIET_VOID',
     highlights: ['Magpie Skiff', '+200 CR', 'Salvage cache + Lead'],
   },
+  {
+    id: 'DARK_CORE',
+    name: 'Dark Core',
+    roleBadge: 'Admin · Black Ops',
+    tagline:
+      'Admin/testing black-ops loadout deploying with a random Tier III–IV vessel and Commander Level 5.',
+    startingHull: 'SHADE_INTERCEPTOR',
+    startingHullPool: DARK_CORE_TIER_3_4_HULLS,
+    startingCommanderLevel: 5,
+    isAdminTest: true,
+    startingCredits: 0,
+    warehouseBundle: {},
+    initialScanRadius: 1,
+    startsWithSalvageLead: false,
+    recommendedStartingTheme: 'BALANCED',
+    highlights: ['Random Tier III–IV hull', 'Commander Lv 5', 'Warp unlocked'],
+  },
 ];
 
 const LOADOUT_BY_ID = new Map<PlayerOriginId, OriginLoadoutSpec>(
@@ -132,6 +165,24 @@ export function getOriginLoadoutSpec(
     (originId ? LOADOUT_BY_ID.get(originId) : undefined) ??
     ORIGIN_LOADOUT_CATALOG[0]
   );
+}
+
+/**
+ * Resolves the actual starting hull for an origin and galaxy seed.
+ * Origins with `startingHullPool` deterministically select one hull from the pool.
+ */
+export function resolveOriginStartingHull(
+  originId: PlayerOriginId | undefined,
+  globalSeed: string,
+): ShipHullType {
+  const spec = getOriginLoadoutSpec(originId);
+  if (spec.startingHullPool && spec.startingHullPool.length > 0) {
+    const rng = new SeededRng(
+      hashStringToSeed(`${globalSeed}::ORIGIN_HULL::${spec.id}`),
+    );
+    return rng.pick(spec.startingHullPool);
+  }
+  return spec.startingHull;
 }
 
 /**

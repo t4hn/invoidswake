@@ -2,13 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { createUniverseState, DEFAULT_SEED } from '../engine';
 import { hexDistance } from '../hexMath';
 import { getInventoryItemDef } from '../inventory';
-import { PLAYER_ORIGIN_CATALOG } from '../identity';
+import { PLAYER_ORIGIN_CATALOG, randomizePlayerIdentity } from '../identity';
 import {
   applyOriginInitialScanRadius,
   createOriginWarehouseInventory,
+  DARK_CORE_TIER_3_4_HULLS,
   getOriginLoadoutSpec,
   ORIGIN_LOADOUT_CATALOG,
+  resolveOriginStartingHull,
 } from '../origins';
+import { getCommanderLevelInfo, isWarpDriveUnlocked } from '../progression';
 import { getActiveOwnedShip, SHIP_HULL_CATALOG } from '../ships';
 import {
   DEFAULT_SAVED_OPTIONS,
@@ -28,6 +31,7 @@ describe('player origins & starting archetypes', () => {
       'Belt Syndicate',
       'Free Haulers',
       'Void Salvagers',
+      'Dark Core',
     ]);
 
     for (const spec of ORIGIN_LOADOUT_CATALOG) {
@@ -184,5 +188,77 @@ describe('player origins & starting archetypes', () => {
         stateA.salvageLeads[0].targetR,
       ),
     ).toBeGreaterThanOrEqual(2);
+  });
+
+  it('starts Dark Core with a deterministic Tier III-IV hull, Commander Lv 5, and normal galaxy gen', () => {
+    const seenHulls = new Set<string>();
+    for (let i = 0; i < 40; i++) {
+      const hull = resolveOriginStartingHull('DARK_CORE', `DARK-CORE-POOL-${i}`);
+      expect(DARK_CORE_TIER_3_4_HULLS).toContain(hull);
+      seenHulls.add(hull);
+    }
+    // Across 40 seeds, the pool should distribute across multiple Tier III-IV hulls
+    expect(seenHulls.size).toBeGreaterThanOrEqual(3);
+
+    const stateA = createUniverseState('DARK-CORE-TEST-01', {
+      playerIdentity: { originId: 'DARK_CORE' },
+    });
+    const stateB = createUniverseState('DARK-CORE-TEST-01', {
+      playerIdentity: { originId: 'DARK_CORE' },
+    });
+
+    const activeShipA = getActiveOwnedShip(
+      stateA.hangarShips,
+      stateA.activeShipId,
+    );
+    const activeShipB = getActiveOwnedShip(
+      stateB.hangarShips,
+      stateB.activeShipId,
+    );
+
+    expect(DARK_CORE_TIER_3_4_HULLS).toContain(activeShipA.hullType);
+    expect(activeShipA.hullType).toBe(activeShipB.hullType);
+    expect(stateA.ship.maxHull).toBe(
+      SHIP_HULL_CATALOG[activeShipA.hullType].maxHull,
+    );
+    expect(stateA.ship.maxShield).toBe(
+      SHIP_HULL_CATALOG[activeShipA.hullType].maxShield,
+    );
+
+    // Starts Commander at Level 5 with Warp Drive unlocked
+    expect(getCommanderLevelInfo(stateA.progression.totalXp).level).toBe(5);
+    expect(isWarpDriveUnlocked(stateA.progression)).toBe(true);
+
+    // Galaxy gen as normal (default 7 discovered hexes, 0 credits, empty warehouse, no lead)
+    expect(Object.keys(stateA.discovery)).toHaveLength(7);
+    expect(stateA.credits).toBe(0);
+    expect(stateA.outpostWarehouse).toEqual({});
+    expect(stateA.salvageLeads).toEqual([]);
+    expect(getOriginLoadoutSpec('DARK_CORE').recommendedStartingTheme).toBe(
+      'BALANCED',
+    );
+
+    // Normal randomizer skips admin/testing Dark Core origin
+    for (let i = 0; i < 40; i++) {
+      expect(randomizePlayerIdentity(`RAND-ORIGIN-${i}`).originId).not.toBe(
+        'DARK_CORE',
+      );
+    }
+
+    // Round-trips cleanly through save export/import
+    const json = exportSaveJson(stateA, DEFAULT_SAVED_OPTIONS);
+    const imported = importSaveJson(json);
+    expect(imported.ok).toBe(true);
+    if (!imported.ok) return;
+
+    const restored = imported.data.state;
+    const restoredShip = getActiveOwnedShip(
+      restored.hangarShips,
+      restored.activeShipId,
+    );
+    expect(restored.playerIdentity.originId).toBe('DARK_CORE');
+    expect(restoredShip.hullType).toBe(activeShipA.hullType);
+    expect(getCommanderLevelInfo(restored.progression.totalXp).level).toBe(5);
+    expect(isWarpDriveUnlocked(restored.progression)).toBe(true);
   });
 });

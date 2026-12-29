@@ -133,6 +133,22 @@ export function createInitialProgressionState(): CommanderProgressionState {
   };
 }
 
+/**
+ * Creates a fresh CommanderProgressionState seeded at the exact cumulative XP
+ * threshold for `targetLevel` (clamped to `[1, MAX_COMMANDER_LEVEL]`).
+ */
+export function createInitialProgressionStateForLevel(
+  targetLevel = 1,
+): CommanderProgressionState {
+  const base = createInitialProgressionState();
+  const safeLevel = Number.isFinite(targetLevel)
+    ? Math.max(1, Math.min(MAX_COMMANDER_LEVEL, Math.trunc(targetLevel)))
+    : 1;
+  if (safeLevel <= 1) return base;
+  base.totalXp = COMMANDER_LEVEL_XP_THRESHOLDS[safeLevel - 1] ?? 0;
+  return base;
+}
+
 export function sanitizeProgressionState(
   raw: unknown,
   fallbackFarmingXp = 0,

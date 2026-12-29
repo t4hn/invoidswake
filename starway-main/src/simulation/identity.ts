@@ -125,6 +125,16 @@ export const PLAYER_ORIGIN_CATALOG: readonly PlayerOriginMeta[] = [
     recommendedHull: 'MAGPIE_SKIFF',
     suggestedLiveryId: 'CRIMSON_CORSAIR',
   },
+  {
+    id: 'DARK_CORE',
+    name: 'Dark Core',
+    shortTag: 'DKC',
+    tagline:
+      'Classified black-ops testing detachment deploying with a random Tier III–IV hull at Commander Lv 5.',
+    defaultPolityType: 'INDEPENDENT_ENCLAVE',
+    recommendedHull: 'SHADE_INTERCEPTOR',
+    suggestedLiveryId: 'STANDARD',
+  },
 ];
 
 export const EMBLEM_SHAPES: readonly EmblemShapeSpec[] = [
@@ -835,6 +845,12 @@ const ORIGIN_MOTTOS: Record<PlayerOriginId, readonly string[]> = {
     'Cut loose what floats, leave what burns.',
     'Finders keep the core intact.',
   ],
+  DARK_CORE: [
+    'No registry. No wake. No witnesses.',
+    'Silent burn, clean exit.',
+    'Off-ledger ops beyond the frontier.',
+    'Dark hulls hold the longest reach.',
+  ],
 };
 
 const GENERAL_MOTTOS = [
@@ -1009,7 +1025,7 @@ export function randomizePlayerIdentity(
   const origin =
     options?.originId && isValidPlayerOriginId(options.originId)
       ? getPlayerOriginMeta(options.originId)
-      : rng.pick(PLAYER_ORIGIN_CATALOG);
+      : rng.pick(PLAYER_ORIGIN_CATALOG.filter((o) => o.id !== 'DARK_CORE'));
 
   const polityType: PlayerPolityType = rng.chance(0.7)
     ? origin.defaultPolityType

@@ -5,7 +5,8 @@ export type PlayerOriginId =
   | 'RECON_VANGUARD'
   | 'BELT_SYNDICATE'
   | 'FREE_HAULERS'
-  | 'VOID_SALVAGERS';
+  | 'VOID_SALVAGERS'
+  | 'DARK_CORE';
 
 export type PlayerPolityType =
   | 'SURVEY_CHARTER'

@@ -143,6 +143,8 @@ export type WeaponKind =
 
 export type WeaponMountMode = 'FORWARD_FIXED' | 'FORWARD_GIMBAL' | 'TURRET';
 
+export type WeaponAmmoMode = 'STANDARD' | 'OVERCHARGE';
+
 export interface WeaponHardpoint {
   /** Local X offset forward (+X) / aft (-X) of ship center in ship-space world units. */
   x: number;
@@ -196,6 +198,8 @@ export interface WeaponProjectile {
   coreColor: string;
   boltLength: number;
   boltWidth: number;
+  /** True when fired using crafted Overcharge Rounds. */
+  isOvercharged?: boolean;
 }
 
 export interface WeaponImpactEffect {
@@ -221,6 +225,8 @@ export interface ShipWeaponRuntimeState {
   muzzleFlash: number;
   /** Monotonic salvo counter for visual variation / alternating effects. */
   salvoIndex: number;
+  /** Active firing mode: unlimited overheat-based STANDARD or ammo-fed OVERCHARGE. */
+  ammoMode?: WeaponAmmoMode;
   /** ID of the hostile target currently tracked by a gimbal or turret mount, if any. */
   lockedTargetId?: string | null;
   /** Active world-space aim angle in radians (matches ship.angle when forward-fixed or unlocked). */

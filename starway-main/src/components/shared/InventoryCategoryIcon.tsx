@@ -11,11 +11,12 @@ export interface InventoryCategoryIconProps {
 }
 
 export const BESPOKE_INVENTORY_ICON_IDS = [
-  // 9 Refined Materials
+  // 10 Refined Materials
   'structural_plating',
   'conduit_coil',
   'cryo_coolant',
   'cruise_fuel_cell',
+  'overcharge_rounds',
   'reinforced_alloy',
   'avionics_core',
   'flux_cell',
@@ -140,6 +141,25 @@ function renderBespokeItemIcon(
             fillOpacity="0.32"
           />
           <path d="M8.5 18h7" opacity="0.7" />
+        </svg>
+      );
+
+    case 'overcharge_rounds':
+      // Twin high-energy alloy ordnance cartridges with energized tip chevron
+      return (
+        <svg {...baseSvg}>
+          <path
+            d="M7.5 19.5V9.5c0-2.1 1.1-4.3 2.3-5.3 1.2 1 2.2 3.2 2.2 5.3v10h-4.5Z"
+            fill="currentColor"
+            fillOpacity="0.18"
+          />
+          <path
+            d="M12.5 19.5v-8.5c0-1.9 1-3.9 2.2-4.8 1.2.9 2.3 2.9 2.3 4.8v8.5h-4.5Z"
+            fill="currentColor"
+            fillOpacity="0.14"
+          />
+          <path d="M7.5 15.5h4.5M12.5 15.5H17" opacity="0.75" />
+          <path d="M6.5 19.5h11" />
         </svg>
       );
 

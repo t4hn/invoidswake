@@ -3,6 +3,7 @@ import {
   SectorData,
   ShipWeaponRuntimeState,
   ShipWeaponSpec,
+  WeaponAmmoMode,
   WeaponImpactEffect,
   WeaponMountMode,
   WeaponProjectile,
@@ -22,6 +23,15 @@ export const WEAPON_OVERHEAT_RECOVERY_THRESHOLD = 0.35;
 export const WEAPON_IMPACT_EFFECT_DURATION = 0.28;
 export const WEAPON_GIMBAL_HALF_ARC_RAD = (22 * Math.PI) / 180;
 
+export const WEAPON_AMMO_ITEM_ID = 'overcharge_rounds' as const;
+export const OVERCHARGE_DAMAGE_MULTIPLIER = 1.4;
+export const OVERCHARGE_HEAT_MULTIPLIER = 0.65;
+export const OVERCHARGE_SHIELD_BONUS = 1.1;
+export const OVERCHARGE_HULL_BONUS = 1.15;
+export const OVERCHARGE_SPEED_MULTIPLIER = 1.12;
+export const OVERCHARGE_ACCENT_COLOR = '#FB923C';
+export const OVERCHARGE_CORE_COLOR = '#FEF3C7';
+
 export function createIdleWeaponRuntimeState(): ShipWeaponRuntimeState {
   return {
     firing: false,
@@ -30,6 +40,7 @@ export function createIdleWeaponRuntimeState(): ShipWeaponRuntimeState {
     overheated: false,
     muzzleFlash: 0,
     salvoIndex: 0,
+    ammoMode: 'STANDARD',
     lockedTargetId: null,
     aimAngle: 0,
   };
@@ -70,6 +81,8 @@ export interface StepShipWeaponsParams {
   isDocked: boolean;
   isDestroyed: boolean;
   fireHeld: boolean;
+  /** Number of craftable Overcharge Rounds currently available in active ship cargo. */
+  availableAmmo?: number;
   dt: number;
   nextEventId: number;
 }
@@ -81,6 +94,10 @@ export interface StepShipWeaponsResult {
   firedCount: number;
   impactCount: number;
   overheatedTriggered: boolean;
+  /** Units of Overcharge Rounds consumed during this step (0 or 1 per volley). */
+  ammoConsumed: number;
+  /** True when Overcharge mode automatically reverted to unlimited Standard fire due to 0 ammo. */
+  ammoDepletedFallback: boolean;
   nextEventId: number;
 }
 
@@ -199,10 +216,19 @@ export function stepShipWeapons(
   let overheated = prev.overheated;
   let muzzleFlash = Math.max(0, prev.muzzleFlash - dt * 7.5);
   let salvoIndex = prev.salvoIndex;
+  let ammoMode: WeaponAmmoMode = prev.ammoMode ?? 'STANDARD';
   let eventId = params.nextEventId;
   let firedCount = 0;
   let impactCount = 0;
   let overheatedTriggered = false;
+  let ammoConsumed = 0;
+  let ammoDepletedFallback = false;
+
+  const availableAmmo = Math.max(0, Math.floor(params.availableAmmo ?? 0));
+  if (ammoMode === 'OVERCHARGE' && availableAmmo <= 0) {
+    ammoMode = 'STANDARD';
+    ammoDepletedFallback = true;
+  }
 
   const canFire = fireHeld && !isDocked && !isDestroyed;
 
@@ -231,6 +257,11 @@ export function stepShipWeapons(
   ];
 
   // Resolve gimbal / turret target tracking against live hostiles
+  const effectiveProjectileSpeed =
+    ammoMode === 'OVERCHARGE'
+      ? weaponSpec.projectileSpeed * OVERCHARGE_SPEED_MULTIPLIER
+      : weaponSpec.projectileSpeed;
+
   let aimAngle = shipAngle;
   let lockedTargetId: string | null = null;
   const hostiles = params.hostiles;
@@ -264,7 +295,7 @@ export function stepShipWeapons(
       lockedTargetId = bestTarget.id;
       const leadT = Math.min(
         0.55,
-        bestDist / Math.max(250, weaponSpec.projectileSpeed),
+        bestDist / Math.max(250, effectiveProjectileSpeed),
       );
       const leadX = bestTarget.x + bestTarget.vx * leadT * 0.7;
       const leadY = bestTarget.y + bestTarget.vy * leadT * 0.7;
@@ -274,17 +305,46 @@ export function stepShipWeapons(
 
   // Trigger volley from hardpoints
   if (canFire && !overheated && cooldown <= 0) {
+    const useOvercharge = ammoMode === 'OVERCHARGE' && availableAmmo > 0;
+    const shotDamage = useOvercharge
+      ? Math.round(weaponSpec.damagePerShot * OVERCHARGE_DAMAGE_MULTIPLIER)
+      : weaponSpec.damagePerShot;
+    const shotShieldMult = useOvercharge
+      ? Number((weaponSpec.shieldMultiplier * OVERCHARGE_SHIELD_BONUS).toFixed(2))
+      : weaponSpec.shieldMultiplier;
+    const shotHullMult = useOvercharge
+      ? Number((weaponSpec.hullMultiplier * OVERCHARGE_HULL_BONUS).toFixed(2))
+      : weaponSpec.hullMultiplier;
+    const shotHeat = useOvercharge
+      ? weaponSpec.heatPerShot * OVERCHARGE_HEAT_MULTIPLIER
+      : weaponSpec.heatPerShot;
+    const shotSpeed = useOvercharge
+      ? weaponSpec.projectileSpeed * OVERCHARGE_SPEED_MULTIPLIER
+      : weaponSpec.projectileSpeed;
+    const shotAccentColor = useOvercharge
+      ? OVERCHARGE_ACCENT_COLOR
+      : weaponSpec.accentColor;
+    const shotCoreColor = useOvercharge
+      ? OVERCHARGE_CORE_COLOR
+      : weaponSpec.coreColor;
+    const shotBoltLength = useOvercharge
+      ? Math.round(weaponSpec.boltLength * 1.18)
+      : weaponSpec.boltLength;
+    const shotBoltWidth = useOvercharge
+      ? Number((weaponSpec.boltWidth * 1.25).toFixed(2))
+      : weaponSpec.boltWidth;
+
     const shipCos = Math.cos(shipAngle);
     const shipSin = Math.sin(shipAngle);
     const aimCos = Math.cos(aimAngle);
     const aimSin = Math.sin(aimAngle);
     const forwardShipSpeed = Math.max(0, shipVx * aimCos + shipVy * aimSin);
     const lateralShipSpeed = -shipVx * aimSin + shipVy * aimCos;
-    const muzzleSpeed = weaponSpec.projectileSpeed + forwardShipSpeed;
+    const muzzleSpeed = shotSpeed + forwardShipSpeed;
     const vx = aimCos * muzzleSpeed - aimSin * lateralShipSpeed * 0.22;
     const vy = aimSin * muzzleSpeed + aimCos * lateralShipSpeed * 0.22;
     const maxAge =
-      weaponSpec.projectileRange / Math.max(100, weaponSpec.projectileSpeed);
+      weaponSpec.projectileRange / Math.max(100, shotSpeed);
 
     const hardpoints =
       weaponSpec.hardpoints.length > 0
@@ -305,23 +365,32 @@ export function stepShipWeapons(
         vx,
         vy,
         angle: aimAngle,
-        damage: weaponSpec.damagePerShot,
-        shieldMultiplier: weaponSpec.shieldMultiplier,
-        hullMultiplier: weaponSpec.hullMultiplier,
+        damage: shotDamage,
+        shieldMultiplier: shotShieldMult,
+        hullMultiplier: shotHullMult,
         age: 0,
         maxAge,
-        accentColor: weaponSpec.accentColor,
-        coreColor: weaponSpec.coreColor,
-        boltLength: weaponSpec.boltLength,
-        boltWidth: weaponSpec.boltWidth,
+        accentColor: shotAccentColor,
+        coreColor: shotCoreColor,
+        boltLength: shotBoltLength,
+        boltWidth: shotBoltWidth,
+        isOvercharged: useOvercharge || undefined,
       });
+    }
+
+    if (useOvercharge) {
+      ammoConsumed = 1;
+      if (availableAmmo - ammoConsumed <= 0) {
+        ammoMode = 'STANDARD';
+        ammoDepletedFallback = true;
+      }
     }
 
     cooldown = 1 / Math.max(0.25, weaponSpec.fireRatePerSec);
     muzzleFlash = 1.0;
     salvoIndex += 1;
     firedCount += 1;
-    heat = Math.min(1, heat + weaponSpec.heatPerShot);
+    heat = Math.min(1, heat + shotHeat);
     if (heat >= 0.999) {
       heat = 1;
       overheated = true;
@@ -400,6 +469,7 @@ export function stepShipWeapons(
       overheated,
       muzzleFlash,
       salvoIndex,
+      ammoMode,
       lockedTargetId,
       aimAngle,
     },
@@ -414,6 +484,77 @@ export function stepShipWeapons(
     firedCount,
     impactCount,
     overheatedTriggered,
+    ammoConsumed,
+    ammoDepletedFallback,
     nextEventId: eventId,
+  };
+}
+
+/**
+ * Deducts `amount` units of `WEAPON_AMMO_ITEM_ID` from the active ship's cargo hold,
+ * dropping any slot whose quantity reaches 0.
+ */
+export function consumeAmmoFromCargo(
+  cargo: readonly { itemId: string; quantity: number }[],
+  amount: number,
+  itemId: string = WEAPON_AMMO_ITEM_ID,
+): { itemId: string; quantity: number }[] {
+  let remaining = Math.max(0, Math.floor(amount));
+  if (remaining <= 0) {
+    return cargo.map((slot) => ({ ...slot }));
+  }
+  const nextCargo: { itemId: string; quantity: number }[] = [];
+  for (let i = 0; i < cargo.length; i++) {
+    const slot = cargo[i];
+    if (slot.itemId === itemId && remaining > 0) {
+      const take = Math.min(slot.quantity, remaining);
+      remaining -= take;
+      const left = slot.quantity - take;
+      if (left > 0) {
+        nextCargo.push({ itemId: slot.itemId, quantity: left });
+      }
+    } else {
+      nextCargo.push({ itemId: slot.itemId, quantity: slot.quantity });
+    }
+  }
+  return nextCargo;
+}
+
+export interface ToggleWeaponAmmoModeResult {
+  nextRuntime: ShipWeaponRuntimeState;
+  nextMode: WeaponAmmoMode;
+  changed: boolean;
+  reason?: 'NO_AMMO';
+}
+
+/**
+ * Toggles the active ship's weapon ammo mode between unlimited STANDARD fire
+ * and ammo-fed OVERCHARGE fire (requires at least 1 Overcharge Round in cargo).
+ */
+export function toggleWeaponAmmoMode(
+  runtime: ShipWeaponRuntimeState | undefined,
+  availableAmmo: number,
+): ToggleWeaponAmmoModeResult {
+  const cur = runtime ?? createIdleWeaponRuntimeState();
+  const curMode: WeaponAmmoMode = cur.ammoMode ?? 'STANDARD';
+  if (curMode === 'OVERCHARGE') {
+    return {
+      nextRuntime: { ...cur, ammoMode: 'STANDARD' },
+      nextMode: 'STANDARD',
+      changed: true,
+    };
+  }
+  if (Math.floor(availableAmmo) <= 0) {
+    return {
+      nextRuntime: { ...cur, ammoMode: 'STANDARD' },
+      nextMode: 'STANDARD',
+      changed: false,
+      reason: 'NO_AMMO',
+    };
+  }
+  return {
+    nextRuntime: { ...cur, ammoMode: 'OVERCHARGE' },
+    nextMode: 'OVERCHARGE',
+    changed: true,
   };
 }

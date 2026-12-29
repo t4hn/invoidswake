@@ -24,8 +24,10 @@ import {
   SectorHazardProfile,
   ShipDamageCause,
   UniverseState,
+  WeaponAmmoMode,
 } from '../types/universe';
 import { sectorKey } from '../simulation/orbitalMath';
+import { WEAPON_AMMO_ITEM_ID } from '../simulation/weapons';
 
 export interface ActiveSalvageFuseHud {
   poiName: string;
@@ -86,6 +88,8 @@ export interface CockpitSnapshot {
   weaponFiring: boolean;
   weaponHeat: number;
   weaponOverheated: boolean;
+  weaponAmmoMode: WeaponAmmoMode;
+  weaponAmmoInCargo: number;
   weaponAccentColor: string;
   weaponShortLabel: string;
   scoopActive: boolean;
@@ -168,6 +172,8 @@ export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
     weaponFiring: Boolean(state.ship.weapons?.firing),
     weaponHeat: Math.round((state.ship.weapons?.heat ?? 0) * 100) / 100,
     weaponOverheated: Boolean(state.ship.weapons?.overheated),
+    weaponAmmoMode: state.ship.weapons?.ammoMode ?? 'STANDARD',
+    weaponAmmoInCargo: getCargoItemCount(activeShip.cargo, WEAPON_AMMO_ITEM_ID),
     weaponAccentColor: activeSpec.weapon.accentColor,
     weaponShortLabel: activeSpec.weapon.shortLabel,
     scoopActive: Boolean(state.ship.scoop?.active),
@@ -435,6 +441,8 @@ export function reconcileCockpitSnapshot(
     prev.weaponFiring === next.weaponFiring &&
     prev.weaponHeat === next.weaponHeat &&
     prev.weaponOverheated === next.weaponOverheated &&
+    prev.weaponAmmoMode === next.weaponAmmoMode &&
+    prev.weaponAmmoInCargo === next.weaponAmmoInCargo &&
     prev.weaponAccentColor === next.weaponAccentColor &&
     prev.weaponShortLabel === next.weaponShortLabel &&
     prev.scoopActive === next.scoopActive &&

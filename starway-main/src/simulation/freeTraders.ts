@@ -108,6 +108,7 @@ const ITEM_BASE_VALUES: Readonly<Record<string, number>> = {
   conduit_coil: 105,
   cryo_coolant: 110,
   cruise_fuel_cell: 115,
+  overcharge_rounds: 14,
   reinforced_alloy: 180,
   avionics_core: 210,
   flux_cell: 230,
@@ -125,6 +126,7 @@ const STANDARD_FOR_SALE_POOL = [
   'conduit_coil',
   'cryo_coolant',
   'cruise_fuel_cell',
+  'overcharge_rounds',
   'reinforced_alloy',
   'avionics_core',
   'flux_cell',
@@ -137,6 +139,7 @@ const STANDARD_FOR_SALE_POOL = [
 
 const DEEP_FRONTIER_FOR_SALE_POOL = [
   'cruise_fuel_cell',
+  'overcharge_rounds',
   'reinforced_alloy',
   'avionics_core',
   'flux_cell',

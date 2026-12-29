@@ -1,5 +1,14 @@
 import React, { RefObject, useEffect, useRef } from 'react';
-import { Compass, Cpu, Crosshair, Fuel, Gauge, LayoutGrid, Radar } from 'lucide-react';
+import {
+  Compass,
+  Cpu,
+  Crosshair,
+  Fuel,
+  Gauge,
+  LayoutGrid,
+  Radar,
+  Zap,
+} from 'lucide-react';
 import {
   CRUISE_FUEL_CELL_GAIN,
   LOW_CRUISE_FUEL_RATIO,
@@ -7,7 +16,8 @@ import {
   RefuelItemId,
 } from '../simulation/fuel';
 import { InRangeScanSummary } from '../simulation/scanner';
-import { CruiseCapReason } from '../types/universe';
+import { OVERCHARGE_ACCENT_COLOR } from '../simulation/weapons';
+import { CruiseCapReason, WeaponAmmoMode } from '../types/universe';
 import { JoystickSide } from './AppDrawer';
 
 export interface TouchControlsProps {
@@ -27,6 +37,8 @@ export interface TouchControlsProps {
   weaponFiring: boolean;
   weaponHeat: number;
   weaponOverheated: boolean;
+  weaponAmmoMode: WeaponAmmoMode;
+  weaponAmmoInCargo: number;
   weaponAccentColor: string;
   weaponShortLabel: string;
   scanSummary: InRangeScanSummary;
@@ -35,6 +47,7 @@ export interface TouchControlsProps {
   onShiftBoostChange: (held: boolean) => void;
   onMiningBeamChange: (held: boolean) => void;
   onWeaponFireChange: (held: boolean) => void;
+  onToggleWeaponAmmoMode: () => void;
   onToggleCruise: () => void;
   onQuickRefuel?: (itemId: RefuelItemId) => void;
   onTogglePassiveMining: () => void;
@@ -86,6 +99,8 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
   weaponFiring,
   weaponHeat,
   weaponOverheated,
+  weaponAmmoMode,
+  weaponAmmoInCargo,
   weaponAccentColor,
   weaponShortLabel,
   scanSummary,
@@ -94,6 +109,7 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
   onShiftBoostChange,
   onMiningBeamChange,
   onWeaponFireChange,
+  onToggleWeaponAmmoMode,
   onToggleCruise,
   onQuickRefuel,
   onTogglePassiveMining,
@@ -151,6 +167,7 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
     onShiftBoostChange,
     onMiningBeamChange,
     onWeaponFireChange,
+    onToggleWeaponAmmoMode,
     onToggleCruise,
     onTogglePassiveMining,
     onTriggerScan,
@@ -164,6 +181,7 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
     onShiftBoostChange,
     onMiningBeamChange,
     onWeaponFireChange,
+    onToggleWeaponAmmoMode,
     onToggleCruise,
     onTogglePassiveMining,
     onTriggerScan,
@@ -328,6 +346,9 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
           weaponKeyHeldRef.current = true;
           syncWeaponFireHeld();
         }
+      } else if (e.code === 'KeyR' && !e.repeat) {
+        e.preventDefault();
+        callbacksRef.current.onToggleWeaponAmmoMode();
       } else if ((e.code === 'KeyE' || e.code === 'Space') && !e.repeat) {
         e.preventDefault();
         callbacksRef.current.onTriggerScan();
@@ -999,67 +1020,151 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
         </button>
 
         {/* Primary Weapons Hold-to-Fire Button with Capacitor Heat Ring */}
-        <button
-          type="button"
-          onPointerDown={handleWeaponButtonPointerDown}
-          onPointerUp={handleWeaponButtonPointerUpOrCancel}
-          onPointerCancel={handleWeaponButtonPointerUpOrCancel}
-          onLostPointerCapture={handleWeaponButtonPointerUpOrCancel}
-          onContextMenu={(e) => e.preventDefault()}
-          aria-pressed={weaponFiring}
-          aria-disabled={isDocked}
-          aria-label={
-            isDocked
-              ? 'Primary weapons unavailable while docked'
-              : weaponOverheated
-                ? `${weaponShortLabel} overheated — cooling down`
-                : `Hold to fire ${weaponShortLabel}`
-          }
-          className={`pointer-events-auto relative w-[62px] h-[62px] sm:w-[66px] sm:h-[66px] rounded-full border backdrop-blur-md touch-none select-none transition-all duration-150 flex flex-col items-center justify-center gap-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400 ${
-            isDocked
-              ? 'border-slate-700/70 bg-ui-header/72 text-slate-500 cursor-not-allowed opacity-60'
-              : weaponOverheated
-                ? 'border-rose-400/85 bg-[#2A0A12]/94 text-rose-200 cursor-pointer shadow-[0_0_20px_rgba(244,63,94,0.34)]'
-                : weaponFiring
-                  ? 'border-rose-300 bg-[#290B16]/94 text-rose-50 scale-[0.95] shadow-[0_0_26px_rgba(251,113,133,0.48)] cursor-pointer'
-                  : 'border-rose-400/55 bg-ui-header/86 hover:bg-[#1E1422]/92 hover:border-rose-300/80 text-rose-100 shadow-[0_0_16px_rgba(244,63,94,0.14)] cursor-pointer'
-          }`}
-        >
-          {/* Thermal capacitor heat progress ring */}
-          {!isDocked && weaponHeat > 0.01 && (
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 68 68"
-              className="pointer-events-none absolute -inset-0.5 w-[calc(100%+4px)] h-[calc(100%+4px)] -rotate-90"
-            >
-              <circle
-                cx="34"
-                cy="34"
-                r="31"
-                fill="none"
-                stroke={weaponOverheated ? '#FB7185' : weaponAccentColor}
-                strokeWidth="2.6"
-                strokeLinecap="round"
-                strokeDasharray={`${Math.round(2 * Math.PI * 31 * Math.min(1, weaponHeat))} ${Math.round(2 * Math.PI * 31)}`}
-                opacity={weaponOverheated ? 0.95 : 0.85}
-              />
-            </svg>
-          )}
-          <Crosshair
-            className={`w-5 h-5 shrink-0 transition-transform duration-150 ${
-              isDocked
-                ? 'text-slate-500'
-                : weaponOverheated
-                  ? 'text-rose-400 animate-pulse'
-                  : weaponFiring
-                    ? 'text-rose-200 scale-110'
-                    : 'text-rose-300'
-            }`}
-          />
-          <span className="font-mono text-[8.5px] font-medium tracking-[0.12em] leading-none">
-            {weaponOverheated ? 'COOL' : weaponFiring && !isDocked ? 'FIRE' : 'WEAP'}
-          </span>
-        </button>
+        {(() => {
+          const isOvercharge = weaponAmmoMode === 'OVERCHARGE' && weaponAmmoInCargo > 0;
+          return (
+            <>
+              <button
+                type="button"
+                onPointerDown={handleWeaponButtonPointerDown}
+                onPointerUp={handleWeaponButtonPointerUpOrCancel}
+                onPointerCancel={handleWeaponButtonPointerUpOrCancel}
+                onLostPointerCapture={handleWeaponButtonPointerUpOrCancel}
+                onContextMenu={(e) => e.preventDefault()}
+                aria-pressed={weaponFiring}
+                aria-disabled={isDocked}
+                aria-label={
+                  isDocked
+                    ? 'Primary weapons unavailable while docked'
+                    : weaponOverheated
+                      ? `${weaponShortLabel} overheated — cooling down`
+                      : isOvercharge
+                        ? `Hold to fire Overcharge ${weaponShortLabel} (${weaponAmmoInCargo} rounds)`
+                        : `Hold to fire ${weaponShortLabel}`
+                }
+                className={`pointer-events-auto relative w-[62px] h-[62px] sm:w-[66px] sm:h-[66px] rounded-full border backdrop-blur-md touch-none select-none transition-all duration-150 flex flex-col items-center justify-center gap-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400 ${
+                  isDocked
+                    ? 'border-slate-700/70 bg-ui-header/72 text-slate-500 cursor-not-allowed opacity-60'
+                    : weaponOverheated
+                      ? 'border-rose-400/85 bg-[#2A0A12]/94 text-rose-200 cursor-pointer shadow-[0_0_20px_rgba(244,63,94,0.34)]'
+                      : isOvercharge
+                        ? weaponFiring
+                          ? 'border-amber-300 bg-[#331606]/95 text-amber-50 scale-[0.95] shadow-[0_0_28px_rgba(251,146,60,0.55)] cursor-pointer'
+                          : 'border-amber-400/75 bg-[#241307]/90 hover:bg-[#301909]/95 hover:border-amber-300 text-amber-100 shadow-[0_0_18px_rgba(251,146,60,0.22)] cursor-pointer'
+                        : weaponFiring
+                          ? 'border-rose-300 bg-[#290B16]/94 text-rose-50 scale-[0.95] shadow-[0_0_26px_rgba(251,113,133,0.48)] cursor-pointer'
+                          : 'border-rose-400/55 bg-ui-header/86 hover:bg-[#1E1422]/92 hover:border-rose-300/80 text-rose-100 shadow-[0_0_16px_rgba(244,63,94,0.14)] cursor-pointer'
+                }`}
+              >
+                {/* Thermal capacitor heat progress ring */}
+                {!isDocked && weaponHeat > 0.01 && (
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 68 68"
+                    className="pointer-events-none absolute -inset-0.5 w-[calc(100%+4px)] h-[calc(100%+4px)] -rotate-90"
+                  >
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r="31"
+                      fill="none"
+                      stroke={
+                        weaponOverheated
+                          ? '#FB7185'
+                          : isOvercharge
+                            ? OVERCHARGE_ACCENT_COLOR
+                            : weaponAccentColor
+                      }
+                      strokeWidth="2.6"
+                      strokeLinecap="round"
+                      strokeDasharray={`${Math.round(2 * Math.PI * 31 * Math.min(1, weaponHeat))} ${Math.round(2 * Math.PI * 31)}`}
+                      opacity={weaponOverheated ? 0.95 : 0.85}
+                    />
+                  </svg>
+                )}
+                <Crosshair
+                  className={`w-5 h-5 shrink-0 transition-transform duration-150 ${
+                    isDocked
+                      ? 'text-slate-500'
+                      : weaponOverheated
+                        ? 'text-rose-400 animate-pulse'
+                        : isOvercharge
+                          ? weaponFiring
+                            ? 'text-amber-200 scale-110'
+                            : 'text-amber-300'
+                          : weaponFiring
+                            ? 'text-rose-200 scale-110'
+                            : 'text-rose-300'
+                  }`}
+                />
+                <span className="font-mono text-[8.5px] font-medium tracking-[0.12em] leading-none">
+                  {weaponOverheated
+                    ? 'COOL'
+                    : weaponFiring && !isDocked
+                      ? isOvercharge
+                        ? 'OVC'
+                        : 'FIRE'
+                      : isOvercharge
+                        ? 'OVC'
+                        : 'WEAP'}
+                </span>
+              </button>
+
+              {/* Ammo Mode Toggle Pill (Standard ∞ ↔ Overcharge Rounds) */}
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={onToggleWeaponAmmoMode}
+                aria-pressed={isOvercharge}
+                aria-label={
+                  isOvercharge
+                    ? `Overcharge Rounds armed (${weaponAmmoInCargo} left). Press R to switch to Standard fire.`
+                    : weaponAmmoInCargo > 0
+                      ? `Standard unlimited fire. ${weaponAmmoInCargo} Overcharge Rounds ready. Press R to arm.`
+                      : 'Standard unlimited fire. Craft Overcharge Rounds at the Outpost Refinery.'
+                }
+                title={
+                  isOvercharge
+                    ? `Overcharge Mode (+40% DMG, -35% heat) · ${weaponAmmoInCargo} rounds (R to toggle)`
+                    : weaponAmmoInCargo > 0
+                      ? `Standard Mode (∞) · ${weaponAmmoInCargo} Overcharge Rounds ready (R to arm)`
+                      : 'Standard Mode (∞) · Craft Overcharge Rounds at Refinery (R)'
+                }
+                className={`pointer-events-auto min-h-[40px] px-2.5 py-1.5 rounded-full border backdrop-blur-md transition-all duration-150 active:scale-[0.95] flex flex-col items-center justify-center leading-tight font-mono tabular-nums cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${
+                  isOvercharge
+                    ? 'border-amber-400/85 bg-[#2C1406]/92 text-amber-100 shadow-[0_0_16px_rgba(251,146,60,0.28)]'
+                    : weaponAmmoInCargo > 0
+                      ? 'border-amber-400/45 bg-ui-header/86 hover:bg-[#22170D]/92 hover:border-amber-300/75 text-slate-200'
+                      : 'border-slate-700/80 bg-ui-header/78 hover:bg-ui-control/88 text-slate-400'
+                }`}
+              >
+                <span className="flex items-center gap-1 text-[9.5px] font-semibold tracking-wider whitespace-nowrap">
+                  <Zap
+                    className={`w-3 h-3 shrink-0 ${
+                      isOvercharge
+                        ? 'text-amber-300'
+                        : weaponAmmoInCargo > 0
+                          ? 'text-amber-400/80'
+                          : 'text-slate-500'
+                    }`}
+                  />
+                  {isOvercharge ? 'OVC' : 'STD ∞'}
+                </span>
+                <span
+                  className={`text-[9px] whitespace-nowrap ${
+                    isOvercharge
+                      ? 'text-amber-200'
+                      : weaponAmmoInCargo > 0
+                        ? 'text-amber-300/85'
+                        : 'text-slate-500'
+                  }`}
+                >
+                  {weaponAmmoInCargo > 0 ? `${weaponAmmoInCargo} rds` : '0 rds'}
+                </span>
+              </button>
+            </>
+          );
+        })()}
 
         <div className="text-[10px] font-mono leading-tight tracking-wide hidden sm:block text-slate-400/70">
           <div
@@ -1069,7 +1174,9 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
                 : weaponOverheated
                   ? 'text-rose-300'
                   : weaponFiring
-                    ? 'text-rose-200'
+                    ? weaponAmmoMode === 'OVERCHARGE'
+                      ? 'text-amber-200'
+                      : 'text-rose-200'
                     : miningBeamActive
                       ? 'text-amber-200'
                       : 'text-slate-300/75'
@@ -1078,13 +1185,15 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
             {weaponOverheated
               ? 'WEAPONS COOLING'
               : weaponFiring
-                ? weaponShortLabel.toUpperCase()
+                ? weaponAmmoMode === 'OVERCHARGE'
+                  ? `OVC · ${weaponShortLabel.toUpperCase()}`
+                  : weaponShortLabel.toUpperCase()
                 : miningBeamActive
                   ? 'MINING BEAM'
                   : 'BEAM · WEAP'}
           </div>
           <div className="text-slate-500">
-            {isDocked ? 'Docked' : 'F Beam · G Fire'}
+            {isDocked ? 'Docked' : 'F Beam · G Fire · R Ammo'}
           </div>
         </div>
       </div>

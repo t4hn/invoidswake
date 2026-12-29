@@ -296,7 +296,7 @@ export const SHIP_UPGRADE_CATALOG: Readonly<
     shortName: 'Weapons',
     accentColor: '#FB7185',
     description:
-      'Overcharges primary weapon emitters and thermal sinks for higher bolt damage, faster cyclic fire rate, and longer sustained bursts.',
+      'Overcharges primary weapon emitters and thermal sinks for higher bolt damage, faster cyclic fire rate, and cooler bursts across both Standard and Overcharge Round fire.',
     tiers: [
       {
         tier: 1,

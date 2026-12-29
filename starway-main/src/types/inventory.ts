@@ -34,6 +34,7 @@ export type RefinedMaterialId =
   | 'conduit_coil'
   | 'cryo_coolant'
   | 'cruise_fuel_cell'
+  | 'overcharge_rounds'
   | 'reinforced_alloy'
   | 'avionics_core'
   | 'flux_cell'

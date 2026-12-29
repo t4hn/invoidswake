@@ -44,6 +44,7 @@ import {
   DEFAULT_SEED,
   deployVoidgateKitFromCargo,
   fabricateVoidgateKit,
+  getCargoItemCount,
   getDiscoveryState,
   getRouteGuidance,
   isSectorClaimed,
@@ -55,6 +56,10 @@ import {
 } from './simulation/engine';
 import { triggerSensorPulse } from './simulation/scanner';
 import { getActiveOwnedShip, getShipSpec } from './simulation/ships';
+import {
+  toggleWeaponAmmoMode,
+  WEAPON_AMMO_ITEM_ID,
+} from './simulation/weapons';
 import {
   importSaveJson,
   loadFallbackOptions,
@@ -621,6 +626,50 @@ export default function App() {
           ? 'Orbital probes and proximity scooping active.'
           : 'Auto-harvesting paused to preserve cargo space.',
         tone: nextEnabled ? 'info' : 'neutral',
+      },
+      2200,
+    );
+  }, [showToast]);
+
+  const handleToggleWeaponAmmoMode = useCallback(() => {
+    spaceAudio.playUiTick();
+    const cur = universeRef.current;
+    const activeShip = getActiveOwnedShip(cur.hangarShips, cur.activeShipId);
+    const availableAmmo = getCargoItemCount(
+      activeShip.cargo,
+      WEAPON_AMMO_ITEM_ID,
+    );
+    const result = toggleWeaponAmmoMode(cur.ship.weapons, availableAmmo);
+    if (!result.changed && result.reason === 'NO_AMMO') {
+      showToast(
+        {
+          title: 'NO OVERCHARGE ROUNDS',
+          subtitle: 'Craft Overcharge Rounds at the Outpost Refinery (Ordnance).',
+          tone: 'neutral',
+        },
+        2600,
+      );
+      return;
+    }
+    universeRef.current = {
+      ...cur,
+      ship: {
+        ...cur.ship,
+        weapons: result.nextRuntime,
+      },
+    };
+    setCockpit(buildCockpitSnapshot(universeRef.current));
+    showToast(
+      {
+        title:
+          result.nextMode === 'OVERCHARGE'
+            ? `OVERCHARGE ROUNDS · ${availableAmmo} RDS`
+            : 'STANDARD CAPACITOR · ∞',
+        subtitle:
+          result.nextMode === 'OVERCHARGE'
+            ? '+40% bolt damage · -35% heat per volley.'
+            : 'Unlimited standard fire active.',
+        tone: result.nextMode === 'OVERCHARGE' ? 'warning' : 'info',
       },
       2200,
     );
@@ -1296,6 +1345,8 @@ export default function App() {
             weaponFiring={cockpit.weaponFiring}
             weaponHeat={cockpit.weaponHeat}
             weaponOverheated={cockpit.weaponOverheated}
+            weaponAmmoMode={cockpit.weaponAmmoMode}
+            weaponAmmoInCargo={cockpit.weaponAmmoInCargo}
             weaponAccentColor={cockpit.weaponAccentColor}
             weaponShortLabel={cockpit.weaponShortLabel}
             scanSummary={cockpit.scanSummary}
@@ -1304,6 +1355,7 @@ export default function App() {
             onShiftBoostChange={handleShiftBoostChange}
             onMiningBeamChange={handleMiningBeamChange}
             onWeaponFireChange={handleWeaponFireChange}
+            onToggleWeaponAmmoMode={handleToggleWeaponAmmoMode}
             onToggleCruise={handleToggleCruise}
             onQuickRefuel={handleRefuelFromCargo}
             onTogglePassiveMining={handleTogglePassiveMining}

@@ -1,5 +1,9 @@
 import { UniverseState } from '../types/universe';
 import { getActiveShipSpec } from '../simulation/ships';
+import {
+  OVERCHARGE_ACCENT_COLOR,
+  OVERCHARGE_CORE_COLOR,
+} from '../simulation/weapons';
 
 /**
  * Draws active weapon projectiles (energy bolts, plasma pulses, kinetic tracers),
@@ -33,6 +37,13 @@ export function drawWeaponsLayer(
   if (hasMuzzle && weaponsRuntime) {
     const spec = getActiveShipSpec(state.hangarShips, state.activeShipId);
     const flash = weaponsRuntime.muzzleFlash;
+    const isOvercharge = weaponsRuntime.ammoMode === 'OVERCHARGE';
+    const flashAccent = isOvercharge
+      ? OVERCHARGE_ACCENT_COLOR
+      : spec.weapon.accentColor;
+    const flashCore = isOvercharge
+      ? OVERCHARGE_CORE_COLOR
+      : spec.weapon.coreColor;
     const cosA = Math.cos(state.ship.angle);
     const sinA = Math.sin(state.ship.angle);
     const hardpoints =
@@ -44,11 +55,13 @@ export function drawWeaponsLayer(
       const hp = hardpoints[i];
       const wx = state.ship.x + hp.x * cosA - hp.y * sinA;
       const wy = state.ship.y + hp.x * sinA + hp.y * cosA;
-      const radius = (7 + spec.weapon.boltWidth * 2.4) * (0.55 + flash * 0.65);
+      const radius =
+        (7 + spec.weapon.boltWidth * (isOvercharge ? 2.8 : 2.4)) *
+        (0.55 + flash * 0.65);
 
       const grad = ctx.createRadialGradient(wx, wy, 0.5, wx, wy, radius);
-      grad.addColorStop(0, spec.weapon.coreColor);
-      grad.addColorStop(0.45, spec.weapon.accentColor);
+      grad.addColorStop(0, flashCore);
+      grad.addColorStop(0.45, flashAccent);
       grad.addColorStop(1, 'rgba(0,0,0,0)');
 
       ctx.globalAlpha = Math.min(1, flash * 0.95);

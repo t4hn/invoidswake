@@ -11,7 +11,7 @@ describe('Bespoke Inventory Icons', () => {
     const refinedIds = Object.keys(REFINED_MATERIAL_REGISTRY);
     const salvageIds = Object.keys(SALVAGE_ITEM_REGISTRY);
 
-    expect(refinedIds.length).toBe(9);
+    expect(refinedIds.length).toBe(10);
     expect(salvageIds.length).toBe(6);
 
     for (const id of refinedIds) {

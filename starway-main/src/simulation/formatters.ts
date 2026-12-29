@@ -126,32 +126,56 @@ export function formatSectorKindLabel(sector: SectorData): string {
 
 export function formatPlanetCategory(category: PlanetCategory): string {
   switch (category) {
+    case 'MAGMA_OCEAN':
+      return 'Magma Ocean';
     case 'VOLCANIC':
       return 'Volcanic';
     case 'SCORCHED':
       return 'Scorched';
+    case 'ASH':
+      return 'Ash';
+    case 'SHATTERED':
+      return 'Shattered';
     case 'CARBON':
       return 'Carbon';
     case 'TOXIC':
       return 'Toxic';
     case 'ARID':
       return 'Arid';
+    case 'ALKALI':
+      return 'Alkali';
     case 'SAVANNA':
       return 'Savanna';
+    case 'EYEBALL':
+      return 'Eyeball';
     case 'TERRAN':
       return 'Terran';
+    case 'ARCHIPELAGO':
+      return 'Archipelago';
     case 'VERDANT':
       return 'Verdant';
+    case 'BOG':
+      return 'Bog';
+    case 'BIOLUMINESCENT':
+      return 'Bioluminescent';
     case 'OCEANIC':
       return 'Oceanic';
     case 'TUNDRA':
       return 'Tundra';
+    case 'GLACIAL':
+      return 'Glacial';
+    case 'HYDROCARBON':
+      return 'Hydrocarbon';
     case 'HOT_JUPITER':
       return 'Hot Jupiter';
     case 'GAS_GIANT':
       return 'Gas Giant';
+    case 'STORM_GIANT':
+      return 'Storm Giant';
     case 'HAZE_GIANT':
       return 'Haze Giant';
+    case 'PALE_GIANT':
+      return 'Pale Giant';
     case 'ICE_GIANT':
       return 'Ice Giant';
     case 'RINGED_DWARF':

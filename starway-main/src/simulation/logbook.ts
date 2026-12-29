@@ -305,6 +305,17 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
 
   // ===================== PLANETARY WORLDS & BELTS (13) =====================
   {
+    id: 'PLANET_MAGMA_OCEAN',
+    category: 'WORLDS_BELTS',
+    title: 'Magma Ocean World',
+    subtitle: 'Molten Convective Inner Planet',
+    accentColor: '#FACC15',
+    description:
+      'Bathed in blistering stellar radiation, these superheated worlds churn as global oceans of incandescent lava beneath drifting slag islands rich in Titanium, Uranium, and Platinum.',
+    fieldHint: 'Survey innermost scorching orbits and Forge systems.',
+    typicalResources: ['titanium_ore', 'uranium_ore', 'iron_ore', 'platinum_ore'],
+  },
+  {
     id: 'PLANET_VOLCANIC',
     category: 'WORLDS_BELTS',
     title: 'Volcanic World',
@@ -325,6 +336,28 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
       'Stripped of volatile atmospheres by relentless radiation, scorched worlds expose dense Iron and Nickel cores alongside Titanium, Gold, and Uranium veins.',
     fieldHint: 'Survey sun-parched inner planetary orbits.',
     typicalResources: ['iron_ore', 'nickel_ore', 'titanium_ore', 'gold_ore'],
+  },
+  {
+    id: 'PLANET_ASH',
+    category: 'WORLDS_BELTS',
+    title: 'Ash World',
+    subtitle: 'Soot-Shrouded Smoldering Terrestrial',
+    accentColor: '#78716C',
+    description:
+      'Choked beneath slow-drifting volcanic soot clouds and charred basalt plains, ash worlds hide smoldering ember vents alongside dependable Iron, Nickel, and Titanium veins.',
+    fieldHint: 'Survey inner orbits, Forge systems, and Ship Graveyard sectors.',
+    typicalResources: ['iron_ore', 'nickel_ore', 'copper_ore', 'titanium_ore'],
+  },
+  {
+    id: 'PLANET_SHATTERED',
+    category: 'WORLDS_BELTS',
+    title: 'Shattered World',
+    subtitle: 'Cataclysm-Fractured Core Planet',
+    accentColor: '#EA580C',
+    description:
+      'Torn open by an ancient planetary cataclysm, glowing tectonic chasms expose the molten interior while jagged crustal debris orbits in a dense rock-and-ember ring.',
+    fieldHint: 'Survey Belt Clusters, Ship Graveyards, and Relic Anomaly sectors.',
+    typicalResources: ['iron_ore', 'titanium_ore', 'platinum_ore', 'gold_ore'],
   },
   {
     id: 'PLANET_CARBON',
@@ -360,6 +393,17 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     typicalResources: ['iron_ore', 'copper_ore', 'aluminium_ore', 'titanium_ore'],
   },
   {
+    id: 'PLANET_ALKALI',
+    category: 'WORLDS_BELTS',
+    title: 'Alkali World',
+    subtitle: 'Evaporite Salt Flat Terrestrial',
+    accentColor: '#E7E0D2',
+    description:
+      'Blinding bone-white salt plains and turquoise mineral brine pans cover these dry worlds. Evaporated seabeds concentrate Aluminium, Titanium, Copper, and Ammonia Ice.',
+    fieldHint: 'Survey dry inner-to-temperate planetary orbits.',
+    typicalResources: ['aluminium_ore', 'titanium_ore', 'copper_ore', 'ammonia_ice'],
+  },
+  {
     id: 'PLANET_SAVANNA',
     category: 'WORLDS_BELTS',
     title: 'Savanna World',
@@ -369,6 +413,17 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
       'Sun-drenched golden plains, sparse inland seas, and olive scrub basins span these warm temperate worlds. Rich surface metals pair with modest Water Ice and rare spore pockets.',
     fieldHint: 'Survey warm inner-temperate orbits between arid and terran zones.',
     typicalResources: ['iron_ore', 'copper_ore', 'aluminium_ore', 'water_ice'],
+  },
+  {
+    id: 'PLANET_EYEBALL',
+    category: 'WORLDS_BELTS',
+    title: 'Eyeball World',
+    subtitle: 'Tidally Locked Terminator Planet',
+    accentColor: '#BAE6FD',
+    description:
+      'Locked with one face permanently toward its star, a sun-baked iris transitions through a narrow temperate twilight ring into a global glacial shell.',
+    fieldHint: 'Survey inner-to-temperate orbits around K- and M-class stars.',
+    typicalResources: ['water_ice', 'iron_ore', 'copper_ore', 'methane_ice'],
   },
   {
     id: 'PLANET_TERRAN',
@@ -382,6 +437,17 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     typicalResources: ['water_ice', 'iron_ore', 'copper_ore', 'aluminium_ore'],
   },
   {
+    id: 'PLANET_ARCHIPELAGO',
+    category: 'WORLDS_BELTS',
+    title: 'Archipelago World',
+    subtitle: 'Tropical Reef & Island Chain Planet',
+    accentColor: '#2DD4BF',
+    description:
+      'Sunlit turquoise reef shallows weave between thousands of coral-sand and emerald island chains. Rich shallow seas and exposed volcanic atolls yield abundant Water Ice, Hydrogen, and Verdant Spores.',
+    fieldHint: 'Survey warm temperate orbits and Bio-Sanctuary nebulae.',
+    typicalResources: ['water_ice', 'hydrogen', 'aluminium_ore', 'verdant_spores'],
+  },
+  {
     id: 'PLANET_VERDANT',
     category: 'WORLDS_BELTS',
     title: 'Verdant World',
@@ -391,6 +457,28 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
       'Vast emerald rainforest continents and humid jade cloud decks blanket these lush worlds. Thriving surface biospheres make Verdant planets premier sources of Verdant Spores and Water Ice.',
     fieldHint: 'Survey temperate habitable orbits and Bio-Sanctuary nebulae.',
     typicalResources: ['water_ice', 'aluminium_ore', 'copper_ore', 'verdant_spores'],
+  },
+  {
+    id: 'PLANET_BOG',
+    category: 'WORLDS_BELTS',
+    title: 'Bog World',
+    subtitle: 'Misty Wetland & Fen Biosphere',
+    accentColor: '#65A30D',
+    description:
+      'Shrouded in low-lying mist, murky olive wetlands and mossy peatlands generate rich Ammonia, Methane, and Verdant Spore pockets across temperate basins.',
+    fieldHint: 'Survey humid temperate orbits and Bio-Sanctuary nebulae.',
+    typicalResources: ['water_ice', 'ammonia_ice', 'methane_ice', 'verdant_spores'],
+  },
+  {
+    id: 'PLANET_BIOLUMINESCENT',
+    category: 'WORLDS_BELTS',
+    title: 'Bioluminescent World',
+    subtitle: 'Rare Noctilucent Twilight Biosphere',
+    accentColor: '#22D3EE',
+    description:
+      'Beneath deep indigo skies, vast fungal and floral canopies glow in electric cyan and violet across the night hemisphere. Prized for abundant Verdant Spores and trace Quantum Crystal.',
+    fieldHint: 'Survey rare temperate orbits and Bio-Sanctuary nebulae.',
+    typicalResources: ['verdant_spores', 'water_ice', 'ammonia_ice', 'platinum_ore'],
   },
   {
     id: 'PLANET_OCEANIC',
@@ -415,6 +503,28 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     typicalResources: ['water_ice', 'iron_ore', 'aluminium_ore', 'methane_ice'],
   },
   {
+    id: 'PLANET_GLACIAL',
+    category: 'WORLDS_BELTS',
+    title: 'Glacial World',
+    subtitle: 'Alpine Snowfield & Fjord Planet',
+    accentColor: '#E0F2FE',
+    description:
+      'Towering snow-clad mountain chains rise above deep sapphire fjords beneath shimmering polar auroras. Glacial worlds offer rich Water and Methane Ice along with crisp alpine ore seams.',
+    fieldHint: 'Survey cool outer-temperate orbits beyond the habitable zone.',
+    typicalResources: ['water_ice', 'methane_ice', 'ammonia_ice', 'titanium_ore'],
+  },
+  {
+    id: 'PLANET_HYDROCARBON',
+    category: 'WORLDS_BELTS',
+    title: 'Hydrocarbon World',
+    subtitle: 'Amber-Smog Methane Sea Planet',
+    accentColor: '#F59E0B',
+    description:
+      'Enveloped in thick golden-orange photochemical smog, dark obsidian seas of liquid methane lap against frost-ochre shores rich in Methane Ice, Ammonia Ice, and Hydrogen.',
+    fieldHint: 'Survey cold mid-to-outer orbits beyond the frost line.',
+    typicalResources: ['methane_ice', 'ammonia_ice', 'hydrogen', 'water_ice'],
+  },
+  {
     id: 'PLANET_HOT_JUPITER',
     category: 'WORLDS_BELTS',
     title: 'Hot Jupiter',
@@ -437,6 +547,17 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     typicalResources: ['hydrogen', 'helium', 'ammonia_ice'],
   },
   {
+    id: 'PLANET_STORM_GIANT',
+    category: 'WORLDS_BELTS',
+    title: 'Storm Giant',
+    subtitle: 'Super-Charged Lightning Colossus',
+    accentColor: '#60A5FA',
+    description:
+      'Deep electric-indigo cloud decks crackle with continent-spanning lightning discharges across the night side. Violent updrafts dredge Hydrogen, Helium, Ammonia, and trace Quantum Crystal.',
+    fieldHint: 'Survey outer-mid giant orbits across frontier systems.',
+    typicalResources: ['hydrogen', 'helium', 'ammonia_ice', 'methane_ice'],
+  },
+  {
     id: 'PLANET_HAZE_GIANT',
     category: 'WORLDS_BELTS',
     title: 'Haze Giant',
@@ -446,6 +567,17 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
       'Veiled in deep photochemical violet and teal hazes, these intermediate sub-Neptune giants hold dense reservoirs of Helium, Methane Ice, and Ammonia Ice.',
     fieldHint: 'Survey mid-to-outer orbits between temperate and cryo zones.',
     typicalResources: ['helium', 'methane_ice', 'hydrogen', 'ammonia_ice'],
+  },
+  {
+    id: 'PLANET_PALE_GIANT',
+    category: 'WORLDS_BELTS',
+    title: 'Pale Giant',
+    subtitle: 'Alabaster Helium-Rich Outer Giant',
+    accentColor: '#F1F5F9',
+    description:
+      'Ghostly pearl-white cloud decks and luminous silver ring systems distinguish these serene outer giants, offering unmatched Helium and Hydrogen reserves.',
+    fieldHint: 'Survey distant outer orbits of frontier star systems.',
+    typicalResources: ['helium', 'hydrogen', 'water_ice', 'methane_ice'],
   },
   {
     id: 'PLANET_ICE_GIANT',
@@ -797,32 +929,56 @@ export function getStarArchetypeId(star: StarData): LogbookArchetypeId {
 
 export function getPlanetArchetypeId(category: PlanetCategory): LogbookArchetypeId {
   switch (category) {
+    case 'MAGMA_OCEAN':
+      return 'PLANET_MAGMA_OCEAN';
     case 'VOLCANIC':
       return 'PLANET_VOLCANIC';
     case 'SCORCHED':
       return 'PLANET_SCORCHED';
+    case 'ASH':
+      return 'PLANET_ASH';
+    case 'SHATTERED':
+      return 'PLANET_SHATTERED';
     case 'CARBON':
       return 'PLANET_CARBON';
     case 'TOXIC':
       return 'PLANET_TOXIC';
     case 'ARID':
       return 'PLANET_ARID';
+    case 'ALKALI':
+      return 'PLANET_ALKALI';
     case 'SAVANNA':
       return 'PLANET_SAVANNA';
+    case 'EYEBALL':
+      return 'PLANET_EYEBALL';
     case 'TERRAN':
       return 'PLANET_TERRAN';
+    case 'ARCHIPELAGO':
+      return 'PLANET_ARCHIPELAGO';
     case 'VERDANT':
       return 'PLANET_VERDANT';
+    case 'BOG':
+      return 'PLANET_BOG';
+    case 'BIOLUMINESCENT':
+      return 'PLANET_BIOLUMINESCENT';
     case 'OCEANIC':
       return 'PLANET_OCEANIC';
     case 'TUNDRA':
       return 'PLANET_TUNDRA';
+    case 'GLACIAL':
+      return 'PLANET_GLACIAL';
+    case 'HYDROCARBON':
+      return 'PLANET_HYDROCARBON';
     case 'HOT_JUPITER':
       return 'PLANET_HOT_JUPITER';
     case 'GAS_GIANT':
       return 'PLANET_GAS_GIANT';
+    case 'STORM_GIANT':
+      return 'PLANET_STORM_GIANT';
     case 'HAZE_GIANT':
       return 'PLANET_HAZE_GIANT';
+    case 'PALE_GIANT':
+      return 'PLANET_PALE_GIANT';
     case 'ICE_GIANT':
       return 'PLANET_ICE_GIANT';
     case 'RINGED_DWARF':

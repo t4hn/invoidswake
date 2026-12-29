@@ -399,6 +399,15 @@ interface WeightedResourcePoolEntry {
 const PLANET_RESOURCE_POOLS: Readonly<
   Record<PlanetCategory, readonly WeightedResourcePoolEntry[]>
 > = {
+  MAGMA_OCEAN: [
+    { resourceId: 'titanium_ore', weight: 2.9, richBias: 0.16 },
+    { resourceId: 'iron_ore', weight: 2.6, richBias: 0.14 },
+    { resourceId: 'copper_ore', weight: 2.4, richBias: 0.12 },
+    { resourceId: 'nickel_ore', weight: 2.1, richBias: 0.08 },
+    { resourceId: 'uranium_ore', weight: 1.9, richBias: 0.06 },
+    { resourceId: 'platinum_ore', weight: 1.4, richBias: 0.0 },
+    { resourceId: 'gold_ore', weight: 1.3, richBias: -0.02 },
+  ],
   VOLCANIC: [
     { resourceId: 'iron_ore', weight: 2.6, richBias: 0.12 },
     { resourceId: 'copper_ore', weight: 2.5, richBias: 0.1 },
@@ -417,6 +426,24 @@ const PLANET_RESOURCE_POOLS: Readonly<
     { resourceId: 'gold_ore', weight: 1.3, richBias: -0.02 },
     { resourceId: 'uranium_ore', weight: 1.1, richBias: -0.04 },
     { resourceId: 'platinum_ore', weight: 0.9, richBias: -0.06 },
+  ],
+  ASH: [
+    { resourceId: 'iron_ore', weight: 3.0, richBias: 0.12 },
+    { resourceId: 'nickel_ore', weight: 2.6, richBias: 0.1 },
+    { resourceId: 'copper_ore', weight: 2.4, richBias: 0.08 },
+    { resourceId: 'aluminium_ore', weight: 2.2, richBias: 0.06 },
+    { resourceId: 'titanium_ore', weight: 2.1, richBias: 0.08 },
+    { resourceId: 'uranium_ore', weight: 1.4, richBias: 0.0 },
+    { resourceId: 'gold_ore', weight: 1.1, richBias: -0.04 },
+  ],
+  SHATTERED: [
+    { resourceId: 'iron_ore', weight: 3.0, richBias: 0.16 },
+    { resourceId: 'titanium_ore', weight: 2.8, richBias: 0.14 },
+    { resourceId: 'nickel_ore', weight: 2.6, richBias: 0.12 },
+    { resourceId: 'aluminium_ore', weight: 1.9, richBias: 0.04 },
+    { resourceId: 'platinum_ore', weight: 1.6, richBias: 0.02 },
+    { resourceId: 'gold_ore', weight: 1.5, richBias: 0.02 },
+    { resourceId: 'uranium_ore', weight: 1.4, richBias: 0.0 },
   ],
   CARBON: [
     { resourceId: 'iron_ore', weight: 3.0, richBias: 0.14 },
@@ -445,6 +472,15 @@ const PLANET_RESOURCE_POOLS: Readonly<
     { resourceId: 'gold_ore', weight: 1.1, richBias: -0.04 },
     { resourceId: 'water_ice', weight: 0.8, richBias: -0.14 },
   ],
+  ALKALI: [
+    { resourceId: 'aluminium_ore', weight: 3.1, richBias: 0.14 },
+    { resourceId: 'titanium_ore', weight: 2.6, richBias: 0.1 },
+    { resourceId: 'copper_ore', weight: 2.5, richBias: 0.1 },
+    { resourceId: 'iron_ore', weight: 2.4, richBias: 0.08 },
+    { resourceId: 'ammonia_ice', weight: 1.9, richBias: 0.04 },
+    { resourceId: 'water_ice', weight: 1.5, richBias: -0.02 },
+    { resourceId: 'gold_ore', weight: 1.2, richBias: -0.04 },
+  ],
   SAVANNA: [
     { resourceId: 'iron_ore', weight: 2.9, richBias: 0.12 },
     { resourceId: 'copper_ore', weight: 2.8, richBias: 0.12 },
@@ -453,6 +489,15 @@ const PLANET_RESOURCE_POOLS: Readonly<
     { resourceId: 'titanium_ore', weight: 1.7, richBias: 0.02 },
     { resourceId: 'gold_ore', weight: 1.0, richBias: -0.05 },
     { resourceId: 'verdant_spores', weight: 0.5, richBias: -0.18 },
+  ],
+  EYEBALL: [
+    { resourceId: 'water_ice', weight: 3.0, richBias: 0.14 },
+    { resourceId: 'iron_ore', weight: 2.6, richBias: 0.1 },
+    { resourceId: 'copper_ore', weight: 2.4, richBias: 0.08 },
+    { resourceId: 'aluminium_ore', weight: 2.3, richBias: 0.08 },
+    { resourceId: 'titanium_ore', weight: 1.8, richBias: 0.04 },
+    { resourceId: 'methane_ice', weight: 1.7, richBias: 0.02 },
+    { resourceId: 'verdant_spores', weight: 0.45, richBias: -0.18 },
   ],
   TERRAN: [
     { resourceId: 'water_ice', weight: 3.0, richBias: 0.14 },
@@ -463,6 +508,14 @@ const PLANET_RESOURCE_POOLS: Readonly<
     { resourceId: 'gold_ore', weight: 0.9, richBias: -0.06 },
     { resourceId: 'verdant_spores', weight: 0.75, richBias: -0.14 },
   ],
+  ARCHIPELAGO: [
+    { resourceId: 'water_ice', weight: 3.4, richBias: 0.18 },
+    { resourceId: 'hydrogen', weight: 2.4, richBias: 0.1 },
+    { resourceId: 'aluminium_ore', weight: 2.3, richBias: 0.08 },
+    { resourceId: 'copper_ore', weight: 2.2, richBias: 0.08 },
+    { resourceId: 'iron_ore', weight: 2.1, richBias: 0.06 },
+    { resourceId: 'verdant_spores', weight: 0.85, richBias: -0.12 },
+  ],
   VERDANT: [
     { resourceId: 'water_ice', weight: 3.1, richBias: 0.16 },
     { resourceId: 'aluminium_ore', weight: 2.6, richBias: 0.1 },
@@ -470,6 +523,22 @@ const PLANET_RESOURCE_POOLS: Readonly<
     { resourceId: 'iron_ore', weight: 2.4, richBias: 0.08 },
     { resourceId: 'titanium_ore', weight: 1.4, richBias: 0.0 },
     { resourceId: 'verdant_spores', weight: 1.35, richBias: -0.04 },
+  ],
+  BOG: [
+    { resourceId: 'water_ice', weight: 3.0, richBias: 0.14 },
+    { resourceId: 'ammonia_ice', weight: 2.5, richBias: 0.1 },
+    { resourceId: 'methane_ice', weight: 2.4, richBias: 0.08 },
+    { resourceId: 'iron_ore', weight: 2.3, richBias: 0.08 },
+    { resourceId: 'copper_ore', weight: 2.0, richBias: 0.04 },
+    { resourceId: 'verdant_spores', weight: 1.15, richBias: -0.06 },
+  ],
+  BIOLUMINESCENT: [
+    { resourceId: 'water_ice', weight: 2.9, richBias: 0.14 },
+    { resourceId: 'ammonia_ice', weight: 2.2, richBias: 0.08 },
+    { resourceId: 'titanium_ore', weight: 1.9, richBias: 0.06 },
+    { resourceId: 'platinum_ore', weight: 1.3, richBias: -0.02 },
+    { resourceId: 'verdant_spores', weight: 1.65, richBias: 0.02 },
+    { resourceId: 'quantum_crystal', weight: 0.4, richBias: -0.18 },
   ],
   OCEANIC: [
     { resourceId: 'water_ice', weight: 3.6, richBias: 0.22 },
@@ -488,6 +557,23 @@ const PLANET_RESOURCE_POOLS: Readonly<
     { resourceId: 'titanium_ore', weight: 1.5, richBias: 0.0 },
     { resourceId: 'ammonia_ice', weight: 1.4, richBias: -0.02 },
   ],
+  GLACIAL: [
+    { resourceId: 'water_ice', weight: 3.6, richBias: 0.22 },
+    { resourceId: 'methane_ice', weight: 2.5, richBias: 0.12 },
+    { resourceId: 'ammonia_ice', weight: 2.1, richBias: 0.06 },
+    { resourceId: 'iron_ore', weight: 2.2, richBias: 0.06 },
+    { resourceId: 'aluminium_ore', weight: 2.0, richBias: 0.04 },
+    { resourceId: 'titanium_ore', weight: 1.7, richBias: 0.02 },
+    { resourceId: 'nickel_ore', weight: 1.6, richBias: 0.0 },
+  ],
+  HYDROCARBON: [
+    { resourceId: 'methane_ice', weight: 3.6, richBias: 0.22 },
+    { resourceId: 'ammonia_ice', weight: 2.9, richBias: 0.14 },
+    { resourceId: 'hydrogen', weight: 2.6, richBias: 0.12 },
+    { resourceId: 'water_ice', weight: 2.2, richBias: 0.06 },
+    { resourceId: 'helium', weight: 1.8, richBias: 0.04 },
+    { resourceId: 'iron_ore', weight: 1.3, richBias: -0.04 },
+  ],
   HOT_JUPITER: [
     { resourceId: 'hydrogen', weight: 3.8, richBias: 0.24 },
     { resourceId: 'helium', weight: 3.4, richBias: 0.2 },
@@ -499,12 +585,26 @@ const PLANET_RESOURCE_POOLS: Readonly<
     { resourceId: 'helium', weight: 3.2, richBias: 0.18 },
     { resourceId: 'ammonia_ice', weight: 1.6, richBias: 0.02 },
   ],
+  STORM_GIANT: [
+    { resourceId: 'hydrogen', weight: 3.5, richBias: 0.2 },
+    { resourceId: 'helium', weight: 3.1, richBias: 0.18 },
+    { resourceId: 'ammonia_ice', weight: 2.2, richBias: 0.08 },
+    { resourceId: 'methane_ice', weight: 1.9, richBias: 0.04 },
+    { resourceId: 'quantum_crystal', weight: 0.35, richBias: -0.18 },
+  ],
   HAZE_GIANT: [
     { resourceId: 'helium', weight: 3.1, richBias: 0.16 },
     { resourceId: 'methane_ice', weight: 2.9, richBias: 0.14 },
     { resourceId: 'hydrogen', weight: 2.8, richBias: 0.14 },
     { resourceId: 'ammonia_ice', weight: 2.5, richBias: 0.1 },
     { resourceId: 'water_ice', weight: 1.8, richBias: 0.04 },
+  ],
+  PALE_GIANT: [
+    { resourceId: 'helium', weight: 3.6, richBias: 0.22 },
+    { resourceId: 'hydrogen', weight: 3.3, richBias: 0.18 },
+    { resourceId: 'water_ice', weight: 2.2, richBias: 0.08 },
+    { resourceId: 'methane_ice', weight: 2.0, richBias: 0.06 },
+    { resourceId: 'ammonia_ice', weight: 1.8, richBias: 0.04 },
   ],
   ICE_GIANT: [
     { resourceId: 'methane_ice', weight: 3.3, richBias: 0.18 },
@@ -679,11 +779,13 @@ export function generatePlanetDeposits(
   );
   const deposits = sampleWeightedDeposits(rng, pool, count);
 
-  // Forge Systems guarantee high Titanium/Uranium/Gold richness on inner scorched/volcanic/carbon/toxic worlds
+  // Forge Systems guarantee high Titanium/Uranium/Gold richness on inner forge worlds
   if (
     archetype === 'FORGE_SYSTEM' &&
-    (planet.category === 'VOLCANIC' ||
+    (planet.category === 'MAGMA_OCEAN' ||
+      planet.category === 'VOLCANIC' ||
       planet.category === 'SCORCHED' ||
+      planet.category === 'ASH' ||
       planet.category === 'CARBON' ||
       planet.category === 'TOXIC')
   ) {

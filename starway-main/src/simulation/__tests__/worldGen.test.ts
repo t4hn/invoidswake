@@ -339,7 +339,7 @@ describe('worldGen', () => {
           );
         }
 
-        // Planets (if any) are rocky/scorched/arid/volcanic/carbon/toxic/ringed-dwarf
+        // Planets (if any) are rocky/scorched/arid/volcanic/carbon/toxic/ringed-dwarf/ash/shattered
         for (const p of sec.planets) {
           expect([
             'SCORCHED',
@@ -348,6 +348,8 @@ describe('worldGen', () => {
             'CARBON',
             'TOXIC',
             'RINGED_DWARF',
+            'ASH',
+            'SHATTERED',
           ]).toContain(p.category);
         }
 
@@ -404,7 +406,14 @@ describe('worldGen', () => {
 
         expect(sec.planets.length).toBeGreaterThanOrEqual(2);
         for (const p of sec.planets) {
-          expect(['VOLCANIC', 'SCORCHED', 'CARBON', 'TOXIC']).toContain(p.category);
+          expect([
+            'MAGMA_OCEAN',
+            'VOLCANIC',
+            'SCORCHED',
+            'ASH',
+            'CARBON',
+            'TOXIC',
+          ]).toContain(p.category);
           const hasForgeMetal = (p.deposits ?? []).some(
             (d) =>
               (d.resourceId === 'titanium_ore' ||

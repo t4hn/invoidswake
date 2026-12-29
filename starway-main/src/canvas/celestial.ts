@@ -775,8 +775,10 @@ function getPlanetSurfaceFeatures(planet: PlanetData): PlanetSurfaceFeatures {
 
   if (
     planet.category === 'GAS_GIANT' ||
+    planet.category === 'STORM_GIANT' ||
     planet.category === 'ICE_GIANT' ||
     planet.category === 'HAZE_GIANT' ||
+    planet.category === 'PALE_GIANT' ||
     planet.category === 'HOT_JUPITER'
   ) {
     const palette =
@@ -789,32 +791,50 @@ function getPlanetSurfaceFeatures(planet: PlanetData): PlanetSurfaceFeatures {
             '#FDBA74',
             '#450A0A',
           ]
-        : planet.category === 'HAZE_GIANT'
+        : planet.category === 'STORM_GIANT'
           ? [
               planet.secondaryColor,
-              '#C4B5FD',
-              '#8B5CF6',
-              '#5B6C8A',
-              '#99F6E4',
-              '#4C1D95',
+              '#60A5FA',
+              '#818CF8',
+              '#1E1B4B',
+              '#38BDF8',
+              '#0F172A',
             ]
-          : planet.category === 'GAS_GIANT'
+          : planet.category === 'PALE_GIANT'
             ? [
                 planet.secondaryColor,
-                '#FEF3C7',
-                '#D97706',
-                '#92400E',
-                '#FDBA74',
-                '#78350F',
+                '#F8FAFC',
+                '#E2E8F0',
+                '#CBD5E1',
+                '#94A3B8',
+                '#F1F5F9',
               ]
-            : [
-                planet.secondaryColor,
-                '#BAE6FD',
-                '#38BDF8',
-                '#1D4ED8',
-                '#A5F3FC',
-                '#1E3A8A',
-              ];
+            : planet.category === 'HAZE_GIANT'
+              ? [
+                  planet.secondaryColor,
+                  '#C4B5FD',
+                  '#8B5CF6',
+                  '#5B6C8A',
+                  '#99F6E4',
+                  '#4C1D95',
+                ]
+              : planet.category === 'GAS_GIANT'
+                ? [
+                    planet.secondaryColor,
+                    '#FEF3C7',
+                    '#D97706',
+                    '#92400E',
+                    '#FDBA74',
+                    '#78350F',
+                  ]
+                : [
+                    planet.secondaryColor,
+                    '#BAE6FD',
+                    '#38BDF8',
+                    '#1D4ED8',
+                    '#A5F3FC',
+                    '#1E3A8A',
+                  ];
 
     const bandCount = rng.int(8, 11);
     for (let i = 0; i < bandCount; i++) {
@@ -857,12 +877,17 @@ function getPlanetSurfaceFeatures(planet: PlanetData): PlanetSurfaceFeatures {
     }
   } else if (
     planet.category === 'TERRAN' ||
+    planet.category === 'ARCHIPELAGO' ||
     planet.category === 'VERDANT' ||
+    planet.category === 'BOG' ||
+    planet.category === 'BIOLUMINESCENT' ||
     planet.category === 'OCEANIC' ||
     planet.category === 'SAVANNA' ||
     planet.category === 'TUNDRA' ||
+    planet.category === 'GLACIAL' ||
     planet.category === 'FROZEN' ||
-    planet.category === 'TOXIC'
+    planet.category === 'TOXIC' ||
+    planet.category === 'ASH'
   ) {
     const patchCount =
       planet.category === 'TERRAN' || planet.category === 'VERDANT'
@@ -929,8 +954,10 @@ function getPlanetSurfaceFeatures(planet: PlanetData): PlanetSurfaceFeatures {
             ? rng.range(0.22, 0.32)
             : rng.range(0.16, 0.24);
   } else if (
+    planet.category === 'MAGMA_OCEAN' ||
     planet.category === 'VOLCANIC' ||
-    planet.category === 'SCORCHED'
+    planet.category === 'SCORCHED' ||
+    planet.category === 'SHATTERED'
   ) {
     // Dark basalt basins / scorched craters
     const craterCount = rng.int(5, 8);
@@ -3161,12 +3188,20 @@ export function drawPlanetsAndMoons(
     if (planet.atmosphereColor || atmo.hasAtmosphere) {
       const haloScale =
         planet.category === 'TERRAN' ||
+        planet.category === 'ARCHIPELAGO' ||
         planet.category === 'VERDANT' ||
+        planet.category === 'BIOLUMINESCENT' ||
         planet.category === 'OCEANIC' ||
+        planet.category === 'GLACIAL' ||
+        planet.category === 'EYEBALL' ||
+        planet.category === 'HYDROCARBON' ||
         planet.category === 'TOXIC' ||
         planet.category === 'HOT_JUPITER' ||
+        planet.category === 'MAGMA_OCEAN' ||
         planet.category === 'GAS_GIANT' ||
+        planet.category === 'STORM_GIANT' ||
         planet.category === 'HAZE_GIANT' ||
+        planet.category === 'PALE_GIANT' ||
         planet.category === 'ICE_GIANT' ||
         planet.category === 'CRYSTALLINE'
           ? 1.36
@@ -3213,8 +3248,10 @@ export function drawPlanetsAndMoons(
 
     if (
       planet.category === 'GAS_GIANT' ||
+      planet.category === 'STORM_GIANT' ||
       planet.category === 'ICE_GIANT' ||
       planet.category === 'HAZE_GIANT' ||
+      planet.category === 'PALE_GIANT' ||
       planet.category === 'HOT_JUPITER'
     ) {
       // Subtle live drifting secondary shear eddies on top of baked turbulent bands
@@ -3237,7 +3274,11 @@ export function drawPlanetsAndMoons(
         ctx.fill();
       }
       ctx.globalAlpha = 1;
-    } else if (planet.category === 'TERRAN' || planet.category === 'OCEANIC') {
+    } else if (
+      planet.category === 'TERRAN' ||
+      planet.category === 'OCEANIC' ||
+      planet.category === 'ARCHIPELAGO'
+    ) {
       // Specular sun-glint on ocean basins facing the primary star
       const localLight = angleToStar - features.axisTilt;
       const specX = Math.cos(localLight) * r * 0.4;
@@ -3287,18 +3328,25 @@ export function drawPlanetsAndMoons(
       ctx.globalAlpha = 1;
     }
 
-    // Separate slowly drifting fractal cloud layer on top (TERRAN, OCEANIC, FROZEN, TOXIC)
+    // Separate slowly drifting fractal cloud layer on top (TERRAN, OCEANIC, FROZEN, TOXIC, ASH)
     if (baked?.cloudCanvas) {
       const drawR = r * 1.02;
       ctx.save();
-      const cloudSpeed = planet.category === 'TOXIC' ? 0.017 : 0.011;
+      const cloudSpeed =
+        planet.category === 'TOXIC'
+          ? 0.017
+          : planet.category === 'ASH'
+            ? 0.008
+            : 0.011;
       ctx.rotate(worldTime * cloudSpeed + (planet.seed % 100) * 0.02);
       ctx.globalAlpha =
         planet.category === 'FROZEN'
           ? 0.55
           : planet.category === 'TOXIC'
             ? 0.9
-            : 0.86;
+            : planet.category === 'ASH'
+              ? 0.82
+              : 0.86;
       ctx.drawImage(baked.cloudCanvas, -drawR, -drawR, drawR * 2, drawR * 2);
       ctx.restore();
     }

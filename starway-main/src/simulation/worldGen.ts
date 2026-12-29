@@ -148,24 +148,35 @@ function buildMultiRings(
 ): PlanetRingBand[] {
   const isIce = category === 'ICE_GIANT';
   const isHaze = category === 'HAZE_GIANT';
+  const isPale = category === 'PALE_GIANT';
+  const isStorm = category === 'STORM_GIANT';
   const isHot = category === 'HOT_JUPITER';
   const isDwarf = category === 'RINGED_DWARF';
   const isCrystal = category === 'CRYSTALLINE';
-  const bandCount = isDwarf || isCrystal ? rng.int(2, 3) : rng.int(2, 4);
+  const isShattered = category === 'SHATTERED';
+  const bandCount =
+    isDwarf || isCrystal || isShattered ? rng.int(2, 3) : rng.int(2, 4);
   const bands: PlanetRingBand[] = [];
-  let cursor = isDwarf ? rng.range(1.36, 1.48) : rng.range(1.42, 1.56);
+  let cursor =
+    isDwarf || isShattered ? rng.range(1.36, 1.48) : rng.range(1.42, 1.56);
 
   const ringPalette = isIce
     ? ['#BAE6FD', '#E0F2FE', '#93C5FD', '#C7D2FE']
-    : isCrystal
-      ? ['#F5D0FE', '#E879F9', '#A5F3FC', '#DDD6FE']
-      : isHaze
-        ? ['#DDD6FE', '#C4B5FD', '#A5F3FC', '#E9D5FF']
-        : isHot
-          ? ['#FB923C', '#FCA5A5', '#9A3412', '#FDBA74']
-          : isDwarf
-            ? ['#CBD5E1', '#D6D3D1', '#A8A29E', '#E2E8F0']
-            : ['#E7D3B7', '#FDE68A', '#D6B792', '#CBD5E1'];
+    : isPale
+      ? ['#F8FAFC', '#E2E8F0', '#CBD5E1', '#F1F5F9']
+      : isStorm
+        ? ['#475569', '#60A5FA', '#818CF8', '#94A3B8']
+        : isShattered
+          ? ['#78716C', '#A8A29E', '#F97316', '#57534E']
+          : isCrystal
+            ? ['#F5D0FE', '#E879F9', '#A5F3FC', '#DDD6FE']
+            : isHaze
+              ? ['#DDD6FE', '#C4B5FD', '#A5F3FC', '#E9D5FF']
+              : isHot
+                ? ['#FB923C', '#FCA5A5', '#9A3412', '#FDBA74']
+                : isDwarf
+                  ? ['#CBD5E1', '#D6D3D1', '#A8A29E', '#E2E8F0']
+                  : ['#E7D3B7', '#FDE68A', '#D6B792', '#CBD5E1'];
 
   for (let i = 0; i < bandCount; i++) {
     const width = isDwarf ? rng.range(0.1, 0.2) : rng.range(0.14, 0.28);
@@ -201,13 +212,19 @@ function pickMoonAppearance(
       r < 0.48 ? 'CAPTURED_ASTEROID' : r < 0.78 ? 'REGOLITH' : 'SULFUR';
   } else if (
     parentCategory === 'HOT_JUPITER' ||
+    parentCategory === 'MAGMA_OCEAN' ||
     parentCategory === 'VOLCANIC' ||
     parentCategory === 'SCORCHED' ||
+    parentCategory === 'ASH' ||
+    parentCategory === 'SHATTERED' ||
     parentCategory === 'CARBON' ||
     parentCategory === 'TOXIC'
   ) {
     category = r < 0.52 ? 'SULFUR' : r < 0.8 ? 'REGOLITH' : 'CAPTURED_ASTEROID';
-  } else if (parentCategory === 'GAS_GIANT') {
+  } else if (
+    parentCategory === 'GAS_GIANT' ||
+    parentCategory === 'STORM_GIANT'
+  ) {
     category =
       r < 0.32
         ? 'ICY'
@@ -220,7 +237,9 @@ function pickMoonAppearance(
               : 'CAPTURED_ASTEROID';
   } else if (
     parentCategory === 'ICE_GIANT' ||
-    parentCategory === 'HAZE_GIANT'
+    parentCategory === 'HAZE_GIANT' ||
+    parentCategory === 'PALE_GIANT' ||
+    parentCategory === 'HYDROCARBON'
   ) {
     category =
       r < 0.44
@@ -233,7 +252,9 @@ function pickMoonAppearance(
   } else if (
     parentCategory === 'FROZEN' ||
     parentCategory === 'TUNDRA' ||
-    parentCategory === 'OCEANIC'
+    parentCategory === 'GLACIAL' ||
+    parentCategory === 'OCEANIC' ||
+    parentCategory === 'ARCHIPELAGO'
   ) {
     category =
       r < 0.55
@@ -246,6 +267,7 @@ function pickMoonAppearance(
   } else if (
     parentCategory === 'RINGED_DWARF' ||
     parentCategory === 'ARID' ||
+    parentCategory === 'ALKALI' ||
     parentCategory === 'SAVANNA'
   ) {
     category =
@@ -365,6 +387,16 @@ function buildPlanetAppearanceForCategory(
   category: PlanetCategory,
 ): PlanetAppearance {
   switch (category) {
+    case 'MAGMA_OCEAN':
+      return {
+        category,
+        radius: rng.range(78, 108),
+        color: rng.pick(['#9A3412', '#B45309', '#7C2D12']),
+        secondaryColor: rng.pick(['#FACC15', '#FB923C', '#F97316']),
+        atmosphereColor: 'rgba(249, 115, 22, 0.48)',
+        hasRings: false,
+        ringBands: [],
+      };
     case 'VOLCANIC':
       return {
         category,
@@ -385,10 +417,30 @@ function buildPlanetAppearanceForCategory(
         hasRings: false,
         ringBands: [],
       };
+    case 'ASH':
+      return {
+        category,
+        radius: rng.range(76, 104),
+        color: rng.pick(['#3F3F46', '#44403C', '#374151']),
+        secondaryColor: rng.pick(['#71717A', '#78716C', '#EA580C']),
+        atmosphereColor: 'rgba(120, 113, 108, 0.34)',
+        hasRings: false,
+        ringBands: [],
+      };
+    case 'SHATTERED':
+      return {
+        category,
+        radius: rng.range(76, 98),
+        color: rng.pick(['#292524', '#334155', '#3B2F2F']),
+        secondaryColor: rng.pick(['#F97316', '#F59E0B', '#EF4444']),
+        atmosphereColor: null,
+        hasRings: true,
+        ringBands: buildMultiRings(rng, category),
+      };
     case 'CARBON':
       return {
         category,
-        radius: rng.range(68, 96),
+        radius: rng.range(76, 102),
         color: rng.pick(['#27272A', '#1F242B', '#2E2A2B', '#23272F']),
         secondaryColor: rng.pick(['#94A3B8', '#A1A1AA', '#CBD5E1', '#71717A']),
         atmosphereColor: 'rgba(148, 163, 184, 0.22)',
@@ -415,6 +467,16 @@ function buildPlanetAppearanceForCategory(
         hasRings: false,
         ringBands: [],
       };
+    case 'ALKALI':
+      return {
+        category,
+        radius: rng.range(84, 118),
+        color: rng.pick(['#E7E0D2', '#DED6C6', '#E2D4C0']),
+        secondaryColor: rng.pick(['#5EEAD4', '#67E8F9', '#F5D0B5']),
+        atmosphereColor: 'rgba(241, 232, 214, 0.34)',
+        hasRings: false,
+        ringBands: [],
+      };
     case 'SAVANNA':
       return {
         category,
@@ -422,6 +484,16 @@ function buildPlanetAppearanceForCategory(
         color: rng.pick(['#B45309', '#A16207', '#92400E', '#9A6B2F']),
         secondaryColor: rng.pick(['#A3B14B', '#84A94C', '#D9B464', '#CA8A04']),
         atmosphereColor: 'rgba(253, 224, 155, 0.36)',
+        hasRings: false,
+        ringBands: [],
+      };
+    case 'EYEBALL':
+      return {
+        category,
+        radius: rng.range(86, 120),
+        color: rng.pick(['#D97706', '#C2783B', '#0284C7']),
+        secondaryColor: rng.pick(['#E0F2FE', '#BAE6FD', '#F8FAFC']),
+        atmosphereColor: 'rgba(186, 230, 253, 0.38)',
         hasRings: false,
         ringBands: [],
       };
@@ -435,6 +507,16 @@ function buildPlanetAppearanceForCategory(
         hasRings: false,
         ringBands: [],
       };
+    case 'ARCHIPELAGO':
+      return {
+        category,
+        radius: rng.range(94, 130),
+        color: rng.pick(['#0891B2', '#0D9488', '#0284C7']),
+        secondaryColor: rng.pick(['#34D399', '#4ADE80', '#FDE68A']),
+        atmosphereColor: 'rgba(103, 232, 249, 0.46)',
+        hasRings: false,
+        ringBands: [],
+      };
     case 'VERDANT':
       return {
         category,
@@ -442,6 +524,26 @@ function buildPlanetAppearanceForCategory(
         color: rng.pick(['#14532D', '#166534', '#065F46', '#115E59']),
         secondaryColor: rng.pick(['#4ADE80', '#34D399', '#2DD4BF', '#84CC16']),
         atmosphereColor: 'rgba(110, 231, 183, 0.44)',
+        hasRings: false,
+        ringBands: [],
+      };
+    case 'BOG':
+      return {
+        category,
+        radius: rng.range(90, 126),
+        color: rng.pick(['#2F4F3E', '#365314', '#284B3C']),
+        secondaryColor: rng.pick(['#65A30D', '#4D7C0F', '#84A98C']),
+        atmosphereColor: 'rgba(134, 239, 172, 0.36)',
+        hasRings: false,
+        ringBands: [],
+      };
+    case 'BIOLUMINESCENT':
+      return {
+        category,
+        radius: rng.range(92, 128),
+        color: rng.pick(['#1E1B4B', '#164E63', '#312E81']),
+        secondaryColor: rng.pick(['#22D3EE', '#A855F7', '#2DD4BF']),
+        atmosphereColor: 'rgba(56, 189, 248, 0.46)',
         hasRings: false,
         ringBands: [],
       };
@@ -462,6 +564,26 @@ function buildPlanetAppearanceForCategory(
         color: rng.pick(['#475569', '#52606D', '#4B5563', '#3F5462']),
         secondaryColor: rng.pick(['#CBD5E1', '#94A3B8', '#86A397', '#7F9C90']),
         atmosphereColor: 'rgba(186, 230, 253, 0.36)',
+        hasRings: false,
+        ringBands: [],
+      };
+    case 'GLACIAL':
+      return {
+        category,
+        radius: rng.range(88, 125),
+        color: rng.pick(['#1E3A8A', '#1D4ED8', '#0369A1']),
+        secondaryColor: rng.pick(['#F0F9FF', '#E0F2FE', '#BAE6FD']),
+        atmosphereColor: 'rgba(186, 230, 253, 0.44)',
+        hasRings: false,
+        ringBands: [],
+      };
+    case 'HYDROCARBON':
+      return {
+        category,
+        radius: rng.range(86, 120),
+        color: rng.pick(['#B45309', '#C26D24', '#9A4E1C']),
+        secondaryColor: rng.pick(['#1E1B18', '#292524', '#F59E0B']),
+        atmosphereColor: 'rgba(245, 158, 11, 0.48)',
         hasRings: false,
         ringBands: [],
       };
@@ -489,6 +611,18 @@ function buildPlanetAppearanceForCategory(
         ringBands: hasRings ? buildMultiRings(rng, category) : [],
       };
     }
+    case 'STORM_GIANT': {
+      const hasRings = rng.chance(0.45);
+      return {
+        category,
+        radius: rng.range(160, 215),
+        color: rng.pick(['#1E1B4B', '#1E293B', '#27264D']),
+        secondaryColor: rng.pick(['#60A5FA', '#818CF8', '#38BDF8']),
+        atmosphereColor: 'rgba(96, 165, 250, 0.44)',
+        hasRings,
+        ringBands: hasRings ? buildMultiRings(rng, category) : [],
+      };
+    }
     case 'HAZE_GIANT': {
       const hasRings = rng.chance(0.42);
       return {
@@ -497,6 +631,18 @@ function buildPlanetAppearanceForCategory(
         color: rng.pick(['#6D597A', '#5B6C8A', '#7C658C', '#4A7C82']),
         secondaryColor: rng.pick(['#D8B4FE', '#C4B5FD', '#99F6E4', '#E9D5FF']),
         atmosphereColor: 'rgba(196, 181, 253, 0.42)',
+        hasRings,
+        ringBands: hasRings ? buildMultiRings(rng, category) : [],
+      };
+    }
+    case 'PALE_GIANT': {
+      const hasRings = rng.chance(0.72);
+      return {
+        category,
+        radius: rng.range(150, 208),
+        color: rng.pick(['#CBD5E1', '#D8DEE9', '#CFD8DC']),
+        secondaryColor: rng.pick(['#F8FAFC', '#F1F5F9', '#E2E8F0']),
+        atmosphereColor: 'rgba(241, 245, 249, 0.42)',
         hasRings,
         ringBands: hasRings ? buildMultiRings(rng, category) : [],
       };
@@ -516,7 +662,7 @@ function buildPlanetAppearanceForCategory(
     case 'RINGED_DWARF':
       return {
         category,
-        radius: rng.range(65, 78),
+        radius: rng.range(75, 88),
         color: rng.pick(['#8B8580', '#7E828C', '#948B82', '#7C8594']),
         secondaryColor: rng.pick(['#CBD5E1', '#D6D3D1', '#A8A29E', '#B8C4D4']),
         atmosphereColor: null,
@@ -527,7 +673,7 @@ function buildPlanetAppearanceForCategory(
       const hasRings = rng.chance(0.45);
       return {
         category,
-        radius: rng.range(72, 102),
+        radius: rng.range(76, 106),
         color: rng.pick(['#5B21B6', '#6D28D9', '#86198F', '#312E81']),
         secondaryColor: rng.pick(['#F0ABFC', '#E879F9', '#A5F3FC', '#C4B5FD']),
         atmosphereColor: 'rgba(232, 121, 249, 0.44)',
@@ -561,75 +707,95 @@ function pickPlanetFromOrbitalZone(
   if (archetype === 'FORGE_SYSTEM') {
     const r = rng.next();
     const category: PlanetCategory =
-      r < 0.38
+      r < 0.28
         ? 'VOLCANIC'
-        : r < 0.66
-          ? 'SCORCHED'
-          : r < 0.84
-            ? 'CARBON'
-            : 'TOXIC';
+        : r < 0.48
+          ? 'MAGMA_OCEAN'
+          : r < 0.68
+            ? 'SCORCHED'
+            : r < 0.8
+              ? 'ASH'
+              : r < 0.9
+                ? 'CARBON'
+                : 'TOXIC';
     return buildPlanetAppearanceForCategory(rng, category);
   }
 
   if (archetype === 'BELT_CLUSTER') {
     const r = rng.next();
     const category: PlanetCategory =
-      r < 0.26
+      r < 0.2
         ? 'SCORCHED'
-        : r < 0.48
+        : r < 0.38
           ? 'ARID'
-          : r < 0.66
+          : r < 0.54
             ? 'RINGED_DWARF'
-            : r < 0.8
-              ? 'CARBON'
-              : r < 0.9
-                ? 'VOLCANIC'
-                : 'TOXIC';
+            : r < 0.68
+              ? 'SHATTERED'
+              : r < 0.8
+                ? 'CARBON'
+                : r < 0.9
+                  ? 'ASH'
+                  : r < 0.95
+                    ? 'VOLCANIC'
+                    : 'TOXIC';
     return buildPlanetAppearanceForCategory(rng, category);
   }
 
   if (archetype === 'SHIP_GRAVEYARD') {
     const r = rng.next();
     const category: PlanetCategory =
-      r < 0.36
+      r < 0.26
         ? 'FROZEN'
-        : r < 0.64
+        : r < 0.48
           ? 'SCORCHED'
-          : r < 0.84
-            ? 'RINGED_DWARF'
-            : 'CARBON';
+          : r < 0.68
+            ? 'ASH'
+            : r < 0.84
+              ? 'SHATTERED'
+              : r < 0.94
+                ? 'RINGED_DWARF'
+                : 'CARBON';
     return buildPlanetAppearanceForCategory(rng, category);
   }
 
   if (archetype === 'RELIC_ANOMALY') {
     const r = rng.next();
     const category: PlanetCategory =
-      r < 0.28
+      r < 0.24
         ? 'FROZEN'
-        : r < 0.5
-          ? 'SCORCHED'
-          : r < 0.74
-            ? 'CRYSTALLINE'
-            : r < 0.88
-              ? 'RINGED_DWARF'
-              : 'CARBON';
+        : r < 0.46
+          ? 'CRYSTALLINE'
+          : r < 0.64
+            ? 'SHATTERED'
+            : r < 0.8
+              ? 'SCORCHED'
+              : r < 0.92
+                ? 'RINGED_DWARF'
+                : 'CARBON';
     return buildPlanetAppearanceForCategory(rng, category);
   }
 
   if (archetype === 'BIO_SANCTUARY') {
     const r = rng.next();
     const category: PlanetCategory =
-      r < 0.24
+      r < 0.18
         ? 'OCEANIC'
-        : r < 0.48
+        : r < 0.36
           ? 'VERDANT'
-          : r < 0.68
-            ? 'TERRAN'
-            : r < 0.8
-              ? 'HAZE_GIANT'
-              : r < 0.9
-                ? 'GAS_GIANT'
-                : 'ICE_GIANT';
+          : r < 0.52
+            ? 'ARCHIPELAGO'
+            : r < 0.66
+              ? 'BIOLUMINESCENT'
+              : r < 0.78
+                ? 'BOG'
+                : r < 0.88
+                  ? 'TERRAN'
+                  : r < 0.94
+                    ? 'HAZE_GIANT'
+                    : r < 0.97
+                      ? 'GAS_GIANT'
+                      : 'ICE_GIANT';
     return buildPlanetAppearanceForCategory(rng, category);
   }
 
@@ -645,80 +811,122 @@ function pickPlanetFromOrbitalZone(
   const r = rng.next();
   if (insolation >= 2.25) {
     category =
-      r < 0.36
+      r < 0.26
         ? 'VOLCANIC'
-        : r < 0.62
-          ? 'SCORCHED'
-          : r < 0.78
-            ? 'HOT_JUPITER'
-            : r < 0.91
-              ? 'CARBON'
-              : 'TOXIC';
+        : r < 0.44
+          ? 'MAGMA_OCEAN'
+          : r < 0.66
+            ? 'SCORCHED'
+            : r < 0.8
+              ? 'HOT_JUPITER'
+              : r < 0.9
+                ? 'CARBON'
+                : r < 0.96
+                  ? 'ASH'
+                  : 'TOXIC';
   } else if (insolation >= 1.38) {
     category =
-      r < 0.2
+      r < 0.14
         ? 'SCORCHED'
-        : r < 0.4
+        : r < 0.28
           ? 'ARID'
-          : r < 0.58
-            ? 'TOXIC'
-            : r < 0.72
-              ? 'SAVANNA'
-              : r < 0.82
-                ? 'CARBON'
-                : r < 0.91
-                  ? 'HOT_JUPITER'
-                  : 'VOLCANIC';
+          : r < 0.39
+            ? 'ALKALI'
+            : r < 0.51
+              ? 'TOXIC'
+              : r < 0.61
+                ? 'SAVANNA'
+                : r < 0.7
+                  ? 'EYEBALL'
+                  : r < 0.79
+                    ? 'ASH'
+                    : r < 0.86
+                      ? 'CARBON'
+                      : r < 0.92
+                        ? 'HOT_JUPITER'
+                        : r < 0.96
+                          ? 'SHATTERED'
+                          : 'VOLCANIC';
   } else if (insolation >= 0.78) {
     category =
-      r < 0.26
+      r < 0.16
         ? 'TERRAN'
-        : r < 0.46
+        : r < 0.29
           ? 'OCEANIC'
-          : r < 0.64
-            ? 'VERDANT'
-            : r < 0.8
-              ? 'SAVANNA'
-              : r < 0.92
-                ? 'ARID'
-                : 'TOXIC';
+          : r < 0.41
+            ? 'ARCHIPELAGO'
+            : r < 0.52
+              ? 'VERDANT'
+              : r < 0.62
+                ? 'SAVANNA'
+                : r < 0.71
+                  ? 'BOG'
+                  : r < 0.78
+                    ? 'ARID'
+                    : r < 0.84
+                      ? 'ALKALI'
+                      : r < 0.89
+                        ? 'EYEBALL'
+                        : r < 0.95
+                          ? 'BIOLUMINESCENT'
+                          : 'TOXIC';
   } else if (insolation >= 0.42) {
     category =
-      r < 0.35
+      r < 0.22
         ? 'GAS_GIANT'
-        : r < 0.56
-          ? 'HAZE_GIANT'
-          : r < 0.76
-            ? 'ICE_GIANT'
-            : r < 0.9
-              ? 'TUNDRA'
-              : r < 0.97
-                ? 'ARID'
-                : 'CRYSTALLINE';
+        : r < 0.36
+          ? 'STORM_GIANT'
+          : r < 0.52
+            ? 'HAZE_GIANT'
+            : r < 0.64
+              ? 'PALE_GIANT'
+              : r < 0.76
+                ? 'ICE_GIANT'
+                : r < 0.84
+                  ? 'TUNDRA'
+                  : r < 0.91
+                    ? 'GLACIAL'
+                    : r < 0.96
+                      ? 'HYDROCARBON'
+                      : r < 0.98
+                        ? 'ARID'
+                        : 'CRYSTALLINE';
   } else if (insolation >= 0.24) {
     category =
-      r < 0.29
+      r < 0.18
         ? 'ICE_GIANT'
-        : r < 0.47
-          ? 'GAS_GIANT'
-          : r < 0.64
-            ? 'HAZE_GIANT'
-            : r < 0.78
-              ? 'FROZEN'
-              : r < 0.89
-                ? 'RINGED_DWARF'
-                : r < 0.97
-                  ? 'TUNDRA'
-                  : 'CRYSTALLINE';
+        : r < 0.32
+          ? 'PALE_GIANT'
+          : r < 0.44
+            ? 'STORM_GIANT'
+            : r < 0.56
+              ? 'GAS_GIANT'
+              : r < 0.68
+                ? 'HAZE_GIANT'
+                : r < 0.78
+                  ? 'HYDROCARBON'
+                  : r < 0.86
+                    ? 'FROZEN'
+                    : r < 0.92
+                      ? 'RINGED_DWARF'
+                      : r < 0.96
+                        ? 'GLACIAL'
+                        : r < 0.98
+                          ? 'TUNDRA'
+                          : 'CRYSTALLINE';
   } else {
     category =
-      r < 0.5
+      r < 0.36
         ? 'FROZEN'
-        : r < 0.75
-          ? 'RINGED_DWARF'
-          : r < 0.96
-            ? 'ICE_GIANT'
-            : 'CRYSTALLINE';
+        : r < 0.54
+          ? 'HYDROCARBON'
+          : r < 0.72
+            ? 'RINGED_DWARF'
+            : r < 0.86
+              ? 'PALE_GIANT'
+              : r < 0.96
+                ? 'ICE_GIANT'
+                : 'CRYSTALLINE';
   }
 
   return buildPlanetAppearanceForCategory(rng, category);
@@ -1736,16 +1944,22 @@ export function generateSector(
 
       const isGiant =
         appearance.category === 'GAS_GIANT' ||
+        appearance.category === 'STORM_GIANT' ||
         appearance.category === 'ICE_GIANT' ||
         appearance.category === 'HAZE_GIANT' ||
+        appearance.category === 'PALE_GIANT' ||
         appearance.category === 'HOT_JUPITER';
       const maxMoons = isGiant
         ? 3
         : appearance.category === 'TERRAN' ||
+            appearance.category === 'ARCHIPELAGO' ||
             appearance.category === 'OCEANIC' ||
             appearance.category === 'VERDANT' ||
+            appearance.category === 'BOG' ||
+            appearance.category === 'BIOLUMINESCENT' ||
             appearance.category === 'SAVANNA' ||
-            appearance.category === 'TUNDRA'
+            appearance.category === 'TUNDRA' ||
+            appearance.category === 'GLACIAL'
           ? 2
           : 1;
       const moonChance = isGiant ? 0.82 : 0.48;

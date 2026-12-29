@@ -60,6 +60,17 @@ const ATMOSPHERE_PROFILES: Record<PlanetCategory, PlanetAtmosphereProfile> = {
     auroraSecondaryRgb: [56, 189, 248],
     auroraIntensity: 0.42,
   },
+  ARCHIPELAGO: {
+    hasAtmosphere: true,
+    twilightRgb: [251, 146, 60],
+    twilightOpacity: 0.34,
+    fresnelRgb: [103, 232, 249],
+    fresnelOpacity: 0.74,
+    hasAurora: true,
+    auroraPrimaryRgb: [45, 212, 191],
+    auroraSecondaryRgb: [56, 189, 248],
+    auroraIntensity: 0.34,
+  },
   VERDANT: {
     hasAtmosphere: true,
     twilightRgb: [251, 191, 36],
@@ -70,6 +81,28 @@ const ATMOSPHERE_PROFILES: Record<PlanetCategory, PlanetAtmosphereProfile> = {
     auroraPrimaryRgb: [52, 211, 153],
     auroraSecondaryRgb: [163, 230, 53],
     auroraIntensity: 0.36,
+  },
+  BOG: {
+    hasAtmosphere: true,
+    twilightRgb: [163, 230, 53],
+    twilightOpacity: 0.28,
+    fresnelRgb: [134, 239, 172],
+    fresnelOpacity: 0.58,
+    hasAurora: false,
+    auroraPrimaryRgb: [134, 239, 172],
+    auroraSecondaryRgb: [74, 222, 128],
+    auroraIntensity: 0,
+  },
+  BIOLUMINESCENT: {
+    hasAtmosphere: true,
+    twilightRgb: [168, 85, 247],
+    twilightOpacity: 0.4,
+    fresnelRgb: [56, 189, 248],
+    fresnelOpacity: 0.76,
+    hasAurora: true,
+    auroraPrimaryRgb: [34, 211, 238],
+    auroraSecondaryRgb: [192, 132, 252],
+    auroraIntensity: 0.54,
   },
   OCEANIC: {
     hasAtmosphere: true,
@@ -104,6 +137,50 @@ const ATMOSPHERE_PROFILES: Record<PlanetCategory, PlanetAtmosphereProfile> = {
     auroraSecondaryRgb: [167, 139, 250],
     auroraIntensity: 0.45,
   },
+  GLACIAL: {
+    hasAtmosphere: true,
+    twilightRgb: [147, 197, 253],
+    twilightOpacity: 0.3,
+    fresnelRgb: [224, 242, 254],
+    fresnelOpacity: 0.68,
+    hasAurora: true,
+    auroraPrimaryRgb: [56, 189, 248],
+    auroraSecondaryRgb: [129, 140, 248],
+    auroraIntensity: 0.48,
+  },
+  EYEBALL: {
+    hasAtmosphere: true,
+    twilightRgb: [251, 146, 60],
+    twilightOpacity: 0.34,
+    fresnelRgb: [186, 230, 253],
+    fresnelOpacity: 0.6,
+    hasAurora: true,
+    auroraPrimaryRgb: [56, 189, 248],
+    auroraSecondaryRgb: [251, 146, 60],
+    auroraIntensity: 0.34,
+  },
+  ALKALI: {
+    hasAtmosphere: true,
+    twilightRgb: [245, 198, 158],
+    twilightOpacity: 0.26,
+    fresnelRgb: [232, 224, 206],
+    fresnelOpacity: 0.44,
+    hasAurora: false,
+    auroraPrimaryRgb: [94, 234, 212],
+    auroraSecondaryRgb: [245, 208, 181],
+    auroraIntensity: 0,
+  },
+  HYDROCARBON: {
+    hasAtmosphere: true,
+    twilightRgb: [234, 88, 12],
+    twilightOpacity: 0.42,
+    fresnelRgb: [251, 191, 36],
+    fresnelOpacity: 0.78,
+    hasAurora: false,
+    auroraPrimaryRgb: [251, 191, 36],
+    auroraSecondaryRgb: [234, 88, 12],
+    auroraIntensity: 0,
+  },
   HOT_JUPITER: {
     hasAtmosphere: true,
     twilightRgb: [244, 63, 94],
@@ -126,6 +203,17 @@ const ATMOSPHERE_PROFILES: Record<PlanetCategory, PlanetAtmosphereProfile> = {
     auroraSecondaryRgb: [192, 132, 252],
     auroraIntensity: 0.38,
   },
+  STORM_GIANT: {
+    hasAtmosphere: true,
+    twilightRgb: [129, 140, 248],
+    twilightOpacity: 0.36,
+    fresnelRgb: [96, 165, 250],
+    fresnelOpacity: 0.68,
+    hasAurora: true,
+    auroraPrimaryRgb: [56, 189, 248],
+    auroraSecondaryRgb: [129, 140, 248],
+    auroraIntensity: 0.56,
+  },
   HAZE_GIANT: {
     hasAtmosphere: true,
     twilightRgb: [192, 132, 252],
@@ -136,6 +224,17 @@ const ATMOSPHERE_PROFILES: Record<PlanetCategory, PlanetAtmosphereProfile> = {
     auroraPrimaryRgb: [192, 132, 252],
     auroraSecondaryRgb: [45, 212, 191],
     auroraIntensity: 0.4,
+  },
+  PALE_GIANT: {
+    hasAtmosphere: true,
+    twilightRgb: [203, 213, 225],
+    twilightOpacity: 0.28,
+    fresnelRgb: [248, 250, 252],
+    fresnelOpacity: 0.62,
+    hasAurora: true,
+    auroraPrimaryRgb: [167, 243, 208],
+    auroraSecondaryRgb: [226, 232, 240],
+    auroraIntensity: 0.34,
   },
   ICE_GIANT: {
     hasAtmosphere: true,
@@ -192,6 +291,17 @@ const ATMOSPHERE_PROFILES: Record<PlanetCategory, PlanetAtmosphereProfile> = {
     auroraSecondaryRgb: [253, 224, 71],
     auroraIntensity: 0,
   },
+  MAGMA_OCEAN: {
+    hasAtmosphere: true,
+    twilightRgb: [249, 115, 22],
+    twilightOpacity: 0.44,
+    fresnelRgb: [253, 186, 116],
+    fresnelOpacity: 0.62,
+    hasAurora: false,
+    auroraPrimaryRgb: [249, 115, 22],
+    auroraSecondaryRgb: [250, 204, 21],
+    auroraIntensity: 0,
+  },
   VOLCANIC: {
     hasAtmosphere: true,
     twilightRgb: [234, 88, 12],
@@ -200,6 +310,28 @@ const ATMOSPHERE_PROFILES: Record<PlanetCategory, PlanetAtmosphereProfile> = {
     fresnelOpacity: 0.32,
     hasAurora: false,
     auroraPrimaryRgb: [251, 146, 60],
+    auroraSecondaryRgb: [239, 68, 68],
+    auroraIntensity: 0,
+  },
+  ASH: {
+    hasAtmosphere: true,
+    twilightRgb: [180, 83, 9],
+    twilightOpacity: 0.24,
+    fresnelRgb: [168, 162, 158],
+    fresnelOpacity: 0.46,
+    hasAurora: false,
+    auroraPrimaryRgb: [168, 162, 158],
+    auroraSecondaryRgb: [234, 88, 12],
+    auroraIntensity: 0,
+  },
+  SHATTERED: {
+    hasAtmosphere: false,
+    twilightRgb: [234, 88, 12],
+    twilightOpacity: 0.12,
+    fresnelRgb: [251, 146, 60],
+    fresnelOpacity: 0.2,
+    hasAurora: false,
+    auroraPrimaryRgb: [249, 115, 22],
     auroraSecondaryRgb: [239, 68, 68],
     auroraIntensity: 0,
   },
@@ -360,17 +492,29 @@ export function getBakedPlanetTextures(
 
   const needsClouds =
     planet.category === 'TERRAN' ||
+    planet.category === 'ARCHIPELAGO' ||
     planet.category === 'VERDANT' ||
+    planet.category === 'BOG' ||
+    planet.category === 'BIOLUMINESCENT' ||
     planet.category === 'OCEANIC' ||
     planet.category === 'SAVANNA' ||
+    planet.category === 'EYEBALL' ||
     planet.category === 'TUNDRA' ||
+    planet.category === 'GLACIAL' ||
+    planet.category === 'HYDROCARBON' ||
     planet.category === 'FROZEN' ||
-    planet.category === 'TOXIC';
+    planet.category === 'TOXIC' ||
+    planet.category === 'ASH';
   const needsEmissive =
+    planet.category === 'MAGMA_OCEAN' ||
     planet.category === 'VOLCANIC' ||
     planet.category === 'SCORCHED' ||
+    planet.category === 'ASH' ||
+    planet.category === 'SHATTERED' ||
     planet.category === 'HOT_JUPITER' ||
-    planet.category === 'CRYSTALLINE';
+    planet.category === 'STORM_GIANT' ||
+    planet.category === 'CRYSTALLINE' ||
+    planet.category === 'BIOLUMINESCENT';
 
   let cloudCanvas: HTMLCanvasElement | null = null;
   let cCtx: CanvasRenderingContext2D | null = null;
@@ -427,15 +571,17 @@ export function getBakedPlanetTextures(
     }
   }
 
-  // Pre-generate deterministic storm eyes for GAS_GIANT / ICE_GIANT / HAZE_GIANT / HOT_JUPITER
+  // Pre-generate deterministic storm eyes for all giant categories
   const stormEyes: StormEyeSpec[] = [];
   const isGiantCategory =
     planet.category === 'GAS_GIANT' ||
+    planet.category === 'STORM_GIANT' ||
     planet.category === 'ICE_GIANT' ||
     planet.category === 'HAZE_GIANT' ||
+    planet.category === 'PALE_GIANT' ||
     planet.category === 'HOT_JUPITER';
   if (isGiantCategory) {
-    const count = rng.int(1, 2);
+    const count = planet.category === 'STORM_GIANT' ? rng.int(2, 3) : rng.int(1, 2);
     for (let i = 0; i < count; i++) {
       stormEyes.push({
         x: rng.range(-0.48, 0.48),
@@ -446,46 +592,68 @@ export function getBakedPlanetTextures(
         color:
           planet.category === 'HOT_JUPITER'
             ? ([225, 29, 72] as const)
-            : planet.category === 'HAZE_GIANT'
-              ? ([126, 98, 168] as const)
-              : planet.category === 'GAS_GIANT'
-                ? ([217, 95, 36] as const)
-                : ([30, 64, 175] as const),
+            : planet.category === 'STORM_GIANT'
+              ? ([59, 130, 246] as const)
+              : planet.category === 'PALE_GIANT'
+                ? ([148, 163, 184] as const)
+                : planet.category === 'HAZE_GIANT'
+                  ? ([126, 98, 168] as const)
+                  : planet.category === 'GAS_GIANT'
+                    ? ([217, 95, 36] as const)
+                    : ([30, 64, 175] as const),
         coreColor:
           planet.category === 'HOT_JUPITER'
             ? ([254, 240, 138] as const)
-            : planet.category === 'HAZE_GIANT'
-              ? ([233, 213, 255] as const)
-              : planet.category === 'GAS_GIANT'
-                ? ([254, 215, 170] as const)
-                : ([186, 230, 253] as const),
+            : planet.category === 'STORM_GIANT'
+              ? ([224, 242, 254] as const)
+              : planet.category === 'PALE_GIANT'
+                ? ([255, 255, 255] as const)
+                : planet.category === 'HAZE_GIANT'
+                  ? ([233, 213, 255] as const)
+                  : planet.category === 'GAS_GIANT'
+                    ? ([254, 215, 170] as const)
+                    : ([186, 230, 253] as const),
       });
     }
   }
 
   const bandFreq =
-    planet.category === 'HAZE_GIANT' ? rng.range(6.8, 10.2) : rng.range(9.5, 14.5);
+    planet.category === 'HAZE_GIANT' || planet.category === 'PALE_GIANT'
+      ? rng.range(6.8, 10.2)
+      : rng.range(9.5, 14.5);
   const bandPhase = rng.range(0, Math.PI * 2);
   const polarCapThreshold =
-    planet.category === 'TUNDRA'
-      ? rng.range(0.56, 0.66)
-      : planet.category === 'VERDANT'
-        ? rng.range(0.9, 0.96)
-        : planet.category === 'SAVANNA'
-          ? rng.range(0.87, 0.93)
-          : planet.category === 'TERRAN'
-            ? rng.range(0.76, 0.83)
-            : rng.range(0.81, 0.88);
+    planet.category === 'GLACIAL'
+      ? rng.range(0.5, 0.6)
+      : planet.category === 'TUNDRA'
+        ? rng.range(0.56, 0.66)
+        : planet.category === 'VERDANT' ||
+            planet.category === 'ARCHIPELAGO' ||
+            planet.category === 'BOG'
+          ? rng.range(0.9, 0.96)
+          : planet.category === 'SAVANNA' || planet.category === 'BIOLUMINESCENT'
+            ? rng.range(0.86, 0.93)
+            : planet.category === 'TERRAN'
+              ? rng.range(0.76, 0.83)
+              : rng.range(0.81, 0.88);
   const seaLevel =
     planet.category === 'OCEANIC'
       ? 0.655
-      : planet.category === 'TUNDRA'
-        ? 0.42
-        : planet.category === 'VERDANT'
-          ? 0.36
-          : planet.category === 'SAVANNA'
-            ? 0.34
-            : 0.495;
+      : planet.category === 'ARCHIPELAGO'
+        ? 0.58
+        : planet.category === 'BOG'
+          ? 0.46
+          : planet.category === 'BIOLUMINESCENT'
+            ? 0.45
+            : planet.category === 'GLACIAL'
+              ? 0.44
+              : planet.category === 'TUNDRA'
+                ? 0.42
+                : planet.category === 'VERDANT'
+                  ? 0.36
+                  : planet.category === 'SAVANNA'
+                    ? 0.34
+                    : 0.495;
 
   // Giant rich multi-stop atmospheric palettes
   const gasPalette: RgbTriplet[] =
@@ -498,32 +666,50 @@ export function getBakedPlanetTextures(
           secRgb,
           [254, 215, 130],
         ]
-      : planet.category === 'HAZE_GIANT'
+      : planet.category === 'STORM_GIANT'
         ? [
-            [62, 52, 86],
+            [15, 23, 42],
+            [30, 27, 75],
             baseRgb,
-            [118, 102, 148],
-            [92, 142, 152],
+            [55, 65, 132],
             secRgb,
-            [224, 212, 246],
+            [191, 219, 254],
           ]
-        : planet.category === 'GAS_GIANT'
+        : planet.category === 'PALE_GIANT'
           ? [
-              [116, 56, 26],
-              secRgb,
-              [217, 132, 62],
+              [148, 163, 184],
               baseRgb,
-              [246, 224, 181],
-              [168, 92, 48],
+              [226, 232, 240],
+              [203, 213, 225],
+              secRgb,
+              [255, 255, 255],
             ]
-          : [
-              [23, 52, 122],
-              secRgb,
-              [38, 128, 206],
-              baseRgb,
-              [178, 235, 252],
-              [56, 168, 224],
-            ];
+          : planet.category === 'HAZE_GIANT'
+            ? [
+                [62, 52, 86],
+                baseRgb,
+                [118, 102, 148],
+                [92, 142, 152],
+                secRgb,
+                [224, 212, 246],
+              ]
+            : planet.category === 'GAS_GIANT'
+              ? [
+                  [116, 56, 26],
+                  secRgb,
+                  [217, 132, 62],
+                  baseRgb,
+                  [246, 224, 181],
+                  [168, 92, 48],
+                ]
+              : [
+                  [23, 52, 122],
+                  secRgb,
+                  [38, 128, 206],
+                  baseRgb,
+                  [178, 235, 252],
+                  [56, 168, 224],
+                ];
 
   for (let py = 0; py < size; py++) {
     const ny = (py + 0.5 - half) * invHalf;
@@ -545,12 +731,21 @@ export function getBakedPlanetTextures(
 
       if (
         planet.category === 'TERRAN' ||
+        planet.category === 'ARCHIPELAGO' ||
         planet.category === 'OCEANIC' ||
         planet.category === 'VERDANT' ||
+        planet.category === 'BOG' ||
+        planet.category === 'BIOLUMINESCENT' ||
         planet.category === 'SAVANNA' ||
-        planet.category === 'TUNDRA'
+        planet.category === 'TUNDRA' ||
+        planet.category === 'GLACIAL'
       ) {
-        const elev = sampleTerranElevation(sx, sy, seed);
+        let elev = sampleTerranElevation(sx, sy, seed);
+        if (planet.category === 'ARCHIPELAGO') {
+          // Higher-frequency island chain ripples for scattered coral & emerald archipelagos
+          const islandDetail = fbm2D(sx * 7.8 + 2.1, sy * 7.8 - 1.7, (seed + 547) >>> 0, 3);
+          elev = elev * 0.72 + islandDetail * 0.34;
+        }
         const moisture = fbm2D(
           sx * 3.1 - 4.4,
           sy * 3.1 + 2.8,
@@ -571,7 +766,31 @@ export function getBakedPlanetTextures(
           rgb = scaleRgb([238, 246, 255], snowShade);
         } else if (elev < seaLevel) {
           const depth = (seaLevel - elev) / seaLevel;
-          if (planet.category === 'VERDANT') {
+          if (planet.category === 'ARCHIPELAGO') {
+            // Vivid turquoise reef shallows fading into bright tropical sapphire seas
+            rgb =
+              depth < 0.24
+                ? mixRgb([64, 236, 226], [14, 152, 184], depth / 0.24)
+                : mixRgb([14, 152, 184], [10, 56, 112], (depth - 0.24) / 0.76);
+          } else if (planet.category === 'BOG') {
+            // Murky dark olive-teal wetland shallows
+            rgb =
+              depth < 0.3
+                ? mixRgb([58, 112, 86], [28, 66, 58], depth / 0.3)
+                : mixRgb([28, 66, 58], [14, 34, 36], (depth - 0.3) / 0.7);
+          } else if (planet.category === 'BIOLUMINESCENT') {
+            // Deep twilight indigo seas with subtle cyan-teal coastal shoals
+            rgb =
+              depth < 0.22
+                ? mixRgb([24, 118, 146], [22, 34, 88], depth / 0.22)
+                : mixRgb([22, 34, 88], [10, 14, 46], (depth - 0.22) / 0.78);
+          } else if (planet.category === 'GLACIAL') {
+            // Deep cobalt-sapphire glacial fjords
+            rgb =
+              depth < 0.25
+                ? mixRgb([56, 152, 212], [22, 72, 142], depth / 0.25)
+                : mixRgb([22, 72, 142], [12, 34, 84], (depth - 0.25) / 0.75);
+          } else if (planet.category === 'VERDANT') {
             // Emerald-teal jungle seas & luminous mangrove shallows
             rgb =
               depth < 0.28
@@ -607,7 +826,61 @@ export function getBakedPlanetTextures(
           const elevDy = sampleTerranElevation(sx, sy - 0.018, seed) - elev;
           const relief = clamp01(0.5 + (elevDx * 5.5 + elevDy * 4.0));
 
-          if (planet.category === 'VERDANT') {
+          if (planet.category === 'ARCHIPELAGO') {
+            // Bright coral-sand beaches & lush tropical emerald island ridges
+            if (h < 0.14) {
+              rgb = mixRgb([242, 222, 164], [94, 210, 146], h / 0.14);
+            } else if (h < 0.72) {
+              rgb = mixRgb([34, 168, 102], secRgb, clamp01(moisture * 1.1));
+            } else {
+              rgb = mixRgb([94, 126, 104], [218, 232, 224], (h - 0.72) / 0.28);
+            }
+          } else if (planet.category === 'BOG') {
+            // Dark peatlands, mossy olive fens, & misty wetland hills
+            if (h < 0.1) {
+              rgb = mixRgb([56, 94, 72], baseRgb, h / 0.1);
+            } else if (h < 0.62) {
+              const peat = mixRgb(baseRgb, [42, 62, 44], 0.55);
+              const moss = mixRgb(secRgb, [92, 134, 48], 0.5);
+              rgb = mixRgb(peat, moss, clamp01((moisture - 0.22) * 1.5));
+            } else {
+              rgb = mixRgb([68, 84, 68], [116, 126, 112], (h - 0.62) / 0.38);
+            }
+          } else if (planet.category === 'BIOLUMINESCENT') {
+            // Deep indigo/teal twilight continents with glowing cyan & violet bioluminescent forests
+            const bioCluster = fbm2D(sx * 5.6 + 1.4, sy * 5.6 - 2.9, (seed + 773) >>> 0, 3);
+            if (h < 0.08) {
+              rgb = mixRgb([26, 92, 116], baseRgb, h / 0.08);
+            } else if (h < 0.68) {
+              const darkFlora = mixRgb(baseRgb, [22, 68, 92], 0.5);
+              const violetFlora = [66, 38, 118] as const;
+              rgb = mixRgb(darkFlora, violetFlora, clamp01(bioCluster * 1.15));
+              if (moisture > 0.45 && bioCluster > 0.46 && eImg) {
+                const bioT = clamp01(((moisture - 0.45) + (bioCluster - 0.46)) * 1.6);
+                const glowCol = mixRgb(
+                  [34, 211, 238],
+                  [192, 132, 252],
+                  clamp01(bioCluster * 1.3 - 0.35),
+                );
+                rgb = mixRgb(rgb, glowCol, bioT * 0.42);
+                eImg.data[idx] = glowCol[0];
+                eImg.data[idx + 1] = glowCol[1];
+                eImg.data[idx + 2] = glowCol[2];
+                eImg.data[idx + 3] = Math.round(edgeAlpha * Math.pow(bioT, 0.8) * 230);
+              }
+            } else {
+              rgb = mixRgb([58, 52, 108], [148, 163, 224], (h - 0.68) / 0.32);
+            }
+          } else if (planet.category === 'GLACIAL') {
+            // Crisp snowfields, ice-blue glaciers, & towering snow-capped alpine peaks
+            if (h < 0.14) {
+              rgb = mixRgb([76, 106, 138], [148, 178, 206], h / 0.14);
+            } else if (h < 0.38) {
+              rgb = mixRgb([158, 194, 224], [224, 242, 254], (h - 0.14) / 0.24);
+            } else {
+              rgb = mixRgb([224, 242, 254], [248, 252, 255], (h - 0.38) / 0.62);
+            }
+          } else if (planet.category === 'VERDANT') {
             // Dense emerald rainforest canopy, misty jade plateaus, & mossy highlands
             if (h < 0.06) {
               rgb = mixRgb([45, 164, 122], baseRgb, h / 0.06);
@@ -678,25 +951,54 @@ export function getBakedPlanetTextures(
             0.52,
           );
           const cloudThreshold =
-            planet.category === 'VERDANT'
-              ? 0.5
-              : planet.category === 'OCEANIC'
-                ? 0.51
-                : planet.category === 'SAVANNA'
-                  ? 0.6
-                  : planet.category === 'TUNDRA'
-                    ? 0.57
-                    : 0.545;
+            planet.category === 'BOG'
+              ? 0.47
+              : planet.category === 'VERDANT'
+                ? 0.5
+                : planet.category === 'OCEANIC'
+                  ? 0.51
+                  : planet.category === 'SAVANNA'
+                    ? 0.6
+                    : planet.category === 'TUNDRA' || planet.category === 'GLACIAL'
+                      ? 0.565
+                      : planet.category === 'BIOLUMINESCENT'
+                        ? 0.56
+                        : 0.545;
           if (cloudVal > cloudThreshold) {
             const density = clamp01((cloudVal - cloudThreshold) / (1 - cloudThreshold) * 1.9);
             const cAlpha = Math.round(
               edgeAlpha *
                 Math.pow(density, 0.85) *
-                (planet.category === 'SAVANNA' ? 168 : 218),
+                (planet.category === 'SAVANNA' ? 168 : planet.category === 'BOG' ? 204 : 218),
             );
-            cImg.data[idx] = planet.category === 'SAVANNA' ? 254 : planet.category === 'VERDANT' ? 236 : 248;
-            cImg.data[idx + 1] = planet.category === 'SAVANNA' ? 248 : planet.category === 'VERDANT' ? 253 : 251;
-            cImg.data[idx + 2] = planet.category === 'SAVANNA' ? 232 : planet.category === 'VERDANT' ? 245 : 255;
+            cImg.data[idx] =
+              planet.category === 'SAVANNA'
+                ? 254
+                : planet.category === 'BOG'
+                  ? 214
+                  : planet.category === 'VERDANT'
+                    ? 236
+                    : planet.category === 'BIOLUMINESCENT'
+                      ? 224
+                      : 248;
+            cImg.data[idx + 1] =
+              planet.category === 'SAVANNA'
+                ? 248
+                : planet.category === 'BOG'
+                  ? 234
+                  : planet.category === 'VERDANT'
+                    ? 253
+                    : planet.category === 'BIOLUMINESCENT'
+                      ? 236
+                      : 251;
+            cImg.data[idx + 2] =
+              planet.category === 'SAVANNA'
+                ? 232
+                : planet.category === 'BOG'
+                  ? 216
+                  : planet.category === 'VERDANT'
+                    ? 245
+                    : 255;
             cImg.data[idx + 3] = cAlpha;
           }
         }
@@ -787,6 +1089,18 @@ export function getBakedPlanetTextures(
             eImg.data[idx + 1] = emberRgb[1];
             eImg.data[idx + 2] = emberRgb[2];
             eImg.data[idx + 3] = Math.round(edgeAlpha * Math.pow(gT, 1.05) * 185);
+          }
+        } else if (planet.category === 'STORM_GIANT' && eImg) {
+          // Electric-cyan lightning storm cells across deep indigo cloud decks
+          const bolt = fbm2D(wx * 9.5 + 3.2, wy * 9.5 - 4.7, (seed + 2663) >>> 0, 3);
+          const flashSignal = Math.max(bolt, stormBlend * 0.9);
+          if (flashSignal > 0.72) {
+            const lT = clamp01((flashSignal - 0.72) / 0.28);
+            const boltRgb = mixRgb([56, 189, 248], [240, 249, 255], lT);
+            eImg.data[idx] = boltRgb[0];
+            eImg.data[idx + 1] = boltRgb[1];
+            eImg.data[idx + 2] = boltRgb[2];
+            eImg.data[idx + 3] = Math.round(edgeAlpha * Math.pow(lT, 0.8) * 235);
           }
         }
       } else if (planet.category === 'VOLCANIC' || planet.category === 'SCORCHED') {
@@ -1115,6 +1429,207 @@ export function getBakedPlanetTextures(
           eImg.data[idx + 2] = veinRgb[2];
           eImg.data[idx + 3] = Math.round(edgeAlpha * Math.pow(vT, 0.85) * 210);
         }
+      } else if (planet.category === 'MAGMA_OCEAN') {
+        // Convective molten ocean covering most of the globe with small dark floating crust islands
+        const warpX = fbm2D(sx * 2.8 + 1.7, sy * 2.8 - 3.1, (seed + 9403) >>> 0, 3) - 0.5;
+        const warpY = fbm2D(sx * 2.8 - 2.9, sy * 2.8 + 2.4, (seed + 9511) >>> 0, 3) - 0.5;
+        const magma = fbm2D(
+          sx * 3.8 + warpX * 1.4,
+          sy * 3.8 + warpY * 1.4,
+          (seed + 9619) >>> 0,
+          4,
+          2.05,
+          0.54,
+        );
+        if (magma > 0.64) {
+          // Small dark floating slag / cooled basalt crust islands
+          const crustT = clamp01((magma - 0.64) / 0.36);
+          rgb = mixRgb([56, 26, 20], [20, 14, 14], Math.pow(crustT, 0.65));
+        } else {
+          // Convective molten lava sea: deep crimson -> blazing orange -> white-gold upwellings
+          const heat = clamp01((0.64 - magma) / 0.64);
+          const lavaRgb =
+            heat < 0.45
+              ? mixRgb([153, 27, 27], [234, 88, 12], heat / 0.45)
+              : heat < 0.8
+                ? mixRgb([234, 88, 12], [250, 204, 21], (heat - 0.45) / 0.35)
+                : mixRgb([250, 204, 21], [254, 249, 195], (heat - 0.8) / 0.2);
+          rgb = lavaRgb;
+          if (eImg) {
+            eImg.data[idx] = lavaRgb[0];
+            eImg.data[idx + 1] = lavaRgb[1];
+            eImg.data[idx + 2] = lavaRgb[2];
+            eImg.data[idx + 3] = Math.round(edgeAlpha * (135 + heat * 115));
+          }
+        }
+      } else if (planet.category === 'ASH') {
+        // Charred obsidian-grey ash plains, sparse smoldering vents, & slow-drifting dark soot clouds
+        const ashTerrain = fbm2D(sx * 3.6 + 2.1, sy * 3.6 - 1.4, (seed + 9719) >>> 0, 4);
+        const emberNoise = fbm2D(sx * 7.2 - 3.3, sy * 7.2 + 4.1, (seed + 9817) >>> 0, 3);
+        const darkAsh = scaleRgb(baseRgb, 0.56);
+        const sootHighland = mixRgb(baseRgb, [118, 112, 108], 0.42);
+        rgb = mixRgb(darkAsh, sootHighland, clamp01(ashTerrain * 1.15));
+
+        if (emberNoise > 0.78 && eImg) {
+          const eT = clamp01((emberNoise - 0.78) / 0.22);
+          const ember = mixRgb([194, 65, 12], [251, 146, 60], eT);
+          rgb = mixRgb(rgb, ember, eT * 0.5);
+          eImg.data[idx] = ember[0];
+          eImg.data[idx + 1] = ember[1];
+          eImg.data[idx + 2] = ember[2];
+          eImg.data[idx + 3] = Math.round(edgeAlpha * Math.pow(eT, 0.9) * 185);
+        }
+
+        // Slow-drifting dark soot & volcanic smog canopy
+        if (cImg) {
+          const smWarp =
+            fbm2D(sx * 2.5 + 4.8, sy * 3.8 - 2.1, (seed + 9901) >>> 0, 3) - 0.5;
+          const smog = fbm2D(
+            sx * 3.0 + smWarp * 1.4,
+            sy * 4.2 + smWarp * 0.9,
+            (seed + 9973) >>> 0,
+            4,
+          );
+          if (smog > 0.46) {
+            const d = clamp01(((smog - 0.46) / 0.54) * 1.65);
+            const sootTone = mixRgb([44, 41, 40], [108, 102, 98], d);
+            cImg.data[idx] = sootTone[0];
+            cImg.data[idx + 1] = sootTone[1];
+            cImg.data[idx + 2] = sootTone[2];
+            cImg.data[idx + 3] = Math.round(edgeAlpha * Math.pow(d, 0.8) * 212);
+          }
+        }
+      } else if (planet.category === 'SHATTERED') {
+        // World torn open by massive planetary chasms exposing a glowing molten core
+        const warpX = fbm2D(sx * 2.4 + 3.2, sy * 2.4 - 1.6, (seed + 10103) >>> 0, 3) - 0.5;
+        const warpY = fbm2D(sx * 2.4 - 2.1, sy * 2.4 + 3.8, (seed + 10211) >>> 0, 3) - 0.5;
+        const rockRough = fbm2D(sx * 6.5, sy * 6.5, (seed + 10301) >>> 0, 3);
+        const crustDark = scaleRgb(baseRgb, 0.58);
+        const crustMid = mixRgb(baseRgb, [92, 86, 84], 0.42);
+        rgb = mixRgb(crustDark, crustMid, clamp01(rockRough * 1.1));
+
+        // 3 wide jagged planetary-scale tectonic rifts
+        let maxRift = 0;
+        const riftAngles = [0.55, 1.85, 2.95];
+        for (let k = 0; k < riftAngles.length; k++) {
+          const ca = Math.cos(riftAngles[k]);
+          const sa = Math.sin(riftAngles[k]);
+          const rx = sx * ca - sy * sa;
+          const ry = sx * sa + sy * ca;
+          const rNoise = fbm2D(
+            rx * 2.1 + warpX * 1.2 + k * 1.7,
+            ry * 2.1 + warpY * 1.2 - k * 2.3,
+            (seed + 10400 + k * 83) >>> 0,
+            4,
+          );
+          const distZero = Math.abs(rNoise - 0.5);
+          if (distZero < 0.062) {
+            maxRift = Math.max(maxRift, 1 - distZero / 0.062);
+          }
+        }
+
+        if (maxRift > 0.05) {
+          const coreGlow =
+            maxRift < 0.45
+              ? mixRgb([124, 45, 18], [234, 88, 12], maxRift / 0.45)
+              : mixRgb([234, 88, 12], [254, 240, 138], (maxRift - 0.45) / 0.55);
+          rgb = mixRgb(rgb, coreGlow, clamp01(maxRift * 1.15));
+          if (eImg) {
+            eImg.data[idx] = coreGlow[0];
+            eImg.data[idx + 1] = coreGlow[1];
+            eImg.data[idx + 2] = coreGlow[2];
+            eImg.data[idx + 3] = Math.round(edgeAlpha * Math.pow(maxRift, 0.7) * 248);
+          }
+        }
+      } else if (planet.category === 'ALKALI') {
+        // Pale bone-white/peach salt flats, cracked mineral ridges, & turquoise brine basins
+        const saltFlat = fbm2D(sx * 3.4 + 2.4, sy * 3.4 - 1.8, (seed + 10709) >>> 0, 4);
+        const crackA =
+          1 -
+          Math.abs(fbm2D(sx * 7.4 + 1.1, sy * 7.4 - 2.2, (seed + 10831) >>> 0, 3) * 2 - 1);
+        const boneWhite: RgbTriplet = [242, 236, 224];
+        const chalkPeach = mixRgb(baseRgb, [238, 206, 178], 0.45);
+
+        if (saltFlat < 0.36) {
+          // Bright turquoise-cyan mineral brine pans
+          const brineT = clamp01((0.36 - saltFlat) / 0.36);
+          rgb = mixRgb([124, 218, 210], [45, 168, 178], Math.pow(brineT, 0.8));
+        } else {
+          const flatT = clamp01((saltFlat - 0.36) / 0.64);
+          rgb = mixRgb(chalkPeach, boneWhite, flatT);
+          if (crackA > 0.8) {
+            const cT = clamp01((crackA - 0.8) / 0.2);
+            rgb = mixRgb(rgb, [168, 146, 128], cT * 0.55);
+          }
+        }
+      } else if (planet.category === 'HYDROCARBON') {
+        // Titan-like dark obsidian liquid-methane seas, frost-ochre continents, & thick amber smog
+        const elev = sampleTerranElevation(sx, sy, seed);
+        if (elev < 0.44) {
+          const depth = (0.44 - elev) / 0.44;
+          rgb = mixRgb([48, 38, 32], [14, 12, 14], Math.pow(depth, 0.7));
+        } else {
+          const h = clamp01((elev - 0.44) / 0.56);
+          const ochre = mixRgb(baseRgb, [212, 142, 68], 0.45);
+          const frostDust = [228, 198, 152] as const;
+          rgb = mixRgb(ochre, frostDust, h * 0.72);
+        }
+
+        if (cImg) {
+          const smX = fbm2D(sx * 2.3 + 5.1, sy * 4.4 - 1.9, (seed + 10903) >>> 0, 3) - 0.5;
+          const smog = fbm2D(
+            sx * 2.8 + smX * 1.6,
+            sy * 5.0 + smX * 0.9,
+            (seed + 11003) >>> 0,
+            4,
+          );
+          if (smog > 0.4) {
+            const d = clamp01(((smog - 0.4) / 0.6) * 1.55);
+            const amberHaze = mixRgb([217, 119, 6], [253, 214, 138], d);
+            cImg.data[idx] = amberHaze[0];
+            cImg.data[idx + 1] = amberHaze[1];
+            cImg.data[idx + 2] = amberHaze[2];
+            cImg.data[idx + 3] = Math.round(edgeAlpha * Math.pow(d, 0.75) * 208);
+          }
+        }
+      } else if (planet.category === 'EYEBALL') {
+        // Tidally locked eyeball world: sunlit desert/sea iris ringed by temperate twilight & glacial shell
+        const radial = Math.hypot(sx, sy);
+        const rimNoise =
+          (fbm2D(sx * 4.2 + 1.5, sy * 4.2 - 2.3, (seed + 11113) >>> 0, 4) - 0.5) * 0.14;
+        const rZone = radial + rimNoise;
+        const tex = fbm2D(sx * 5.2 - 1.8, sy * 5.2 + 3.1, (seed + 11213) >>> 0, 3);
+
+        if (rZone < 0.34) {
+          // Sun-baked desert / warm turquoise ocean "pupil"
+          const isOceanEye = (seed & 1) === 0;
+          rgb = isOceanEye
+            ? mixRgb([14, 116, 168], [56, 212, 226], clamp01(rZone / 0.34 + (tex - 0.5) * 0.3))
+            : mixRgb([194, 96, 36], [236, 184, 116], clamp01(rZone / 0.34 + (tex - 0.5) * 0.3));
+        } else if (rZone < 0.58) {
+          // Temperate twilight terminator ring (ochre/olive/coastal band)
+          const ringT = clamp01((rZone - 0.34) / 0.24);
+          const twilightGreen = mixRgb([74, 148, 86], [148, 164, 116], tex);
+          rgb = mixRgb(twilightGreen, [168, 204, 224], Math.pow(ringT, 1.3));
+        } else {
+          // Frozen glacial outer hemisphere
+          const iceT = clamp01((rZone - 0.58) / 0.42);
+          rgb = mixRgb([186, 224, 248], [244, 250, 255], clamp01(iceT * 0.7 + tex * 0.35));
+        }
+
+        // Swirling cloud ring concentrated around the temperate twilight iris
+        if (cImg) {
+          const ringBand = Math.exp(-Math.pow((radial - 0.44) / 0.2, 2));
+          const cVal = fbm2D(sx * 4.0 + 3.3, sy * 4.0 - 2.1, (seed + 11317) >>> 0, 3);
+          const cDens = ringBand * cVal;
+          if (cDens > 0.36) {
+            const d = clamp01((cDens - 0.36) / 0.64 * 1.8);
+            cImg.data[idx] = 248;
+            cImg.data[idx + 1] = 251;
+            cImg.data[idx + 2] = 255;
+            cImg.data[idx + 3] = Math.round(edgeAlpha * Math.pow(d, 0.85) * 215);
+          }
+        }
       } else {
         // ARID: Mars-style canyon rifts, stratified dunes, & rim-lit impact craters
         const warp = fbm2D(sx * 2.5 + 1.8, sy * 2.5 - 3.2, (seed + 5003) >>> 0, 3) - 0.5;
@@ -1257,20 +1772,32 @@ export function getPlanetCityLightClusters(planet: PlanetData): CityLightDot[] {
   const dots: CityLightDot[] = [];
   const isWaterWorld =
     planet.category === 'TERRAN' ||
+    planet.category === 'ARCHIPELAGO' ||
     planet.category === 'OCEANIC' ||
     planet.category === 'VERDANT' ||
+    planet.category === 'BOG' ||
+    planet.category === 'BIOLUMINESCENT' ||
     planet.category === 'SAVANNA' ||
-    planet.category === 'TUNDRA';
+    planet.category === 'TUNDRA' ||
+    planet.category === 'GLACIAL';
   const seaLevel =
     planet.category === 'OCEANIC'
       ? 0.655
-      : planet.category === 'TUNDRA'
-        ? 0.42
-        : planet.category === 'VERDANT'
-          ? 0.36
-          : planet.category === 'SAVANNA'
-            ? 0.34
-            : 0.495;
+      : planet.category === 'ARCHIPELAGO'
+        ? 0.58
+        : planet.category === 'BOG'
+          ? 0.46
+          : planet.category === 'BIOLUMINESCENT'
+            ? 0.45
+            : planet.category === 'GLACIAL'
+              ? 0.44
+              : planet.category === 'TUNDRA'
+                ? 0.42
+                : planet.category === 'VERDANT'
+                  ? 0.36
+                  : planet.category === 'SAVANNA'
+                    ? 0.34
+                    : 0.495;
 
   const hubCount = rng.int(6, 10);
   for (let h = 0; h < hubCount; h++) {

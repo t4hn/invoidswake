@@ -91,15 +91,23 @@ describe('Hydroponics Deck & Verdant Spores', () => {
       }
 
       for (const cat of [
+        'MAGMA_OCEAN',
         'VOLCANIC',
         'SCORCHED',
+        'ASH',
+        'SHATTERED',
         'CARBON',
         'TOXIC',
         'ARID',
+        'ALKALI',
         'TUNDRA',
+        'GLACIAL',
+        'HYDROCARBON',
         'HOT_JUPITER',
         'GAS_GIANT',
+        'STORM_GIANT',
         'HAZE_GIANT',
+        'PALE_GIANT',
         'ICE_GIANT',
         'RINGED_DWARF',
         'CRYSTALLINE',

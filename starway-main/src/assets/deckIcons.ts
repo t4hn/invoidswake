@@ -1,5 +1,6 @@
 import bridgeIconSrc from './deck-icons/bridge.webp';
 import crewQuartersIconSrc from './deck-icons/crew-quarters.webp';
+import defenceIconSrc from './deck-icons/defence.webp';
 import observatoryIconSrc from './deck-icons/observatory.webp';
 import powerCoreIconSrc from './deck-icons/power-core.webp';
 import refineryIconSrc from './deck-icons/refinery.webp';
@@ -17,6 +18,6 @@ export const STATION_DECK_ICONS: Readonly<Record<StationDeckLevelId, string | nu
   HYDROPONICS: null,
   POWER_CORE: powerCoreIconSrc,
   CREW_QUARTERS: crewQuartersIconSrc,
-  DEFENCE: null,
+  DEFENCE: defenceIconSrc,
   STORAGE: storageIconSrc,
 };

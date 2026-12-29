@@ -1,21 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import type { FallenVoidgateWreckData, VoidgateData } from '../../types/universe';
+import type {
+  FallenVoidgateWreckData,
+  UniverseState,
+  VoidgateData,
+} from '../../types/universe';
 import {
   awakenSectorVoidgate,
+  createSectorHostiles,
   createUniverseState,
   debugSpawnVoidgateInCurrentSector,
   deployVoidgateKitFromCargo,
   evaluateVoidgateFabrication,
   fabricateVoidgateKit,
+  FALLEN_VOIDGATE_DRONE_DURATION,
+  FALLEN_VOIDGATE_MINING_DURATION,
   FALLEN_VOIDGATE_SALVAGE_RANGE,
   GATE_CORE_MILESTONE_TARGET,
   getEngageableVoidgate,
+  getHostileSpec,
   getSalvageableFallenVoidgate,
   getVoidgateNetworkDestinations,
   isFallenVoidgateSalvaged,
   isVoidgateAssemblyUnlocked,
   isVoidgateAwakened,
+  MINING_EXTRACTION_CYCLE_DURATION,
   salvageFallenVoidgateCore,
+  updateSimulation,
   stepVoidgateProximity,
   transitThroughVoidgate,
   VOIDGATE_APERTURE_RANGE,
@@ -250,13 +260,167 @@ describe('Voidgates & Fallen Voidgate Wrecks', () => {
     expect(fullRes.outcome).toBe('CARGO_FULL');
     expect(isFallenVoidgateSalvaged(fullRes.state, curKey)).toBe(false);
 
-    // Sensor Pulse over an unsalvaged Fallen Voidgate Wreck also recovers the Gate Core
+    // Sensor Pulse over an unsalvaged Fallen Voidgate Wreck scans it (does NOT instantaneously recover the core)
     let pulsed = triggerSensorPulse(withWreck);
     for (let i = 0; i < 15; i++) {
       pulsed = tickScannerRuntime(pulsed, 0.1);
     }
-    expect(isFallenVoidgateSalvaged(pulsed, curKey)).toBe(true);
-    expect(pulsed.gateCoresRecovered).toBe(1);
+    expect(pulsed.scannedBodies[curKey]).toContain(wreck.id);
+    expect(isFallenVoidgateSalvaged(pulsed, curKey)).toBe(false);
+    expect(pulsed.gateCoresRecovered).toBe(0);
+  });
+
+  it('requires scanning a Fallen Voidgate Wreck before slow Mining Beam or Orbital Drone Gate Core extraction', () => {
+    expect(FALLEN_VOIDGATE_MINING_DURATION).toBeGreaterThan(
+      MINING_EXTRACTION_CYCLE_DURATION * 3,
+    );
+    expect(FALLEN_VOIDGATE_DRONE_DURATION).toBeGreaterThan(
+      FALLEN_VOIDGATE_MINING_DURATION,
+    );
+
+    const base = createUniverseState('VOIDGATE-MINE-DRONE-8');
+    const curKey = sectorKey(base.currentGridX, base.currentGridY);
+    const wreck = makeTestWreck(curKey, 'Shattered Oryn Gate II', 4000, 0);
+    const baseInput = {
+      moveX: 0,
+      moveY: 0,
+      cruiseToggleJustPressed: false,
+      shiftBoostHeld: false,
+      miningBeamHeld: false,
+      weaponFireHeld: false,
+    };
+
+    const unscannedState = {
+      ...base,
+      sectors: {
+        ...base.sectors,
+        [curKey]: {
+          ...base.sectors[curKey],
+          voidgate: null,
+          fallenVoidgateWreck: wreck,
+        },
+      },
+      ship: {
+        ...base.ship,
+        x: 4000 - 240,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        angle: 0,
+        cruiseActive: false,
+        cruiseToggled: false,
+        isDocked: false,
+        passiveMiningEnabled: true,
+      },
+    };
+
+    // 1. Unscanned: Orbital Drones prompt SCAN_REQUIRED and Mining Beam reports SCAN_REQUIRED
+    const unscannedDroneStep = updateSimulation(unscannedState, 0.2, baseInput);
+    expect(unscannedDroneStep.ship.scoop.scanRequired).toBe(true);
+    expect(isFallenVoidgateSalvaged(unscannedDroneStep, curKey)).toBe(false);
+
+    const unscannedMineStep = updateSimulation(
+      unscannedState,
+      0.2,
+      { ...baseInput, miningBeamHeld: true },
+    );
+    expect(unscannedMineStep.ship.miningBeam.extractionStatus).toBe(
+      'SCAN_REQUIRED',
+    );
+    expect(isFallenVoidgateSalvaged(unscannedMineStep, curKey)).toBe(false);
+
+    // 2. Scanned: Mining Beam slowly extracts over FALLEN_VOIDGATE_MINING_DURATION (~7.5s)
+    const scannedState: UniverseState = {
+      ...unscannedState,
+      scannedBodies: { ...unscannedState.scannedBodies, [curKey]: [wreck.id] },
+    };
+
+    let mineState: UniverseState = scannedState;
+    // After 2.0s (40 * 0.05s, longer than a normal 1.8s mining cycle), still extracting!
+    for (let i = 0; i < 40; i++) {
+      mineState = updateSimulation(
+        { ...mineState, ship: { ...mineState.ship, x: 4000 - 240, y: 0, vx: 0, vy: 0, angle: 0 } },
+        0.05,
+        { ...baseInput, miningBeamHeld: true },
+      );
+    }
+    expect(isFallenVoidgateSalvaged(mineState, curKey)).toBe(false);
+    expect(mineState.ship.miningBeam.extractionProgress).toBeGreaterThan(0.2);
+
+    // Continue mining until complete (~7.5s total)
+    for (let i = 0; i < 160 && !isFallenVoidgateSalvaged(mineState, curKey); i++) {
+      mineState = updateSimulation(
+        { ...mineState, ship: { ...mineState.ship, x: 4000 - 240, y: 0, vx: 0, vy: 0, angle: 0 } },
+        0.05,
+        { ...baseInput, miningBeamHeld: true },
+      );
+    }
+    expect(isFallenVoidgateSalvaged(mineState, curKey)).toBe(true);
+    expect(mineState.gateCoresRecovered).toBe(1);
+    expect(
+      getActiveOwnedShip(mineState.hangarShips, mineState.activeShipId).cargo.find(
+        (c) => c.itemId === 'gate_core',
+      )?.quantity,
+    ).toBe(1);
+
+    // 3. Scanned: Orbital Drones also slowly recover 1x Gate Core over FALLEN_VOIDGATE_DRONE_DURATION (~9.0s)
+    let droneState: UniverseState = scannedState;
+    // After 3.0s (60 * 0.05s, longer than a normal 2.6s orbital probe cycle), still extracting!
+    for (let i = 0; i < 60; i++) {
+      droneState = updateSimulation(
+        { ...droneState, ship: { ...droneState.ship, x: 4000 - 240, y: 0, vx: 0, vy: 0, angle: 0 } },
+        0.05,
+        baseInput,
+      );
+    }
+    expect(isFallenVoidgateSalvaged(droneState, curKey)).toBe(false);
+    expect(droneState.ship.scoop.active).toBe(true);
+    expect(droneState.ship.scoop.mode).toBe('ORBITAL_PROBE');
+
+    for (let i = 0; i < 180 && !isFallenVoidgateSalvaged(droneState, curKey); i++) {
+      droneState = updateSimulation(
+        { ...droneState, ship: { ...droneState.ship, x: 4000 - 240, y: 0, vx: 0, vy: 0, angle: 0 } },
+        0.05,
+        baseInput,
+      );
+    }
+    expect(isFallenVoidgateSalvaged(droneState, curKey)).toBe(true);
+    expect(droneState.gateCoresRecovered).toBe(1);
+  });
+
+  it('guards unsalvaged Fallen Voidgate Wrecks with 4-6 powerful Ancient Defence Drones', () => {
+    const base = createUniverseState('VOIDGATE-GUARD-9');
+    const curKey = sectorKey(base.currentGridX, base.currentGridY);
+    const wreck = makeTestWreck(curKey, 'Shattered Vespera Gate X', -3200, 1400);
+    const guardedSector = {
+      ...base.sectors[curKey],
+      fallenVoidgateWreck: wreck,
+    };
+
+    const hostiles = createSectorHostiles({
+      globalSeed: base.globalSeed,
+      sector: guardedSector,
+      salvagedVoidgateWrecks: {},
+    });
+    const guardians = hostiles.filter(
+      (h) => h.archetypeId === 'ANCIENT_DEFENCE_DRONE',
+    );
+    expect(guardians.length).toBeGreaterThanOrEqual(4);
+    expect(guardians.length).toBeLessThanOrEqual(6);
+
+    const spec = getHostileSpec('ANCIENT_DEFENCE_DRONE');
+    expect(spec.maxHull + spec.maxShield).toBeGreaterThanOrEqual(300);
+    expect(spec.salvoBarrels).toBeGreaterThanOrEqual(2);
+
+    // Once salvaged, no Ancient Defence Drones spawn for that wreck
+    const afterSalvage = createSectorHostiles({
+      globalSeed: base.globalSeed,
+      sector: guardedSector,
+      salvagedVoidgateWrecks: { [curKey]: true },
+    });
+    expect(
+      afterSalvage.filter((h) => h.archetypeId === 'ANCIENT_DEFENCE_DRONE'),
+    ).toHaveLength(0);
   });
 
   it('gates transit engagement to < 180 u with Cruise off and warps ship to destination Voidgate aperture', () => {

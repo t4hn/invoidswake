@@ -248,6 +248,34 @@ export function drawHostilesLayer(
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
+      } else if (h.archetypeId === 'ANCIENT_DEFENCE_DRONE') {
+        // Precursor obsidian ring-chassis with glowing cyan/violet chevron emitters & aperture eye
+        ctx.fillStyle = '#0F172A';
+        ctx.strokeStyle = '#38BDF8';
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        ctx.moveTo(r * 1.15, 0);
+        ctx.lineTo(r * 0.2, -r * 0.95);
+        ctx.lineTo(-r * 0.95, -r * 0.55);
+        ctx.lineTo(-r * 0.65, 0);
+        ctx.lineTo(-r * 0.95, r * 0.55);
+        ctx.lineTo(r * 0.2, r * 0.95);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner violet halo ring
+        ctx.strokeStyle = '#A78BFA';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.44, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Luminous cyan aperture core
+        ctx.fillStyle = coreColor;
+        ctx.beginPath();
+        ctx.arc(r * 0.12, 0, Math.max(2.6, r * 0.22), 0, Math.PI * 2);
+        ctx.fill();
       } else if (h.archetypeId === 'RAIDER_INTERCEPTOR') {
         // Swept needle dart
         ctx.beginPath();

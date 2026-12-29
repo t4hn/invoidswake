@@ -160,6 +160,7 @@ export function stepCombatAndSurvivability(
         homeBase: state.homeBase,
         claimedTerritories: state.claimedTerritories,
         salvageStates,
+        salvagedVoidgateWrecks: state.salvagedVoidgateWrecks,
       })
     : (state.hostiles ?? []);
 

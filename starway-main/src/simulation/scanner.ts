@@ -69,7 +69,6 @@ import {
   awakenSectorVoidgate,
   isFallenVoidgateSalvaged,
   isVoidgateAwakened,
-  salvageFallenVoidgateCore,
 } from './voidgates';
 
 export const SCAN_PULSE_DURATION_SEC = 1.15;
@@ -572,7 +571,7 @@ export function collectSectorScanContacts(
       visualRadius: wreck.radius,
       distance: edgeDist,
       inRange: edgeDist <= sensorRange,
-      scanned: scannedSet.has(wreck.id) && salvaged,
+      scanned: scannedSet.has(wreck.id),
       accentColor: salvaged ? '#94A3B8' : '#38BDF8',
       deposits: [],
       scientificNote: spec.description,
@@ -707,7 +706,6 @@ export function tickScannerRuntime(
   let lastDiscoveryEvent: ScanDiscoveryEvent | null = scanner.lastDiscoveryEvent;
   let explorationXpEarned = 0;
   let shouldAwakenVoidgate = false;
-  let shouldSalvageFallenWreck = false;
 
   let cachedContacts: ScannerContact[] | null = null;
   const ensureContacts = () => {
@@ -770,8 +768,6 @@ export function tickScannerRuntime(
 
         if (contact.targetKind === 'VOIDGATE') {
           shouldAwakenVoidgate = true;
-        } else if (contact.targetKind === 'FALLEN_VOIDGATE') {
-          shouldSalvageFallenWreck = true;
         }
 
         const wasAlreadyScanned = sectorScannedSet.has(contact.targetId);
@@ -988,10 +984,6 @@ export function tickScannerRuntime(
 
   if (sector && shouldAwakenVoidgate) {
     nextState = awakenSectorVoidgate(nextState, sector.key);
-  }
-  if (sector && shouldSalvageFallenWreck) {
-    const salvageRes = salvageFallenVoidgateCore(nextState, sector.key);
-    nextState = salvageRes.state;
   }
 
   return nextState;

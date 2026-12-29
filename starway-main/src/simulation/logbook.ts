@@ -645,7 +645,7 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     subtitle: 'Shattered Precursor Megalith',
     accentColor: '#A78BFA',
     description:
-      'Fractured arc segments of a ruined stargate drifting silently through deep space. Approaching within 320 u or sweeping the wreck with a Sensor Pulse extracts an intact Gate Core.',
+      'Fractured arc segments of a ruined stargate guarded by a squadron of Ancient Defence Drones. Neutralize the guardians, scan the wreck with a Sensor Pulse, then extract its intact Gate Core via Mining Beam or Orbital Drones.',
     fieldHint: 'Rarely encountered in outer orbits and deep voids (~3.5% of sectors).',
     typicalResources: [],
   },

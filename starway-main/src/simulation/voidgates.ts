@@ -45,8 +45,14 @@ export const VOIDGATE_AWAKEN_RANGE = 450;
 /** Center aperture distance (world units) required (with Cruise off) to engage an awakened Voidgate. */
 export const VOIDGATE_APERTURE_RANGE = 180;
 
-/** Proximity distance (world units) within which a Fallen Voidgate Wreck can be salvaged for a Gate Core. */
+/** Proximity distance (world units) within which orbital drones can extract a scanned Fallen Voidgate Wreck. */
 export const FALLEN_VOIDGATE_SALVAGE_RANGE = 320;
+
+/** Extended Mining Beam extraction duration (seconds) to cut free a Gate Core from a scanned Fallen Voidgate Wreck. */
+export const FALLEN_VOIDGATE_MINING_DURATION = 7.5;
+
+/** Extended Orbital Drone extraction duration (seconds) to recover a Gate Core from a scanned Fallen Voidgate Wreck. */
+export const FALLEN_VOIDGATE_DRONE_DURATION = 9.0;
 
 /** Number of recovered Gate Cores tracked toward the Voidgate construction unlock milestone. */
 export const GATE_CORE_MILESTONE_TARGET = 5;
@@ -514,6 +520,7 @@ export function transitThroughVoidgate(
     claimedTerritories: state.claimedTerritories,
     npcFactions: state.npcFactions,
     salvageStates: state.salvageStates,
+    salvagedVoidgateWrecks: state.salvagedVoidgateWrecks,
   });
   const npcClaim = getNpcFactionClaimAt(
     state.npcFactions,

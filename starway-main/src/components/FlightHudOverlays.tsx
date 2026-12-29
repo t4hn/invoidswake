@@ -173,22 +173,6 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
         );
       }
 
-      if (cockpit.salvageableFallenVoidgate) {
-        const wreck = cockpit.salvageableFallenVoidgate;
-        return (
-          <button
-            type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={onSalvageFallenVoidgate}
-            aria-label={`Recover Gate Core from ${wreck.name}`}
-            className="pointer-events-auto px-3 py-1 rounded-md border border-violet-400/80 bg-[#170C2E]/94 hover:bg-[#231245]/95 font-mono text-[10px] sm:text-[11px] font-semibold text-violet-100 tracking-wide flex items-center gap-1.5 whitespace-nowrap shadow-md transition-colors cursor-pointer"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-sky-300 shrink-0 animate-pulse" />
-            RECOVER GATE CORE · {wreck.name.toUpperCase()} ({wreck.distance}u)
-          </button>
-        );
-      }
-
       if (cockpit.hailableNpcOutpost) {
         const op = cockpit.hailableNpcOutpost;
         return (

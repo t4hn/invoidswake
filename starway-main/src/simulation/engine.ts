@@ -281,6 +281,8 @@ export {
   deployVoidgateKitFromCargo,
   evaluateVoidgateFabrication,
   fabricateVoidgateKit,
+  FALLEN_VOIDGATE_DRONE_DURATION,
+  FALLEN_VOIDGATE_MINING_DURATION,
   FALLEN_VOIDGATE_SALVAGE_RANGE,
   GATE_CORE_MILESTONE_TARGET,
   getAvailableGateCores,
@@ -2086,6 +2088,9 @@ export function updateSimulation(
     lastSalvageDetonationEvent,
     salvageFuseAlarmCounter,
     salvageBlastDamage,
+    salvagedVoidgateWrecks,
+    gateCoresRecovered,
+    lastGateCoreRecoveredEvent,
   } = harvestResult;
   let { miningPickups } = harvestResult;
 
@@ -2373,6 +2378,9 @@ export function updateSimulation(
     lastSalvageEvent,
     lastSalvageDetonationEvent,
     salvageFuseAlarmCounter,
+    salvagedVoidgateWrecks,
+    gateCoresRecovered,
+    lastGateCoreRecoveredEvent,
     scanner: nextScannerState,
     ecology,
     freeTraders,

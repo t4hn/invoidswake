@@ -99,6 +99,7 @@ export function resolveMiningTargetInfo(
   scannedSet: Set<string>,
   asteroidNodes: Record<string, AsteroidNodeRuntimeState>,
   worldTime: number,
+  isFallenVoidgateSalvagedFlag: boolean = false,
 ): ResolvedMiningTarget {
   if (!targetId || !impactKind) {
     return {
@@ -109,6 +110,52 @@ export function resolveMiningTargetInfo(
       isAsteroidNode: false,
       maxCycles: null,
       remainingCycles: null,
+    };
+  }
+
+  if (impactKind === 'FALLEN_VOIDGATE') {
+    const wreck = sector.fallenVoidgateWreck;
+    if (!wreck || wreck.id !== targetId) {
+      return {
+        mineable: false,
+        status: 'NON_MINEABLE',
+        deposits: [],
+        targetName: 'Fallen Voidgate',
+        isAsteroidNode: false,
+        maxCycles: null,
+        remainingCycles: null,
+      };
+    }
+    if (isFallenVoidgateSalvagedFlag) {
+      return {
+        mineable: false,
+        status: 'DEPLETED',
+        deposits: [],
+        targetName: wreck.name,
+        isAsteroidNode: false,
+        maxCycles: 1,
+        remainingCycles: 0,
+      };
+    }
+    if (!scannedSet.has(wreck.id)) {
+      return {
+        mineable: false,
+        status: 'SCAN_REQUIRED',
+        deposits: [],
+        targetName: wreck.name,
+        isAsteroidNode: false,
+        maxCycles: 1,
+        remainingCycles: 1,
+      };
+    }
+    return {
+      mineable: true,
+      status: 'EXTRACTING',
+      deposits: [],
+      targetName: wreck.name,
+      isAsteroidNode: false,
+      maxCycles: 1,
+      remainingCycles: 1,
     };
   }
 
@@ -522,6 +569,20 @@ function raycastMiningBeam(
     }
   }
 
+  // 3b. Fallen Voidgate Wreck (ancient shattered stargate)
+  if (sector.fallenVoidgateWreck) {
+    const wreck = sector.fallenVoidgateWreck;
+    tryCircleHit(
+      wreck.id,
+      wreck.name,
+      wreck.x,
+      wreck.y,
+      wreck.radius,
+      'FALLEN_VOIDGATE',
+      '#38BDF8',
+    );
+  }
+
   // 4. Asteroid Belt Ring annulus fallback when aiming into dense belt rubble between rocks
   if (!hasImpact && sector.asteroidBelts.length > 0) {
     const sysCenter = getSectorSystemCenter(sector);
@@ -803,6 +864,26 @@ export function computeMiningBeamState(
         isActiveMineral ? 1 : 3,
       );
     }
+  }
+
+  // 3b. Fallen Voidgate Wreck gimbal target (Tier 1 when scanned, Tier 2 when unscanned)
+  if (sector.fallenVoidgateWreck) {
+    const wreck = sector.fallenVoidgateWreck;
+    const isWaypoint =
+      sectorWaypoint?.targetKind === 'FALLEN_VOIDGATE' &&
+      sectorWaypoint.targetId === wreck.id;
+    const isScanned = scannedSet.has(wreck.id);
+    const wreckTier = isWaypoint ? 0 : isScanned ? 1 : 2;
+    considerCircleTarget(
+      wreck.id,
+      wreck.name,
+      wreck.x,
+      wreck.y,
+      wreck.radius,
+      'FALLEN_VOIDGATE',
+      '#38BDF8',
+      wreckTier,
+    );
   }
 
   // 4. Asteroid Belt Ring annulus candidates when within range and ±32° forward cone

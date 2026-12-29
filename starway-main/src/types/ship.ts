@@ -470,7 +470,12 @@ export interface ScoopState {
   scanRequired?: boolean;
 }
 
-export type MiningBeamHitKind = 'PLANET' | 'MOON' | 'ASTEROID' | 'BELT_RING';
+export type MiningBeamHitKind =
+  | 'PLANET'
+  | 'MOON'
+  | 'ASTEROID'
+  | 'BELT_RING'
+  | 'FALLEN_VOIDGATE';
 
 export type MiningExtractionStatus =
   | 'IDLE'

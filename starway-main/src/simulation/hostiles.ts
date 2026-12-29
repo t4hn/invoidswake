@@ -88,6 +88,32 @@ export const HOSTILE_ARCHETYPE_CATALOG: Readonly<
     coreColor: '#FEE2E2',
     drawWidth: 28,
   },
+  ANCIENT_DEFENCE_DRONE: {
+    id: 'ANCIENT_DEFENCE_DRONE',
+    factionId: 'DERELICT_AUTOMATA',
+    name: 'Ancient Defence Drone',
+    shortLabel: 'Ancient Drone',
+    behaviorKind: 'ORBIT_SHOOT',
+    maxHull: 175,
+    maxShield: 165,
+    shieldRegenRate: 14,
+    shieldRegenDelay: 4.0,
+    maxSpeed: 245,
+    turnSpeed: 6.0,
+    collisionRadius: 17,
+    aggroRange: 860,
+    disengageRange: 1750,
+    preferredCombatRange: 340,
+    weaponDamage: 11,
+    weaponFireRate: 1.45,
+    weaponSpeed: 1060,
+    weaponRange: 820,
+    salvoBarrels: 2,
+    bountyCredits: 320,
+    accentColor: '#38BDF8',
+    coreColor: '#E0F2FE',
+    drawWidth: 32,
+  },
   RAIDER_INTERCEPTOR: {
     id: 'RAIDER_INTERCEPTOR',
     factionId: 'FRONTIER_RAIDERS',
@@ -387,6 +413,7 @@ export interface CreateSectorHostilesParams {
   homeBase?: HomeBaseConfig | null;
   claimedTerritories?: Record<string, ClaimedTerritory>;
   salvageStates?: Record<string, Record<string, SalvagePoiResolution>>;
+  salvagedVoidgateWrecks?: Record<string, boolean>;
 }
 
 function buildHostileInstance(
@@ -461,7 +488,41 @@ export function createSectorHostiles(
     homeBase,
     claimedTerritories,
     salvageStates,
+    salvagedVoidgateWrecks,
   } = params;
+
+  const hostiles: HostileShip[] = [];
+
+  // 0. Ancient Defence Drones (4-6 powerful precursor drones guarding unsalvaged Fallen Voidgate Wrecks)
+  if (
+    sector.fallenVoidgateWreck &&
+    !salvagedVoidgateWrecks?.[sector.key]
+  ) {
+    const wreck = sector.fallenVoidgateWreck;
+    const guardRng = new SeededRng(
+      hashStringToSeed(`${globalSeed}::VOIDGATE_GUARD::${sector.key}::${wreck.id}`),
+    );
+    const guardCount = guardRng.int(4, 6);
+    const baseAngle = guardRng.range(0, Math.PI * 2);
+    const dir: 1 | -1 = guardRng.chance(0.5) ? 1 : -1;
+    for (let i = 0; i < guardCount; i++) {
+      const orbitAngle =
+        baseAngle + (i * Math.PI * 2) / guardCount + guardRng.range(-0.18, 0.18);
+      const orbitRadius = wreck.radius + guardRng.range(135, 225);
+      hostiles.push(
+        buildHostileInstance(
+          `${sector.key}-ancient-drone-${i}`,
+          'ANCIENT_DEFENCE_DRONE',
+          wreck.x,
+          wreck.y,
+          orbitRadius,
+          orbitAngle,
+          dir,
+          wreck.id,
+        ),
+      );
+    }
+  }
 
   const dist = hexDistance(
     START_GRID_X,
@@ -469,9 +530,8 @@ export function createSectorHostiles(
     sector.gridX,
     sector.gridY,
   );
-  if (dist < 2) return [];
+  if (dist < 2) return hostiles;
 
-  const hostiles: HostileShip[] = [];
   const sectorSalvage = salvageStates?.[sector.key];
 
   // 1. Sentinel Defense Drones (percentage chance on unresolved salvage/derelict POIs)

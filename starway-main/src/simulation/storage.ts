@@ -53,6 +53,10 @@ import {
   sanitizeStationDecks,
   sanitizeStationPowerAllocation,
 } from './stationDecks';
+import {
+  sanitizeStationSkinId,
+  sanitizeUnlockedStationSkins,
+} from './stationSkins';
 import { createEmptyStationTrafficState } from './stationTraffic';
 import {
   DEFAULT_STATION_DECK_ORDER,
@@ -963,6 +967,13 @@ export function migrateSaveData(
     sanitizedHydroponicsState.farmingXp,
   );
   const sanitizedStationColors = sanitizeStationColors(working.stationColors);
+  const sanitizedActiveStationSkinId = sanitizeStationSkinId(
+    working.activeStationSkinId,
+  );
+  const sanitizedUnlockedStationSkins = sanitizeUnlockedStationSkins(
+    working.unlockedStationSkins,
+    sanitizedActiveStationSkinId,
+  );
   const sanitizedCrewRoster = sanitizeCrewRoster(
     working.crewRoster,
     galaxyConfig.seed,
@@ -1113,6 +1124,8 @@ export function migrateSaveData(
     observatoryState: sanitizedObservatoryState,
     hydroponicsState: sanitizedHydroponicsState,
     stationColors: sanitizedStationColors,
+    activeStationSkinId: sanitizedActiveStationSkinId,
+    unlockedStationSkins: sanitizedUnlockedStationSkins,
     crewRoster: sanitizedCrewRoster,
     freeTraders: sanitizedFreeTraders,
     npcFactions: sanitizedNpcFactions,
@@ -1344,6 +1357,11 @@ export function serializeSaveData(
       beds: state.hydroponicsState.beds.map((b) => ({ ...b })),
     },
     stationColors: sanitizeStationColors(state.stationColors),
+    activeStationSkinId: sanitizeStationSkinId(state.activeStationSkinId),
+    unlockedStationSkins: sanitizeUnlockedStationSkins(
+      state.unlockedStationSkins,
+      sanitizeStationSkinId(state.activeStationSkinId),
+    ),
     crewRoster: {
       recruits: state.crewRoster.recruits.map((r) => ({ ...r })),
       applicants: state.crewRoster.applicants.map((a) => ({ ...a })),
@@ -1710,6 +1728,11 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     observatoryState: sanitizeObservatoryState(save.observatoryState),
     hydroponicsState: sanitizeHydroponicsState(save.hydroponicsState),
     stationColors: sanitizeStationColors(save.stationColors),
+    activeStationSkinId: sanitizeStationSkinId(save.activeStationSkinId),
+    unlockedStationSkins: sanitizeUnlockedStationSkins(
+      save.unlockedStationSkins,
+      sanitizeStationSkinId(save.activeStationSkinId),
+    ),
     crewRoster: sanitizeCrewRoster(save.crewRoster, globalSeed),
     sectors: nextSectors,
     discovery: nextDiscovery,

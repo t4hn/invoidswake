@@ -28,6 +28,7 @@ import type {
   StationColorPalette,
   StationDeckState,
   StationPowerAllocation,
+  StationSkinId,
   StationVitals,
 } from './station';
 import type { DiscoveredVoidgateRecord } from './voidgates';
@@ -83,6 +84,8 @@ export interface HeliosSaveData {
   observatoryState?: ObservatoryState;
   hydroponicsState?: HydroponicsState;
   stationColors?: StationColorPalette;
+  activeStationSkinId?: StationSkinId;
+  unlockedStationSkins?: StationSkinId[];
   crewRoster?: CrewRosterState;
   freeTraders?: FreeTraderVessel[];
   npcFactions?: NpcFaction[];

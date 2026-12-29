@@ -1023,7 +1023,7 @@ export function renderSectorChartCanvas({
       ctx.lineWidth = 1.0;
       ctx.stroke();
 
-      const stationSprite = getHomeStationSprite();
+      const stationSprite = getHomeStationSprite(state.activeStationSkinId);
       if (stationSprite) {
         const spriteSize = s * 1.56;
         ctx.save();

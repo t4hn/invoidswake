@@ -2,12 +2,14 @@ import {
   getShipSprite,
   SHIP_SPRITE_DRAW_WIDTH,
 } from '../assets/shipSprites';
+import { getStationSprite } from '../assets/stationSprite';
 import { FREE_TRADER_HAIL_RANGE } from '../simulation/freeTraders';
 import {
   getNpcOutpostPosition,
   NPC_OUTPOST_HAIL_RANGE,
   NpcSecondaryInfrastructure,
 } from '../simulation/npcFactions';
+import { getStationSkinSpec } from '../simulation/stationSkins';
 import {
   FreeTraderVessel,
   LocalSystemVessel,
@@ -15,7 +17,10 @@ import {
   SectorData,
   Vec2,
 } from '../types/universe';
-import { getCachedNpcOutpostSprite } from './npcOutpostSprites';
+import {
+  getCachedNpcOutpostSprite,
+  resolveNpcOutpostVisual,
+} from './npcOutpostSprites';
 
 export function drawFreeTraders(
   ctx: CanvasRenderingContext2D,
@@ -247,6 +252,104 @@ export function drawNpcFactionOutpost(
   ctx.arc(0, 0, stationR * 2.35, 0, Math.PI * 2);
   ctx.fill();
 
+  const visualChoice = resolveNpcOutpostVisual(faction);
+  const sharedSprite =
+    visualChoice.kind === 'SPRITE'
+      ? getStationSprite(visualChoice.skinId)
+      : null;
+
+  if (visualChoice.kind === 'SPRITE' && sharedSprite) {
+    const skinSpec = getStationSkinSpec(visualChoice.skinId);
+    const drawRadius = stationR * 1.44 * skinSpec.drawRadiusMultiplier;
+    const drawSize = drawRadius * 2;
+    const rot = worldTime * skinSpec.spinRate * 0.55;
+
+    ctx.save();
+    ctx.rotate(rot);
+
+    // High-detail shared station hull sprite
+    ctx.drawImage(
+      sharedSprite,
+      -drawRadius,
+      -drawRadius,
+      drawSize,
+      drawSize,
+    );
+
+    // Sequential approach runway guide lights along docking lanes
+    const pipCount = 3;
+    for (let rIdx = 0; rIdx < skinSpec.npcRunways.length; rIdx++) {
+      const lane = skinSpec.npcRunways[rIdx];
+      for (let p = 0; p < pipCount; p++) {
+        const t = (worldTime * 1.15 + p / pipCount + rIdx * 0.17) % 1;
+        const px = (lane.from.x + (lane.to.x - lane.from.x) * t) * drawRadius;
+        const py = (lane.from.y + (lane.to.y - lane.from.y) * t) * drawRadius;
+        const alpha = Math.sin(t * Math.PI) * (inHailRange ? 0.95 : 0.65);
+        ctx.fillStyle = `rgba(${faction.colorRgb}, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, Math.max(1.2, stationR * 0.036), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Blinking faction-tinted nav strobes on hull tips
+    for (let i = 0; i < skinSpec.strobes.length; i++) {
+      const st = skinSpec.strobes[i];
+      const strobe =
+        0.28 +
+        0.72 * Math.pow(0.5 + 0.5 * Math.sin(worldTime * 3.4 + i * 1.6), 2);
+      const sxTip = st.x * drawRadius;
+      const syTip = st.y * drawRadius;
+      ctx.fillStyle = `rgba(${faction.colorRgb}, ${(strobe * 0.5).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(sxTip, syTip, Math.max(2.6, stationR * 0.095), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(248, 250, 252, ${(strobe * 0.92).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(sxTip, syTip, Math.max(1.1, stationR * 0.032), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Faction-tinted central beacon overlay
+    const coreR = Math.max(3.5, stationR * 0.22);
+    const coreGlow = ctx.createRadialGradient(
+      0,
+      0,
+      coreR * 0.1,
+      0,
+      0,
+      coreR * 1.65,
+    );
+    coreGlow.addColorStop(
+      0,
+      `rgba(255, 255, 255, ${(0.55 + pulse * 0.25).toFixed(3)})`,
+    );
+    coreGlow.addColorStop(
+      0.4,
+      `rgba(${faction.colorRgb}, ${(0.72 + pulse * 0.22).toFixed(3)})`,
+    );
+    coreGlow.addColorStop(1, `rgba(${faction.colorRgb}, 0)`);
+    ctx.fillStyle = coreGlow;
+    ctx.beginPath();
+    ctx.arc(0, 0, coreR * 1.65, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+
+    // Directional star-facing light/shadow wash (keeps orbit shading live)
+    ctx.save();
+    ctx.rotate(starAngle);
+    const lightR = drawRadius * 0.96;
+    const shadeGrad = ctx.createLinearGradient(lightR, 0, -lightR, 0);
+    shadeGrad.addColorStop(0, 'rgba(254, 249, 195, 0.12)');
+    shadeGrad.addColorStop(0.45, 'rgba(15, 23, 42, 0)');
+    shadeGrad.addColorStop(1, 'rgba(2, 6, 23, 0.34)');
+    ctx.fillStyle = shadeGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, lightR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  } else {
   const cachedSprite = getCachedNpcOutpostSprite(faction);
 
   if (cachedSprite) {
@@ -338,6 +441,7 @@ export function drawNpcFactionOutpost(
     ctx.lineWidth = Math.max(1.5, 2.2 * zoom);
     ctx.stroke();
     ctx.restore();
+  }
   }
 
   // Transponder label

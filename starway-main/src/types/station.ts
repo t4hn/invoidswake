@@ -92,6 +92,11 @@ export interface StationColorPalette {
   deckColors: Partial<Record<StationDeckLevelId, string>>;
 }
 
+export type StationSkinId =
+  | 'ORBITAL_RING'
+  | 'TRI_WING_BASTION'
+  | 'SOLAR_SPIRE';
+
 export type CrewAssignableDeckId =
   | 'BRIDGE'
   | 'REFINERY'

@@ -739,7 +739,9 @@ export function renderSystemMapFrame({
 
             // Station icon (Home Station sprite badge for Capital, geometric diamond for Frontier)
             const capitalSprite =
-              resolvedOutpost.kind === 'CAPITAL' ? getHomeStationSprite() : null;
+              resolvedOutpost.kind === 'CAPITAL'
+                ? getHomeStationSprite(state.activeStationSkinId)
+                : null;
             if (resolvedOutpost.kind === 'CAPITAL') {
               const sr = 9.2;
               ctx.save();

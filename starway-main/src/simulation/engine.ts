@@ -119,6 +119,10 @@ import {
 } from './health';
 import { tickRefineryJobs } from './refinery';
 import { tickShipyardJobs } from './shipyard';
+import {
+  createInitialUnlockedStationSkins,
+  DEFAULT_STATION_SKIN_ID,
+} from './stationSkins';
 import { reconcileRouteAfterWarp } from './routing';
 import {
   getResolvedOutpostPosition,
@@ -544,6 +548,27 @@ export {
   tickStationBuildJobs,
 } from './stationDecks';
 export {
+  createInitialUnlockedStationSkins,
+  DEFAULT_STATION_SKIN_ID,
+  equipStationSkin,
+  getStationSkinSpec,
+  isStationSkinUnlocked,
+  isValidStationSkinId,
+  purchaseStationSkin,
+  resolveActiveStationSkinId,
+  sanitizeStationSkinId,
+  sanitizeUnlockedStationSkins,
+  STATION_SKIN_CATALOG,
+  STATION_SKIN_CREDIT_COST,
+} from './stationSkins';
+export type {
+  StationSkinEquipResult,
+  StationSkinPurchaseResult,
+  StationSkinRunwayAnchor,
+  StationSkinSpec,
+  StationSkinStrobeAnchor,
+} from './stationSkins';
+export {
   buildGalacticRoute,
   clearGalacticRoute,
   getRouteGuidance,
@@ -815,6 +840,8 @@ export function createUniverseState(
     observatoryState: createInitialObservatoryState(),
     hydroponicsState: createInitialHydroponicsState(),
     stationColors: initialStationColors,
+    activeStationSkinId: DEFAULT_STATION_SKIN_ID,
+    unlockedStationSkins: createInitialUnlockedStationSkins(),
     crewRoster: createInitialCrewRoster(globalSeed),
     activeWaypoint: null,
     galacticRoute: null,

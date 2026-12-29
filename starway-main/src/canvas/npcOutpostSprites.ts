@@ -1,4 +1,5 @@
-import type { NpcFaction, Vec2 } from '../types/universe';
+import type { NpcFaction, StationSkinId, Vec2 } from '../types/universe';
+import { STATION_SKIN_CATALOG } from '../simulation/stationSkins';
 import { setLruMapEntry } from './utils';
 
 export type NpcOutpostArchetype =
@@ -6,6 +7,10 @@ export type NpcOutpostArchetype =
   | 'TRI_WING_BASTION'
   | 'RELAY_SPIRE'
   | 'HEX_CITADEL';
+
+export type NpcOutpostVisualChoice =
+  | { kind: 'SPRITE'; skinId: StationSkinId }
+  | { kind: 'PROCEDURAL'; archetype: NpcOutpostArchetype };
 
 export interface OutpostDynamicAnchors {
   /** Normalized coordinates (relative to stationRadius = 1) for blinking tip strobes. */
@@ -73,6 +78,31 @@ export function resolveNpcOutpostArchetype(
     'HEX_CITADEL',
   ];
   return fallback[hashString(faction.id) % fallback.length];
+}
+
+const NPC_MIXED_VISUAL_POOL: readonly NpcOutpostVisualChoice[] = [
+  ...STATION_SKIN_CATALOG.map(
+    (s): NpcOutpostVisualChoice => ({ kind: 'SPRITE', skinId: s.id }),
+  ),
+  { kind: 'PROCEDURAL', archetype: 'INDUSTRIAL_RING' },
+  { kind: 'PROCEDURAL', archetype: 'TRI_WING_BASTION' },
+  { kind: 'PROCEDURAL', archetype: 'RELAY_SPIRE' },
+  { kind: 'PROCEDURAL', archetype: 'HEX_CITADEL' },
+];
+
+/**
+ * Deterministically assigns each NPC enclave outpost a visual from the mixed pool
+ * combining the shared high-res station sprites and the 4 procedural archetypes.
+ */
+export function resolveNpcOutpostVisual(
+  faction: Pick<NpcFaction, 'id' | 'outpost'>,
+): NpcOutpostVisualChoice {
+  const h = hashString(`${faction.id}::${faction.outpost.stationName}`);
+  const picked = NPC_MIXED_VISUAL_POOL[h % NPC_MIXED_VISUAL_POOL.length];
+  if (picked.kind === 'SPRITE') {
+    return picked;
+  }
+  return { kind: 'PROCEDURAL', archetype: resolveNpcOutpostArchetype(faction) };
 }
 
 function getAnchorsForArchetype(

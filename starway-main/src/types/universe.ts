@@ -69,6 +69,7 @@ import type {
   StationColorPalette,
   StationDeckState,
   StationPowerAllocation,
+  StationSkinId,
   StationVitals,
 } from './station';
 import type {
@@ -162,6 +163,10 @@ export interface UniverseState {
   hydroponicsState: HydroponicsState;
   /** Custom primary & per-deck hex accent colors for the Orbital Outpost and Tower UI. */
   stationColors: StationColorPalette;
+  /** Currently equipped Home Capital Station exterior architecture skin. */
+  activeStationSkinId: StationSkinId;
+  /** Permanently unlocked Home Capital Station architecture skins (always includes ORBITAL_RING). */
+  unlockedStationSkins: StationSkinId[];
   /** Crew Quarters roster of recruited specialists and available frontier applicants. */
   crewRoster: CrewRosterState;
   /** Separate orbital defence platforms stationed around claimed sector outposts. */

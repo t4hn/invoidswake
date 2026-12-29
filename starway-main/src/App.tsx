@@ -395,6 +395,8 @@ export default function App() {
     handleSetStationPrimaryColor,
     handleSetStationDeckColor,
     handleResetStationColors,
+    handlePurchaseStationSkin,
+    handleEquipStationSkin,
     handleRunObservatorySweep,
     handlePlantHydroponicsCrop,
     handleUprootHydroponicsBed,
@@ -1531,6 +1533,8 @@ export default function App() {
                 onSetStationPrimaryColor={handleSetStationPrimaryColor}
                 onSetStationDeckColor={handleSetStationDeckColor}
                 onResetStationColors={handleResetStationColors}
+                onPurchaseStationSkin={handlePurchaseStationSkin}
+                onEquipStationSkin={handleEquipStationSkin}
                 onRunObservatorySweep={handleRunObservatorySweep}
                 onPlantHydroponicsCrop={handlePlantHydroponicsCrop}
                 onUprootHydroponicsBed={handleUprootHydroponicsBed}

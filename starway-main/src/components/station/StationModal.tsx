@@ -16,6 +16,7 @@ import {
   ShipLiveryId,
   ShipUpgradeSlotId,
   StationDeckLevelId,
+  StationSkinId,
   SystemVesselRole,
   UniverseState,
 } from '../../types/universe';
@@ -97,6 +98,8 @@ export interface StationModalProps {
   onSetStationPrimaryColor?: (hex: string | null) => void;
   onSetStationDeckColor?: (deckId: StationDeckLevelId, hex: string | null) => void;
   onResetStationColors?: () => void;
+  onPurchaseStationSkin?: (skinId: StationSkinId) => void;
+  onEquipStationSkin?: (skinId: StationSkinId) => void;
   onRunObservatorySweep?: () => void;
   onPlantHydroponicsCrop?: (bedIndex: number, cropId: HydroponicsCropId) => void;
   onUprootHydroponicsBed?: (bedIndex: number) => void;
@@ -215,6 +218,8 @@ export const StationModal: React.FC<StationModalProps> = ({
   onSetStationPrimaryColor,
   onSetStationDeckColor,
   onResetStationColors,
+  onPurchaseStationSkin,
+  onEquipStationSkin,
   onRunObservatorySweep,
   onPlantHydroponicsCrop,
   onUprootHydroponicsBed,
@@ -528,6 +533,10 @@ export const StationModal: React.FC<StationModalProps> = ({
                 onSetStationDeckColor?.(deckId, hex)
               }
               onResetStationColors={() => onResetStationColors?.()}
+              onPurchaseStationSkin={(skinId) =>
+                onPurchaseStationSkin?.(skinId)
+              }
+              onEquipStationSkin={(skinId) => onEquipStationSkin?.(skinId)}
             />
           )}
 

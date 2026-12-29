@@ -400,7 +400,7 @@ function buildPlanetAppearanceForCategory(
     case 'VOLCANIC':
       return {
         category,
-        radius: rng.range(76, 108),
+        radius: rng.range(80, 113),
         color: rng.pick(['#57332A', '#4A2B26', '#633728']),
         secondaryColor: rng.pick(['#F97316', '#FB923C', '#F59E0B']),
         atmosphereColor: 'rgba(249, 115, 22, 0.28)',
@@ -410,7 +410,7 @@ function buildPlanetAppearanceForCategory(
     case 'SCORCHED':
       return {
         category,
-        radius: rng.range(75, 101),
+        radius: rng.range(79, 106),
         color: rng.pick(['#78716C', '#8C624A', '#6B5B53']),
         secondaryColor: rng.pick(['#F59E0B', '#D6B196', '#EA580C']),
         atmosphereColor: null,
@@ -450,7 +450,7 @@ function buildPlanetAppearanceForCategory(
     case 'TOXIC':
       return {
         category,
-        radius: rng.range(85, 122),
+        radius: rng.range(89, 128),
         color: rng.pick(['#5C6B2E', '#4D6B3C', '#6E7A2A', '#566936']),
         secondaryColor: rng.pick(['#BEF264', '#D9F99D', '#A3E635', '#EAB308']),
         atmosphereColor: 'rgba(190, 242, 100, 0.44)',
@@ -460,7 +460,7 @@ function buildPlanetAppearanceForCategory(
     case 'ARID':
       return {
         category,
-        radius: rng.range(83, 117),
+        radius: rng.range(87, 123),
         color: rng.pick(['#C2783B', '#B4693A', '#A16207']),
         secondaryColor: rng.pick(['#E7B882', '#D9A066', '#FCD34D']),
         atmosphereColor: 'rgba(251, 191, 36, 0.2)',
@@ -480,7 +480,7 @@ function buildPlanetAppearanceForCategory(
     case 'SAVANNA':
       return {
         category,
-        radius: rng.range(90, 127),
+        radius: rng.range(95, 133),
         color: rng.pick(['#B45309', '#A16207', '#92400E', '#9A6B2F']),
         secondaryColor: rng.pick(['#A3B14B', '#84A94C', '#D9B464', '#CA8A04']),
         atmosphereColor: 'rgba(253, 224, 155, 0.36)',
@@ -500,7 +500,7 @@ function buildPlanetAppearanceForCategory(
     case 'TERRAN':
       return {
         category,
-        radius: rng.range(94, 132),
+        radius: rng.range(99, 139),
         color: rng.pick(['#1E40AF', '#1D4ED8', '#0F766E']),
         secondaryColor: rng.pick(['#4ADE80', '#22C55E', '#65A30D']),
         atmosphereColor: 'rgba(125, 211, 252, 0.44)',
@@ -520,7 +520,7 @@ function buildPlanetAppearanceForCategory(
     case 'VERDANT':
       return {
         category,
-        radius: rng.range(94, 131),
+        radius: rng.range(99, 138),
         color: rng.pick(['#14532D', '#166534', '#065F46', '#115E59']),
         secondaryColor: rng.pick(['#4ADE80', '#34D399', '#2DD4BF', '#84CC16']),
         atmosphereColor: 'rgba(110, 231, 183, 0.44)',
@@ -550,7 +550,7 @@ function buildPlanetAppearanceForCategory(
     case 'OCEANIC':
       return {
         category,
-        radius: rng.range(97, 132),
+        radius: rng.range(102, 139),
         color: rng.pick(['#0369A1', '#0284C7', '#0E7490']),
         secondaryColor: rng.pick(['#38BDF8', '#7DD3FC', '#A5F3FC']),
         atmosphereColor: 'rgba(56, 189, 248, 0.48)',
@@ -560,7 +560,7 @@ function buildPlanetAppearanceForCategory(
     case 'TUNDRA':
       return {
         category,
-        radius: rng.range(87, 124),
+        radius: rng.range(91, 130),
         color: rng.pick(['#475569', '#52606D', '#4B5563', '#3F5462']),
         secondaryColor: rng.pick(['#CBD5E1', '#94A3B8', '#86A397', '#7F9C90']),
         atmosphereColor: 'rgba(186, 230, 253, 0.36)',
@@ -603,7 +603,7 @@ function buildPlanetAppearanceForCategory(
       const hasRings = rng.chance(0.66);
       return {
         category,
-        radius: rng.range(173, 242),
+        radius: rng.range(182, 254),
         color: rng.pick(['#C67D3B', '#B48A64', '#A86E44', '#9C7A5B']),
         secondaryColor: rng.pick(['#FDE68A', '#E2C6A8', '#FDBA74', '#E5D3B3']),
         atmosphereColor: 'rgba(253, 224, 155, 0.32)',
@@ -651,7 +651,7 @@ function buildPlanetAppearanceForCategory(
       const hasRings = rng.chance(0.58);
       return {
         category,
-        radius: rng.range(150, 201),
+        radius: rng.range(158, 211),
         color: rng.pick(['#38BDF8', '#6366F1', '#0EA5E9', '#60A5FA']),
         secondaryColor: rng.pick(['#BAE6FD', '#C7D2FE', '#E0F2FE', '#93C5FD']),
         atmosphereColor: 'rgba(147, 197, 253, 0.36)',
@@ -684,7 +684,7 @@ function buildPlanetAppearanceForCategory(
     case 'FROZEN':
       return {
         category,
-        radius: rng.range(78, 113),
+        radius: rng.range(82, 119),
         color: rng.pick(['#94A3B8', '#7DD3FC', '#A5B4FC']),
         secondaryColor: rng.pick(['#E2E8F0', '#F0F9FF', '#E0E7FF']),
         atmosphereColor: 'rgba(224, 242, 254, 0.24)',
@@ -1976,8 +1976,8 @@ export function generateSector(
       for (let m = 0; m < moonCount; m++) {
         const moonOrbit =
           appearance.radius * Math.max(1.88, outerRingScale + 0.45) +
-          m * rng.range(106, 154) +
-          rng.range(44, 74);
+          m * rng.range(111, 162) +
+          rng.range(46, 78);
         farthestMoonOrbit = Math.max(farthestMoonOrbit, moonOrbit);
         const moonSeed = hashStringToSeed(`${globalSeed}::MOON::${key}::${i}::${m}`);
         const moonRng = new SeededRng(moonSeed);
@@ -2177,7 +2177,7 @@ export function generateSector(
           kind: poiKind,
           x: Math.cos(angle) * dist,
           y: Math.sin(angle) * dist,
-          radius: rng.range(78, 124),
+          radius: rng.range(82, 130),
           seed: poiSeed,
           pulseSpeed: rng.range(0.8, 1.3),
           pulseOffset: rng.range(0, Math.PI * 2),

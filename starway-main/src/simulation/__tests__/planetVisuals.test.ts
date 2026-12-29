@@ -124,11 +124,11 @@ describe('Procedural Planet Textures, Atmospheres, Ringlets & Living World Detai
       0,
     );
     for (const p of sector.planets) {
-      expect(p.radius).toBeGreaterThanOrEqual(65);
+      expect(p.radius).toBeGreaterThanOrEqual(75);
       expect(p.orbitRadius).toBeGreaterThan(maxCorona);
       for (const moon of p.moons) {
-        expect(moon.radius).toBeGreaterThanOrEqual(22);
-        expect(moon.radius).toBeLessThanOrEqual(38);
+        expect(moon.radius).toBeGreaterThanOrEqual(25);
+        expect(moon.radius).toBeLessThanOrEqual(44);
       }
     }
 

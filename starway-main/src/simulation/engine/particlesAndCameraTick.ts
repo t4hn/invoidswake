@@ -47,7 +47,7 @@ export function computeCelestialProximityZoomScale(
     const planet = sector.planets[i];
     const isGiant =
       planet.category === 'GAS_GIANT' || planet.category === 'ICE_GIANT';
-    if (!isGiant && planet.radius < 120) continue;
+    if (!isGiant && planet.radius < 138) continue;
     const pos = getPlanetPosition(planet, worldTime);
     const dist = Math.hypot(shipX - pos.x, shipY - pos.y);
     const ringBonus = planet.hasRings ? 1.25 : 1.0;
@@ -59,7 +59,7 @@ export function computeCelestialProximityZoomScale(
       Math.min(1, 1 - (dist - innerR) / Math.max(1, outerR - innerR)),
     );
     const smooth = raw * raw * (3 - 2 * raw);
-    const sizeNorm = Math.max(0, Math.min(1, (planet.radius - 120) / 90));
+    const sizeNorm = Math.max(0, Math.min(1, (planet.radius - 138) / 104));
     const maxPullOut = 0.12 + sizeNorm * 0.08 + (planet.hasRings ? 0.05 : 0);
     const scale = 1 - smooth * maxPullOut;
     if (scale < minScale) minScale = scale;

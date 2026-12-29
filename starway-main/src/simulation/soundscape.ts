@@ -337,10 +337,12 @@ export function computeSoundscapeTargets(
     masterGain = 0.42;
     overlaySoftenFactor = 0.62;
   } else if (screen === 'TITLE_MENU') {
-    masterGain = 0.65;
+    // Dedicated title music replaces the sector drone on the title screen
+    masterGain = 0.0001;
     overlaySoftenFactor = 0.82;
   } else if (screen === 'TRANSITIONING') {
-    masterGain = 0.85;
+    // Smoothly rise as the title theme crossfades out during launch
+    masterGain = 0.55;
     overlaySoftenFactor = 0.92;
   } else if (overlayActive) {
     masterGain = 0.74;

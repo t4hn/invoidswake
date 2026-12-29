@@ -8,11 +8,12 @@ import {
   type SfxBusNodes,
   type SoundscapeGraphNodes,
 } from './audio/dspHelpers';
+import { TitleMusicController } from './audio/titleMusic';
 
 /**
  * Procedural Web Audio synthesizer for spaceflight feedback,
  * adaptive environmental ambience, velocity/thrust-scaled engine hum,
- * and multi-layered spatialized sound effects.
+ * dedicated title screen music, and multi-layered spatialized sound effects.
  * Starts lazily on user interaction and supports instant muting.
  */
 export class SpaceAudioEngine {
@@ -29,6 +30,8 @@ export class SpaceAudioEngine {
     SoundscapeGraphNodes
   >();
   private beamNodes: MiningBeamNodes | null = null;
+  private titleMusic = new TitleMusicController();
+  private titleMusicDesired = false;
 
   private ensureContext(): AudioContext | null {
     if (this.muted || this.pageHidden) return null;
@@ -42,20 +45,80 @@ export class SpaceAudioEngine {
       this.ctx = new AudioCtx();
     }
     if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
+      const resumedCtx = this.ctx;
+      resumedCtx
+        .resume()
+        .then(() => {
+          if (
+            this.titleMusicDesired &&
+            !this.muted &&
+            !this.pageHidden &&
+            this.ctx === resumedCtx &&
+            resumedCtx.state === 'running'
+          ) {
+            this.titleMusic.start(resumedCtx);
+          }
+        })
+        .catch(() => {});
     }
     return this.ctx;
   }
 
   /**
-   * Safe user-gesture audio unlock hook (e.g. first thrust or keypress).
+   * Safe user-gesture audio unlock hook (e.g. first tap, click, thrust, or keypress).
    * Does nothing when muted or when the context is already running.
    */
   unlock(): void {
     if (this.muted || this.pageHidden) return;
-    if (!this.ctx || this.ctx.state === 'suspended') {
-      this.ensureContext();
+    const ctx =
+      !this.ctx || this.ctx.state === 'suspended'
+        ? this.ensureContext()
+        : this.ctx;
+    if (this.titleMusicDesired && ctx && ctx.state === 'running') {
+      this.titleMusic.start(ctx);
     }
+  }
+
+  /**
+   * Enables or disables the dedicated title screen ambient theme.
+   * Never eagerly creates an AudioContext before a user gesture unlocks Web Audio.
+   * Fades out with a smooth crossfade when leaving the title screen.
+   */
+  setTitleMusicActive(active: boolean): void {
+    this.titleMusicDesired = active;
+    if (!active) {
+      this.titleMusic.stop(this.ctx, { immediate: false, crossfade: true });
+      return;
+    }
+    if (this.muted || this.pageHidden) return;
+    if (this.ctx && this.ctx.state === 'running') {
+      this.titleMusic.start(this.ctx);
+    }
+  }
+
+  /**
+   * Sets (or clears) a custom audio file URL for the title screen theme.
+   * Pass `null` to revert to the built-in procedural ambient theme.
+   */
+  setTitleMusicUrl(url: string | null): void {
+    const wasActive = this.titleMusic.isActive();
+    this.titleMusic.setTrackUrl(url);
+    if (wasActive && this.ctx && this.ctx.state === 'running') {
+      this.titleMusic.stop(this.ctx, { immediate: false, crossfade: false });
+      if (this.titleMusicDesired && !this.muted && !this.pageHidden) {
+        this.titleMusic.start(this.ctx);
+      }
+    }
+  }
+
+  /** Diagnostic helper indicating whether title screen music is currently live. */
+  hasActiveTitleMusic(): boolean {
+    return this.titleMusic.isActive();
+  }
+
+  /** Diagnostic helper returning the active title music mode ('procedural' | 'file' | null). */
+  getTitleMusicMode(): 'procedural' | 'file' | null {
+    return this.titleMusic.getActiveMode();
   }
 
   setMuted(muted: boolean): void {
@@ -63,6 +126,14 @@ export class SpaceAudioEngine {
     if (muted) {
       this.setMiningBeamAudio(false, false);
       this.teardownSoundscape(false);
+      this.titleMusic.stop(this.ctx, { immediate: false, crossfade: false });
+    } else if (
+      this.titleMusicDesired &&
+      !this.pageHidden &&
+      this.ctx &&
+      this.ctx.state === 'running'
+    ) {
+      this.titleMusic.start(this.ctx);
     }
   }
 
@@ -71,7 +142,7 @@ export class SpaceAudioEngine {
   }
 
   /**
-   * Silences continuous soundscape & mining audio when the browser tab is hidden
+   * Silences continuous soundscape, title music & mining audio when the browser tab is hidden
    * and allows smooth resumption when the player returns.
    */
   setPageHidden(hidden: boolean): void {
@@ -80,21 +151,41 @@ export class SpaceAudioEngine {
     if (hidden) {
       this.setMiningBeamAudio(false, false);
       this.teardownSoundscape(false);
+      this.titleMusic.stop(this.ctx, { immediate: false, crossfade: false });
       if (this.ctx && this.ctx.state === 'running' && typeof this.ctx.suspend === 'function') {
         this.ctx.suspend().catch(() => {});
       }
-    } else if (!this.muted && this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
+    } else if (!this.muted && this.ctx) {
+      if (this.ctx.state === 'suspended') {
+        const resumedCtx = this.ctx;
+        resumedCtx
+          .resume()
+          .then(() => {
+            if (
+              this.titleMusicDesired &&
+              !this.muted &&
+              !this.pageHidden &&
+              this.ctx === resumedCtx &&
+              resumedCtx.state === 'running'
+            ) {
+              this.titleMusic.start(resumedCtx);
+            }
+          })
+          .catch(() => {});
+      } else if (this.titleMusicDesired && this.ctx.state === 'running') {
+        this.titleMusic.start(this.ctx);
+      }
     }
   }
 
   /**
-   * Stops all continuous audio channels (ambient pad, engine hum, mining beam).
+   * Stops all continuous audio channels (title music, ambient pad, engine hum, mining beam).
    * Pass immediate=true on unmount to tear down synchronously without timers.
    */
   stopContinuousAudio(immediate = false): void {
     this.setMiningBeamAudio(false, false);
     this.teardownSoundscape(immediate);
+    this.titleMusic.stop(this.ctx, { immediate, crossfade: false });
   }
 
   /** Diagnostic helper indicating whether the continuous soundscape graph is live. */

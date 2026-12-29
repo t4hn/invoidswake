@@ -1008,4 +1008,168 @@ describe('Adaptive Ambient Soundscape & Engine Audio', () => {
       }
     });
   });
+
+  describe('Title Screen Ambient Music & Drop-In File Slot', () => {
+    function installMockAudioContextWithDecode() {
+      const contexts: Array<
+        MockAudioContext & {
+          decodeAudioData: (buf: ArrayBuffer) => Promise<AudioBuffer>;
+        }
+      > = [];
+      class DecodeMockAudioContext extends MockAudioContext {
+        constructor() {
+          super();
+          contexts.push(this);
+        }
+        decodeAudioData(_buf: ArrayBuffer): Promise<AudioBuffer> {
+          return Promise.resolve(
+            this.createBuffer(2, 4096, this.sampleRate) as unknown as AudioBuffer,
+          );
+        }
+      }
+      globalThis.window = {
+        AudioContext: DecodeMockAudioContext,
+      } as unknown as Window & typeof globalThis;
+      return contexts;
+    }
+
+    it('ducks the sector ambient drone on TITLE_MENU and rises smoothly during TRANSITIONING -> PLAYING', () => {
+      const base = createUniverseState('AUDIO-TITLE-DUCK');
+      const titleTargets = computeSoundscapeTargets(base, {
+        controlsActive: false,
+        screen: 'TITLE_MENU',
+      });
+      const transitioningTargets = computeSoundscapeTargets(base, {
+        controlsActive: false,
+        screen: 'TRANSITIONING',
+      });
+      const playingTargets = computeSoundscapeTargets(base, {
+        controlsActive: true,
+        screen: 'PLAYING',
+      });
+
+      expect(titleTargets.masterGain).toBeLessThanOrEqual(0.001);
+      expect(transitioningTargets.masterGain).toBeGreaterThan(0.3);
+      expect(transitioningTargets.masterGain).toBeLessThan(playingTargets.masterGain);
+      expect(playingTargets.masterGain).toBe(1.0);
+    });
+
+    it('lazily starts procedural title music on unlock, schedules chimes, and crossfades cleanly on launch', () => {
+      vi.useFakeTimers();
+      const contexts = installMockAudioContextWithDecode();
+      const engine = new SpaceAudioEngine();
+
+      // Pre-gesture activation must not eagerly create an AudioContext
+      engine.setTitleMusicActive(true);
+      expect(contexts.length).toBe(0);
+      expect(engine.hasActiveTitleMusic()).toBe(false);
+
+      // User gesture unlocks Web Audio and immediately starts the procedural theme
+      engine.unlock();
+      expect(contexts.length).toBe(1);
+      expect(engine.hasActiveTitleMusic()).toBe(true);
+      expect(engine.getTitleMusicMode()).toBe('procedural');
+
+      const ctx = contexts[0];
+      const initialOscCount = ctx.oscillators.length;
+      expect(initialOscCount).toBeGreaterThanOrEqual(7); // Drone + LFOs + stereo pad voices
+
+      // Advancing timers schedules sparse glassy chimes and slow chord glides
+      vi.advanceTimersByTime(16000);
+      expect(ctx.oscillators.length).toBeGreaterThan(initialOscCount);
+
+      // Launching into gameplay crossfades out and disposes the title graph
+      engine.setTitleMusicActive(false);
+      expect(engine.hasActiveTitleMusic()).toBe(false);
+      vi.advanceTimersByTime(1400);
+      for (let i = 0; i < initialOscCount; i++) {
+        expect(ctx.oscillators[i].stopped).toBe(true);
+      }
+
+      engine.stopContinuousAudio(true);
+    });
+
+    it('handles mute/unmute and tab visibility transitions cleanly while on the title screen', async () => {
+      vi.useFakeTimers();
+      const contexts = installMockAudioContextWithDecode();
+      const engine = new SpaceAudioEngine();
+
+      engine.setTitleMusicActive(true);
+      engine.unlock();
+      expect(engine.hasActiveTitleMusic()).toBe(true);
+
+      // Mute stops title music; unmute resumes it
+      engine.setMuted(true);
+      expect(engine.hasActiveTitleMusic()).toBe(false);
+      vi.advanceTimersByTime(50);
+      engine.setMuted(false);
+      expect(engine.hasActiveTitleMusic()).toBe(true);
+
+      // Stale teardown timer from mute must not kill the newly resumed graph
+      vi.advanceTimersByTime(300);
+      expect(engine.hasActiveTitleMusic()).toBe(true);
+
+      // Tab hide pauses and suspends; returning resumes title music
+      engine.setPageHidden(true);
+      expect(engine.hasActiveTitleMusic()).toBe(false);
+      expect(contexts[0].suspendCount).toBe(1);
+
+      engine.setPageHidden(false);
+      await Promise.resolve();
+      expect(contexts[0].resumeCount).toBe(1);
+      expect(engine.hasActiveTitleMusic()).toBe(true);
+
+      engine.stopContinuousAudio(true);
+      expect(engine.hasActiveTitleMusic()).toBe(false);
+    });
+
+    it('plays a custom audio file URL when configured and falls back to procedural on fetch error', async () => {
+      const contexts = installMockAudioContextWithDecode();
+      const originalFetch = globalThis.fetch;
+
+      try {
+        // 1. Successful custom audio file load
+        globalThis.fetch = vi.fn().mockResolvedValue({
+          ok: true,
+          arrayBuffer: () => Promise.resolve(new ArrayBuffer(16)),
+        }) as unknown as typeof fetch;
+
+        const engine = new SpaceAudioEngine();
+        engine.setTitleMusicUrl('/audio/custom-title.ogg');
+        engine.setTitleMusicActive(true);
+        engine.unlock();
+
+        // Flush async fetch + decode microtasks
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(engine.hasActiveTitleMusic()).toBe(true);
+        expect(engine.getTitleMusicMode()).toBe('file');
+        expect(contexts[0].bufferSources.length).toBe(1);
+        expect(contexts[0].bufferSources[0].loop).toBe(true);
+
+        engine.stopContinuousAudio(true);
+        expect(engine.hasActiveTitleMusic()).toBe(false);
+
+        // 2. Failed fetch gracefully falls back to procedural ambient theme
+        globalThis.fetch = vi.fn().mockResolvedValue({
+          ok: false,
+          status: 404,
+        }) as unknown as typeof fetch;
+
+        engine.setTitleMusicUrl('/audio/missing-title.ogg');
+        engine.setTitleMusicActive(true);
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(engine.hasActiveTitleMusic()).toBe(true);
+        expect(engine.getTitleMusicMode()).toBe('procedural');
+        engine.stopContinuousAudio(true);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
 });

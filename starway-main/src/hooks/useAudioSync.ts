@@ -174,6 +174,9 @@ export function useAudioSync({
 
       const { controlsActive, now, shipyardOpen, screen, overlayActive } = ctx;
 
+      // Sync dedicated title screen ambient theme (crossfades out on launch)
+      spaceAudio.setTitleMusicActive(screen === 'TITLE_MENU');
+
       // Sync continuous adaptive ambient soundscape & velocity/thrust-scaled engine hum
       spaceAudio.updateSoundscape(
         computeSoundscapeTargets(nextState, {
@@ -868,20 +871,41 @@ export function useAudioSync({
     ],
   );
 
-  // Pause continuous soundscape when browser tab is backgrounded & silence on unmount
+  // Pause continuous soundscape when browser tab is backgrounded, unlock on first gesture, & silence on unmount
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (typeof document !== 'undefined') {
         spaceAudio.setPageHidden(document.hidden);
       }
     };
+    const handleFirstGestureUnlock = () => {
+      spaceAudio.unlock();
+    };
     if (typeof document !== 'undefined') {
       spaceAudio.setPageHidden(document.hidden);
       document.addEventListener('visibilitychange', handleVisibilityChange);
     }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pointerdown', handleFirstGestureUnlock, {
+        capture: true,
+        passive: true,
+      });
+      window.addEventListener('keydown', handleFirstGestureUnlock, {
+        capture: true,
+        passive: true,
+      });
+    }
     return () => {
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('pointerdown', handleFirstGestureUnlock, {
+          capture: true,
+        });
+        window.removeEventListener('keydown', handleFirstGestureUnlock, {
+          capture: true,
+        });
       }
       spaceAudio.stopContinuousAudio(true);
     };

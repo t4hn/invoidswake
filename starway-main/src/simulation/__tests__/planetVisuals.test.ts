@@ -43,12 +43,17 @@ describe('Procedural Planet Textures, Atmospheres, Ringlets & Living World Detai
       'SAVANNA',
       'TUNDRA',
       'TOXIC',
+      'HOT_JUPITER',
       'GAS_GIANT',
+      'HAZE_GIANT',
       'ICE_GIANT',
+      'RINGED_DWARF',
+      'CRYSTALLINE',
       'FROZEN',
       'ARID',
       'VOLCANIC',
       'SCORCHED',
+      'CARBON',
     ];
 
     for (const cat of categories) {
@@ -57,13 +62,17 @@ describe('Procedural Planet Textures, Atmospheres, Ringlets & Living World Detai
       expect(profile.fresnelRgb).toHaveLength(3);
     }
 
-    // Terran/Verdant/Oceanic/Tundra/Giants carry auroras & strong Fresnel rims
+    // Terran/Verdant/Oceanic/Tundra/Crystalline/Giants carry auroras & strong Fresnel rims
     expect(getPlanetAtmosphereProfile('TERRAN').hasAurora).toBe(true);
     expect(getPlanetAtmosphereProfile('VERDANT').hasAurora).toBe(true);
     expect(getPlanetAtmosphereProfile('TUNDRA').hasAurora).toBe(true);
     expect(getPlanetAtmosphereProfile('SAVANNA').hasAurora).toBe(false);
+    expect(getPlanetAtmosphereProfile('HOT_JUPITER').hasAurora).toBe(true);
     expect(getPlanetAtmosphereProfile('GAS_GIANT').hasAurora).toBe(true);
+    expect(getPlanetAtmosphereProfile('HAZE_GIANT').hasAurora).toBe(true);
     expect(getPlanetAtmosphereProfile('ICE_GIANT').hasAurora).toBe(true);
+    expect(getPlanetAtmosphereProfile('CRYSTALLINE').hasAurora).toBe(true);
+    expect(getPlanetAtmosphereProfile('RINGED_DWARF').hasAtmosphere).toBe(false);
     expect(getPlanetAtmosphereProfile('TERRAN').fresnelOpacity).toBeGreaterThan(
       getPlanetAtmosphereProfile('SCORCHED').fresnelOpacity,
     );
@@ -129,6 +138,14 @@ describe('Procedural Planet Textures, Atmospheres, Ringlets & Living World Detai
       for (const moon of p.moons) {
         expect(moon.radius).toBeGreaterThanOrEqual(25);
         expect(moon.radius).toBeLessThanOrEqual(44);
+        expect([
+          'REGOLITH',
+          'ICY',
+          'SULFUR',
+          'HAZY',
+          'CAPTURED_ASTEROID',
+        ]).toContain(moon.category);
+        expect(moon.seed).toBeGreaterThan(0);
       }
     }
 

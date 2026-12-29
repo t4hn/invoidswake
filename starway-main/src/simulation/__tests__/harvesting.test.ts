@@ -584,6 +584,8 @@ describe('harvesting toolkit', () => {
         {
           id: 'moon-ice-1',
           name: 'Jovian IVa',
+          seed: 10101,
+          category: 'ICY',
           radius: 15,
           orbitRadius: 210,
           orbitSpeed: 0,

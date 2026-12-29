@@ -104,6 +104,17 @@ const ATMOSPHERE_PROFILES: Record<PlanetCategory, PlanetAtmosphereProfile> = {
     auroraSecondaryRgb: [167, 139, 250],
     auroraIntensity: 0.45,
   },
+  HOT_JUPITER: {
+    hasAtmosphere: true,
+    twilightRgb: [244, 63, 94],
+    twilightOpacity: 0.42,
+    fresnelRgb: [251, 146, 60],
+    fresnelOpacity: 0.66,
+    hasAurora: true,
+    auroraPrimaryRgb: [251, 113, 133],
+    auroraSecondaryRgb: [251, 191, 36],
+    auroraIntensity: 0.42,
+  },
   GAS_GIANT: {
     hasAtmosphere: true,
     twilightRgb: [245, 158, 11],
@@ -115,6 +126,17 @@ const ATMOSPHERE_PROFILES: Record<PlanetCategory, PlanetAtmosphereProfile> = {
     auroraSecondaryRgb: [192, 132, 252],
     auroraIntensity: 0.38,
   },
+  HAZE_GIANT: {
+    hasAtmosphere: true,
+    twilightRgb: [192, 132, 252],
+    twilightOpacity: 0.36,
+    fresnelRgb: [216, 180, 254],
+    fresnelOpacity: 0.68,
+    hasAurora: true,
+    auroraPrimaryRgb: [192, 132, 252],
+    auroraSecondaryRgb: [45, 212, 191],
+    auroraIntensity: 0.4,
+  },
   ICE_GIANT: {
     hasAtmosphere: true,
     twilightRgb: [56, 189, 248],
@@ -125,6 +147,28 @@ const ATMOSPHERE_PROFILES: Record<PlanetCategory, PlanetAtmosphereProfile> = {
     auroraPrimaryRgb: [129, 140, 248],
     auroraSecondaryRgb: [56, 189, 248],
     auroraIntensity: 0.44,
+  },
+  RINGED_DWARF: {
+    hasAtmosphere: false,
+    twilightRgb: [148, 163, 184],
+    twilightOpacity: 0.08,
+    fresnelRgb: [203, 213, 225],
+    fresnelOpacity: 0.18,
+    hasAurora: false,
+    auroraPrimaryRgb: [148, 163, 184],
+    auroraSecondaryRgb: [203, 213, 225],
+    auroraIntensity: 0,
+  },
+  CRYSTALLINE: {
+    hasAtmosphere: true,
+    twilightRgb: [232, 121, 249],
+    twilightOpacity: 0.36,
+    fresnelRgb: [240, 171, 252],
+    fresnelOpacity: 0.78,
+    hasAurora: true,
+    auroraPrimaryRgb: [232, 121, 249],
+    auroraSecondaryRgb: [34, 211, 238],
+    auroraIntensity: 0.52,
   },
   FROZEN: {
     hasAtmosphere: true,
@@ -168,6 +212,17 @@ const ATMOSPHERE_PROFILES: Record<PlanetCategory, PlanetAtmosphereProfile> = {
     hasAurora: false,
     auroraPrimaryRgb: [163, 230, 53],
     auroraSecondaryRgb: [250, 204, 21],
+    auroraIntensity: 0,
+  },
+  CARBON: {
+    hasAtmosphere: true,
+    twilightRgb: [148, 163, 184],
+    twilightOpacity: 0.18,
+    fresnelRgb: [203, 213, 225],
+    fresnelOpacity: 0.3,
+    hasAurora: false,
+    auroraPrimaryRgb: [148, 163, 184],
+    auroraSecondaryRgb: [226, 232, 240],
     auroraIntensity: 0,
   },
   SCORCHED: {
@@ -312,7 +367,10 @@ export function getBakedPlanetTextures(
     planet.category === 'FROZEN' ||
     planet.category === 'TOXIC';
   const needsEmissive =
-    planet.category === 'VOLCANIC' || planet.category === 'SCORCHED';
+    planet.category === 'VOLCANIC' ||
+    planet.category === 'SCORCHED' ||
+    planet.category === 'HOT_JUPITER' ||
+    planet.category === 'CRYSTALLINE';
 
   let cloudCanvas: HTMLCanvasElement | null = null;
   let cCtx: CanvasRenderingContext2D | null = null;
@@ -339,29 +397,44 @@ export function getBakedPlanetTextures(
   const baseRgb = parseHexColor(planet.color, [100, 116, 139]);
   const secRgb = parseHexColor(planet.secondaryColor, [71, 85, 105]);
 
-  // Pre-generate deterministic craters for ARID / SCORCHED / VOLCANIC worlds
+  // Pre-generate deterministic craters for ARID / SCORCHED / VOLCANIC / CARBON / RINGED_DWARF worlds
   const craters: CraterSpec[] = [];
   if (
     planet.category === 'ARID' ||
     planet.category === 'SCORCHED' ||
-    planet.category === 'VOLCANIC'
+    planet.category === 'VOLCANIC' ||
+    planet.category === 'CARBON' ||
+    planet.category === 'RINGED_DWARF'
   ) {
-    const count = planet.category === 'ARID' ? rng.int(12, 18) : rng.int(7, 11);
+    const count =
+      planet.category === 'RINGED_DWARF'
+        ? rng.int(16, 24)
+        : planet.category === 'ARID' || planet.category === 'CARBON'
+          ? rng.int(12, 18)
+          : rng.int(7, 11);
     for (let i = 0; i < count; i++) {
       const a = rng.range(0, Math.PI * 2);
       const d = Math.sqrt(rng.next()) * 0.82;
       craters.push({
         x: Math.cos(a) * d,
         y: Math.sin(a) * d,
-        r: rng.range(0.055, 0.165),
+        r:
+          planet.category === 'RINGED_DWARF'
+            ? rng.range(0.05, 0.19)
+            : rng.range(0.055, 0.165),
         depth: rng.range(0.55, 1.0),
       });
     }
   }
 
-  // Pre-generate deterministic storm eyes for GAS_GIANT / ICE_GIANT
+  // Pre-generate deterministic storm eyes for GAS_GIANT / ICE_GIANT / HAZE_GIANT / HOT_JUPITER
   const stormEyes: StormEyeSpec[] = [];
-  if (planet.category === 'GAS_GIANT' || planet.category === 'ICE_GIANT') {
+  const isGiantCategory =
+    planet.category === 'GAS_GIANT' ||
+    planet.category === 'ICE_GIANT' ||
+    planet.category === 'HAZE_GIANT' ||
+    planet.category === 'HOT_JUPITER';
+  if (isGiantCategory) {
     const count = rng.int(1, 2);
     for (let i = 0; i < count; i++) {
       stormEyes.push({
@@ -371,18 +444,27 @@ export function getBakedPlanetTextures(
         ry: rng.range(0.08, 0.14),
         swirl: rng.range(1.6, 2.8) * (rng.chance(0.5) ? 1 : -1),
         color:
-          planet.category === 'GAS_GIANT'
-            ? ([217, 95, 36] as const)
-            : ([30, 64, 175] as const),
+          planet.category === 'HOT_JUPITER'
+            ? ([225, 29, 72] as const)
+            : planet.category === 'HAZE_GIANT'
+              ? ([126, 98, 168] as const)
+              : planet.category === 'GAS_GIANT'
+                ? ([217, 95, 36] as const)
+                : ([30, 64, 175] as const),
         coreColor:
-          planet.category === 'GAS_GIANT'
-            ? ([254, 215, 170] as const)
-            : ([186, 230, 253] as const),
+          planet.category === 'HOT_JUPITER'
+            ? ([254, 240, 138] as const)
+            : planet.category === 'HAZE_GIANT'
+              ? ([233, 213, 255] as const)
+              : planet.category === 'GAS_GIANT'
+                ? ([254, 215, 170] as const)
+                : ([186, 230, 253] as const),
       });
     }
   }
 
-  const bandFreq = rng.range(9.5, 14.5);
+  const bandFreq =
+    planet.category === 'HAZE_GIANT' ? rng.range(6.8, 10.2) : rng.range(9.5, 14.5);
   const bandPhase = rng.range(0, Math.PI * 2);
   const polarCapThreshold =
     planet.category === 'TUNDRA'
@@ -405,25 +487,43 @@ export function getBakedPlanetTextures(
             ? 0.34
             : 0.495;
 
-  // Gas / Ice giant rich multi-stop palette
+  // Giant rich multi-stop atmospheric palettes
   const gasPalette: RgbTriplet[] =
-    planet.category === 'GAS_GIANT'
+    planet.category === 'HOT_JUPITER'
       ? [
-          [116, 56, 26],
-          secRgb,
-          [217, 132, 62],
+          [42, 10, 22],
+          [116, 22, 34],
           baseRgb,
-          [246, 224, 181],
-          [168, 92, 48],
+          [194, 65, 12],
+          secRgb,
+          [254, 215, 130],
         ]
-      : [
-          [23, 52, 122],
-          secRgb,
-          [38, 128, 206],
-          baseRgb,
-          [178, 235, 252],
-          [56, 168, 224],
-        ];
+      : planet.category === 'HAZE_GIANT'
+        ? [
+            [62, 52, 86],
+            baseRgb,
+            [118, 102, 148],
+            [92, 142, 152],
+            secRgb,
+            [224, 212, 246],
+          ]
+        : planet.category === 'GAS_GIANT'
+          ? [
+              [116, 56, 26],
+              secRgb,
+              [217, 132, 62],
+              baseRgb,
+              [246, 224, 181],
+              [168, 92, 48],
+            ]
+          : [
+              [23, 52, 122],
+              secRgb,
+              [38, 128, 206],
+              baseRgb,
+              [178, 235, 252],
+              [56, 168, 224],
+            ];
 
   for (let py = 0; py < size; py++) {
     const ny = (py + 0.5 - half) * invHalf;
@@ -600,7 +700,7 @@ export function getBakedPlanetTextures(
             cImg.data[idx + 3] = cAlpha;
           }
         }
-      } else if (planet.category === 'GAS_GIANT' || planet.category === 'ICE_GIANT') {
+      } else if (isGiantCategory) {
         // Domain-warped turbulent atmospheric bands & anticyclonic storm eyes
         let wx = sx;
         let wy = sy;
@@ -630,7 +730,13 @@ export function getBakedPlanetTextures(
           }
         }
 
-        // Two-stage shear turbulence domain warp
+        // Two-stage shear turbulence domain warp (softer on HAZE_GIANT, fiercer on HOT_JUPITER)
+        const shearScale =
+          planet.category === 'HAZE_GIANT'
+            ? 0.65
+            : planet.category === 'HOT_JUPITER'
+              ? 1.2
+              : 1.0;
         const shearA =
           fbm2D(wx * 2.6 + 2.1, wy * 5.2 - 1.4, (seed + 2003) >>> 0, 4, 2.0, 0.52) - 0.5;
         const shearB =
@@ -643,7 +749,7 @@ export function getBakedPlanetTextures(
             0.5,
           ) - 0.5;
 
-        const warpedLat = wy + shearA * 0.2 + shearB * 0.085;
+        const warpedLat = wy + shearA * 0.2 * shearScale + shearB * 0.085 * shearScale;
         const zonalWave =
           0.5 +
           0.36 * Math.sin(warpedLat * bandFreq + bandPhase) +
@@ -654,7 +760,8 @@ export function getBakedPlanetTextures(
           (seed + 2237) >>> 0,
           3,
         );
-        const palettePos = clamp01(zonalWave * 0.72 + eddyNoise * 0.28) * (gasPalette.length - 1);
+        const bandSignal = clamp01(zonalWave * 0.72 + eddyNoise * 0.28);
+        const palettePos = bandSignal * (gasPalette.length - 1);
         const pIdx = Math.min(gasPalette.length - 2, Math.floor(palettePos));
         const pFrac = palettePos - pIdx;
         rgb = mixRgb(gasPalette[pIdx], gasPalette[pIdx + 1], pFrac);
@@ -665,6 +772,22 @@ export function getBakedPlanetTextures(
 
         if (stormBlend > 0.01) {
           rgb = mixRgb(rgb, stormRgb, stormBlend);
+        }
+
+        // Superheated glowing atmospheric ember bands on HOT_JUPITER night hemisphere
+        if (planet.category === 'HOT_JUPITER' && eImg) {
+          const glowSignal = Math.max(bandSignal, stormBlend * 0.95);
+          if (glowSignal > 0.62) {
+            const gT = clamp01((glowSignal - 0.62) / 0.38);
+            const emberRgb =
+              gT < 0.5
+                ? mixRgb([190, 24, 48], [249, 115, 22], gT / 0.5)
+                : mixRgb([249, 115, 22], [254, 240, 138], (gT - 0.5) / 0.5);
+            eImg.data[idx] = emberRgb[0];
+            eImg.data[idx + 1] = emberRgb[1];
+            eImg.data[idx + 2] = emberRgb[2];
+            eImg.data[idx + 3] = Math.round(edgeAlpha * Math.pow(gT, 1.05) * 185);
+          }
         }
       } else if (planet.category === 'VOLCANIC' || planet.category === 'SCORCHED') {
         // Cracked dark basalt tectonic plates + emissive lava fissures
@@ -854,6 +977,143 @@ export function getBakedPlanetTextures(
             cImg.data[idx + 2] = cloudTone[2];
             cImg.data[idx + 3] = Math.round(edgeAlpha * Math.pow(density, 0.72) * 232);
           }
+        }
+      } else if (planet.category === 'CARBON') {
+        // Obsidian-charcoal plates, pale graphite/diamond ridges, & ash-rimmed impact craters
+        const warpX = fbm2D(sx * 2.8 + 4.1, sy * 2.8 - 2.3, (seed + 7001) >>> 0, 3) - 0.5;
+        const warpY = fbm2D(sx * 2.8 - 3.7, sy * 2.8 + 1.9, (seed + 7109) >>> 0, 3) - 0.5;
+        const plateNoise = fbm2D(
+          sx * 3.5 + warpX * 1.15,
+          sy * 3.5 + warpY * 1.15,
+          (seed + 7213) >>> 0,
+          4,
+          2.05,
+          0.52,
+        );
+        const ridgeA = 1 - Math.abs(plateNoise * 2 - 1);
+        const ridgeB =
+          1 -
+          Math.abs(
+            fbm2D(
+              sx * 6.4 - warpY * 0.95,
+              sy * 6.4 + warpX * 0.95,
+              (seed + 7321) >>> 0,
+              3,
+            ) *
+              2 -
+              1,
+          );
+        const grain = fbm2D(sx * 9.0, sy * 9.0, (seed + 7417) >>> 0, 3);
+
+        const obsidian = scaleRgb(baseRgb, 0.45);
+        const charcoal = mixRgb(baseRgb, [58, 62, 72], 0.42);
+        const graphite = mixRgb(secRgb, [216, 224, 236], 0.45);
+        rgb = mixRgb(obsidian, charcoal, clamp01(grain * 0.72 + plateNoise * 0.38));
+
+        // Sharp silvery-graphite tectonic ridges & crystalline carbon seams
+        const ridgeField = Math.max(ridgeA, ridgeB * 0.88);
+        if (ridgeField > 0.76) {
+          const ridgeT = clamp01((ridgeField - 0.76) / 0.24);
+          rgb = mixRgb(rgb, graphite, Math.pow(ridgeT, 1.15) * 0.76);
+        }
+
+        // Rim-lit ash craters
+        for (let c = 0; c < craters.length; c++) {
+          const cr = craters[c];
+          const dx = sx - cr.x;
+          const dy = sy - cr.y;
+          const d = Math.hypot(dx, dy) / cr.r;
+          if (d < 1.32) {
+            const dirDot = (dx * 0.72 - dy * 0.69) / Math.max(0.001, cr.r);
+            if (d < 0.84) {
+              const bowl = 1 - (d / 0.84) * (d / 0.84);
+              const shade = 0.72 - bowl * 0.18 * cr.depth + dirDot * 0.16;
+              rgb = scaleRgb(rgb, shade);
+            } else if (d < 1.14) {
+              const rim = 1 - Math.abs(d - 0.98) / 0.16;
+              const rimMix = clamp01(rim * (0.42 + dirDot * 0.24) * cr.depth);
+              rgb = mixRgb(rgb, graphite, rimMix * 0.65);
+            }
+          }
+        }
+      } else if (planet.category === 'RINGED_DWARF') {
+        // Heavily cratered dusty regolith dwarf with pale ejecta & dark maria basins
+        const maria = fbm2D(sx * 2.8 + 1.9, sy * 2.8 - 2.4, (seed + 8009) >>> 0, 4);
+        const regolith = fbm2D(sx * 8.4 - 1.2, sy * 8.4 + 3.1, (seed + 8117) >>> 0, 3);
+        const darkMaria = scaleRgb(baseRgb, 0.64);
+        const dustyHighland = mixRgb(baseRgb, secRgb, 0.45);
+        rgb = mixRgb(darkMaria, dustyHighland, clamp01(maria * 0.85 + regolith * 0.3));
+
+        for (let c = 0; c < craters.length; c++) {
+          const cr = craters[c];
+          const dx = sx - cr.x;
+          const dy = sy - cr.y;
+          const d = Math.hypot(dx, dy) / cr.r;
+          if (d < 1.4) {
+            const dirDot = (dx * 0.72 - dy * 0.69) / Math.max(0.001, cr.r);
+            if (d < 0.84) {
+              const bowl = 1 - (d / 0.84) * (d / 0.84);
+              const shade = 0.74 - bowl * 0.2 * cr.depth + dirDot * 0.18;
+              rgb = scaleRgb(rgb, shade);
+            } else if (d < 1.16) {
+              const rim = 1 - Math.abs(d - 0.98) / 0.18;
+              const rimLight = 1 + rim * (0.28 + dirDot * 0.22) * cr.depth;
+              rgb = scaleRgb(rgb, rimLight);
+            } else {
+              // Subtle pale crater ejecta apron
+              const ejecta = 1 - (d - 1.16) / 0.24;
+              rgb = mixRgb(rgb, secRgb, ejecta * 0.18 * cr.depth);
+            }
+          }
+        }
+      } else if (planet.category === 'CRYSTALLINE') {
+        // Faceted amethyst/indigo/quartz crystal planes with specular glints & luminous prism veins
+        const angles = [0.32, 1.38, 2.46];
+        let facetSum = 0;
+        let maxEdge = 0;
+        let prismHue = 0;
+
+        for (let k = 0; k < angles.length; k++) {
+          const ca = Math.cos(angles[k]);
+          const sa = Math.sin(angles[k]);
+          const rx = sx * ca - sy * sa;
+          const ry = sx * sa + sy * ca;
+          const n = fbm2D(
+            rx * 4.4 + k * 2.3,
+            ry * 4.4 - k * 1.9,
+            (seed + 9001 + k * 113) >>> 0,
+            3,
+          );
+          // Quantized angular facet steps + sharp crystalline cleavage edges
+          const stepped = Math.floor(n * 5) / 5;
+          facetSum += stepped * (k === 0 ? 0.45 : k === 1 ? 0.35 : 0.2);
+          const ridge = 1 - Math.abs(n * 2 - 1);
+          if (ridge > maxEdge) {
+            maxEdge = ridge;
+            prismHue = k * 0.5;
+          }
+        }
+
+        const deepAmethyst = scaleRgb(baseRgb, 0.48);
+        const midCrystal = mixRgb(baseRgb, secRgb, 0.42);
+        const prismCyan: RgbTriplet = [165, 243, 252];
+        const prismMagenta: RgbTriplet = [245, 208, 254];
+        const glintColor = mixRgb(prismMagenta, prismCyan, prismHue);
+
+        rgb = mixRgb(deepAmethyst, midCrystal, clamp01(facetSum * 1.25));
+        if (maxEdge > 0.72) {
+          const edgeT = clamp01((maxEdge - 0.72) / 0.28);
+          rgb = mixRgb(rgb, glintColor, Math.pow(edgeT, 1.2) * 0.86);
+        }
+
+        // Luminous refracted crystal fracture veins on the night hemisphere
+        if (maxEdge > 0.86 && eImg) {
+          const vT = clamp01((maxEdge - 0.86) / 0.14);
+          const veinRgb = mixRgb(secRgb, prismCyan, prismHue * 0.75);
+          eImg.data[idx] = veinRgb[0];
+          eImg.data[idx + 1] = veinRgb[1];
+          eImg.data[idx + 2] = veinRgb[2];
+          eImg.data[idx + 3] = Math.round(edgeAlpha * Math.pow(vT, 0.85) * 210);
         }
       } else {
         // ARID: Mars-style canyon rifts, stratified dunes, & rim-lit impact craters

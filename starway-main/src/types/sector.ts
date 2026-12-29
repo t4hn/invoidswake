@@ -3,6 +3,7 @@ import type {
   CosmicPhenomenonKind,
   DeepSpacePoiKind,
   GalacticRegionKind,
+  MoonCategory,
   PlanetCategory,
   SalvageHazardKind,
   SectorKind,
@@ -48,11 +49,14 @@ export interface StarData {
 export interface MoonData {
   id: string;
   name: string;
+  seed: number;
+  category: MoonCategory;
   radius: number;
   orbitRadius: number;
   orbitSpeed: number;
   initialAngle: number;
   color: string;
+  atmosphereColor?: string | null;
   deposits?: ResourceDeposit[];
 }
 

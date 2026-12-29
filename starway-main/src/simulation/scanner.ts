@@ -51,6 +51,7 @@ import { getActiveShipSpec, getShipScannerRange } from './ships';
 import {
   formatBioSpeciesHabitat,
   formatBioSpeciesName,
+  formatMoonCategory,
   formatPhenomenonKindName,
   formatPhenomenonSubtitle,
   formatPlanetCategory,
@@ -250,7 +251,7 @@ export function collectSectorScanContacts(
         targetId: moon.id,
         targetKind: 'MOON',
         name: moon.name,
-        classification: `Moon of ${planet.name}`,
+        classification: `${formatMoonCategory(moon.category)} · ${planet.name}`,
         archetypeId: 'BODY_MOON',
         x: mPos.x,
         y: mPos.y,

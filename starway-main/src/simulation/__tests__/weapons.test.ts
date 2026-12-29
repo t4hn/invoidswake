@@ -6,6 +6,7 @@ import {
 } from '../engine';
 import { getAsteroidTransform } from '../orbitalMath';
 import { getShipSpec, SHIP_HULL_ORDER } from '../ships';
+import { generateSector } from '../worldGen';
 import {
   DEFAULT_SAVED_OPTIONS,
   hydrateSaveData,
@@ -144,10 +145,28 @@ describe('Ship Weapons Loop & Weapons Capacitor Upgrades', () => {
 
   it('detonates projectiles against physical asteroids and spawns impact effects', () => {
     const state = createUniverseState('WEAPONS-IMPACT-01');
-    const sector = getCurrentSector(state);
-    const firstAst = sector.asteroidBelts
+    let sector = getCurrentSector(state);
+    let firstAst = sector.asteroidBelts
       .flatMap((b) => b.asteroids)
       .find((a) => a.radius >= 8);
+    for (let dx = -3; dx <= 3 && !firstAst; dx++) {
+      for (let dy = -3; dy <= 3 && !firstAst; dy++) {
+        if (dx === 0 && dy === 0) continue;
+        const candidate = generateSector(
+          state.globalSeed,
+          state.currentGridX + dx,
+          state.currentGridY + dy,
+          state.galaxyConfig,
+        );
+        const found = candidate.asteroidBelts
+          .flatMap((b) => b.asteroids)
+          .find((a) => a.radius >= 8);
+        if (found) {
+          sector = candidate;
+          firstAst = found;
+        }
+      }
+    }
     expect(firstAst).toBeDefined();
 
     const astPos = getAsteroidTransform(firstAst!, state.worldTime);

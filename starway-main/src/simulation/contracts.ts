@@ -1026,6 +1026,7 @@ const VALID_SURVEY_FILTERS = new Set<SurveySectorFilter>([
 const VALID_PLANET_CATEGORIES = new Set<PlanetCategory>([
   'VOLCANIC',
   'SCORCHED',
+  'CARBON',
   'TOXIC',
   'ARID',
   'SAVANNA',
@@ -1033,8 +1034,12 @@ const VALID_PLANET_CATEGORIES = new Set<PlanetCategory>([
   'VERDANT',
   'OCEANIC',
   'TUNDRA',
+  'HOT_JUPITER',
   'GAS_GIANT',
+  'HAZE_GIANT',
   'ICE_GIANT',
+  'RINGED_DWARF',
+  'CRYSTALLINE',
   'FROZEN',
 ]);
 

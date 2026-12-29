@@ -93,11 +93,16 @@ describe('Hydroponics Deck & Verdant Spores', () => {
       for (const cat of [
         'VOLCANIC',
         'SCORCHED',
+        'CARBON',
         'TOXIC',
         'ARID',
         'TUNDRA',
+        'HOT_JUPITER',
         'GAS_GIANT',
+        'HAZE_GIANT',
         'ICE_GIANT',
+        'RINGED_DWARF',
+        'CRYSTALLINE',
         'FROZEN',
       ] as const) {
         const deposits = generatePlanetDeposits('SEED-BIO', {

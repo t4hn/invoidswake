@@ -327,6 +327,17 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     typicalResources: ['iron_ore', 'nickel_ore', 'titanium_ore', 'gold_ore'],
   },
   {
+    id: 'PLANET_CARBON',
+    category: 'WORLDS_BELTS',
+    title: 'Carbon World',
+    subtitle: 'Graphite-Crust Obsidian Terrestrial',
+    accentColor: '#94A3B8',
+    description:
+      'Born in carbon-rich protoplanetary disks, these dark obsidian worlds are laced with pale graphite ridges and high-pressure diamond mantles rich in Titanium, Iron, Platinum, and Gold.',
+    fieldHint: 'Survey inner orbits, Forge systems, and mineral-dense belt clusters.',
+    typicalResources: ['iron_ore', 'titanium_ore', 'platinum_ore', 'gold_ore'],
+  },
+  {
     id: 'PLANET_TOXIC',
     category: 'WORLDS_BELTS',
     title: 'Toxic World',
@@ -404,6 +415,17 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     typicalResources: ['water_ice', 'iron_ore', 'aluminium_ore', 'methane_ice'],
   },
   {
+    id: 'PLANET_HOT_JUPITER',
+    category: 'WORLDS_BELTS',
+    title: 'Hot Jupiter',
+    subtitle: 'Superheated Inner Gas Giant',
+    accentColor: '#FB923C',
+    description:
+      'Scorched by relentless close-orbit radiation, these crimson gas colossi churn with glowing ember bands and violent thermal storms rich in Hydrogen and Helium.',
+    fieldHint: 'Survey innermost high-insolation orbits around bright stars.',
+    typicalResources: ['hydrogen', 'helium', 'ammonia_ice'],
+  },
+  {
     id: 'PLANET_GAS_GIANT',
     category: 'WORLDS_BELTS',
     title: 'Gas Giant',
@@ -415,6 +437,17 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     typicalResources: ['hydrogen', 'helium', 'ammonia_ice'],
   },
   {
+    id: 'PLANET_HAZE_GIANT',
+    category: 'WORLDS_BELTS',
+    title: 'Haze Giant',
+    subtitle: 'Sub-Neptune Violet-Mist Giant',
+    accentColor: '#C4B5FD',
+    description:
+      'Veiled in deep photochemical violet and teal hazes, these intermediate sub-Neptune giants hold dense reservoirs of Helium, Methane Ice, and Ammonia Ice.',
+    fieldHint: 'Survey mid-to-outer orbits between temperate and cryo zones.',
+    typicalResources: ['helium', 'methane_ice', 'hydrogen', 'ammonia_ice'],
+  },
+  {
     id: 'PLANET_ICE_GIANT',
     category: 'WORLDS_BELTS',
     title: 'Ice Giant',
@@ -424,6 +457,28 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
       'Cobalt and indigo atmospheres cloak super-ionic Water, Ammonia, and Methane Ice mantles alongside harvestable Helium and Hydrogen.',
     fieldHint: 'Survey distant cold outer orbits of star systems.',
     typicalResources: ['methane_ice', 'ammonia_ice', 'water_ice', 'helium'],
+  },
+  {
+    id: 'PLANET_RINGED_DWARF',
+    category: 'WORLDS_BELTS',
+    title: 'Ringed Dwarf',
+    subtitle: 'Cratered Minor Planet with Ringlet Belt',
+    accentColor: '#CBD5E1',
+    description:
+      'Airless, heavily cratered dwarf worlds encircled by crisp silicate-and-ice ringlet belts. Low gravity makes their Iron, Aluminium, Nickel, and Titanium veins easy to prospect.',
+    fieldHint: 'Survey outer orbits, Belt Clusters, and Ship Graveyard sectors.',
+    typicalResources: ['iron_ore', 'aluminium_ore', 'nickel_ore', 'titanium_ore'],
+  },
+  {
+    id: 'PLANET_CRYSTALLINE',
+    category: 'WORLDS_BELTS',
+    title: 'Crystalline World',
+    subtitle: 'Rare Faceted Exotic Terrestrial',
+    accentColor: '#E879F9',
+    description:
+      'Rare resonant worlds encrusted in kilometer-scale amethyst and quartz lattices. Intense exotic radiation crystallizes rich Titanium, Platinum, Gold, and trace Quantum Crystal veins.',
+    fieldHint: 'Survey Relic Anomaly sectors and Exotic Remnant star systems.',
+    typicalResources: ['titanium_ore', 'platinum_ore', 'gold_ore', 'quantum_crystal'],
   },
   {
     id: 'PLANET_FROZEN',
@@ -746,6 +801,8 @@ export function getPlanetArchetypeId(category: PlanetCategory): LogbookArchetype
       return 'PLANET_VOLCANIC';
     case 'SCORCHED':
       return 'PLANET_SCORCHED';
+    case 'CARBON':
+      return 'PLANET_CARBON';
     case 'TOXIC':
       return 'PLANET_TOXIC';
     case 'ARID':
@@ -760,10 +817,18 @@ export function getPlanetArchetypeId(category: PlanetCategory): LogbookArchetype
       return 'PLANET_OCEANIC';
     case 'TUNDRA':
       return 'PLANET_TUNDRA';
+    case 'HOT_JUPITER':
+      return 'PLANET_HOT_JUPITER';
     case 'GAS_GIANT':
       return 'PLANET_GAS_GIANT';
+    case 'HAZE_GIANT':
+      return 'PLANET_HAZE_GIANT';
     case 'ICE_GIANT':
       return 'PLANET_ICE_GIANT';
+    case 'RINGED_DWARF':
+      return 'PLANET_RINGED_DWARF';
+    case 'CRYSTALLINE':
+      return 'PLANET_CRYSTALLINE';
     case 'FROZEN':
       return 'PLANET_FROZEN';
   }

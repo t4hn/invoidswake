@@ -60,6 +60,7 @@ import {
 import {
   formatArchetypeLabel,
   formatBioSpeciesName,
+  formatMoonCategory,
   formatPhenomenonKindName,
   formatPlanetCategory,
   formatRegionLabel,
@@ -316,7 +317,7 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
           kind: 'MOON',
           id: moon.id,
           label: moon.name,
-          sublabel: `Moon of ${planet.name}`,
+          sublabel: `${formatMoonCategory(moon.category)} · ${planet.name}`,
           color: moon.color,
         });
       }

@@ -41,6 +41,7 @@ export type StellarObjectKind =
 export type PlanetCategory =
   | 'VOLCANIC'
   | 'SCORCHED'
+  | 'CARBON'
   | 'TOXIC'
   | 'ARID'
   | 'SAVANNA'
@@ -48,9 +49,20 @@ export type PlanetCategory =
   | 'VERDANT'
   | 'OCEANIC'
   | 'TUNDRA'
+  | 'HOT_JUPITER'
   | 'GAS_GIANT'
+  | 'HAZE_GIANT'
   | 'ICE_GIANT'
+  | 'RINGED_DWARF'
+  | 'CRYSTALLINE'
   | 'FROZEN';
+
+export type MoonCategory =
+  | 'REGOLITH'
+  | 'ICY'
+  | 'SULFUR'
+  | 'HAZY'
+  | 'CAPTURED_ASTEROID';
 
 export type DeepSpacePoiKind =
   | 'ROGUE_PLANET'

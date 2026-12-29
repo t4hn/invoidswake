@@ -7,6 +7,7 @@ import {
   EccentricCometData,
   GalacticRegionKind,
   GalaxyConfig,
+  MoonCategory,
   MoonData,
   NebulaRegionInfo,
   PhysicalAsteroidData,
@@ -146,26 +147,159 @@ function buildMultiRings(
   category: PlanetCategory,
 ): PlanetRingBand[] {
   const isIce = category === 'ICE_GIANT';
-  const bandCount = rng.int(2, 4);
+  const isHaze = category === 'HAZE_GIANT';
+  const isHot = category === 'HOT_JUPITER';
+  const isDwarf = category === 'RINGED_DWARF';
+  const isCrystal = category === 'CRYSTALLINE';
+  const bandCount = isDwarf || isCrystal ? rng.int(2, 3) : rng.int(2, 4);
   const bands: PlanetRingBand[] = [];
-  let cursor = rng.range(1.42, 1.56);
+  let cursor = isDwarf ? rng.range(1.36, 1.48) : rng.range(1.42, 1.56);
 
   const ringPalette = isIce
     ? ['#BAE6FD', '#E0F2FE', '#93C5FD', '#C7D2FE']
-    : ['#E7D3B7', '#FDE68A', '#D6B792', '#CBD5E1'];
+    : isCrystal
+      ? ['#F5D0FE', '#E879F9', '#A5F3FC', '#DDD6FE']
+      : isHaze
+        ? ['#DDD6FE', '#C4B5FD', '#A5F3FC', '#E9D5FF']
+        : isHot
+          ? ['#FB923C', '#FCA5A5', '#9A3412', '#FDBA74']
+          : isDwarf
+            ? ['#CBD5E1', '#D6D3D1', '#A8A29E', '#E2E8F0']
+            : ['#E7D3B7', '#FDE68A', '#D6B792', '#CBD5E1'];
 
   for (let i = 0; i < bandCount; i++) {
-    const width = rng.range(0.14, 0.28);
+    const width = isDwarf ? rng.range(0.1, 0.2) : rng.range(0.14, 0.28);
     const gap = rng.range(0.06, 0.14);
     bands.push({
       innerScale: cursor,
       outerScale: cursor + width,
       color: rng.pick(ringPalette),
-      opacity: rng.range(0.24, 0.46),
+      opacity: isDwarf ? rng.range(0.28, 0.48) : rng.range(0.24, 0.46),
     });
     cursor += width + gap;
   }
   return bands;
+}
+
+interface MoonAppearance {
+  category: MoonCategory;
+  radius: number;
+  color: string;
+  atmosphereColor: string | null;
+}
+
+function pickMoonAppearance(
+  rng: SeededRng,
+  parentCategory: PlanetCategory,
+  archetype: SystemArchetype,
+): MoonAppearance {
+  const r = rng.next();
+  let category: MoonCategory;
+
+  if (archetype === 'BELT_CLUSTER') {
+    category =
+      r < 0.48 ? 'CAPTURED_ASTEROID' : r < 0.78 ? 'REGOLITH' : 'SULFUR';
+  } else if (
+    parentCategory === 'HOT_JUPITER' ||
+    parentCategory === 'VOLCANIC' ||
+    parentCategory === 'SCORCHED' ||
+    parentCategory === 'CARBON' ||
+    parentCategory === 'TOXIC'
+  ) {
+    category = r < 0.52 ? 'SULFUR' : r < 0.8 ? 'REGOLITH' : 'CAPTURED_ASTEROID';
+  } else if (parentCategory === 'GAS_GIANT') {
+    category =
+      r < 0.32
+        ? 'ICY'
+        : r < 0.56
+          ? 'SULFUR'
+          : r < 0.8
+            ? 'HAZY'
+            : r < 0.92
+              ? 'REGOLITH'
+              : 'CAPTURED_ASTEROID';
+  } else if (
+    parentCategory === 'ICE_GIANT' ||
+    parentCategory === 'HAZE_GIANT'
+  ) {
+    category =
+      r < 0.44
+        ? 'ICY'
+        : r < 0.76
+          ? 'HAZY'
+          : r < 0.9
+            ? 'REGOLITH'
+            : 'CAPTURED_ASTEROID';
+  } else if (
+    parentCategory === 'FROZEN' ||
+    parentCategory === 'TUNDRA' ||
+    parentCategory === 'OCEANIC'
+  ) {
+    category =
+      r < 0.55
+        ? 'ICY'
+        : r < 0.8
+          ? 'REGOLITH'
+          : r < 0.9
+            ? 'HAZY'
+            : 'CAPTURED_ASTEROID';
+  } else if (
+    parentCategory === 'RINGED_DWARF' ||
+    parentCategory === 'ARID' ||
+    parentCategory === 'SAVANNA'
+  ) {
+    category =
+      r < 0.52 ? 'REGOLITH' : r < 0.86 ? 'CAPTURED_ASTEROID' : 'SULFUR';
+  } else {
+    // TERRAN / VERDANT
+    category =
+      r < 0.58
+        ? 'REGOLITH'
+        : r < 0.76
+          ? 'ICY'
+          : r < 0.9
+            ? 'CAPTURED_ASTEROID'
+            : 'HAZY';
+  }
+
+  switch (category) {
+    case 'ICY':
+      return {
+        category,
+        radius: rng.range(28, 42),
+        color: rng.pick(['#BAE6FD', '#E0F2FE', '#A5F3FC', '#C7D2FE']),
+        atmosphereColor: null,
+      };
+    case 'SULFUR':
+      return {
+        category,
+        radius: rng.range(26, 40),
+        color: rng.pick(['#EAB308', '#CA8A04', '#D97706', '#D4A73A']),
+        atmosphereColor: null,
+      };
+    case 'HAZY':
+      return {
+        category,
+        radius: rng.range(31, 44),
+        color: rng.pick(['#D97706', '#EA983E', '#C2783B', '#B4693A']),
+        atmosphereColor: 'rgba(251, 191, 36, 0.5)',
+      };
+    case 'CAPTURED_ASTEROID':
+      return {
+        category,
+        radius: rng.range(25, 33),
+        color: rng.pick(['#78716C', '#64748B', '#57534E', '#6B7280']),
+        atmosphereColor: null,
+      };
+    case 'REGOLITH':
+    default:
+      return {
+        category: 'REGOLITH',
+        radius: rng.range(26, 40),
+        color: rng.pick(['#CBD5E1', '#94A3B8', '#D6D3D1', '#A8A29E']),
+        atmosphereColor: null,
+      };
+  }
 }
 
 function buildPhysicalAsteroidClusters(
@@ -251,6 +385,16 @@ function buildPlanetAppearanceForCategory(
         hasRings: false,
         ringBands: [],
       };
+    case 'CARBON':
+      return {
+        category,
+        radius: rng.range(68, 96),
+        color: rng.pick(['#27272A', '#1F242B', '#2E2A2B', '#23272F']),
+        secondaryColor: rng.pick(['#94A3B8', '#A1A1AA', '#CBD5E1', '#71717A']),
+        atmosphereColor: 'rgba(148, 163, 184, 0.22)',
+        hasRings: false,
+        ringBands: [],
+      };
     case 'TOXIC':
       return {
         category,
@@ -321,6 +465,18 @@ function buildPlanetAppearanceForCategory(
         hasRings: false,
         ringBands: [],
       };
+    case 'HOT_JUPITER': {
+      const hasRings = rng.chance(0.28);
+      return {
+        category,
+        radius: rng.range(155, 210),
+        color: rng.pick(['#7F1D1D', '#881337', '#6B2139', '#7C2D12']),
+        secondaryColor: rng.pick(['#FB923C', '#F97316', '#F43F5E', '#FBBF24']),
+        atmosphereColor: 'rgba(251, 146, 60, 0.42)',
+        hasRings,
+        ringBands: hasRings ? buildMultiRings(rng, category) : [],
+      };
+    }
     case 'GAS_GIANT': {
       const hasRings = rng.chance(0.66);
       return {
@@ -333,6 +489,18 @@ function buildPlanetAppearanceForCategory(
         ringBands: hasRings ? buildMultiRings(rng, category) : [],
       };
     }
+    case 'HAZE_GIANT': {
+      const hasRings = rng.chance(0.42);
+      return {
+        category,
+        radius: rng.range(108, 144),
+        color: rng.pick(['#6D597A', '#5B6C8A', '#7C658C', '#4A7C82']),
+        secondaryColor: rng.pick(['#D8B4FE', '#C4B5FD', '#99F6E4', '#E9D5FF']),
+        atmosphereColor: 'rgba(196, 181, 253, 0.42)',
+        hasRings,
+        ringBands: hasRings ? buildMultiRings(rng, category) : [],
+      };
+    }
     case 'ICE_GIANT': {
       const hasRings = rng.chance(0.58);
       return {
@@ -341,6 +509,28 @@ function buildPlanetAppearanceForCategory(
         color: rng.pick(['#38BDF8', '#6366F1', '#0EA5E9', '#60A5FA']),
         secondaryColor: rng.pick(['#BAE6FD', '#C7D2FE', '#E0F2FE', '#93C5FD']),
         atmosphereColor: 'rgba(147, 197, 253, 0.36)',
+        hasRings,
+        ringBands: hasRings ? buildMultiRings(rng, category) : [],
+      };
+    }
+    case 'RINGED_DWARF':
+      return {
+        category,
+        radius: rng.range(65, 78),
+        color: rng.pick(['#8B8580', '#7E828C', '#948B82', '#7C8594']),
+        secondaryColor: rng.pick(['#CBD5E1', '#D6D3D1', '#A8A29E', '#B8C4D4']),
+        atmosphereColor: null,
+        hasRings: true,
+        ringBands: buildMultiRings(rng, category),
+      };
+    case 'CRYSTALLINE': {
+      const hasRings = rng.chance(0.45);
+      return {
+        category,
+        radius: rng.range(72, 102),
+        color: rng.pick(['#5B21B6', '#6D28D9', '#86198F', '#312E81']),
+        secondaryColor: rng.pick(['#F0ABFC', '#E879F9', '#A5F3FC', '#C4B5FD']),
+        atmosphereColor: 'rgba(232, 121, 249, 0.44)',
         hasRings,
         ringBands: hasRings ? buildMultiRings(rng, category) : [],
       };
@@ -366,44 +556,85 @@ function pickPlanetFromOrbitalZone(
   orbitRadius: number,
   totalLuminosity: number,
   archetype: SystemArchetype = 'FRONTIER_STANDARD',
+  isExoticSystem = false,
 ): PlanetAppearance {
   if (archetype === 'FORGE_SYSTEM') {
     const r = rng.next();
     const category: PlanetCategory =
-      r < 0.46 ? 'VOLCANIC' : r < 0.8 ? 'SCORCHED' : 'TOXIC';
+      r < 0.38
+        ? 'VOLCANIC'
+        : r < 0.66
+          ? 'SCORCHED'
+          : r < 0.84
+            ? 'CARBON'
+            : 'TOXIC';
     return buildPlanetAppearanceForCategory(rng, category);
   }
 
   if (archetype === 'BELT_CLUSTER') {
     const r = rng.next();
     const category: PlanetCategory =
-      r < 0.4 ? 'SCORCHED' : r < 0.7 ? 'ARID' : r < 0.86 ? 'VOLCANIC' : 'TOXIC';
+      r < 0.26
+        ? 'SCORCHED'
+        : r < 0.48
+          ? 'ARID'
+          : r < 0.66
+            ? 'RINGED_DWARF'
+            : r < 0.8
+              ? 'CARBON'
+              : r < 0.9
+                ? 'VOLCANIC'
+                : 'TOXIC';
     return buildPlanetAppearanceForCategory(rng, category);
   }
 
   if (archetype === 'SHIP_GRAVEYARD') {
-    const category: PlanetCategory = rng.chance(0.55) ? 'FROZEN' : 'SCORCHED';
+    const r = rng.next();
+    const category: PlanetCategory =
+      r < 0.36
+        ? 'FROZEN'
+        : r < 0.64
+          ? 'SCORCHED'
+          : r < 0.84
+            ? 'RINGED_DWARF'
+            : 'CARBON';
     return buildPlanetAppearanceForCategory(rng, category);
   }
 
   if (archetype === 'RELIC_ANOMALY') {
-    const category: PlanetCategory = rng.chance(0.58) ? 'FROZEN' : 'SCORCHED';
+    const r = rng.next();
+    const category: PlanetCategory =
+      r < 0.28
+        ? 'FROZEN'
+        : r < 0.5
+          ? 'SCORCHED'
+          : r < 0.74
+            ? 'CRYSTALLINE'
+            : r < 0.88
+              ? 'RINGED_DWARF'
+              : 'CARBON';
     return buildPlanetAppearanceForCategory(rng, category);
   }
 
   if (archetype === 'BIO_SANCTUARY') {
     const r = rng.next();
     const category: PlanetCategory =
-      r < 0.26
+      r < 0.24
         ? 'OCEANIC'
-        : r < 0.52
+        : r < 0.48
           ? 'VERDANT'
-          : r < 0.74
+          : r < 0.68
             ? 'TERRAN'
-            : r < 0.88
-              ? 'GAS_GIANT'
-              : 'ICE_GIANT';
+            : r < 0.8
+              ? 'HAZE_GIANT'
+              : r < 0.9
+                ? 'GAS_GIANT'
+                : 'ICE_GIANT';
     return buildPlanetAppearanceForCategory(rng, category);
+  }
+
+  if (isExoticSystem && rng.chance(0.28)) {
+    return buildPlanetAppearanceForCategory(rng, 'CRYSTALLINE');
   }
 
   const effectiveLum = Math.max(0.14, totalLuminosity);
@@ -413,18 +644,31 @@ function pickPlanetFromOrbitalZone(
   let category: PlanetCategory;
   const r = rng.next();
   if (insolation >= 2.25) {
-    category = r < 0.5 ? 'VOLCANIC' : r < 0.86 ? 'SCORCHED' : 'TOXIC';
+    category =
+      r < 0.36
+        ? 'VOLCANIC'
+        : r < 0.62
+          ? 'SCORCHED'
+          : r < 0.78
+            ? 'HOT_JUPITER'
+            : r < 0.91
+              ? 'CARBON'
+              : 'TOXIC';
   } else if (insolation >= 1.38) {
     category =
-      r < 0.26
+      r < 0.2
         ? 'SCORCHED'
-        : r < 0.5
+        : r < 0.4
           ? 'ARID'
-          : r < 0.72
+          : r < 0.58
             ? 'TOXIC'
-            : r < 0.88
+            : r < 0.72
               ? 'SAVANNA'
-              : 'VOLCANIC';
+              : r < 0.82
+                ? 'CARBON'
+                : r < 0.91
+                  ? 'HOT_JUPITER'
+                  : 'VOLCANIC';
   } else if (insolation >= 0.78) {
     category =
       r < 0.26
@@ -440,12 +684,41 @@ function pickPlanetFromOrbitalZone(
                 : 'TOXIC';
   } else if (insolation >= 0.42) {
     category =
-      r < 0.48 ? 'GAS_GIANT' : r < 0.74 ? 'ICE_GIANT' : r < 0.92 ? 'TUNDRA' : 'ARID';
+      r < 0.35
+        ? 'GAS_GIANT'
+        : r < 0.56
+          ? 'HAZE_GIANT'
+          : r < 0.76
+            ? 'ICE_GIANT'
+            : r < 0.9
+              ? 'TUNDRA'
+              : r < 0.97
+                ? 'ARID'
+                : 'CRYSTALLINE';
   } else if (insolation >= 0.24) {
     category =
-      r < 0.4 ? 'ICE_GIANT' : r < 0.64 ? 'GAS_GIANT' : r < 0.88 ? 'FROZEN' : 'TUNDRA';
+      r < 0.29
+        ? 'ICE_GIANT'
+        : r < 0.47
+          ? 'GAS_GIANT'
+          : r < 0.64
+            ? 'HAZE_GIANT'
+            : r < 0.78
+              ? 'FROZEN'
+              : r < 0.89
+                ? 'RINGED_DWARF'
+                : r < 0.97
+                  ? 'TUNDRA'
+                  : 'CRYSTALLINE';
   } else {
-    category = r < 0.72 ? 'FROZEN' : 'ICE_GIANT';
+    category =
+      r < 0.5
+        ? 'FROZEN'
+        : r < 0.75
+          ? 'RINGED_DWARF'
+          : r < 0.96
+            ? 'ICE_GIANT'
+            : 'CRYSTALLINE';
   }
 
   return buildPlanetAppearanceForCategory(rng, category);
@@ -1452,6 +1725,7 @@ export function generateSector(
         orbitRadius,
         totalLuminosity,
         archetype,
+        kind === 'EXOTIC_SYSTEM',
       );
       const orbitDirection = rng.chance(0.92) ? 1 : -1;
       const orbitSpeed =
@@ -1462,7 +1736,9 @@ export function generateSector(
 
       const isGiant =
         appearance.category === 'GAS_GIANT' ||
-        appearance.category === 'ICE_GIANT';
+        appearance.category === 'ICE_GIANT' ||
+        appearance.category === 'HAZE_GIANT' ||
+        appearance.category === 'HOT_JUPITER';
       const maxMoons = isGiant
         ? 3
         : appearance.category === 'TERRAN' ||
@@ -1489,15 +1765,25 @@ export function generateSector(
           m * rng.range(106, 154) +
           rng.range(44, 74);
         farthestMoonOrbit = Math.max(farthestMoonOrbit, moonOrbit);
+        const moonSeed = hashStringToSeed(`${globalSeed}::MOON::${key}::${i}::${m}`);
+        const moonRng = new SeededRng(moonSeed);
+        const moonSpec = pickMoonAppearance(
+          moonRng,
+          appearance.category,
+          archetype,
+        );
         moons.push({
           id: `${key}-p${i}-m${m}`,
           name: `${name} ${planetOrdinal}${MOON_LETTERS[m]}`,
-          radius: rng.range(25, 44),
+          seed: moonSeed,
+          category: moonSpec.category,
+          radius: moonSpec.radius,
           orbitRadius: moonOrbit,
           orbitSpeed:
             ((rng.chance(0.85) ? 1 : -1) * rng.range(0.22, 0.48)) / (m + 1),
           initialAngle: rng.range(0, Math.PI * 2),
-          color: rng.pick(['#CBD5E1', '#94A3B8', '#D6D3D1', '#BAE6FD']),
+          color: moonSpec.color,
+          atmosphereColor: moonSpec.atmosphereColor,
         });
       }
 

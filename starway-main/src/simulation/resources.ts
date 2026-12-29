@@ -418,6 +418,15 @@ const PLANET_RESOURCE_POOLS: Readonly<
     { resourceId: 'uranium_ore', weight: 1.1, richBias: -0.04 },
     { resourceId: 'platinum_ore', weight: 0.9, richBias: -0.06 },
   ],
+  CARBON: [
+    { resourceId: 'iron_ore', weight: 3.0, richBias: 0.14 },
+    { resourceId: 'titanium_ore', weight: 2.8, richBias: 0.14 },
+    { resourceId: 'nickel_ore', weight: 2.5, richBias: 0.1 },
+    { resourceId: 'aluminium_ore', weight: 1.8, richBias: 0.02 },
+    { resourceId: 'platinum_ore', weight: 1.5, richBias: 0.02 },
+    { resourceId: 'gold_ore', weight: 1.4, richBias: 0.0 },
+    { resourceId: 'uranium_ore', weight: 1.2, richBias: -0.02 },
+  ],
   TOXIC: [
     { resourceId: 'ammonia_ice', weight: 2.8, richBias: 0.14 },
     { resourceId: 'copper_ore', weight: 2.6, richBias: 0.12 },
@@ -479,10 +488,23 @@ const PLANET_RESOURCE_POOLS: Readonly<
     { resourceId: 'titanium_ore', weight: 1.5, richBias: 0.0 },
     { resourceId: 'ammonia_ice', weight: 1.4, richBias: -0.02 },
   ],
+  HOT_JUPITER: [
+    { resourceId: 'hydrogen', weight: 3.8, richBias: 0.24 },
+    { resourceId: 'helium', weight: 3.4, richBias: 0.2 },
+    { resourceId: 'ammonia_ice', weight: 1.4, richBias: 0.0 },
+    { resourceId: 'methane_ice', weight: 1.2, richBias: -0.02 },
+  ],
   GAS_GIANT: [
     { resourceId: 'hydrogen', weight: 3.6, richBias: 0.22 },
     { resourceId: 'helium', weight: 3.2, richBias: 0.18 },
     { resourceId: 'ammonia_ice', weight: 1.6, richBias: 0.02 },
+  ],
+  HAZE_GIANT: [
+    { resourceId: 'helium', weight: 3.1, richBias: 0.16 },
+    { resourceId: 'methane_ice', weight: 2.9, richBias: 0.14 },
+    { resourceId: 'hydrogen', weight: 2.8, richBias: 0.14 },
+    { resourceId: 'ammonia_ice', weight: 2.5, richBias: 0.1 },
+    { resourceId: 'water_ice', weight: 1.8, richBias: 0.04 },
   ],
   ICE_GIANT: [
     { resourceId: 'methane_ice', weight: 3.3, richBias: 0.18 },
@@ -490,6 +512,23 @@ const PLANET_RESOURCE_POOLS: Readonly<
     { resourceId: 'water_ice', weight: 2.4, richBias: 0.1 },
     { resourceId: 'helium', weight: 2.2, richBias: 0.08 },
     { resourceId: 'hydrogen', weight: 2.1, richBias: 0.08 },
+  ],
+  RINGED_DWARF: [
+    { resourceId: 'iron_ore', weight: 3.0, richBias: 0.12 },
+    { resourceId: 'aluminium_ore', weight: 2.8, richBias: 0.1 },
+    { resourceId: 'nickel_ore', weight: 2.4, richBias: 0.08 },
+    { resourceId: 'titanium_ore', weight: 2.0, richBias: 0.06 },
+    { resourceId: 'water_ice', weight: 1.7, richBias: 0.02 },
+    { resourceId: 'gold_ore', weight: 1.1, richBias: -0.04 },
+    { resourceId: 'platinum_ore', weight: 0.9, richBias: -0.06 },
+  ],
+  CRYSTALLINE: [
+    { resourceId: 'titanium_ore', weight: 2.6, richBias: 0.14 },
+    { resourceId: 'platinum_ore', weight: 2.4, richBias: 0.12 },
+    { resourceId: 'gold_ore', weight: 2.2, richBias: 0.1 },
+    { resourceId: 'uranium_ore', weight: 1.9, richBias: 0.06 },
+    { resourceId: 'water_ice', weight: 1.6, richBias: 0.04 },
+    { resourceId: 'quantum_crystal', weight: 0.65, richBias: -0.14 },
   ],
   FROZEN: [
     { resourceId: 'water_ice', weight: 3.4, richBias: 0.2 },
@@ -531,6 +570,23 @@ const MOON_ROCKY_POOL: readonly WeightedResourcePoolEntry[] = [
   { resourceId: 'titanium_ore', weight: 1.8, richBias: 0.04 },
   { resourceId: 'helium', weight: 1.5, richBias: 0.02 },
   { resourceId: 'gold_ore', weight: 0.9, richBias: -0.06 },
+];
+
+const MOON_SULFUR_POOL: readonly WeightedResourcePoolEntry[] = [
+  { resourceId: 'copper_ore', weight: 3.0, richBias: 0.14 },
+  { resourceId: 'iron_ore', weight: 2.8, richBias: 0.12 },
+  { resourceId: 'titanium_ore', weight: 2.4, richBias: 0.08 },
+  { resourceId: 'nickel_ore', weight: 2.2, richBias: 0.06 },
+  { resourceId: 'uranium_ore', weight: 1.4, richBias: 0.0 },
+  { resourceId: 'gold_ore', weight: 1.1, richBias: -0.04 },
+];
+
+const MOON_HAZY_POOL: readonly WeightedResourcePoolEntry[] = [
+  { resourceId: 'methane_ice', weight: 3.4, richBias: 0.18 },
+  { resourceId: 'ammonia_ice', weight: 2.8, richBias: 0.12 },
+  { resourceId: 'water_ice', weight: 2.2, richBias: 0.06 },
+  { resourceId: 'helium', weight: 2.0, richBias: 0.06 },
+  { resourceId: 'hydrogen', weight: 1.8, richBias: 0.04 },
 ];
 
 function rollRichness(rng: SeededRng, richBias: number): DepositRichness {
@@ -623,11 +679,12 @@ export function generatePlanetDeposits(
   );
   const deposits = sampleWeightedDeposits(rng, pool, count);
 
-  // Forge Systems guarantee high Titanium/Uranium/Gold richness on inner scorched/volcanic/toxic worlds
+  // Forge Systems guarantee high Titanium/Uranium/Gold richness on inner scorched/volcanic/carbon/toxic worlds
   if (
     archetype === 'FORGE_SYSTEM' &&
     (planet.category === 'VOLCANIC' ||
       planet.category === 'SCORCHED' ||
+      planet.category === 'CARBON' ||
       planet.category === 'TOXIC')
   ) {
     let hasForgeMetal = false;
@@ -661,20 +718,35 @@ export function generatePlanetDeposits(
  */
 export function generateMoonDeposits(
   globalSeed: string,
-  moon: Pick<MoonData, 'id'>,
+  moon: Pick<MoonData, 'id'> & Partial<Pick<MoonData, 'category'>>,
   parentCategory: PlanetCategory,
   archetype?: SystemArchetype,
 ): ResourceDeposit[] {
   const rng = new SeededRng(
     hashStringToSeed(`${globalSeed}::DEPOSITS::MOON::${moon.id}`),
   );
-  const isIcyParent =
-    parentCategory === 'FROZEN' ||
-    parentCategory === 'TUNDRA' ||
-    parentCategory === 'ICE_GIANT' ||
-    parentCategory === 'GAS_GIANT' ||
-    parentCategory === 'OCEANIC';
-  const basePool = isIcyParent ? MOON_ICY_POOL : MOON_ROCKY_POOL;
+  let basePool: readonly WeightedResourcePoolEntry[];
+  if (moon.category === 'ICY') {
+    basePool = MOON_ICY_POOL;
+  } else if (moon.category === 'SULFUR') {
+    basePool = MOON_SULFUR_POOL;
+  } else if (moon.category === 'HAZY') {
+    basePool = MOON_HAZY_POOL;
+  } else if (
+    moon.category === 'REGOLITH' ||
+    moon.category === 'CAPTURED_ASTEROID'
+  ) {
+    basePool = MOON_ROCKY_POOL;
+  } else {
+    const isIcyParent =
+      parentCategory === 'FROZEN' ||
+      parentCategory === 'TUNDRA' ||
+      parentCategory === 'ICE_GIANT' ||
+      parentCategory === 'HAZE_GIANT' ||
+      parentCategory === 'GAS_GIANT' ||
+      parentCategory === 'OCEANIC';
+    basePool = isIcyParent ? MOON_ICY_POOL : MOON_ROCKY_POOL;
+  }
   const pool = applyArchetypePoolModifiers(basePool, archetype);
   const count = rng.chance(0.45) ? 2 : 1;
   return sampleWeightedDeposits(rng, pool, count);

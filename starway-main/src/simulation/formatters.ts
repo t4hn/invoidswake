@@ -2,6 +2,7 @@ import {
   BioSpeciesKind,
   CosmicPhenomenonKind,
   GalacticRegionKind,
+  MoonCategory,
   PlanetCategory,
   SectorData,
   StarData,
@@ -129,6 +130,8 @@ export function formatPlanetCategory(category: PlanetCategory): string {
       return 'Volcanic';
     case 'SCORCHED':
       return 'Scorched';
+    case 'CARBON':
+      return 'Carbon';
     case 'TOXIC':
       return 'Toxic';
     case 'ARID':
@@ -143,12 +146,35 @@ export function formatPlanetCategory(category: PlanetCategory): string {
       return 'Oceanic';
     case 'TUNDRA':
       return 'Tundra';
+    case 'HOT_JUPITER':
+      return 'Hot Jupiter';
     case 'GAS_GIANT':
       return 'Gas Giant';
+    case 'HAZE_GIANT':
+      return 'Haze Giant';
     case 'ICE_GIANT':
       return 'Ice Giant';
+    case 'RINGED_DWARF':
+      return 'Ringed Dwarf';
+    case 'CRYSTALLINE':
+      return 'Crystalline';
     case 'FROZEN':
       return 'Frozen';
+  }
+}
+
+export function formatMoonCategory(category: MoonCategory): string {
+  switch (category) {
+    case 'REGOLITH':
+      return 'Regolith Moon';
+    case 'ICY':
+      return 'Icy Moon';
+    case 'SULFUR':
+      return 'Sulfur Moon';
+    case 'HAZY':
+      return 'Hazy Moon';
+    case 'CAPTURED_ASTEROID':
+      return 'Captured Asteroid';
   }
 }
 

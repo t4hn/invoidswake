@@ -20,6 +20,7 @@ import { getMoonPosition } from '../simulation/orbitalMath';
 import { RESOURCE_REGISTRY } from '../simulation/resources';
 import { collectSectorScanContacts } from '../simulation/scanner';
 import {
+  formatMoonCategory,
   formatPlanetCategory,
   formatStarClassification,
   getPlanetPosition,
@@ -203,7 +204,7 @@ export const CelestialInspectorCard: React.FC<CelestialInspectorCardProps> = ({
     ? formatStarClassification(star)
     : planet
       ? formatPlanetCategory(planet.category)
-      : `Moon of ${parentPlanet!.name}`;
+      : `${formatMoonCategory(moon!.category)} · ${parentPlanet!.name}`;
 
   const handleToggleWaypoint = () => {
     if (isCurrentWaypoint) {

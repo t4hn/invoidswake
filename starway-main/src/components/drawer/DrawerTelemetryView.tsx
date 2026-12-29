@@ -15,6 +15,7 @@ import {
   formatArchetypeLabel,
   formatBioSpeciesHabitat,
   formatBioSpeciesName,
+  formatMoonCategory,
   formatPhenomenonKindName,
   formatPhenomenonSubtitle,
   formatPlanetCategory,
@@ -722,7 +723,9 @@ export const DrawerTelemetryView: React.FC<DrawerTelemetryViewProps> = ({
                           </span>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          <span className="font-mono text-slate-500">Moon</span>
+                          <span className="font-mono text-slate-500">
+                            {formatMoonCategory(moon.category)}
+                          </span>
                           <Crosshair
                             className={`w-3 h-3 ${
                               isMoonWp ? 'text-emerald-400' : 'text-slate-600'

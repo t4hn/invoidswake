@@ -773,25 +773,48 @@ function getPlanetSurfaceFeatures(planet: PlanetData): PlanetSurfaceFeatures {
   const magmaVeins: MagmaVeinFeature[] = [];
   let polarCapSize = 0;
 
-  if (planet.category === 'GAS_GIANT' || planet.category === 'ICE_GIANT') {
+  if (
+    planet.category === 'GAS_GIANT' ||
+    planet.category === 'ICE_GIANT' ||
+    planet.category === 'HAZE_GIANT' ||
+    planet.category === 'HOT_JUPITER'
+  ) {
     const palette =
-      planet.category === 'GAS_GIANT'
+      planet.category === 'HOT_JUPITER'
         ? [
             planet.secondaryColor,
-            '#FEF3C7',
-            '#D97706',
-            '#92400E',
+            '#F43F5E',
+            '#EA580C',
+            '#7F1D1D',
             '#FDBA74',
-            '#78350F',
+            '#450A0A',
           ]
-        : [
-            planet.secondaryColor,
-            '#BAE6FD',
-            '#38BDF8',
-            '#1D4ED8',
-            '#A5F3FC',
-            '#1E3A8A',
-          ];
+        : planet.category === 'HAZE_GIANT'
+          ? [
+              planet.secondaryColor,
+              '#C4B5FD',
+              '#8B5CF6',
+              '#5B6C8A',
+              '#99F6E4',
+              '#4C1D95',
+            ]
+          : planet.category === 'GAS_GIANT'
+            ? [
+                planet.secondaryColor,
+                '#FEF3C7',
+                '#D97706',
+                '#92400E',
+                '#FDBA74',
+                '#78350F',
+              ]
+            : [
+                planet.secondaryColor,
+                '#BAE6FD',
+                '#38BDF8',
+                '#1D4ED8',
+                '#A5F3FC',
+                '#1E3A8A',
+              ];
 
     const bandCount = rng.int(8, 11);
     for (let i = 0; i < bandCount; i++) {
@@ -813,8 +836,22 @@ function getPlanetSurfaceFeatures(planet: PlanetData): PlanetSurfaceFeatures {
         yNorm: rng.range(-0.48, 0.48),
         rx: rng.range(0.16, 0.28),
         ry: rng.range(0.09, 0.15),
-        color: planet.category === 'GAS_GIANT' ? '#EA580C' : '#E0F2FE',
-        innerColor: planet.category === 'GAS_GIANT' ? '#FED7AA' : '#0284C7',
+        color:
+          planet.category === 'HOT_JUPITER'
+            ? '#E11D48'
+            : planet.category === 'HAZE_GIANT'
+              ? '#A78BFA'
+              : planet.category === 'GAS_GIANT'
+                ? '#EA580C'
+                : '#E0F2FE',
+        innerColor:
+          planet.category === 'HOT_JUPITER'
+            ? '#FEF08A'
+            : planet.category === 'HAZE_GIANT'
+              ? '#EDE9FE'
+              : planet.category === 'GAS_GIANT'
+                ? '#FED7AA'
+                : '#0284C7',
         driftSpeed: rng.range(0.018, 0.036) * (rng.chance(0.5) ? 1 : -1),
       });
     }
@@ -3127,8 +3164,11 @@ export function drawPlanetsAndMoons(
         planet.category === 'VERDANT' ||
         planet.category === 'OCEANIC' ||
         planet.category === 'TOXIC' ||
+        planet.category === 'HOT_JUPITER' ||
         planet.category === 'GAS_GIANT' ||
-        planet.category === 'ICE_GIANT'
+        planet.category === 'HAZE_GIANT' ||
+        planet.category === 'ICE_GIANT' ||
+        planet.category === 'CRYSTALLINE'
           ? 1.36
           : 1.22;
       const haloGrad = ctx.createRadialGradient(
@@ -3171,7 +3211,12 @@ export function drawPlanetsAndMoons(
       ctx.drawImage(baked.surfaceCanvas, -drawR, -drawR, drawR * 2, drawR * 2);
     }
 
-    if (planet.category === 'GAS_GIANT' || planet.category === 'ICE_GIANT') {
+    if (
+      planet.category === 'GAS_GIANT' ||
+      planet.category === 'ICE_GIANT' ||
+      planet.category === 'HAZE_GIANT' ||
+      planet.category === 'HOT_JUPITER'
+    ) {
       // Subtle live drifting secondary shear eddies on top of baked turbulent bands
       for (const storm of features.storms) {
         const rawX = storm.xNorm + ((worldTime * storm.driftSpeed) % 2.4);
@@ -3192,26 +3237,6 @@ export function drawPlanetsAndMoons(
         ctx.fill();
       }
       ctx.globalAlpha = 1;
-
-      // Ring shadow cast across the planet's surface away from the primary star
-      if (planet.hasRings && planet.ringBands.length > 0) {
-        const starRelAngle = angleToStar - features.axisTilt;
-        const shadowShiftY = -Math.sin(starRelAngle) * r * 0.28;
-        const shadowBandY = shadowShiftY + (shadowShiftY >= 0 ? r * 0.08 : -r * 0.08);
-        ctx.globalAlpha = 0.44;
-        ctx.strokeStyle = '#020612';
-        ctx.lineWidth = r * 0.14;
-        ctx.beginPath();
-        ctx.ellipse(0, shadowBandY, r * 1.25, r * 0.24, 0, 0, Math.PI);
-        ctx.stroke();
-
-        ctx.globalAlpha = 0.22;
-        ctx.lineWidth = r * 0.05;
-        ctx.beginPath();
-        ctx.ellipse(0, shadowBandY + r * 0.13, r * 1.22, r * 0.22, 0, 0, Math.PI);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-      }
     } else if (planet.category === 'TERRAN' || planet.category === 'OCEANIC') {
       // Specular sun-glint on ocean basins facing the primary star
       const localLight = angleToStar - features.axisTilt;
@@ -3240,6 +3265,26 @@ export function drawPlanetsAndMoons(
       ctx.arc(specX, specY, r * 0.46, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+    }
+
+    // Ring shadow cast across any ringed planet's surface away from the primary star
+    if (planet.hasRings && planet.ringBands.length > 0) {
+      const starRelAngle = angleToStar - features.axisTilt;
+      const shadowShiftY = -Math.sin(starRelAngle) * r * 0.28;
+      const shadowBandY = shadowShiftY + (shadowShiftY >= 0 ? r * 0.08 : -r * 0.08);
+      ctx.globalAlpha = 0.44;
+      ctx.strokeStyle = '#020612';
+      ctx.lineWidth = r * 0.14;
+      ctx.beginPath();
+      ctx.ellipse(0, shadowBandY, r * 1.25, r * 0.24, 0, 0, Math.PI);
+      ctx.stroke();
+
+      ctx.globalAlpha = 0.22;
+      ctx.lineWidth = r * 0.05;
+      ctx.beginPath();
+      ctx.ellipse(0, shadowBandY + r * 0.13, r * 1.22, r * 0.22, 0, 0, Math.PI);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
     }
 
     // Separate slowly drifting fractal cloud layer on top (TERRAN, OCEANIC, FROZEN, TOXIC)
@@ -3393,16 +3438,55 @@ export function drawPlanetsAndMoons(
     // Front half of fine multi-ringlet systems
     drawPlanetRingArcs(ctx, pos, planet, angleToStar, 0, Math.PI, false);
 
-    // Draw orbiting moons with clipped directional terminator & subtle cratered relief
+    // Draw orbiting moons with category-specific silhouettes, surface details & atmospheres
     for (const moon of planet.moons) {
       const mPos = getMoonPosition(moon, pos, worldTime);
       const mr = moon.radius;
+      const mSeed = (moon.seed ?? 1337) >>> 0;
+      const mCat = moon.category ?? 'REGOLITH';
+
+      // Hazy (Titan-style) outer atmospheric scattering halo
+      if (mCat === 'HAZY') {
+        const haloR = mr * 1.36;
+        const mHalo = ctx.createRadialGradient(
+          mPos.x + Math.cos(angleToStar) * mr * 0.16,
+          mPos.y + Math.sin(angleToStar) * mr * 0.16,
+          mr * 0.84,
+          mPos.x,
+          mPos.y,
+          haloR,
+        );
+        mHalo.addColorStop(0, moon.atmosphereColor ?? 'rgba(251, 191, 36, 0.48)');
+        mHalo.addColorStop(1, 'rgba(5, 8, 17, 0)');
+        ctx.fillStyle = mHalo;
+        ctx.beginPath();
+        ctx.arc(mPos.x, mPos.y, haloR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       ctx.save();
       ctx.beginPath();
-      ctx.arc(mPos.x, mPos.y, mr, 0, Math.PI * 2);
+      if (mCat === 'CAPTURED_ASTEROID') {
+        // Irregular lumpy 10-vertex silhouette slowly tumbling in orbit
+        const rot = worldTime * 0.08 * (mSeed % 2 === 0 ? 1 : -1) + (mSeed % 628) * 0.01;
+        const verts = 10;
+        for (let v = 0; v < verts; v++) {
+          const a = rot + (v / verts) * Math.PI * 2;
+          const h = Math.sin(mSeed * 0.013 + v * 2.17) * 0.5 + 0.5;
+          const h2 = Math.cos(mSeed * 0.007 + v * 3.91) * 0.5 + 0.5;
+          const rad = mr * (0.76 + (h * 0.6 + h2 * 0.4) * 0.3);
+          const vx = mPos.x + Math.cos(a) * rad;
+          const vy = mPos.y + Math.sin(a) * rad;
+          if (v === 0) ctx.moveTo(vx, vy);
+          else ctx.lineTo(vx, vy);
+        }
+        ctx.closePath();
+      } else {
+        ctx.arc(mPos.x, mPos.y, mr, 0, Math.PI * 2);
+      }
       ctx.clip();
 
-      // Sunlit moon sphere gradient
+      // Sunlit moon directional gradient
       const mLightX = mPos.x + Math.cos(angleToStar) * mr * 0.45;
       const mLightY = mPos.y + Math.sin(angleToStar) * mr * 0.45;
       const mGrad = ctx.createRadialGradient(
@@ -3413,32 +3497,122 @@ export function drawPlanetsAndMoons(
         mPos.y,
         mr * 1.18,
       );
-      mGrad.addColorStop(0, '#F8FAFC');
-      mGrad.addColorStop(0.28, moon.color);
-      mGrad.addColorStop(0.74, '#1E293B');
-      mGrad.addColorStop(1, '#020617');
+      if (mCat === 'HAZY') {
+        mGrad.addColorStop(0, '#FEF3C7');
+        mGrad.addColorStop(0.32, moon.color);
+        mGrad.addColorStop(0.76, '#451A03');
+        mGrad.addColorStop(1, '#0C0A09');
+      } else if (mCat === 'SULFUR') {
+        mGrad.addColorStop(0, '#FEF08A');
+        mGrad.addColorStop(0.3, moon.color);
+        mGrad.addColorStop(0.74, '#3F2E1A');
+        mGrad.addColorStop(1, '#09090B');
+      } else if (mCat === 'ICY') {
+        mGrad.addColorStop(0, '#FFFFFF');
+        mGrad.addColorStop(0.32, moon.color);
+        mGrad.addColorStop(0.76, '#1E3A5F');
+        mGrad.addColorStop(1, '#020617');
+      } else if (mCat === 'CAPTURED_ASTEROID') {
+        mGrad.addColorStop(0, '#D6D3D1');
+        mGrad.addColorStop(0.26, moon.color);
+        mGrad.addColorStop(0.72, '#1C1917');
+        mGrad.addColorStop(1, '#020617');
+      } else {
+        mGrad.addColorStop(0, '#F8FAFC');
+        mGrad.addColorStop(0.28, moon.color);
+        mGrad.addColorStop(0.74, '#1E293B');
+        mGrad.addColorStop(1, '#020617');
+      }
       ctx.fillStyle = mGrad;
-      ctx.fillRect(mPos.x - mr, mPos.y - mr, mr * 2, mr * 2);
+      ctx.fillRect(mPos.x - mr * 1.15, mPos.y - mr * 1.15, mr * 2.3, mr * 2.3);
 
-      // Subtle moon crater dimple
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
-      ctx.beginPath();
-      ctx.arc(
-        mPos.x - Math.cos(angleToStar) * mr * 0.16,
-        mPos.y + Math.sin(angleToStar) * mr * 0.22,
-        mr * 0.24,
-        0,
-        Math.PI * 2,
-      );
-      ctx.fill();
+      // Category-specific surface details
+      if (mCat === 'ICY') {
+        // Subtle Europa-style intersecting ice fractures
+        ctx.strokeStyle = 'rgba(56, 114, 152, 0.42)';
+        ctx.lineWidth = Math.max(0.7, mr * 0.04);
+        for (let k = 0; k < 3; k++) {
+          const a = ((mSeed % 314) * 0.01) + k * 1.08;
+          const off = (Math.sin(mSeed + k * 4.3) * 0.32) * mr;
+          const cx = mPos.x + Math.cos(a + Math.PI * 0.5) * off;
+          const cy = mPos.y + Math.sin(a + Math.PI * 0.5) * off;
+          ctx.beginPath();
+          ctx.moveTo(cx - Math.cos(a) * mr * 1.1, cy - Math.sin(a) * mr * 1.1);
+          ctx.quadraticCurveTo(
+            cx + Math.cos(a + 1.2) * mr * 0.22,
+            cy + Math.sin(a + 1.2) * mr * 0.22,
+            cx + Math.cos(a) * mr * 1.1,
+            cy + Math.sin(a) * mr * 1.1,
+          );
+          ctx.stroke();
+        }
+      } else if (mCat === 'SULFUR') {
+        // Dark volcanic calderas + tiny glowing Io-style magma specks
+        for (let k = 0; k < 3; k++) {
+          const a = ((mSeed % 628) * 0.01) + k * 2.15;
+          const d = (0.22 + ((mSeed >> (k * 3)) & 7) * 0.06) * mr;
+          const vx = mPos.x + Math.cos(a) * d;
+          const vy = mPos.y + Math.sin(a) * d;
+          ctx.fillStyle = 'rgba(28, 25, 23, 0.48)';
+          ctx.beginPath();
+          ctx.arc(vx, vy, mr * 0.14, 0, Math.PI * 2);
+          ctx.fill();
+
+          const pulse = 0.72 + Math.sin(worldTime * 2.6 + mSeed + k * 1.7) * 0.28;
+          ctx.fillStyle = `rgba(251, 146, 60, ${(0.88 * pulse).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(vx, vy, Math.max(1.2, mr * 0.055), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (mCat === 'HAZY') {
+        // Soft atmospheric methane haze bands across Titan-like globe
+        ctx.fillStyle = 'rgba(253, 224, 155, 0.16)';
+        ctx.beginPath();
+        ctx.ellipse(mPos.x, mPos.y - mr * 0.18, mr * 1.05, mr * 0.22, 0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(180, 83, 9, 0.2)';
+        ctx.beginPath();
+        ctx.ellipse(mPos.x, mPos.y + mr * 0.24, mr * 1.05, mr * 0.2, 0.15, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // REGOLITH & CAPTURED_ASTEROID: deterministic crater dimples
+        const craterCount = mCat === 'CAPTURED_ASTEROID' ? 2 : 3;
+        for (let k = 0; k < craterCount; k++) {
+          const a = ((mSeed % 628) * 0.01) + k * 2.1;
+          const d = (0.18 + ((mSeed >> (k * 4)) & 7) * 0.065) * mr;
+          const crR = mr * (0.14 + (k === 0 ? 0.1 : 0.04));
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.26)';
+          ctx.beginPath();
+          ctx.arc(
+            mPos.x + Math.cos(a) * d,
+            mPos.y + Math.sin(a) * d,
+            crR,
+            0,
+            Math.PI * 2,
+          );
+          ctx.fill();
+        }
+      }
       ctx.restore();
 
-      // Subtle star-facing rim highlight on moon
-      ctx.strokeStyle = 'rgba(226, 232, 240, 0.32)';
-      ctx.lineWidth = Math.max(0.8, 1.0 / zoom);
-      ctx.beginPath();
-      ctx.arc(mPos.x, mPos.y, mr - 0.3, angleToStar - 1.1, angleToStar + 1.1);
-      ctx.stroke();
+      // Star-facing rim highlight (skip circular rim on irregular captured asteroids)
+      if (mCat !== 'CAPTURED_ASTEROID') {
+        ctx.strokeStyle =
+          mCat === 'HAZY'
+            ? 'rgba(253, 224, 155, 0.62)'
+            : mCat === 'ICY'
+              ? 'rgba(224, 242, 254, 0.52)'
+              : mCat === 'SULFUR'
+                ? 'rgba(254, 240, 138, 0.42)'
+                : 'rgba(226, 232, 240, 0.32)';
+        ctx.lineWidth =
+          mCat === 'HAZY'
+            ? Math.max(1.3, 1.8 / zoom)
+            : Math.max(0.8, 1.0 / zoom);
+        ctx.beginPath();
+        ctx.arc(mPos.x, mPos.y, mr - 0.3, angleToStar - 1.1, angleToStar + 1.1);
+        ctx.stroke();
+      }
     }
 
     // Quiet planet label when within sensor view distance and clear of top edge indicator

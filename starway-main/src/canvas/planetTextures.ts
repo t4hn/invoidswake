@@ -60,6 +60,17 @@ const ATMOSPHERE_PROFILES: Record<PlanetCategory, PlanetAtmosphereProfile> = {
     auroraSecondaryRgb: [56, 189, 248],
     auroraIntensity: 0.42,
   },
+  VERDANT: {
+    hasAtmosphere: true,
+    twilightRgb: [251, 191, 36],
+    twilightOpacity: 0.34,
+    fresnelRgb: [110, 231, 183],
+    fresnelOpacity: 0.72,
+    hasAurora: true,
+    auroraPrimaryRgb: [52, 211, 153],
+    auroraSecondaryRgb: [163, 230, 53],
+    auroraIntensity: 0.36,
+  },
   OCEANIC: {
     hasAtmosphere: true,
     twilightRgb: [56, 189, 248],
@@ -70,6 +81,28 @@ const ATMOSPHERE_PROFILES: Record<PlanetCategory, PlanetAtmosphereProfile> = {
     auroraPrimaryRgb: [45, 212, 191],
     auroraSecondaryRgb: [125, 211, 252],
     auroraIntensity: 0.36,
+  },
+  SAVANNA: {
+    hasAtmosphere: true,
+    twilightRgb: [249, 115, 22],
+    twilightOpacity: 0.34,
+    fresnelRgb: [253, 224, 155],
+    fresnelOpacity: 0.56,
+    hasAurora: false,
+    auroraPrimaryRgb: [251, 191, 36],
+    auroraSecondaryRgb: [251, 146, 60],
+    auroraIntensity: 0,
+  },
+  TUNDRA: {
+    hasAtmosphere: true,
+    twilightRgb: [147, 197, 253],
+    twilightOpacity: 0.28,
+    fresnelRgb: [186, 230, 253],
+    fresnelOpacity: 0.56,
+    hasAurora: true,
+    auroraPrimaryRgb: [56, 189, 248],
+    auroraSecondaryRgb: [167, 139, 250],
+    auroraIntensity: 0.45,
   },
   GAS_GIANT: {
     hasAtmosphere: true,
@@ -272,7 +305,10 @@ export function getBakedPlanetTextures(
 
   const needsClouds =
     planet.category === 'TERRAN' ||
+    planet.category === 'VERDANT' ||
     planet.category === 'OCEANIC' ||
+    planet.category === 'SAVANNA' ||
+    planet.category === 'TUNDRA' ||
     planet.category === 'FROZEN' ||
     planet.category === 'TOXIC';
   const needsEmissive =
@@ -349,10 +385,25 @@ export function getBakedPlanetTextures(
   const bandFreq = rng.range(9.5, 14.5);
   const bandPhase = rng.range(0, Math.PI * 2);
   const polarCapThreshold =
-    planet.category === 'TERRAN'
-      ? rng.range(0.76, 0.83)
-      : rng.range(0.81, 0.88);
-  const seaLevel = planet.category === 'OCEANIC' ? 0.655 : 0.495;
+    planet.category === 'TUNDRA'
+      ? rng.range(0.56, 0.66)
+      : planet.category === 'VERDANT'
+        ? rng.range(0.9, 0.96)
+        : planet.category === 'SAVANNA'
+          ? rng.range(0.87, 0.93)
+          : planet.category === 'TERRAN'
+            ? rng.range(0.76, 0.83)
+            : rng.range(0.81, 0.88);
+  const seaLevel =
+    planet.category === 'OCEANIC'
+      ? 0.655
+      : planet.category === 'TUNDRA'
+        ? 0.42
+        : planet.category === 'VERDANT'
+          ? 0.36
+          : planet.category === 'SAVANNA'
+            ? 0.34
+            : 0.495;
 
   // Gas / Ice giant rich multi-stop palette
   const gasPalette: RgbTriplet[] =
@@ -392,7 +443,13 @@ export function getBakedPlanetTextures(
 
       let rgb: [number, number, number] = [baseRgb[0], baseRgb[1], baseRgb[2]];
 
-      if (planet.category === 'TERRAN' || planet.category === 'OCEANIC') {
+      if (
+        planet.category === 'TERRAN' ||
+        planet.category === 'OCEANIC' ||
+        planet.category === 'VERDANT' ||
+        planet.category === 'SAVANNA' ||
+        planet.category === 'TUNDRA'
+      ) {
         const elev = sampleTerranElevation(sx, sy, seed);
         const moisture = fbm2D(
           sx * 3.1 - 4.4,
@@ -413,9 +470,27 @@ export function getBakedPlanetTextures(
           const snowShade = 0.88 + iceNoise * 0.14;
           rgb = scaleRgb([238, 246, 255], snowShade);
         } else if (elev < seaLevel) {
-          // Ocean depth: deep abyssal basins -> mid ocean -> luminous turquoise coastal shelves
           const depth = (seaLevel - elev) / seaLevel;
-          if (depth < 0.14) {
+          if (planet.category === 'VERDANT') {
+            // Emerald-teal jungle seas & luminous mangrove shallows
+            rgb =
+              depth < 0.28
+                ? mixRgb([45, 212, 191], [15, 118, 110], depth / 0.28)
+                : mixRgb([15, 118, 110], [8, 56, 68], (depth - 0.28) / 0.72);
+          } else if (planet.category === 'SAVANNA') {
+            // Warm shallow turquoise-slate inland seas
+            rgb =
+              depth < 0.32
+                ? mixRgb([56, 178, 172], [22, 94, 114], depth / 0.32)
+                : mixRgb([22, 94, 114], [14, 52, 78], (depth - 0.32) / 0.68);
+          } else if (planet.category === 'TUNDRA') {
+            // Dark frigid steel-blue polar oceans
+            rgb =
+              depth < 0.26
+                ? mixRgb([71, 128, 162], [30, 64, 96], depth / 0.26)
+                : mixRgb([30, 64, 96], [15, 34, 58], (depth - 0.26) / 0.74);
+          } else if (depth < 0.14) {
+            // Ocean depth: deep abyssal basins -> mid ocean -> luminous turquoise coastal shelves
             const shelfT = depth / 0.14;
             rgb = mixRgb([56, 212, 226], [14, 116, 168], shelfT);
           } else if (depth < 0.42) {
@@ -426,13 +501,52 @@ export function getBakedPlanetTextures(
             rgb = mixRgb([13, 62, 116], [7, 30, 66], deepT);
           }
         } else {
-          // Fractal landmasses with coastal beaches, lush plains, arid steppes & alpine ridges
+          // Fractal landmasses with biome-specific elevation & moisture shading
           const h = clamp01((elev - seaLevel) / (1 - seaLevel));
           const elevDx = sampleTerranElevation(sx + 0.018, sy, seed) - elev;
           const elevDy = sampleTerranElevation(sx, sy - 0.018, seed) - elev;
           const relief = clamp01(0.5 + (elevDx * 5.5 + elevDy * 4.0));
 
-          if (h < 0.055) {
+          if (planet.category === 'VERDANT') {
+            // Dense emerald rainforest canopy, misty jade plateaus, & mossy highlands
+            if (h < 0.06) {
+              rgb = mixRgb([45, 164, 122], baseRgb, h / 0.06);
+            } else if (h < 0.56) {
+              const deepCanopy = mixRgb(baseRgb, [14, 92, 54], 0.55);
+              const sunlitCanopy = mixRgb(secRgb, [52, 184, 98], 0.45);
+              rgb = mixRgb(deepCanopy, sunlitCanopy, clamp01((moisture - 0.18) * 1.45));
+            } else if (h < 0.82) {
+              rgb = mixRgb([34, 108, 72], [86, 126, 94], (h - 0.56) / 0.26);
+            } else {
+              rgb = mixRgb([112, 140, 122], [198, 224, 212], (h - 0.82) / 0.18);
+            }
+          } else if (planet.category === 'SAVANNA') {
+            // Golden-ochre plains, olive scrublands, & sun-baked terracotta mesas
+            if (h < 0.06) {
+              rgb = mixRgb([214, 188, 128], secRgb, h / 0.06);
+            } else if (h < 0.52) {
+              const dryPlains = mixRgb(baseRgb, [212, 162, 82], 0.5);
+              const oliveScrub = mixRgb(secRgb, [118, 142, 62], 0.48);
+              rgb = mixRgb(dryPlains, oliveScrub, clamp01((moisture - 0.34) * 1.8));
+            } else if (h < 0.8) {
+              rgb = mixRgb([158, 104, 62], [186, 134, 88], (h - 0.52) / 0.28);
+            } else {
+              rgb = mixRgb([186, 148, 118], [228, 208, 182], (h - 0.8) / 0.2);
+            }
+          } else if (planet.category === 'TUNDRA') {
+            // Permafrost slate, boreal lichen-moss valleys, & snow-capped alpine ranges
+            if (h < 0.06) {
+              rgb = mixRgb([96, 112, 124], baseRgb, h / 0.06);
+            } else if (h < 0.44) {
+              const slateRock = mixRgb(baseRgb, [84, 98, 112], 0.5);
+              const lichenMoss = mixRgb(secRgb, [104, 136, 118], 0.5);
+              rgb = mixRgb(slateRock, lichenMoss, clamp01((moisture - 0.3) * 1.65));
+            } else if (h < 0.68) {
+              rgb = mixRgb([118, 128, 138], [176, 190, 202], (h - 0.44) / 0.24);
+            } else {
+              rgb = mixRgb([196, 214, 228], [242, 248, 255], (h - 0.68) / 0.32);
+            }
+          } else if (h < 0.055) {
             // Warm coastal sand / littoral fringe
             rgb = mixRgb([212, 192, 146], secRgb, h / 0.055);
           } else if (h < 0.48) {
@@ -463,13 +577,26 @@ export function getBakedPlanetTextures(
             2.05,
             0.52,
           );
-          const cloudThreshold = planet.category === 'OCEANIC' ? 0.51 : 0.545;
+          const cloudThreshold =
+            planet.category === 'VERDANT'
+              ? 0.5
+              : planet.category === 'OCEANIC'
+                ? 0.51
+                : planet.category === 'SAVANNA'
+                  ? 0.6
+                  : planet.category === 'TUNDRA'
+                    ? 0.57
+                    : 0.545;
           if (cloudVal > cloudThreshold) {
             const density = clamp01((cloudVal - cloudThreshold) / (1 - cloudThreshold) * 1.9);
-            const cAlpha = Math.round(edgeAlpha * Math.pow(density, 0.85) * 218);
-            cImg.data[idx] = 248;
-            cImg.data[idx + 1] = 251;
-            cImg.data[idx + 2] = 255;
+            const cAlpha = Math.round(
+              edgeAlpha *
+                Math.pow(density, 0.85) *
+                (planet.category === 'SAVANNA' ? 168 : 218),
+            );
+            cImg.data[idx] = planet.category === 'SAVANNA' ? 254 : planet.category === 'VERDANT' ? 236 : 248;
+            cImg.data[idx + 1] = planet.category === 'SAVANNA' ? 248 : planet.category === 'VERDANT' ? 253 : 251;
+            cImg.data[idx + 2] = planet.category === 'SAVANNA' ? 232 : planet.category === 'VERDANT' ? 245 : 255;
             cImg.data[idx + 3] = cAlpha;
           }
         }
@@ -869,8 +996,21 @@ export function getPlanetCityLightClusters(planet: PlanetData): CityLightDot[] {
   const seed = planet.seed >>> 0;
   const dots: CityLightDot[] = [];
   const isWaterWorld =
-    planet.category === 'TERRAN' || planet.category === 'OCEANIC';
-  const seaLevel = planet.category === 'OCEANIC' ? 0.655 : 0.495;
+    planet.category === 'TERRAN' ||
+    planet.category === 'OCEANIC' ||
+    planet.category === 'VERDANT' ||
+    planet.category === 'SAVANNA' ||
+    planet.category === 'TUNDRA';
+  const seaLevel =
+    planet.category === 'OCEANIC'
+      ? 0.655
+      : planet.category === 'TUNDRA'
+        ? 0.42
+        : planet.category === 'VERDANT'
+          ? 0.36
+          : planet.category === 'SAVANNA'
+            ? 0.34
+            : 0.495;
 
   const hubCount = rng.int(6, 10);
   for (let h = 0; h < hubCount; h++) {

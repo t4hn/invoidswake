@@ -820,12 +820,15 @@ function getPlanetSurfaceFeatures(planet: PlanetData): PlanetSurfaceFeatures {
     }
   } else if (
     planet.category === 'TERRAN' ||
+    planet.category === 'VERDANT' ||
     planet.category === 'OCEANIC' ||
+    planet.category === 'SAVANNA' ||
+    planet.category === 'TUNDRA' ||
     planet.category === 'FROZEN' ||
     planet.category === 'TOXIC'
   ) {
     const patchCount =
-      planet.category === 'TERRAN'
+      planet.category === 'TERRAN' || planet.category === 'VERDANT'
         ? rng.int(6, 9)
         : planet.category === 'OCEANIC'
           ? rng.int(4, 6)
@@ -846,7 +849,7 @@ function getPlanetSurfaceFeatures(planet: PlanetData): PlanetSurfaceFeatures {
             : rng.range(0.14, 0.3),
         rotation: rng.range(0, Math.PI),
         alpha:
-          planet.category === 'TERRAN'
+          planet.category === 'TERRAN' || planet.category === 'VERDANT'
             ? rng.range(0.52, 0.76)
             : planet.category === 'OCEANIC'
               ? rng.range(0.26, 0.44)
@@ -855,7 +858,7 @@ function getPlanetSurfaceFeatures(planet: PlanetData): PlanetSurfaceFeatures {
     }
 
     const cloudCount =
-      planet.category === 'FROZEN'
+      planet.category === 'FROZEN' || planet.category === 'SAVANNA'
         ? rng.int(3, 5)
         : planet.category === 'TOXIC'
           ? rng.int(7, 10)
@@ -868,7 +871,7 @@ function getPlanetSurfaceFeatures(planet: PlanetData): PlanetSurfaceFeatures {
         ry: rng.range(0.06, 0.13),
         rotation: rng.range(-0.22, 0.22),
         alpha:
-          planet.category === 'FROZEN'
+          planet.category === 'FROZEN' || planet.category === 'SAVANNA'
             ? rng.range(0.14, 0.26)
             : planet.category === 'TOXIC'
               ? rng.range(0.34, 0.54)
@@ -881,13 +884,13 @@ function getPlanetSurfaceFeatures(planet: PlanetData): PlanetSurfaceFeatures {
     }
 
     polarCapSize =
-      planet.category === 'TOXIC'
+      planet.category === 'TOXIC' || planet.category === 'VERDANT'
         ? 0
-        : planet.category === 'FROZEN'
+        : planet.category === 'FROZEN' || planet.category === 'TUNDRA'
           ? rng.range(0.38, 0.5)
           : planet.category === 'TERRAN'
             ? rng.range(0.22, 0.32)
-            : rng.range(0.18, 0.26);
+            : rng.range(0.16, 0.24);
   } else if (
     planet.category === 'VOLCANIC' ||
     planet.category === 'SCORCHED'
@@ -3121,6 +3124,7 @@ export function drawPlanetsAndMoons(
     if (planet.atmosphereColor || atmo.hasAtmosphere) {
       const haloScale =
         planet.category === 'TERRAN' ||
+        planet.category === 'VERDANT' ||
         planet.category === 'OCEANIC' ||
         planet.category === 'TOXIC' ||
         planet.category === 'GAS_GIANT' ||

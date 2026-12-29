@@ -349,6 +349,17 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     typicalResources: ['iron_ore', 'copper_ore', 'aluminium_ore', 'titanium_ore'],
   },
   {
+    id: 'PLANET_SAVANNA',
+    category: 'WORLDS_BELTS',
+    title: 'Savanna World',
+    subtitle: 'Warm Steppe Terrestrial',
+    accentColor: '#D9B464',
+    description:
+      'Sun-drenched golden plains, sparse inland seas, and olive scrub basins span these warm temperate worlds. Rich surface metals pair with modest Water Ice and rare spore pockets.',
+    fieldHint: 'Survey warm inner-temperate orbits between arid and terran zones.',
+    typicalResources: ['iron_ore', 'copper_ore', 'aluminium_ore', 'water_ice'],
+  },
+  {
     id: 'PLANET_TERRAN',
     category: 'WORLDS_BELTS',
     title: 'Terran World',
@@ -360,6 +371,17 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     typicalResources: ['water_ice', 'iron_ore', 'copper_ore', 'aluminium_ore'],
   },
   {
+    id: 'PLANET_VERDANT',
+    category: 'WORLDS_BELTS',
+    title: 'Verdant World',
+    subtitle: 'Dense Canopy Biosphere',
+    accentColor: '#34D399',
+    description:
+      'Vast emerald rainforest continents and humid jade cloud decks blanket these lush worlds. Thriving surface biospheres make Verdant planets premier sources of Verdant Spores and Water Ice.',
+    fieldHint: 'Survey temperate habitable orbits and Bio-Sanctuary nebulae.',
+    typicalResources: ['water_ice', 'aluminium_ore', 'copper_ore', 'verdant_spores'],
+  },
+  {
     id: 'PLANET_OCEANIC',
     category: 'WORLDS_BELTS',
     title: 'Oceanic World',
@@ -369,6 +391,17 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
       'Enveloped by global abyssal seas beneath bright cyan cloud decks. Deep thermal vents enrich their oceans with abundant Hydrogen, Water Ice, and Ammonia Ice.',
     fieldHint: 'Survey temperate orbits around A, F, G, and K stars.',
     typicalResources: ['water_ice', 'hydrogen', 'ammonia_ice'],
+  },
+  {
+    id: 'PLANET_TUNDRA',
+    category: 'WORLDS_BELTS',
+    title: 'Tundra World',
+    subtitle: 'Sub-Alpine Permafrost Terrestrial',
+    accentColor: '#94A3B8',
+    description:
+      'Broad polar ice caps, windswept slate ridges, and hardy lichen valleys mark these cool frontier worlds. Abundant Water and Methane Ice sit alongside dependable Iron and Nickel seams.',
+    fieldHint: 'Survey outer-temperate orbits near the stellar frost line.',
+    typicalResources: ['water_ice', 'iron_ore', 'aluminium_ore', 'methane_ice'],
   },
   {
     id: 'PLANET_GAS_GIANT',
@@ -717,10 +750,16 @@ export function getPlanetArchetypeId(category: PlanetCategory): LogbookArchetype
       return 'PLANET_TOXIC';
     case 'ARID':
       return 'PLANET_ARID';
+    case 'SAVANNA':
+      return 'PLANET_SAVANNA';
     case 'TERRAN':
       return 'PLANET_TERRAN';
+    case 'VERDANT':
+      return 'PLANET_VERDANT';
     case 'OCEANIC':
       return 'PLANET_OCEANIC';
+    case 'TUNDRA':
+      return 'PLANET_TUNDRA';
     case 'GAS_GIANT':
       return 'PLANET_GAS_GIANT';
     case 'ICE_GIANT':

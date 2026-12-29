@@ -38,7 +38,10 @@ describe('Procedural Planet Textures, Atmospheres, Ringlets & Living World Detai
   it('provides atmospheric twilight scatter, Fresnel rim, and polar aurora profiles across all planet categories', () => {
     const categories: PlanetCategory[] = [
       'TERRAN',
+      'VERDANT',
       'OCEANIC',
+      'SAVANNA',
+      'TUNDRA',
       'TOXIC',
       'GAS_GIANT',
       'ICE_GIANT',
@@ -54,8 +57,11 @@ describe('Procedural Planet Textures, Atmospheres, Ringlets & Living World Detai
       expect(profile.fresnelRgb).toHaveLength(3);
     }
 
-    // Terran/Oceanic/Giants carry auroras & strong Fresnel rims
+    // Terran/Verdant/Oceanic/Tundra/Giants carry auroras & strong Fresnel rims
     expect(getPlanetAtmosphereProfile('TERRAN').hasAurora).toBe(true);
+    expect(getPlanetAtmosphereProfile('VERDANT').hasAurora).toBe(true);
+    expect(getPlanetAtmosphereProfile('TUNDRA').hasAurora).toBe(true);
+    expect(getPlanetAtmosphereProfile('SAVANNA').hasAurora).toBe(false);
     expect(getPlanetAtmosphereProfile('GAS_GIANT').hasAurora).toBe(true);
     expect(getPlanetAtmosphereProfile('ICE_GIANT').hasAurora).toBe(true);
     expect(getPlanetAtmosphereProfile('TERRAN').fresnelOpacity).toBeGreaterThan(

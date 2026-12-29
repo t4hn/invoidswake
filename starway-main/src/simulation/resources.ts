@@ -436,6 +436,15 @@ const PLANET_RESOURCE_POOLS: Readonly<
     { resourceId: 'gold_ore', weight: 1.1, richBias: -0.04 },
     { resourceId: 'water_ice', weight: 0.8, richBias: -0.14 },
   ],
+  SAVANNA: [
+    { resourceId: 'iron_ore', weight: 2.9, richBias: 0.12 },
+    { resourceId: 'copper_ore', weight: 2.8, richBias: 0.12 },
+    { resourceId: 'aluminium_ore', weight: 2.7, richBias: 0.12 },
+    { resourceId: 'water_ice', weight: 2.0, richBias: 0.04 },
+    { resourceId: 'titanium_ore', weight: 1.7, richBias: 0.02 },
+    { resourceId: 'gold_ore', weight: 1.0, richBias: -0.05 },
+    { resourceId: 'verdant_spores', weight: 0.5, richBias: -0.18 },
+  ],
   TERRAN: [
     { resourceId: 'water_ice', weight: 3.0, richBias: 0.14 },
     { resourceId: 'iron_ore', weight: 2.8, richBias: 0.12 },
@@ -445,6 +454,14 @@ const PLANET_RESOURCE_POOLS: Readonly<
     { resourceId: 'gold_ore', weight: 0.9, richBias: -0.06 },
     { resourceId: 'verdant_spores', weight: 0.75, richBias: -0.14 },
   ],
+  VERDANT: [
+    { resourceId: 'water_ice', weight: 3.1, richBias: 0.16 },
+    { resourceId: 'aluminium_ore', weight: 2.6, richBias: 0.1 },
+    { resourceId: 'copper_ore', weight: 2.5, richBias: 0.1 },
+    { resourceId: 'iron_ore', weight: 2.4, richBias: 0.08 },
+    { resourceId: 'titanium_ore', weight: 1.4, richBias: 0.0 },
+    { resourceId: 'verdant_spores', weight: 1.35, richBias: -0.04 },
+  ],
   OCEANIC: [
     { resourceId: 'water_ice', weight: 3.6, richBias: 0.22 },
     { resourceId: 'hydrogen', weight: 3.0, richBias: 0.16 },
@@ -452,6 +469,15 @@ const PLANET_RESOURCE_POOLS: Readonly<
     { resourceId: 'aluminium_ore', weight: 1.3, richBias: -0.04 },
     { resourceId: 'platinum_ore', weight: 0.7, richBias: -0.1 },
     { resourceId: 'verdant_spores', weight: 0.75, richBias: -0.14 },
+  ],
+  TUNDRA: [
+    { resourceId: 'water_ice', weight: 3.2, richBias: 0.18 },
+    { resourceId: 'iron_ore', weight: 2.7, richBias: 0.1 },
+    { resourceId: 'aluminium_ore', weight: 2.4, richBias: 0.08 },
+    { resourceId: 'nickel_ore', weight: 2.1, richBias: 0.06 },
+    { resourceId: 'methane_ice', weight: 2.0, richBias: 0.04 },
+    { resourceId: 'titanium_ore', weight: 1.5, richBias: 0.0 },
+    { resourceId: 'ammonia_ice', weight: 1.4, richBias: -0.02 },
   ],
   GAS_GIANT: [
     { resourceId: 'hydrogen', weight: 3.6, richBias: 0.22 },
@@ -644,6 +670,7 @@ export function generateMoonDeposits(
   );
   const isIcyParent =
     parentCategory === 'FROZEN' ||
+    parentCategory === 'TUNDRA' ||
     parentCategory === 'ICE_GIANT' ||
     parentCategory === 'GAS_GIANT' ||
     parentCategory === 'OCEANIC';

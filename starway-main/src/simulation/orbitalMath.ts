@@ -255,7 +255,10 @@ export function getPoiPosition(
 
 const PLANET_HABITABILITY_SCORE: Record<PlanetCategory, number> = {
   TERRAN: 100,
+  VERDANT: 95,
   OCEANIC: 90,
+  SAVANNA: 84,
+  TUNDRA: 78,
   ARID: 72,
   FROZEN: 52,
   SCORCHED: 40,

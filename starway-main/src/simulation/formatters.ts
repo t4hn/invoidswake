@@ -133,10 +133,16 @@ export function formatPlanetCategory(category: PlanetCategory): string {
       return 'Toxic';
     case 'ARID':
       return 'Arid';
+    case 'SAVANNA':
+      return 'Savanna';
     case 'TERRAN':
       return 'Terran';
+    case 'VERDANT':
+      return 'Verdant';
     case 'OCEANIC':
       return 'Oceanic';
+    case 'TUNDRA':
+      return 'Tundra';
     case 'GAS_GIANT':
       return 'Gas Giant';
     case 'ICE_GIANT':

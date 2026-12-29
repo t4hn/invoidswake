@@ -271,6 +271,16 @@ function buildPlanetAppearanceForCategory(
         hasRings: false,
         ringBands: [],
       };
+    case 'SAVANNA':
+      return {
+        category,
+        radius: rng.range(78, 110),
+        color: rng.pick(['#B45309', '#A16207', '#92400E', '#9A6B2F']),
+        secondaryColor: rng.pick(['#A3B14B', '#84A94C', '#D9B464', '#CA8A04']),
+        atmosphereColor: 'rgba(253, 224, 155, 0.36)',
+        hasRings: false,
+        ringBands: [],
+      };
     case 'TERRAN':
       return {
         category,
@@ -281,6 +291,16 @@ function buildPlanetAppearanceForCategory(
         hasRings: false,
         ringBands: [],
       };
+    case 'VERDANT':
+      return {
+        category,
+        radius: rng.range(82, 114),
+        color: rng.pick(['#14532D', '#166534', '#065F46', '#115E59']),
+        secondaryColor: rng.pick(['#4ADE80', '#34D399', '#2DD4BF', '#84CC16']),
+        atmosphereColor: 'rgba(110, 231, 183, 0.44)',
+        hasRings: false,
+        ringBands: [],
+      };
     case 'OCEANIC':
       return {
         category,
@@ -288,6 +308,16 @@ function buildPlanetAppearanceForCategory(
         color: rng.pick(['#0369A1', '#0284C7', '#0E7490']),
         secondaryColor: rng.pick(['#38BDF8', '#7DD3FC', '#A5F3FC']),
         atmosphereColor: 'rgba(56, 189, 248, 0.48)',
+        hasRings: false,
+        ringBands: [],
+      };
+    case 'TUNDRA':
+      return {
+        category,
+        radius: rng.range(76, 108),
+        color: rng.pick(['#475569', '#52606D', '#4B5563', '#3F5462']),
+        secondaryColor: rng.pick(['#CBD5E1', '#94A3B8', '#86A397', '#7F9C90']),
+        atmosphereColor: 'rgba(186, 230, 253, 0.36)',
         hasRings: false,
         ringBands: [],
       };
@@ -364,13 +394,15 @@ function pickPlanetFromOrbitalZone(
   if (archetype === 'BIO_SANCTUARY') {
     const r = rng.next();
     const category: PlanetCategory =
-      r < 0.36
+      r < 0.26
         ? 'OCEANIC'
-        : r < 0.68
-          ? 'TERRAN'
-          : r < 0.86
-            ? 'GAS_GIANT'
-            : 'ICE_GIANT';
+        : r < 0.52
+          ? 'VERDANT'
+          : r < 0.74
+            ? 'TERRAN'
+            : r < 0.88
+              ? 'GAS_GIANT'
+              : 'ICE_GIANT';
     return buildPlanetAppearanceForCategory(rng, category);
   }
 
@@ -384,14 +416,34 @@ function pickPlanetFromOrbitalZone(
     category = r < 0.5 ? 'VOLCANIC' : r < 0.86 ? 'SCORCHED' : 'TOXIC';
   } else if (insolation >= 1.38) {
     category =
-      r < 0.3 ? 'SCORCHED' : r < 0.58 ? 'ARID' : r < 0.84 ? 'TOXIC' : 'VOLCANIC';
+      r < 0.26
+        ? 'SCORCHED'
+        : r < 0.5
+          ? 'ARID'
+          : r < 0.72
+            ? 'TOXIC'
+            : r < 0.88
+              ? 'SAVANNA'
+              : 'VOLCANIC';
   } else if (insolation >= 0.78) {
     category =
-      r < 0.36 ? 'TERRAN' : r < 0.64 ? 'OCEANIC' : r < 0.86 ? 'ARID' : 'TOXIC';
+      r < 0.26
+        ? 'TERRAN'
+        : r < 0.46
+          ? 'OCEANIC'
+          : r < 0.64
+            ? 'VERDANT'
+            : r < 0.8
+              ? 'SAVANNA'
+              : r < 0.92
+                ? 'ARID'
+                : 'TOXIC';
   } else if (insolation >= 0.42) {
-    category = r < 0.58 ? 'GAS_GIANT' : r < 0.88 ? 'ICE_GIANT' : 'ARID';
+    category =
+      r < 0.48 ? 'GAS_GIANT' : r < 0.74 ? 'ICE_GIANT' : r < 0.92 ? 'TUNDRA' : 'ARID';
   } else if (insolation >= 0.24) {
-    category = r < 0.44 ? 'ICE_GIANT' : r < 0.72 ? 'GAS_GIANT' : 'FROZEN';
+    category =
+      r < 0.4 ? 'ICE_GIANT' : r < 0.64 ? 'GAS_GIANT' : r < 0.88 ? 'FROZEN' : 'TUNDRA';
   } else {
     category = r < 0.72 ? 'FROZEN' : 'ICE_GIANT';
   }
@@ -1413,7 +1465,11 @@ export function generateSector(
         appearance.category === 'ICE_GIANT';
       const maxMoons = isGiant
         ? 3
-        : appearance.category === 'TERRAN' || appearance.category === 'OCEANIC'
+        : appearance.category === 'TERRAN' ||
+            appearance.category === 'OCEANIC' ||
+            appearance.category === 'VERDANT' ||
+            appearance.category === 'SAVANNA' ||
+            appearance.category === 'TUNDRA'
           ? 2
           : 1;
       const moonChance = isGiant ? 0.82 : 0.48;

@@ -43,8 +43,11 @@ export type PlanetCategory =
   | 'SCORCHED'
   | 'TOXIC'
   | 'ARID'
+  | 'SAVANNA'
   | 'TERRAN'
+  | 'VERDANT'
   | 'OCEANIC'
+  | 'TUNDRA'
   | 'GAS_GIANT'
   | 'ICE_GIANT'
   | 'FROZEN';

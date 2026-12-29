@@ -56,11 +56,12 @@ function makeDockedHydroState(deckLevel: 0 | 1 | 2 | 3 = 1) {
 }
 
 describe('Hydroponics Deck & Verdant Spores', () => {
-  it('registers verdant_spores as a rare habitable-planet organic resource only on TERRAN and OCEANIC worlds', () => {
+  it('registers verdant_spores as a rare habitable-planet organic resource on biosphere worlds only', () => {
     expect(RESOURCE_REGISTRY.verdant_spores).toBeDefined();
     expect(RESOURCE_REGISTRY.verdant_spores.rarity).toBe('RARE');
 
     let foundOnHabitable = false;
+    let foundOnVerdant = false;
     let foundOnNonHabitable = false;
 
     for (let i = 0; i < 80; i++) {
@@ -74,14 +75,31 @@ describe('Hydroponics Deck & Verdant Spores', () => {
         category: 'OCEANIC',
         seed: 2000 + i,
       });
+      const verdant = generatePlanetDeposits('SEED-BIO', {
+        id: `v-${i}`,
+        category: 'VERDANT',
+        seed: 2500 + i,
+      });
       if (
         terran.some((d) => d.resourceId === 'verdant_spores') ||
         oceanic.some((d) => d.resourceId === 'verdant_spores')
       ) {
         foundOnHabitable = true;
       }
+      if (verdant.some((d) => d.resourceId === 'verdant_spores')) {
+        foundOnVerdant = true;
+      }
 
-      for (const cat of ['VOLCANIC', 'SCORCHED', 'ARID', 'GAS_GIANT', 'ICE_GIANT', 'FROZEN'] as const) {
+      for (const cat of [
+        'VOLCANIC',
+        'SCORCHED',
+        'TOXIC',
+        'ARID',
+        'TUNDRA',
+        'GAS_GIANT',
+        'ICE_GIANT',
+        'FROZEN',
+      ] as const) {
         const deposits = generatePlanetDeposits('SEED-BIO', {
           id: `${cat}-${i}`,
           category: cat,
@@ -92,6 +110,8 @@ describe('Hydroponics Deck & Verdant Spores', () => {
         }
       }
     }
+
+    expect(foundOnVerdant).toBe(true);
 
     expect(foundOnHabitable).toBe(true);
     expect(foundOnNonHabitable).toBe(false);

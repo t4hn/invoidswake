@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Zap } from 'lucide-react';
+import { Fuel, Zap } from 'lucide-react';
 import { UiThemeId, UniverseState } from '../types/universe';
 import {
   drawShipHullMiniSilhouette,
@@ -13,6 +13,13 @@ import {
   isVoidgateAwakened,
   resolveActiveSectorOutpost,
 } from '../simulation/engine';
+import {
+  CRUISE_FUEL_CELL_GAIN,
+  LOW_CRUISE_FUEL_RATIO,
+  RAW_HELIUM_FUEL_GAIN,
+  RAW_HYDROGEN_FUEL_GAIN,
+  RefuelItemId,
+} from '../simulation/fuel';
 import {
   getNpcCapitalFactionAt,
   getNpcFactionClaimAt,
@@ -51,6 +58,13 @@ export interface MinimapRadarProps {
   showPhenomena: boolean;
   emInterferenceActive?: boolean;
   uiTheme?: UiThemeId;
+  cruiseFuel?: number;
+  maxCruiseFuel?: number;
+  hydrogenInCargo?: number;
+  heliumInCargo?: number;
+  fuelCellsInCargo?: number;
+  onQuickRefuel?: (itemId: RefuelItemId) => void;
+  onOpenCargo?: () => void;
   onOpenSystemMap: () => void;
 }
 
@@ -67,6 +81,13 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = React.memo(({
   showPhenomena,
   emInterferenceActive = false,
   uiTheme = DEFAULT_UI_THEME,
+  cruiseFuel,
+  maxCruiseFuel,
+  hydrogenInCargo = 0,
+  heliumInCargo = 0,
+  fuelCellsInCargo = 0,
+  onQuickRefuel,
+  onOpenCargo,
   onOpenSystemMap,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -143,7 +164,7 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = React.memo(({
         const sector = getCurrentSector(state);
         const dpr = canvas.width / Math.max(1, size);
         const half = size * 0.5;
-        const dishRadius = half - 8;
+        const dishRadius = half - 11.2;
         const maxR = dishRadius - 4;
         const scale = maxR / radarRangeUnits;
         const sx0 = state.ship.x;
@@ -995,8 +1016,8 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = React.memo(({
         // Outer Dual Semi-Circle Health Ring:
         // Upper semi-circle (cyan) = Shield integrity, Lower semi-circle (emerald->amber->crimson) = Hull integrity
         // Both drain symmetrically toward their center apex (12 o'clock / 6 o'clock).
-        const arcR = half - 3.2;
-        const arcLineWidth = 3.6;
+        const arcR = half - 2.8;
+        const arcLineWidth = 3.4;
         const gapAngle = 0.14;
         const maxHalfSpan = Math.PI * 0.5 - gapAngle;
 
@@ -1007,6 +1028,18 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = React.memo(({
         const hullRatio =
           state.ship.maxHull > 0
             ? Math.max(0, Math.min(1, state.ship.hull / state.ship.maxHull))
+            : 0;
+        const liveMaxFuel =
+          state.ship.maxCruiseFuel > 0
+            ? state.ship.maxCruiseFuel
+            : activeSpec.maxCruiseFuel;
+        const liveFuel =
+          typeof state.ship.cruiseFuel === 'number'
+            ? state.ship.cruiseFuel
+            : liveMaxFuel;
+        const fuelRatio =
+          liveMaxFuel > 0
+            ? Math.max(0, Math.min(1, liveFuel / liveMaxFuel))
             : 0;
 
         ctx.save();
@@ -1071,6 +1104,60 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = React.memo(({
           ctx.shadowBlur = 0;
         }
 
+        // Inner Concentric Thin Ring: Cruise Fuel (amber-gold -> orange-amber low -> pulsing crimson empty)
+        // Sweeps clockwise from 12 o'clock with a small tactical notch at North.
+        const fuelArcR = half - 7.5;
+        const fuelGap = 0.14;
+        const fuelStartAngle = -Math.PI * 0.5 + fuelGap;
+        const fuelMaxSpan = Math.PI * 2 - fuelGap * 2;
+        const isFuelEmpty = fuelRatio <= 0.005;
+        const isFuelLow = !isFuelEmpty && fuelRatio <= LOW_CRUISE_FUEL_RATIO;
+        const fuelEmptyPulse = isFuelEmpty
+          ? 0.32 + Math.sin(state.worldTime * 9) * 0.22
+          : 0.16;
+
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = isFuelEmpty
+          ? `rgba(244, 63, 94, ${fuelEmptyPulse.toFixed(3)})`
+          : isFuelLow
+            ? 'rgba(245, 158, 11, 0.22)'
+            : 'rgba(251, 191, 36, 0.16)';
+        ctx.beginPath();
+        ctx.arc(
+          half,
+          half,
+          fuelArcR,
+          fuelStartAngle,
+          fuelStartAngle + fuelMaxSpan,
+        );
+        ctx.stroke();
+
+        if (!isFuelEmpty) {
+          const fSpan = fuelMaxSpan * fuelRatio;
+          const fuelLowPulse = isFuelLow
+            ? 0.72 + Math.sin(state.worldTime * 8.5) * 0.28
+            : 1;
+          ctx.strokeStyle = isFuelLow
+            ? `rgba(245, 158, 11, ${fuelLowPulse.toFixed(3)})`
+            : '#FBBF24';
+          ctx.shadowColor = isFuelLow
+            ? 'rgba(245, 158, 11, 0.65)'
+            : state.ship.cruiseActive
+              ? 'rgba(251, 191, 36, 0.7)'
+              : 'rgba(251, 191, 36, 0.42)';
+          ctx.shadowBlur = state.ship.cruiseActive || isFuelLow ? 5 : 3;
+          ctx.beginPath();
+          ctx.arc(
+            half,
+            half,
+            fuelArcR,
+            fuelStartAngle,
+            fuelStartAngle + fSpan,
+          );
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+        }
+
         ctx.restore();
       }
 
@@ -1086,8 +1173,36 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = React.memo(({
     };
   }, [getLiveState]);
 
+  const hasFuelProps =
+    typeof cruiseFuel === 'number' &&
+    typeof maxCruiseFuel === 'number' &&
+    maxCruiseFuel > 0;
+  const safeMaxFuel = hasFuelProps ? Math.max(1, maxCruiseFuel) : 100;
+  const safeFuel = hasFuelProps ? Math.max(0, Math.min(safeMaxFuel, cruiseFuel)) : 100;
+  const fuelRatioUi = safeFuel / safeMaxFuel;
+  const isFuelEmptyUi = safeFuel <= 0.05;
+  const isFuelLowUi = !isFuelEmptyUi && fuelRatioUi <= LOW_CRUISE_FUEL_RATIO;
+  const showQuickRefuel =
+    hasFuelProps &&
+    Boolean(onQuickRefuel) &&
+    (isFuelEmptyUi || isFuelLowUi) &&
+    safeFuel < safeMaxFuel - 0.05 &&
+    (fuelCellsInCargo > 0 || heliumInCargo > 0 || hydrogenInCargo > 0);
+  const quickItemId: RefuelItemId =
+    fuelCellsInCargo > 0
+      ? 'cruise_fuel_cell'
+      : heliumInCargo > 0
+        ? 'helium'
+        : 'hydrogen';
+  const quickLabel =
+    quickItemId === 'cruise_fuel_cell'
+      ? `REFUEL +${CRUISE_FUEL_CELL_GAIN}u`
+      : quickItemId === 'helium'
+        ? `BURN He +${RAW_HELIUM_FUEL_GAIN}u`
+        : `BURN H2 +${RAW_HYDROGEN_FUEL_GAIN}u`;
+
   return (
-    <div className="fixed top-3.5 left-3.5 sm:top-4 sm:left-5 z-25 flex flex-col items-center gap-1.5 pointer-events-none">
+    <div className="fixed top-3.5 left-3.5 sm:top-4 sm:left-5 z-25 flex flex-col items-center gap-1 pointer-events-none">
       <button
         ref={wrapRef}
         type="button"
@@ -1105,6 +1220,67 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = React.memo(({
           className="absolute inset-0 block w-full h-full pointer-events-none"
         />
       </button>
+
+      {hasFuelProps && (
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenCargo?.();
+          }}
+          aria-label={`Cruise fuel ${Math.round(safeFuel)} of ${safeMaxFuel} units — tap to open Cargo`}
+          title="Open Cargo to refuel"
+          className={`pointer-events-auto px-2 py-0.5 rounded-full border backdrop-blur-md font-mono text-[9.5px] font-medium tabular-nums inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer ${
+            isFuelEmptyUi
+              ? 'border-rose-500/75 bg-rose-950/80 text-rose-200 animate-pulse'
+              : isFuelLowUi
+                ? 'border-amber-400/75 bg-[#241606]/85 text-amber-200'
+                : 'border-amber-400/35 bg-ui-header/80 hover:bg-ui-control/90 text-amber-200/90'
+          }`}
+        >
+          <Fuel
+            className={`w-2.5 h-2.5 shrink-0 ${
+              isFuelEmptyUi
+                ? 'text-rose-400'
+                : isFuelLowUi
+                  ? 'text-amber-300'
+                  : 'text-amber-400'
+            }`}
+          />
+          <span>
+            {Math.round(safeFuel)}/{safeMaxFuel}u
+          </span>
+        </button>
+      )}
+
+      {showQuickRefuel && onQuickRefuel && (
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onQuickRefuel(quickItemId);
+          }}
+          aria-label={`Quick refuel using ${
+            quickItemId === 'cruise_fuel_cell'
+              ? 'Cruise Fuel Cell'
+              : quickItemId === 'helium'
+                ? 'Raw Helium'
+                : 'Raw Hydrogen'
+          }`}
+          className={`pointer-events-auto px-2 py-0.5 rounded-full border backdrop-blur-md font-mono text-[9.5px] font-semibold tracking-wide inline-flex items-center gap-1 transition-all active:scale-[0.96] cursor-pointer whitespace-nowrap shadow-md ${
+            quickItemId === 'cruise_fuel_cell'
+              ? 'border-cyan-400/80 bg-cyan-950/88 hover:bg-cyan-900/90 text-cyan-100'
+              : quickItemId === 'helium'
+                ? 'border-yellow-400/80 bg-yellow-950/88 hover:bg-yellow-900/90 text-yellow-100'
+                : 'border-amber-400/80 bg-amber-950/88 hover:bg-amber-900/90 text-amber-100'
+          }`}
+        >
+          <Fuel className="w-2.5 h-2.5 shrink-0" />
+          <span>{quickLabel}</span>
+        </button>
+      )}
 
       {emInterferenceActive && (
         <div

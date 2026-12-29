@@ -430,7 +430,13 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
 
         {/* Top-Right Flight Status Indicators (max 2 persistent nav/goal pills + 1 prioritized contextual slot) */}
         {!anyOverlayOpen && (
-          <div className="fixed top-[max(6.25rem,calc(env(safe-area-inset-top,14px)+86px))] right-3.5 sm:right-5 z-25 pointer-events-none flex flex-col items-end gap-1.5">
+          <div
+            className={`fixed ${
+              radarEnabled
+                ? 'top-[max(4.15rem,calc(env(safe-area-inset-top,14px)+54px))]'
+                : 'top-[max(6.25rem,calc(env(safe-area-inset-top,14px)+86px))]'
+            } right-3.5 sm:right-5 z-25 pointer-events-none flex flex-col items-end gap-1.5`}
+          >
             {cockpit.routeGuidance && (
               <div
                 onPointerDown={(e) => e.stopPropagation()}

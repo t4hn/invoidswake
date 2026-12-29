@@ -24,6 +24,7 @@ import { JoystickSide } from './AppDrawer';
 export interface TouchControlsProps {
   enabled: boolean;
   joystickSide: JoystickSide;
+  radarEnabled?: boolean;
   isDocked: boolean;
   cruiseActive: boolean;
   cruiseToggled: boolean;
@@ -87,6 +88,7 @@ const MiningBeamIcon: React.FC<{ className?: string }> = ({ className }) => (
 export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
   enabled,
   joystickSide,
+  radarEnabled = true,
   isDocked,
   cruiseActive,
   cruiseToggled,
@@ -782,8 +784,8 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
           })()}
         </div>
 
-        {/* Compact Cruise Fuel Bar & Low-Fuel Quick Refuel Pill */}
-        {(() => {
+        {/* Fallback Top-Right Cruise Fuel Bar when Minimap Radar is hidden */}
+        {!radarEnabled && (() => {
           const safeMax = Math.max(1, maxCruiseFuel);
           const ratio = Math.max(0, Math.min(1, cruiseFuel / safeMax));
           const pct = Math.round(ratio * 100);
@@ -850,7 +852,7 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
                       ? 'text-rose-400'
                       : isLow
                         ? 'text-amber-300'
-                        : 'text-cyan-300'
+                        : 'text-amber-400'
                   }`}
                 />
                 <div className="w-16 sm:w-20 h-1.5 rounded-full bg-slate-900/90 overflow-hidden">
@@ -859,8 +861,8 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
                       isEmpty
                         ? 'bg-rose-500'
                         : isLow
-                          ? 'bg-amber-400'
-                          : 'bg-gradient-to-r from-sky-400 to-cyan-300'
+                          ? 'bg-amber-500'
+                          : 'bg-gradient-to-r from-amber-400 to-yellow-300'
                     }`}
                     style={{ width: `${pct}%` }}
                   />

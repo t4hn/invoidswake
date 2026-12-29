@@ -1307,6 +1307,13 @@ export default function App() {
               showPhenomena={radarSettings.showPhenomena}
               emInterferenceActive={cockpit.emInterferenceActive}
               uiTheme={uiTheme}
+              cruiseFuel={cockpit.cruiseFuel}
+              maxCruiseFuel={cockpit.maxCruiseFuel}
+              hydrogenInCargo={cockpit.hydrogenInCargo}
+              heliumInCargo={cockpit.heliumInCargo}
+              fuelCellsInCargo={cockpit.fuelCellsInCargo}
+              onQuickRefuel={handleRefuelFromCargo}
+              onOpenCargo={handleOpenCargoFromDrawer}
               onOpenSystemMap={handleOpenSystemMap}
             />
           )}
@@ -1335,6 +1342,7 @@ export default function App() {
           <TouchControls
             enabled={!anyOverlayOpen}
             joystickSide={joystickSide}
+            radarEnabled={radarSettings.enabled}
             isDocked={cockpit.isDocked}
             cruiseActive={cockpit.cruiseActive}
             cruiseToggled={cockpit.cruiseToggled}

@@ -413,7 +413,6 @@ export function reconcileCockpitSnapshot(
     prev.cruiseActive === next.cruiseActive &&
     prev.cruiseToggled === next.cruiseToggled &&
     prev.cruiseCapReason === next.cruiseCapReason &&
-    prev.speed === next.speed &&
     prev.miningBeamActive === next.miningBeamActive &&
     prev.miningExtractionStatus === next.miningExtractionStatus &&
     prev.weaponFiring === next.weaponFiring &&

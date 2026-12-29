@@ -152,6 +152,7 @@ export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const outpostHitBtnRef = useRef<HTMLButtonElement | null>(null);
+  const speedReadoutRef = useRef<HTMLSpanElement | null>(null);
   const viewportSizeRef = useRef<{ width: number; height: number }>({
     width: typeof window !== 'undefined' ? window.innerWidth : 1280,
     height: typeof window !== 'undefined' ? window.innerHeight : 720,
@@ -197,6 +198,7 @@ export default function App() {
     lastSavedAt,
     setLastSavedAt,
     scheduleAutoSave,
+    cancelAutoSave,
     handleExportSave,
   } = useAutoSave({
     initialHasSave: initialLoadedRef.current.hasSave,
@@ -262,6 +264,7 @@ export default function App() {
   galaxyModalOpenRef.current = galaxyModalOpen;
   const adminConsoleOpenRef = useRef<boolean>(adminConsoleOpen);
   adminConsoleOpenRef.current = adminConsoleOpen;
+  const tradeModalOpenRef = useRef<boolean>(false);
 
   const closeAllOverlays = useCallback(() => {
     setDrawerOpen(false);
@@ -615,6 +618,21 @@ export default function App() {
   );
 
   const handleToggleMap = useCallback(() => {
+    if (
+      !mapOpenRef.current &&
+      (drawerOpenRef.current ||
+        shipyardOpenRef.current ||
+        systemMapOpenRef.current ||
+        scannerOpenRef.current ||
+        logbookOpenRef.current ||
+        cargoOpenRef.current ||
+        voidgateModalOpenRef.current ||
+        galaxyModalOpenRef.current ||
+        adminConsoleOpenRef.current ||
+        tradeModalOpenRef.current)
+    ) {
+      return;
+    }
     spaceAudio.playUiTick();
     setDrawerOpen(false);
     setShipyardOpen(false);
@@ -700,8 +718,10 @@ export default function App() {
       applyImportedOptions(nextOptions);
       spaceAudio.playLaunch();
       setActiveWaypoint(nextState.activeWaypoint);
+      setInspectedBody(null);
       setCockpit(buildCockpitSnapshot(nextState));
       setOverlaySnapshot(nextState);
+      cancelAutoSave();
       const savedAt = saveGameToStorage(nextState, nextOptions);
       setLastSavedAt(savedAt ?? Date.now());
       setHasSavedProgress(true);
@@ -727,6 +747,7 @@ export default function App() {
       syncCursorsToState,
       resetTransientInput,
       applyImportedOptions,
+      cancelAutoSave,
       setLastSavedAt,
       setHasSavedProgress,
       showToast,
@@ -765,10 +786,12 @@ export default function App() {
       universeRef.current = fresh;
       syncCursorsToState(fresh);
       resetTransientInput();
+      cancelAutoSave();
       const savedAt = saveGameToStorage(fresh, optionsRef.current);
       setLastSavedAt(savedAt);
       setHasSavedProgress(false);
       setActiveWaypoint(null);
+      setInspectedBody(null);
       setCockpit(buildCockpitSnapshot(fresh));
       setOverlaySnapshot(fresh);
       setGalaxyModalOpen(false);
@@ -807,6 +830,7 @@ export default function App() {
     [
       syncCursorsToState,
       resetTransientInput,
+      cancelAutoSave,
       optionsRef,
       setLastSavedAt,
       setHasSavedProgress,
@@ -896,6 +920,7 @@ export default function App() {
     canvasRef,
     viewportSizeRef,
     outpostHitBtnRef,
+    speedReadoutRef,
     optionsRef,
     inputRef,
     screenRef,
@@ -911,6 +936,7 @@ export default function App() {
       voidgateModalOpenRef,
       galaxyModalOpenRef,
       adminConsoleOpenRef,
+      tradeModalOpenRef,
     },
     setScreen,
     setCockpit,
@@ -944,6 +970,8 @@ export default function App() {
     setCockpit,
     scheduleAutoSave,
   });
+  tradeModalOpenRef.current =
+    hailedTraderId !== null || hailedNpcFactionId !== null;
 
   const handleOpenVoidgateModal = useCallback(() => {
     spaceAudio.playUiTick();
@@ -1122,7 +1150,16 @@ export default function App() {
   // Refresh live Range / Scanned telemetry at ~4Hz while floating inspector card is open
   useEffect(() => {
     if (!inspectedBody || anyOverlayOpen) return;
+    const openedGridX = universeRef.current.currentGridX;
+    const openedGridY = universeRef.current.currentGridY;
     const timer = window.setInterval(() => {
+      if (
+        universeRef.current.currentGridX !== openedGridX ||
+        universeRef.current.currentGridY !== openedGridY
+      ) {
+        setInspectedBody(null);
+        return;
+      }
       setInspectorTick((t) => (t + 1) % 10000);
     }, 250);
     return () => window.clearInterval(timer);
@@ -1215,7 +1252,7 @@ export default function App() {
             cruiseToggled={cockpit.cruiseToggled}
             cruiseCapReason={cockpit.cruiseCapReason}
             passiveMiningEnabled={cockpit.passiveMiningEnabled}
-            speed={cockpit.speed}
+            speedReadoutRef={speedReadoutRef}
             miningBeamActive={cockpit.miningBeamActive}
             weaponFiring={cockpit.weaponFiring}
             weaponHeat={cockpit.weaponHeat}

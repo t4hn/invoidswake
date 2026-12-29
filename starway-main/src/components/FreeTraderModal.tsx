@@ -47,13 +47,11 @@ export const FreeTraderModal: React.FC<FreeTraderModalProps> = ({
     [state.freeTraders, traderId],
   );
 
-  if (!isOpen || !trader) return null;
-
   const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
-  const cargoSlots = getShipCargoCapacity(activeShip);
 
   // Consolidate active ship cargo by itemId for clean selling
   const playerSellableItems = useMemo(() => {
+    if (!trader) return [];
     const counts = new Map<string, number>();
     for (const slot of activeShip.cargo) {
       counts.set(slot.itemId, (counts.get(slot.itemId) ?? 0) + slot.quantity);
@@ -74,6 +72,10 @@ export const FreeTraderModal: React.FC<FreeTraderModalProps> = ({
       })
       .sort((a, b) => Number(b.isWanted) - Number(a.isWanted) || b.unitPrice - a.unitPrice);
   }, [activeShip.cargo, trader]);
+
+  if (!isOpen || !trader) return null;
+
+  const cargoSlots = getShipCargoCapacity(activeShip);
 
   const staySecs = Math.max(0, Math.round(trader.loiterRemaining));
 

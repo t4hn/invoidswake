@@ -44,6 +44,7 @@ import {
   getSectorSystemCenter,
   getStarPosition,
 } from '../simulation/worldGen';
+import { setLruMapEntry } from './utils';
 
 interface CachedBeltRock {
   angle: number;
@@ -229,8 +230,7 @@ function getDerelictDebrisChunks(seed: number, radius: number): DerelictDebrisCh
     });
   }
 
-  derelictDebrisCache.set(cacheKey, chunks);
-  return chunks;
+  return setLruMapEntry(derelictDebrisCache, cacheKey, chunks, 128);
 }
 
 /**
@@ -741,8 +741,7 @@ function getBeltRocks(belt: AsteroidBeltData): CachedBeltRock[] {
       variant: rng.int(0, 1024),
     });
   }
-  beltRockCache.set(belt.seed, rocks);
-  return rocks;
+  return setLruMapEntry(beltRockCache, belt.seed, rocks, 96);
 }
 
 function getAsteroidPolygon(shapeSeed: number): Vec2[] {
@@ -758,8 +757,7 @@ function getAsteroidPolygon(shapeSeed: number): Vec2[] {
     const r = rng.range(0.66, 1.12);
     pts.push({ x: Math.cos(jitterAngle) * r, y: Math.sin(jitterAngle) * r });
   }
-  asteroidShapeCache.set(shapeSeed, pts);
-  return pts;
+  return setLruMapEntry(asteroidShapeCache, shapeSeed, pts, 256);
 }
 
 function getPlanetSurfaceFeatures(planet: PlanetData): PlanetSurfaceFeatures {
@@ -953,8 +951,7 @@ function getPlanetSurfaceFeatures(planet: PlanetData): PlanetSurfaceFeatures {
     polarCapSize,
     magmaVeins,
   };
-  planetSurfaceCache.set(planet.seed, features);
-  return features;
+  return setLruMapEntry(planetSurfaceCache, planet.seed, features, 128);
 }
 
 function getCometCluster(seed: number, clusterRadius: number): CachedCometCluster {
@@ -1055,8 +1052,7 @@ function getCometCluster(seed: number, clusterRadius: number): CachedCometCluste
   }
 
   const cluster: CachedCometCluster = { comets, motes, corridorLength };
-  cometClusterCache.set(seed, cluster);
-  return cluster;
+  return setLruMapEntry(cometClusterCache, seed, cluster, 64);
 }
 
 export function drawAsteroidBelts(
@@ -2219,8 +2215,7 @@ function getStarCoronaGeometry(
     streamers,
     prominences,
   };
-  starCoronaGeometryCache.set(key, geom);
-  return geom;
+  return setLruMapEntry(starCoronaGeometryCache, key, geom, 64);
 }
 
 /**

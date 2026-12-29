@@ -15,10 +15,17 @@ export function getHomeStationSprite(): HTMLImageElement | null {
     loadStarted = true;
     const img = new Image();
     img.decoding = 'async';
-    img.src = homeStationSpriteSrc;
     img.onload = () => {
       cachedImg = img;
     };
+    img.onerror = () => {
+      loadStarted = false;
+    };
+    img.src = homeStationSpriteSrc;
+    if (img.complete && img.naturalWidth > 0) {
+      cachedImg = img;
+      return cachedImg;
+    }
   }
   return null;
 }

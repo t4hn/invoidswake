@@ -21,7 +21,7 @@ import {
   tickStationVitals,
   upgradeDefencePlatform,
 } from '../defence';
-import { createUniverseState } from '../engine';
+import { createUniverseState, updateSimulation } from '../engine';
 import { stepStationAndFleet } from '../engine/stationAndFleetTick';
 import { stepHostilesSimulation } from '../hostiles';
 import {
@@ -442,5 +442,33 @@ describe('Defence Deck & Orbital Defence Platforms', () => {
     expect(cleanedVitals['16,16'].hull).toBe(0);
     expect(cleanedVitals['16,16'].shield).toBe(1000);
     expect(cleanedVitals['16,16'].isCritical).toBe(true);
+  });
+
+  it('persists stationVitals regeneration across updateSimulation ticks', () => {
+    const base = makeRichDockedState(1);
+    const initialVitals = getOrCreateStationVitals(base, 16, 16);
+    const damagedVitals = {
+      ...initialVitals,
+      shield: Math.max(0, initialVitals.maxShield - 200),
+      lastDamagedAt: -100,
+    };
+    const state = {
+      ...base,
+      worldTime: 100,
+      stationVitals: { '16,16': damagedVitals },
+    };
+
+    const stepped = updateSimulation(state, 1, {
+      moveX: 0,
+      moveY: 0,
+      shiftBoostHeld: false,
+      cruiseToggleJustPressed: false,
+      miningBeamHeld: false,
+      weaponFireHeld: false,
+    });
+
+    expect(stepped.stationVitals?.['16,16'].shield).toBeGreaterThan(
+      damagedVitals.shield,
+    );
   });
 });

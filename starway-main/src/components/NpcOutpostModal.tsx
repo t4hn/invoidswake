@@ -50,16 +50,10 @@ export const NpcOutpostModal: React.FC<NpcOutpostModalProps> = ({
     [state.npcFactions, factionId],
   );
 
-  if (!isOpen || !faction) return null;
-
   const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
-  const cargoSlots = getShipCargoCapacity(activeShip);
-  const repairQuote = getNpcOutpostRepairQuote(
-    state.ship.hull,
-    state.ship.maxHull,
-  );
 
   const playerSellableItems = useMemo(() => {
+    if (!faction) return [];
     const counts = new Map<string, number>();
     for (const slot of activeShip.cargo) {
       counts.set(slot.itemId, (counts.get(slot.itemId) ?? 0) + slot.quantity);
@@ -80,7 +74,15 @@ export const NpcOutpostModal: React.FC<NpcOutpostModalProps> = ({
         };
       })
       .sort((a, b) => b.unitPrice - a.unitPrice);
-  }, [activeShip.cargo]);
+  }, [activeShip.cargo, faction]);
+
+  if (!isOpen || !faction) return null;
+
+  const cargoSlots = getShipCargoCapacity(activeShip);
+  const repairQuote = getNpcOutpostRepairQuote(
+    state.ship.hull,
+    state.ship.maxHull,
+  );
 
   return (
     <div

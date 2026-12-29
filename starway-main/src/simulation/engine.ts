@@ -2325,6 +2325,7 @@ export function updateSimulation(
     initializedNpcMacroRegions,
     playerSystemVessels,
     defencePlatforms,
+    stationVitals,
     ambientNpcVessels,
     stationTraffic,
     lastNpcHailEvent,

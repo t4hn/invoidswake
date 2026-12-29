@@ -167,13 +167,22 @@ export function getVoidgateSprite(
     loadStarted[variant] = true;
     const img = new Image();
     img.decoding = 'async';
-    img.src = SPRITE_SRCS[variant];
-    img.onload = () => {
+    const finalize = () => {
+      if (processedCache[variant]) return;
       const processed = processExteriorFloodFillAlpha(img);
       if (processed) {
         processedCache[variant] = processed;
       }
     };
+    img.onload = finalize;
+    img.onerror = () => {
+      loadStarted[variant] = false;
+    };
+    img.src = SPRITE_SRCS[variant];
+    if (img.complete && img.naturalWidth > 0) {
+      finalize();
+      return processedCache[variant] ?? null;
+    }
   }
   return null;
 }

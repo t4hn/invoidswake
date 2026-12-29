@@ -489,7 +489,11 @@ export function useAudioSync({
         (nextState.refineryJobs.length > 0 ||
           nextState.shipyardJobs.length > 0 ||
           nextState.stationBuildJobs.length > 0 ||
-          (nextState.playerSystemVessels?.length ?? 0) > 0 ||
+          (nextState.playerSystemVessels?.some(
+            (v) =>
+              v.activity === 'BUILDING' || (v.buildRemainingSeconds ?? 0) > 0,
+          ) ??
+            false) ||
           getObservatoryCooldownRemaining(nextState) > 0) &&
         now - cursors.lastRefineryUiSyncMs >= 100
       ) {

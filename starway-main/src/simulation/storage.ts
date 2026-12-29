@@ -1110,6 +1110,20 @@ export function migrateSaveData(
     crewRoster: sanitizedCrewRoster,
     freeTraders: sanitizedFreeTraders,
     npcFactions: sanitizedNpcFactions,
+    ...(Array.isArray(working.initializedNpcMacroRegions)
+      ? (() => {
+          const cleaned = Array.from(
+            new Set(
+              working.initializedNpcMacroRegions.filter(
+                (k): k is string => typeof k === 'string' && k.length > 0,
+              ),
+            ),
+          );
+          return cleaned.length > 0
+            ? { initializedNpcMacroRegions: cleaned }
+            : {};
+        })()
+      : {}),
     ...(sanitizedPlayerSystemVessels.length > 0
       ? { playerSystemVessels: sanitizedPlayerSystemVessels }
       : {}),

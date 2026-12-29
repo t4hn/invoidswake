@@ -44,6 +44,7 @@ export interface OverlayOpenRefs {
   voidgateModalOpenRef?: RefObject<boolean>;
   galaxyModalOpenRef: RefObject<boolean>;
   adminConsoleOpenRef: RefObject<boolean>;
+  tradeModalOpenRef?: RefObject<boolean>;
 }
 
 export interface UseGameLoopParams {
@@ -51,6 +52,7 @@ export interface UseGameLoopParams {
   canvasRef: RefObject<HTMLCanvasElement | null>;
   viewportSizeRef: RefObject<ViewportSize>;
   outpostHitBtnRef: RefObject<HTMLButtonElement | null>;
+  speedReadoutRef?: RefObject<HTMLSpanElement | null>;
   optionsRef: RefObject<SavedOptions>;
   inputRef: MutableRefObject<FlightInputState>;
   screenRef: MutableRefObject<GameScreen>;
@@ -72,6 +74,7 @@ export function useGameLoop({
   canvasRef,
   viewportSizeRef,
   outpostHitBtnRef,
+  speedReadoutRef,
   optionsRef,
   inputRef,
   screenRef,
@@ -93,6 +96,7 @@ export function useGameLoop({
     voidgateModalOpenRef,
     galaxyModalOpenRef,
     adminConsoleOpenRef,
+    tradeModalOpenRef,
   } = overlayRefs;
 
   useEffect(() => {
@@ -143,7 +147,8 @@ export function useGameLoop({
         systemMapActive ||
         Boolean(voidgateModalOpenRef?.current) ||
         galaxyModalOpenRef.current ||
-        adminConsoleOpenRef.current;
+        adminConsoleOpenRef.current ||
+        Boolean(tradeModalOpenRef?.current);
       const controlsActive = isPlaying && !overlayActive;
 
       const inp = inputRef.current;
@@ -343,6 +348,7 @@ export function useGameLoop({
           };
         }
         if (
+          !(systemMapActive || scannerActive) &&
           stationMods.observatoryUnlocked &&
           nextState.worldTime - nextState.observatoryState.lastSweepWorldTime <
             stationMods.observatoryCooldownSeconds
@@ -433,6 +439,13 @@ export function useGameLoop({
       cockpitTimer += dt;
       if (isPlaying && !overlayActive && cockpitTimer >= 0.066) {
         cockpitTimer = 0;
+        const speedEl = speedReadoutRef?.current;
+        if (speedEl) {
+          const speedText = `${Math.round(nextState.ship.speed)} u/s`;
+          if (speedEl.textContent !== speedText) {
+            speedEl.textContent = speedText;
+          }
+        }
         const nextSnapshot = buildCockpitSnapshot(nextState);
         setCockpit((prev) => reconcileCockpitSnapshot(prev, nextSnapshot));
       }
@@ -455,6 +468,7 @@ export function useGameLoop({
     canvasRef,
     viewportSizeRef,
     outpostHitBtnRef,
+    speedReadoutRef,
     optionsRef,
     inputRef,
     screenRef,
@@ -469,6 +483,7 @@ export function useGameLoop({
     voidgateModalOpenRef,
     galaxyModalOpenRef,
     adminConsoleOpenRef,
+    tradeModalOpenRef,
     setScreen,
     setCockpit,
     scheduleAutoSave,

@@ -15,7 +15,7 @@ import {
   getPhenomenonPosition,
   getStarPosition,
 } from '../simulation/worldGen';
-import { positiveMod, smoothstep } from './utils';
+import { positiveMod, setLruMapEntry, smoothstep } from './utils';
 
 interface ParallaxStar {
   x: number;
@@ -473,8 +473,7 @@ function getRemnantWisps(seed: number): RemnantWispRibbon[] {
       phase: rng.range(0, Math.PI * 2),
     });
   }
-  remnantWispCache.set(seed, wisps);
-  return wisps;
+  return setLruMapEntry(remnantWispCache, seed, wisps, 64);
 }
 
 function getMagnetarFluxArcs(seed: number): MagnetarFluxArc[] {
@@ -496,8 +495,7 @@ function getMagnetarFluxArcs(seed: number): MagnetarFluxArc[] {
       phase: rng.range(0, Math.PI * 2),
     });
   }
-  magnetarFluxCache.set(seed, arcs);
-  return arcs;
+  return setLruMapEntry(magnetarFluxCache, seed, arcs, 64);
 }
 
 export function buildPhenomenaBleedContext(
@@ -657,8 +655,7 @@ function getBioSporeMotes(seed: number): BioSporeMote[] {
       paletteSlot: i % 3,
     });
   }
-  bioSporeCache.set(seed, motes);
-  return motes;
+  return setLruMapEntry(bioSporeCache, seed, motes, 64);
 }
 
 export function buildBioSporeDriftContext(
@@ -737,8 +734,7 @@ function getGraveyardDebrisShards(seed: number): GraveyardDebrisShard[] {
       emberPhase: rng.range(0, Math.PI * 2),
     });
   }
-  graveyardDebrisCache.set(seed, shards);
-  return shards;
+  return setLruMapEntry(graveyardDebrisCache, seed, shards, 64);
 }
 
 export function buildGraveyardDebrisContext(
@@ -866,8 +862,7 @@ function getNebulaLobes(cloudSeed: number): NebulaLobe[] {
     });
   }
 
-  nebulaLobeCache.set(cloudSeed, lobes);
-  return lobes;
+  return setLruMapEntry(nebulaLobeCache, cloudSeed, lobes, 128);
 }
 
 function computeGalacticBandIntensity(backdrop: GalacticBackdropSample): number {

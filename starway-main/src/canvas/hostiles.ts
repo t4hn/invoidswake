@@ -1,6 +1,43 @@
 import { getHostileSprite } from '../assets/hostileSprites';
 import { getHostileColorVariant, getHostileSpec } from '../simulation/hostiles';
 import { UniverseState } from '../types/universe';
+import { getLruMapEntry, setLruMapEntry } from './utils';
+
+const MAX_TINTED_HOSTILE_CACHE = 48;
+const tintedHostileCache = new Map<string, HTMLCanvasElement>();
+
+function getTintedHostileCanvas(
+  archetypeId: string,
+  baseCanvas: HTMLCanvasElement,
+  hueRotateDeg: number,
+  saturate: number,
+  brightness: number,
+): HTMLCanvasElement {
+  if (hueRotateDeg === 0 && saturate === 1 && brightness === 1) {
+    return baseCanvas;
+  }
+  const key = `${archetypeId}:${hueRotateDeg}:${saturate}:${brightness}`;
+  const cached = getLruMapEntry(tintedHostileCache, key);
+  if (cached) return cached;
+  if (typeof document === 'undefined') return baseCanvas;
+
+  const off = document.createElement('canvas');
+  off.width = baseCanvas.width;
+  off.height = baseCanvas.height;
+  const offCtx = off.getContext('2d');
+  if (!offCtx) return baseCanvas;
+  if (typeof offCtx.filter === 'string') {
+    offCtx.filter = `hue-rotate(${hueRotateDeg}deg) saturate(${saturate}) brightness(${brightness})`;
+  }
+  offCtx.drawImage(baseCanvas, 0, 0);
+  offCtx.filter = 'none';
+  return setLruMapEntry(
+    tintedHostileCache,
+    key,
+    off,
+    MAX_TINTED_HOSTILE_CACHE,
+  );
+}
 
 /**
  * Draws live frontier hostiles (Sentinel Defense Drones, Raider Scouts, Raider Corvettes,
@@ -180,18 +217,18 @@ export function drawHostilesLayer(
     if (sprite) {
       const drawW = spec.drawWidth;
       const drawH = drawW * sprite.heightToWidth;
+      const drawCanvas = variant
+        ? getTintedHostileCanvas(
+            h.archetypeId,
+            sprite.canvas,
+            variant.hueRotateDeg,
+            variant.saturate,
+            variant.brightness,
+          )
+        : sprite.canvas;
       ctx.save();
       ctx.rotate(Math.PI / 2);
-      if (
-        variant &&
-        (variant.hueRotateDeg !== 0 ||
-          variant.saturate !== 1 ||
-          variant.brightness !== 1) &&
-        typeof ctx.filter === 'string'
-      ) {
-        ctx.filter = `hue-rotate(${variant.hueRotateDeg}deg) saturate(${variant.saturate}) brightness(${variant.brightness})`;
-      }
-      ctx.drawImage(sprite.canvas, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.drawImage(drawCanvas, -drawW / 2, -drawH / 2, drawW, drawH);
       ctx.restore();
     } else {
       // Crisp vector silhouettes (used until optional .webp sprites are added)

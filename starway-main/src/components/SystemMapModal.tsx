@@ -176,7 +176,7 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
   });
 
   // Live HUD distance readout refreshed gently at ~8Hz while modal is open
-  const [liveDistanceText, setLiveDistanceText] = useState<string>('');
+  const liveDistanceRef = useRef<HTMLSpanElement | null>(null);
   const [confirmingRelocate, setConfirmingRelocate] = useState<boolean>(false);
   const [editingStationName, setEditingStationName] = useState<boolean>(false);
   const [editingSectorName, setEditingSectorName] = useState<boolean>(false);
@@ -507,24 +507,30 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
             state,
             cam: camRef.current,
             now,
-            homeBase,
-            activeWaypoint,
+            homeBase: state.homeBase,
+            activeWaypoint: state.activeWaypoint,
             showBioSignatures: showBioRef.current,
             showPhenomena: showPhenRef.current,
           });
 
-          // Update waypoint distance readout gently (~8Hz)
+          // Update waypoint distance readout gently (~8Hz) via DOM ref to avoid modal re-renders
           hudTimer += dt;
           if (hudTimer >= 0.12) {
             hudTimer = 0;
-            if (resolvedWp) {
-              const d = Math.hypot(
-                resolvedWp.pos.x - state.ship.x,
-                resolvedWp.pos.y - state.ship.y,
-              );
-              setLiveDistanceText(formatDistance(d));
-            } else {
-              setLiveDistanceText('');
+            const distEl = liveDistanceRef.current;
+            if (distEl) {
+              if (resolvedWp) {
+                const d = Math.hypot(
+                  resolvedWp.pos.x - state.ship.x,
+                  resolvedWp.pos.y - state.ship.y,
+                );
+                const text = formatDistance(d);
+                if (distEl.textContent !== text) {
+                  distEl.textContent = text;
+                }
+              } else if (distEl.textContent !== 'Calculating…') {
+                distEl.textContent = 'Calculating…';
+              }
             }
           }
         }
@@ -1049,7 +1055,8 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
                       </h3>
                     </div>
                     <div className="font-mono text-[10.5px] text-slate-400 tabular-nums leading-tight mt-0.5 truncate">
-                      Active Waypoint · {liveDistanceText || 'Calculating…'}
+                      Active Waypoint ·{' '}
+                      <span ref={liveDistanceRef}>Calculating…</span>
                     </div>
                   </>
                 ) : (

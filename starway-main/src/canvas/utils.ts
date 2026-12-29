@@ -32,3 +32,36 @@ export function formatUnits(value: number): string {
 export function positiveMod(n: number, m: number): number {
   return ((n % m) + m) % m;
 }
+
+/**
+ * Reads an entry from a Map and refreshes its recency (LRU promotion).
+ */
+export function getLruMapEntry<K, V>(cache: Map<K, V>, key: K): V | undefined {
+  const value = cache.get(key);
+  if (value !== undefined) {
+    cache.delete(key);
+    cache.set(key, value);
+  }
+  return value;
+}
+
+/**
+ * Inserts an entry into a Map and evicts the oldest entry if maxSize is exceeded.
+ */
+export function setLruMapEntry<K, V>(
+  cache: Map<K, V>,
+  key: K,
+  value: V,
+  maxSize: number,
+): V {
+  if (cache.has(key)) {
+    cache.delete(key);
+  } else if (cache.size >= maxSize) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) {
+      cache.delete(oldestKey);
+    }
+  }
+  cache.set(key, value);
+  return value;
+}

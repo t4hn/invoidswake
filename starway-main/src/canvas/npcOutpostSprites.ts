@@ -1,4 +1,5 @@
 import type { NpcFaction, Vec2 } from '../types/universe';
+import { setLruMapEntry } from './utils';
 
 export type NpcOutpostArchetype =
   | 'INDUSTRIAL_RING'
@@ -791,6 +792,5 @@ export function getCachedNpcOutpostSprite(
     baseRadius: BASE_RADIUS,
     anchors: getAnchorsForArchetype(archetype),
   };
-  spriteCache.set(key, entry);
-  return entry;
+  return setLruMapEntry(spriteCache, key, entry, 48);
 }

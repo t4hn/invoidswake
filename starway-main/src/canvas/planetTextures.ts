@@ -1,5 +1,6 @@
 import { PlanetCategory, PlanetData } from '../types/universe';
 import { fbm2D, SeededRng } from '../simulation/prng';
+import { setLruMapEntry } from './utils';
 
 export type RgbTriplet = readonly [number, number, number];
 
@@ -771,8 +772,7 @@ export function getPlanetRingletSystem(planet: PlanetData): CachedRinglet[] {
     }
   }
 
-  planetRingletCache.set(planet.seed, ringlets);
-  return ringlets;
+  return setLruMapEntry(planetRingletCache, planet.seed, ringlets, 128);
 }
 
 /**
@@ -850,6 +850,5 @@ export function getPlanetCityLightClusters(planet: PlanetData): CityLightDot[] {
     }
   }
 
-  planetCityLightCache.set(planet.seed, dots);
-  return dots;
+  return setLruMapEntry(planetCityLightCache, planet.seed, dots, 64);
 }

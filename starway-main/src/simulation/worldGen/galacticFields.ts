@@ -24,6 +24,7 @@ interface GalacticFieldSeeds {
   bandAngleSeed: number;
 }
 
+const MAX_GALACTIC_SEED_CACHE = 32;
 const galacticSeedCache = new Map<string, GalacticFieldSeeds>();
 const START_HEX_PLANE = axialToHexPlane(START_GRID_X, START_GRID_Y);
 const START_HX = START_HEX_PLANE.x / SQRT3;
@@ -32,7 +33,11 @@ const HEX_CENTER_WORLD_SPACING = SECTOR_HEX_APOTHEM * 2;
 
 function getGalacticFieldSeeds(globalSeed: string): GalacticFieldSeeds {
   const existing = galacticSeedCache.get(globalSeed);
-  if (existing) return existing;
+  if (existing) {
+    galacticSeedCache.delete(globalSeed);
+    galacticSeedCache.set(globalSeed, existing);
+    return existing;
+  }
 
   const created: GalacticFieldSeeds = {
     macroSeed: hashStringToSeed(`${globalSeed}::COSMIC_MACRO`),
@@ -44,6 +49,10 @@ function getGalacticFieldSeeds(globalSeed: string): GalacticFieldSeeds {
     hueSeed: hashStringToSeed(`${globalSeed}::NEBULA_HUE`),
     bandAngleSeed: hashStringToSeed(`${globalSeed}::MILKY_WAY_ANGLE`),
   };
+  if (galacticSeedCache.size >= MAX_GALACTIC_SEED_CACHE) {
+    const oldest = galacticSeedCache.keys().next().value;
+    if (oldest !== undefined) galacticSeedCache.delete(oldest);
+  }
   galacticSeedCache.set(globalSeed, created);
   return created;
 }

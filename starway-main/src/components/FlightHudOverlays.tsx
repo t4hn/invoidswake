@@ -563,4 +563,67 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
       </>
     );
   },
+  (prev, next) => {
+    if (
+      prev.anyOverlayOpen !== next.anyOverlayOpen ||
+      prev.radarEnabled !== next.radarEnabled ||
+      prev.showOrbitSyncIndicator !== next.showOrbitSyncIndicator ||
+      prev.outpostHitBtnRef !== next.outpostHitBtnRef ||
+      prev.toast !== next.toast ||
+      prev.toastVisible !== next.toastVisible ||
+      prev.onOpenShipyard !== next.onOpenShipyard ||
+      prev.onClearRoute !== next.onClearRoute ||
+      prev.onOpenStarChart !== next.onOpenStarChart ||
+      prev.onClickTrackedContract !== next.onClickTrackedContract ||
+      prev.onOpenCargo !== next.onOpenCargo ||
+      prev.onTriggerScan !== next.onTriggerScan ||
+      prev.onHailFreeTrader !== next.onHailFreeTrader ||
+      prev.onHailNpcOutpost !== next.onHailNpcOutpost ||
+      prev.onEngageVoidgate !== next.onEngageVoidgate ||
+      prev.onSalvageFallenVoidgate !== next.onSalvageFallenVoidgate
+    ) {
+      return false;
+    }
+    const a = prev.cockpit;
+    const b = next.cockpit;
+    if (a === b) return true;
+    return (
+      a.isDocked === b.isDocked &&
+      a.dockedStationName === b.dockedStationName &&
+      a.isDestroyed === b.isDestroyed &&
+      a.respawnTimer === b.respawnTimer &&
+      a.activeHazardCause === b.activeHazardCause &&
+      a.shieldHitFlash === b.shieldHitFlash &&
+      a.hullHitFlash === b.hullHitFlash &&
+      a.hull === b.hull &&
+      a.maxHull === b.maxHull &&
+      a.shield === b.shield &&
+      a.maxShield === b.maxShield &&
+      a.orbitSyncPlanetName === b.orbitSyncPlanetName &&
+      a.emInterferenceActive === b.emInterferenceActive &&
+      a.scoopActive === b.scoopActive &&
+      a.scoopMode === b.scoopMode &&
+      a.scoopSourceName === b.scoopSourceName &&
+      a.scoopProgress === b.scoopProgress &&
+      a.scoopCargoFull === b.scoopCargoFull &&
+      a.scoopScanRequired === b.scoopScanRequired &&
+      a.miningExtractionStatus === b.miningExtractionStatus &&
+      a.cargoUsedSlots === b.cargoUsedSlots &&
+      a.cargoMaxSlots === b.cargoMaxSlots &&
+      a.thermalHeat === b.thermalHeat &&
+      a.flareShimmerIntensity === b.flareShimmerIntensity &&
+      a.ambientSurgeWarning === b.ambientSurgeWarning &&
+      a.ambientSurgeActive === b.ambientSurgeActive &&
+      a.ambientSurgeSheltered === b.ambientSurgeSheltered &&
+      a.ambientSurgeShelterName === b.ambientSurgeShelterName &&
+      a.sectorHazardProfile === b.sectorHazardProfile &&
+      a.routeGuidance === b.routeGuidance &&
+      a.activeSalvageFuse === b.activeSalvageFuse &&
+      a.trackedContract === b.trackedContract &&
+      a.hailableTrader === b.hailableTrader &&
+      a.hailableNpcOutpost === b.hailableNpcOutpost &&
+      a.engageableVoidgate === b.engageableVoidgate &&
+      a.salvageableFallenVoidgate === b.salvageableFallenVoidgate
+    );
+  },
 );

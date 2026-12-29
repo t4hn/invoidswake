@@ -208,4 +208,22 @@ describe('storage', () => {
     expect(restored.galaxyConfig.startingSectorTheme).toBe('FRONTIER_BELT');
     expect(restored.npcFactions).toEqual([]);
   });
+
+  it('preserves initializedNpcMacroRegions across export and import migration', () => {
+    const base = {
+      ...createUniverseState(createDefaultGalaxyConfig('MACRO-REGIONS-7')),
+      initializedNpcMacroRegions: ['0,0', '1,0', '-1,2'],
+    };
+
+    const json = exportSaveJson(base, DEFAULT_SAVED_OPTIONS);
+    const imported = importSaveJson(json);
+    expect(imported.ok).toBe(true);
+    if (!imported.ok) return;
+
+    expect(imported.data.state.initializedNpcMacroRegions).toEqual([
+      '0,0',
+      '1,0',
+      '-1,2',
+    ]);
+  });
 });

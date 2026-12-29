@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { RefObject, useEffect, useRef } from 'react';
 import { Compass, Cpu, Crosshair, Gauge, LayoutGrid, Radar } from 'lucide-react';
 import { InRangeScanSummary } from '../simulation/scanner';
 import { CruiseCapReason } from '../types/universe';
@@ -12,7 +12,7 @@ export interface TouchControlsProps {
   cruiseToggled: boolean;
   cruiseCapReason?: CruiseCapReason;
   passiveMiningEnabled: boolean;
-  speed: number;
+  speedReadoutRef: RefObject<HTMLSpanElement | null>;
   miningBeamActive: boolean;
   weaponFiring: boolean;
   weaponHeat: number;
@@ -66,7 +66,7 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
   cruiseToggled,
   cruiseCapReason = 'NONE',
   passiveMiningEnabled,
-  speed,
+  speedReadoutRef,
   miningBeamActive,
   weaponFiring,
   weaponHeat,
@@ -711,6 +711,7 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
                   ·
                 </span>
                 <span
+                  ref={speedReadoutRef}
                   className={`text-[10px] sm:text-[11px] ${
                     isSafeCapped
                       ? 'text-amber-200'
@@ -719,7 +720,7 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
                         : 'text-slate-400'
                   }`}
                 >
-                  {Math.round(speed)} u/s
+                  0 u/s
                 </span>
               </div>
             </button>

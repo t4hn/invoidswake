@@ -13,6 +13,7 @@ import {
   getCometSprite,
   preloadAllCometSprites,
 } from '../assets/cometSprites';
+import { setLruMapEntry } from './utils';
 
 interface CachedPlanetesimal {
   orbitRadius: number;
@@ -22,6 +23,7 @@ interface CachedPlanetesimal {
   color: string;
 }
 
+const MAX_PLANETESIMAL_CACHE = 64;
 const protoPlanetesimalCache = new Map<number, CachedPlanetesimal[]>();
 
 function getProtoPlanetesimals(phen: SectorPhenomenonData): CachedPlanetesimal[] {
@@ -44,8 +46,12 @@ function getProtoPlanetesimals(phen: SectorPhenomenonData): CachedPlanetesimal[]
       color: rng.pick(palette),
     });
   }
-  protoPlanetesimalCache.set(phen.seed, list);
-  return list;
+  return setLruMapEntry(
+    protoPlanetesimalCache,
+    phen.seed,
+    list,
+    MAX_PLANETESIMAL_CACHE,
+  );
 }
 
 function drawSupernovaRemnant(

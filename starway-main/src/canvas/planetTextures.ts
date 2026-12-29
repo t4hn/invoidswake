@@ -1,4 +1,9 @@
-import { PlanetCategory, PlanetData } from '../types/universe';
+import {
+  DeepSpacePoiData,
+  PlanetCategory,
+  PlanetData,
+  RoguePlanetCategory,
+} from '../types/universe';
 import { fbm2D, SeededRng } from '../simulation/prng';
 import { setLruMapEntry } from './utils';
 
@@ -1860,4 +1865,446 @@ export function getPlanetCityLightClusters(planet: PlanetData): CityLightDot[] {
   }
 
   return setLruMapEntry(planetCityLightCache, planet.seed, dots, 64);
+}
+
+const MAX_CACHED_ROGUES = 18;
+const bakedRogueCache = new Map<number, BakedPlanetTextures>();
+
+/**
+ * Lazily bakes a 256×256 spherical procedural texture set for a ROGUE_PLANET POI
+ * (surface, optional cloud veil, and optional emissive geothermal/infrared/diamond layer).
+ */
+export function getBakedRogueTextures(
+  poi: DeepSpacePoiData,
+): BakedPlanetTextures | null {
+  const existing = bakedRogueCache.get(poi.seed);
+  if (existing) {
+    bakedRogueCache.delete(poi.seed);
+    bakedRogueCache.set(poi.seed, existing);
+    return existing;
+  }
+  if (typeof document === 'undefined') return null;
+
+  const category: RoguePlanetCategory = poi.rogueCategory ?? 'FROZEN_ORPHAN';
+  const size = PLANET_TEX_SIZE;
+  const half = size * 0.5;
+  const invHalf = 1 / half;
+  const seed = poi.seed >>> 0;
+  const rng = new SeededRng(seed ^ 0x524f4755);
+
+  const surfaceCanvas = document.createElement('canvas');
+  surfaceCanvas.width = size;
+  surfaceCanvas.height = size;
+  const sCtx = surfaceCanvas.getContext('2d');
+  if (!sCtx) return null;
+  const sImg = sCtx.createImageData(size, size);
+  const sData = sImg.data;
+
+  const needsClouds =
+    category === 'FROZEN_ORPHAN' || category === 'ABYSSAL_ROGUE';
+  const needsEmissive =
+    category === 'GEOTHERMAL_ROGUE' ||
+    category === 'ROGUE_GIANT' ||
+    category === 'CARBON_ROGUE' ||
+    category === 'ABYSSAL_ROGUE' ||
+    category === 'CORE_REMNANT' ||
+    category === 'CRYSTALLINE_ROGUE';
+
+  let cloudCanvas: HTMLCanvasElement | null = null;
+  let cCtx: CanvasRenderingContext2D | null = null;
+  let cImg: ImageData | null = null;
+  let cData: Uint8ClampedArray | null = null;
+  if (needsClouds) {
+    cloudCanvas = document.createElement('canvas');
+    cloudCanvas.width = size;
+    cloudCanvas.height = size;
+    cCtx = cloudCanvas.getContext('2d');
+    if (cCtx) {
+      cImg = cCtx.createImageData(size, size);
+      cData = cImg.data;
+    }
+  }
+
+  let emissiveCanvas: HTMLCanvasElement | null = null;
+  let eCtx: CanvasRenderingContext2D | null = null;
+  let eImg: ImageData | null = null;
+  let eData: Uint8ClampedArray | null = null;
+  if (needsEmissive) {
+    emissiveCanvas = document.createElement('canvas');
+    emissiveCanvas.width = size;
+    emissiveCanvas.height = size;
+    eCtx = emissiveCanvas.getContext('2d');
+    if (eCtx) {
+      eImg = eCtx.createImageData(size, size);
+      eData = eImg.data;
+    }
+  }
+
+  // Deterministic craters for solid rocky/metallic rogue bodies
+  const craters: CraterSpec[] = [];
+  if (
+    category !== 'ROGUE_GIANT' &&
+    category !== 'ABYSSAL_ROGUE' &&
+    category !== 'CRYSTALLINE_ROGUE'
+  ) {
+    const craterCount =
+      category === 'RINGED_ROGUE'
+        ? rng.int(12, 18)
+        : category === 'CARBON_ROGUE' || category === 'CORE_REMNANT'
+          ? rng.int(10, 16)
+          : rng.int(8, 14);
+    for (let i = 0; i < craterCount; i++) {
+      const a = rng.range(0, Math.PI * 2);
+      const rDist = Math.sqrt(rng.next()) * 0.78;
+      craters.push({
+        x: Math.cos(a) * rDist,
+        y: Math.sin(a) * rDist,
+        r: rng.range(0.055, 0.17),
+        depth: rng.range(0.35, 0.85),
+      });
+    }
+  }
+
+  // Swirling storm vortex for ROGUE_GIANT
+  const giantVortex =
+    category === 'ROGUE_GIANT'
+      ? {
+          x: rng.range(-0.35, 0.35),
+          y: rng.range(-0.32, 0.32),
+          rx: rng.range(0.18, 0.28),
+          ry: rng.range(0.1, 0.16),
+        }
+      : null;
+
+  const bandFreq = rng.range(7.2, 11.5);
+  const bandPhase = rng.range(0, Math.PI * 2);
+  const facetAngleA = rng.range(0, Math.PI);
+  const facetAngleB = facetAngleA + rng.range(0.85, 1.25);
+
+  for (let py = 0; py < size; py++) {
+    const ny = (py + 0.5 - half) * invHalf;
+    for (let px = 0; px < size; px++) {
+      const nx = (px + 0.5 - half) * invHalf;
+      const distSq = nx * nx + ny * ny;
+      if (distSq > 1.0) continue;
+      const dist = Math.sqrt(distSq);
+      const idx = (py * size + px) * 4;
+      const [sx, sy] = projectSphere(nx, ny, dist);
+
+      // Soft spherical limb anti-aliasing
+      const edgeAlpha = dist > 0.975 ? clamp01((1 - dist) / 0.025) : 1;
+
+      let r = 64;
+      let g = 76;
+      let b = 96;
+
+      if (category === 'FROZEN_ORPHAN') {
+        const warp = fbm2D(sx * 2.2 + 4.1, sy * 2.2 - 3.3, seed + 17, 3) - 0.5;
+        const base = fbm2D(sx * 2.8 + warp * 0.9, sy * 2.8 - warp * 0.8, seed + 41, 4);
+        const ridgeRaw = Math.abs(
+          fbm2D(sx * 4.6 - 1.7, sy * 4.6 + 2.9, seed + 89, 4) - 0.5,
+        );
+        const crack = Math.pow(clamp01(1 - ridgeRaw * 11.5), 2.4);
+        const deepIce: RgbTriplet = [26, 38, 62];
+        const slateIce: RgbTriplet = [68, 92, 124];
+        const frostRidge: RgbTriplet = [178, 218, 245];
+        let col = mixRgb(deepIce, slateIce, smoothRange(base, 0.28, 0.72));
+        col = mixRgb(col, frostRidge, crack * 0.82);
+
+        // Subtle polar nitrogen-frost cap
+        const pole = clamp01((Math.abs(sy) - 0.62) / 0.35);
+        col = mixRgb(col, [202, 228, 248], pole * 0.32);
+
+        r = col[0];
+        g = col[1];
+        b = col[2];
+
+        if (cData) {
+          const wisp = fbm2D(sx * 3.1 + 9.2, sy * 2.4 - 5.1, seed + 173, 4);
+          const ca = clamp01((wisp - 0.56) * 2.8) * 0.52 * edgeAlpha;
+          cData[idx] = 186;
+          cData[idx + 1] = 224;
+          cData[idx + 2] = 250;
+          cData[idx + 3] = Math.round(ca * 255);
+        }
+      } else if (category === 'GEOTHERMAL_ROGUE') {
+        const warpX = fbm2D(sx * 2.4 + 2.1, sy * 2.4 - 1.8, seed + 31, 3) - 0.5;
+        const warpY = fbm2D(sx * 2.4 - 3.7, sy * 2.4 + 4.4, seed + 59, 3) - 0.5;
+        const crust = fbm2D(sx * 3.2 + warpX * 0.9, sy * 3.2 + warpY * 0.9, seed + 103, 4);
+        const riftNoise = Math.abs(
+          fbm2D(sx * 3.8 + warpX * 1.35, sy * 3.8 + warpY * 1.35, seed + 149, 4) - 0.5,
+        );
+        const rift = Math.pow(clamp01(1 - riftNoise * 13.0), 2.3);
+        const hotspot = clamp01(
+          (fbm2D(sx * 4.5 - 6.1, sy * 4.5 + 3.2, seed + 223, 3) - 0.66) * 4.2,
+        );
+        const glow = clamp01(rift * 0.95 + hotspot * 0.55);
+
+        const basaltDark: RgbTriplet = [18, 17, 22];
+        const basaltMid: RgbTriplet = [52, 42, 46];
+        const ashCrust: RgbTriplet = [84, 72, 74];
+        let col = mixRgb(basaltDark, basaltMid, smoothRange(crust, 0.25, 0.72));
+        col = mixRgb(col, ashCrust, smoothRange(crust, 0.68, 0.92) * 0.45);
+        col = mixRgb(col, [185, 62, 22], glow * 0.75);
+        r = col[0];
+        g = col[1];
+        b = col[2];
+
+        if (eData && glow > 0.08) {
+          const core = clamp01((glow - 0.45) / 0.55);
+          const eCol = mixRgb([234, 68, 28], [254, 215, 110], core);
+          eData[idx] = eCol[0];
+          eData[idx + 1] = eCol[1];
+          eData[idx + 2] = eCol[2];
+          eData[idx + 3] = Math.round(clamp01(glow * 1.15) * edgeAlpha * 255);
+        }
+      } else if (category === 'ROGUE_GIANT') {
+        const turb = fbm2D(sx * 2.6 + 1.4, sy * 4.2 - 2.3, seed + 71, 4) - 0.5;
+        const fine = fbm2D(sx * 5.8 - 4.1, sy * 8.4 + 1.7, seed + 131, 3) - 0.5;
+        const lat = sy * bandFreq + turb * 2.35 + fine * 0.45 + bandPhase;
+        const wave = 0.5 + 0.5 * Math.sin(lat);
+        const subWave = 0.5 + 0.5 * Math.cos(lat * 1.9 + turb * 2.8);
+
+        const deepVoid: RgbTriplet = [20, 14, 34];
+        const plumBand: RgbTriplet = [66, 32, 92];
+        const slateBand: RgbTriplet = [44, 42, 74];
+        const emberMist: RgbTriplet = [128, 36, 74];
+        let col = mixRgb(deepVoid, plumBand, wave);
+        col = mixRgb(col, slateBand, subWave * 0.48);
+        col = mixRgb(col, emberMist, clamp01((wave - 0.68) * 2.6) * 0.65);
+
+        // Swirling storm eye
+        let vortexHeat = 0;
+        if (giantVortex) {
+          const dx = (sx - giantVortex.x) / giantVortex.rx;
+          const dy = (sy - giantVortex.y) / giantVortex.ry;
+          const vd = Math.hypot(dx, dy);
+          if (vd < 1.0) {
+            const vFactor = clamp01(1 - vd);
+            col = mixRgb(col, [164, 48, 92], vFactor * 0.65);
+            vortexHeat = vFactor * vFactor * 0.8;
+          }
+        }
+
+        // Polar darkening
+        const poleDark = 1 - clamp01((Math.abs(sy) - 0.65) / 0.35) * 0.32;
+        const finalCol = scaleRgb(col, poleDark);
+        r = finalCol[0];
+        g = finalCol[1];
+        b = finalCol[2];
+
+        // Sub-brown dwarf infrared glow seeping through narrow dark cloud gaps
+        if (eData) {
+          const riftGap = clamp01((0.26 - wave) / 0.26);
+          const streak = fbm2D(sx * 4.5 + 3.2, sy * 9.0 - 1.9, seed + 257, 3);
+          const ir = clamp01(riftGap * smoothRange(streak, 0.46, 0.82) * 0.95 + vortexHeat * 0.65);
+          if (ir > 0.06) {
+            const eCol = mixRgb([190, 24, 93], [251, 113, 133], clamp01(ir * 1.2));
+            eData[idx] = eCol[0];
+            eData[idx + 1] = eCol[1];
+            eData[idx + 2] = eCol[2];
+            eData[idx + 3] = Math.round(ir * 0.78 * edgeAlpha * 255);
+          }
+        }
+      } else if (category === 'RINGED_ROGUE') {
+        const base = fbm2D(sx * 3.0 + 5.2, sy * 3.0 - 2.6, seed + 67, 4);
+        const ridge = Math.abs(
+          fbm2D(sx * 5.2 - 3.1, sy * 5.2 + 4.4, seed + 127, 4) - 0.5,
+        );
+        const fracture = Math.pow(clamp01(1 - ridge * 10.5), 2.1);
+        // Equatorial frost dusting from ring infall
+        const eqBand = Math.exp(-Math.pow(sy * 4.8, 2)) * 0.45;
+        const rockDark: RgbTriplet = [38, 46, 62];
+        const rockLight: RgbTriplet = [96, 112, 134];
+        const iceDust: RgbTriplet = [194, 228, 248];
+        let col = mixRgb(rockDark, rockLight, smoothRange(base, 0.25, 0.75));
+        col = mixRgb(col, iceDust, clamp01(fracture * 0.6 + eqBand));
+        r = col[0];
+        g = col[1];
+        b = col[2];
+      } else if (category === 'ABYSSAL_ROGUE') {
+        // Hydrogen-blanketed dark liquid ocean with glowing chemosynthetic blooms
+        const warpX = fbm2D(sx * 2.2 + 3.4, sy * 2.2 - 2.9, seed + 47, 3) - 0.5;
+        const warpY = fbm2D(sx * 2.2 - 4.1, sy * 2.2 + 3.7, seed + 79, 3) - 0.5;
+        const depth = fbm2D(sx * 2.6 + warpX * 1.1, sy * 2.6 + warpY * 1.1, seed + 113, 4);
+        const bloomNoise = fbm2D(
+          sx * 4.2 + warpX * 1.4,
+          sy * 4.2 + warpY * 1.4,
+          seed + 199,
+          4,
+        );
+        const filament = Math.pow(
+          clamp01(1 - Math.abs(fbm2D(sx * 5.0 - 2.1, sy * 5.0 + 1.8, seed + 269, 3) - 0.5) * 11),
+          2.0,
+        );
+        const bloom = clamp01(
+          smoothRange(bloomNoise, 0.56, 0.84) * 0.85 + filament * 0.45,
+        );
+
+        const abyss: RgbTriplet = [7, 19, 36];
+        const trench: RgbTriplet = [16, 48, 72];
+        const reef: RgbTriplet = [24, 94, 112];
+        let col = mixRgb(abyss, trench, smoothRange(depth, 0.25, 0.72));
+        col = mixRgb(col, reef, bloom * 0.65);
+        r = col[0];
+        g = col[1];
+        b = col[2];
+
+        if (cData) {
+          const haze = fbm2D(sx * 2.8 + 6.4, sy * 2.1 - 3.8, seed + 331, 4);
+          const ca = clamp01((haze - 0.48) * 2.2) * 0.48 * edgeAlpha;
+          cData[idx] = 125;
+          cData[idx + 1] = 211;
+          cData[idx + 2] = 232;
+          cData[idx + 3] = Math.round(ca * 255);
+        }
+
+        if (eData && bloom > 0.14) {
+          const violetShift = smoothRange(depth, 0.52, 0.84);
+          const eCol = mixRgb([45, 212, 191], [167, 139, 250], violetShift);
+          eData[idx] = eCol[0];
+          eData[idx + 1] = eCol[1];
+          eData[idx + 2] = eCol[2];
+          eData[idx + 3] = Math.round(clamp01(bloom * 1.05) * edgeAlpha * 255);
+        }
+      } else if (category === 'CORE_REMNANT') {
+        // Stripped iron-nickel metallic planetary core with radioactive decay seams
+        const warp = fbm2D(sx * 2.8 + 1.5, sy * 2.8 - 2.2, seed + 61, 3) - 0.5;
+        const plate = fbm2D(sx * 3.8 + warp * 0.8, sy * 3.8 - warp * 0.8, seed + 109, 4);
+        const striation = Math.sin((sx * 8.5 + sy * 5.0) + plate * 4.0) * 0.5 + 0.5;
+        const seamRaw = Math.abs(
+          fbm2D(sx * 4.4 + warp * 1.25, sy * 4.4 - warp * 1.1, seed + 181, 4) - 0.5,
+        );
+        const seam = Math.pow(clamp01(1 - seamRaw * 14.0), 2.4);
+
+        const gunmetal: RgbTriplet = [28, 34, 44];
+        const nickel: RgbTriplet = [78, 88, 102];
+        const steel: RgbTriplet = [118, 132, 148];
+        let col = mixRgb(gunmetal, nickel, smoothRange(plate, 0.24, 0.72));
+        col = mixRgb(col, steel, striation * 0.34);
+        col = mixRgb(col, [48, 148, 104], seam * 0.65);
+        r = col[0];
+        g = col[1];
+        b = col[2];
+
+        if (eData && seam > 0.08) {
+          const hotAmber = smoothRange(plate, 0.58, 0.86);
+          const eCol = mixRgb([52, 211, 153], [251, 191, 36], hotAmber);
+          eData[idx] = eCol[0];
+          eData[idx + 1] = eCol[1];
+          eData[idx + 2] = eCol[2];
+          eData[idx + 3] = Math.round(clamp01(seam * 1.2) * edgeAlpha * 255);
+        }
+      } else if (category === 'CRYSTALLINE_ROGUE') {
+        // Faceted dark-amethyst & prism-cyan crystal monolith refracting nebula light
+        const uA = sx * Math.cos(facetAngleA) + sy * Math.sin(facetAngleA);
+        const vA = -sx * Math.sin(facetAngleA) + sy * Math.cos(facetAngleA);
+        const uB = sx * Math.cos(facetAngleB) + sy * Math.sin(facetAngleB);
+        const vB = -sx * Math.sin(facetAngleB) + sy * Math.cos(facetAngleB);
+        const jitter = fbm2D(sx * 3.0 + 2.3, sy * 3.0 - 1.9, seed + 157, 3) * 0.45;
+        const cellA = Math.floor((uA * 3.6 + jitter) * 1.6);
+        const cellB = Math.floor((vA * 3.4 - jitter) * 1.6);
+        const cellC = Math.floor((uB * 3.1 + vB * 2.3) * 1.5);
+        const facetHash =
+          Math.abs(Math.sin(cellA * 12.9898 + cellB * 78.233 + cellC * 37.719 + seed * 0.001)) % 1;
+        const fracA = Math.abs(((uA * 3.6 + jitter) * 1.6) - Math.round((uA * 3.6 + jitter) * 1.6));
+        const fracB = Math.abs(((vA * 3.4 - jitter) * 1.6) - Math.round((vA * 3.4 - jitter) * 1.6));
+        const edgeDist = Math.min(fracA, fracB);
+        const edgeGlow = Math.pow(clamp01(1 - edgeDist * 11.5), 2.2);
+
+        const deepAmethyst: RgbTriplet = [38, 16, 68];
+        const royalViolet: RgbTriplet = [104, 38, 148];
+        const prismCyan: RgbTriplet = [56, 152, 198];
+        let col = mixRgb(deepAmethyst, royalViolet, facetHash);
+        col = mixRgb(col, prismCyan, smoothRange(facetHash, 0.58, 0.92) * 0.72);
+        col = mixRgb(col, [240, 171, 252], edgeGlow * 0.78);
+        r = col[0];
+        g = col[1];
+        b = col[2];
+
+        if (eData) {
+          const shimmer = clamp01(edgeGlow * 0.95 + (facetHash > 0.84 ? 0.35 : 0));
+          if (shimmer > 0.08) {
+            const eCol = mixRgb([232, 121, 249], [103, 232, 249], facetHash);
+            eData[idx] = eCol[0];
+            eData[idx + 1] = eCol[1];
+            eData[idx + 2] = eCol[2];
+            eData[idx + 3] = Math.round(shimmer * 0.92 * edgeAlpha * 255);
+          }
+        }
+      } else {
+        // CARBON_ROGUE: pitch-black graphite & tar crust with subtle diamond-dust specular flecks
+        const base = fbm2D(sx * 3.4 + 1.9, sy * 3.4 - 4.7, seed + 97, 4);
+        const strata = Math.sin(sy * 9.0 + base * 5.2) * 0.5 + 0.5;
+        const obsidian: RgbTriplet = [12, 13, 18];
+        const graphite: RgbTriplet = [36, 40, 52];
+        const sheen: RgbTriplet = [72, 86, 112];
+        let col = mixRgb(obsidian, graphite, smoothRange(base, 0.22, 0.78));
+        col = mixRgb(col, sheen, strata * 0.28);
+        r = col[0];
+        g = col[1];
+        b = col[2];
+
+        if (eData) {
+          const sparkleNoise = fbm2D(sx * 16.5 + 7.1, sy * 16.5 - 8.3, seed + 313, 2);
+          if (sparkleNoise > 0.79) {
+            const glint = clamp01((sparkleNoise - 0.79) / 0.14);
+            eData[idx] = 178;
+            eData[idx + 1] = 216;
+            eData[idx + 2] = 255;
+            eData[idx + 3] = Math.round(glint * 0.68 * edgeAlpha * 255);
+          }
+        }
+      }
+
+      // Apply impact crater shading on solid rogue worlds
+      if (craters.length > 0) {
+        let shadeMod = 1.0;
+        for (let c = 0; c < craters.length; c++) {
+          const cr = craters[c];
+          const dx = sx - cr.x;
+          const dy = sy - cr.y;
+          const d = Math.hypot(dx, dy) / cr.r;
+          if (d < 1.25) {
+            if (d < 0.85) {
+              shadeMod -= (1 - d / 0.85) * 0.24 * cr.depth;
+            } else {
+              const rim = 1 - Math.abs(d - 1.0) / 0.25;
+              shadeMod += clamp01(rim) * 0.2 * cr.depth;
+            }
+          }
+        }
+        r = Math.max(0, Math.min(255, Math.round(r * shadeMod)));
+        g = Math.max(0, Math.min(255, Math.round(g * shadeMod)));
+        b = Math.max(0, Math.min(255, Math.round(b * shadeMod)));
+      }
+
+      // Subtle spherical darkening toward limb
+      const limbShade = 0.68 + 0.32 * Math.sqrt(Math.max(0, 1 - distSq));
+      sData[idx] = Math.round(r * limbShade);
+      sData[idx + 1] = Math.round(g * limbShade);
+      sData[idx + 2] = Math.round(b * limbShade);
+      sData[idx + 3] = Math.round(edgeAlpha * 255);
+    }
+  }
+
+  sCtx.putImageData(sImg, 0, 0);
+  if (cCtx && cImg) cCtx.putImageData(cImg, 0, 0);
+  if (eCtx && eImg) eCtx.putImageData(eImg, 0, 0);
+
+  return setLruMapEntry(
+    bakedRogueCache,
+    poi.seed,
+    {
+      surfaceCanvas,
+      cloudCanvas,
+      emissiveCanvas,
+    },
+    MAX_CACHED_ROGUES,
+  );
+}
+
+function smoothRange(v: number, edge0: number, edge1: number): number {
+  const t = clamp01((v - edge0) / Math.max(0.0001, edge1 - edge0));
+  return t * t * (3 - 2 * t);
 }

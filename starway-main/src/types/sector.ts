@@ -5,6 +5,7 @@ import type {
   GalacticRegionKind,
   MoonCategory,
   PlanetCategory,
+  RoguePlanetCategory,
   SalvageHazardKind,
   SectorKind,
   SpectralClass,
@@ -152,6 +153,16 @@ export interface DeepSpacePoiData {
   fuseDuration?: number;
   /** Optional contextual flavor tag (e.g., "Swarmer Fringe", "Storm Fringe"). */
   salvageContext?: string;
+  /** Rogue planet classification (only set on ROGUE_PLANET POIs). */
+  rogueCategory?: RoguePlanetCategory;
+  /** Axial tilt in radians for procedural rogue planet rendering. */
+  axisTilt?: number;
+  /** Whether a rogue planet carries a debris/ice ring system. */
+  hasRings?: boolean;
+  /** Ring plane tilt in radians (for ringed rogue planets). */
+  ringTilt?: number;
+  /** Multi-band ring definitions (for ringed rogue planets). */
+  ringBands?: PlanetRingBand[];
 }
 
 export interface NebulaRegionInfo {

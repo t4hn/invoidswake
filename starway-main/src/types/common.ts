@@ -76,6 +76,16 @@ export type MoonCategory =
   | 'HAZY'
   | 'CAPTURED_ASTEROID';
 
+export type RoguePlanetCategory =
+  | 'FROZEN_ORPHAN'
+  | 'GEOTHERMAL_ROGUE'
+  | 'ROGUE_GIANT'
+  | 'RINGED_ROGUE'
+  | 'CARBON_ROGUE'
+  | 'ABYSSAL_ROGUE'
+  | 'CORE_REMNANT'
+  | 'CRYSTALLINE_ROGUE';
+
 export type DeepSpacePoiKind =
   | 'ROGUE_PLANET'
   | 'COMET_CLUSTER'

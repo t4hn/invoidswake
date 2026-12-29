@@ -55,6 +55,7 @@ import {
   formatPhenomenonKindName,
   formatPhenomenonSubtitle,
   formatPlanetCategory,
+  formatRoguePlanetCategory,
   formatStarClassification,
   getBioSpeciesAccentColor,
   getMoonPosition,
@@ -343,11 +344,34 @@ export function collectSectorScanContacts(
         .join(' · ');
     }
 
+    const poiClassification =
+      poi.kind === 'ROGUE_PLANET' && poi.rogueCategory
+        ? formatRoguePlanetCategory(poi.rogueCategory)
+        : spec.title;
+    const poiScientificNote =
+      poi.kind === 'ROGUE_PLANET' && poi.rogueCategory
+        ? poi.rogueCategory === 'FROZEN_ORPHAN'
+          ? 'An ejected cryosphere frozen near absolute zero, sheathed in fractured nitrogen and methane ice sheets drifting between stars.'
+          : poi.rogueCategory === 'GEOTHERMAL_ROGUE'
+            ? 'A starless basaltic world kept molten beneath its dark crust by radiogenic decay, venting glowing tectonic rifts into the void.'
+            : poi.rogueCategory === 'ROGUE_GIANT'
+              ? 'A massive free-floating gas giant and failed sub-brown dwarf radiating faint infrared heat through bruised, storm-banded clouds.'
+              : poi.rogueCategory === 'RINGED_ROGUE'
+                ? 'A wandering planetary body dragging a ghostly icy debris ring—the shattered remnants of moons torn apart during stellar ejection.'
+                : poi.rogueCategory === 'ABYSSAL_ROGUE'
+                  ? 'A dense hydrogen atmosphere traps geothermal warmth over a sunless ocean, sustaining bioluminescent chemosynthetic blooms in total darkness.'
+                  : poi.rogueCategory === 'CORE_REMNANT'
+                    ? 'The stripped iron-nickel heart of a shattered world flung from a supernova, scarred with glowing radioactive decay seams.'
+                    : poi.rogueCategory === 'CRYSTALLINE_ROGUE'
+                      ? 'An ultra-rare faceted crystalline monolith drifting between star systems, refracting ambient nebula light across prism-like planes.'
+                      : 'A near-black graphite and tar world ejected from a carbon-rich system, gleaming faintly with microscopic diamond-dust seams.'
+        : spec.description;
+
     contacts.push({
       targetId: poi.id,
       targetKind: 'POI',
       name: poi.name,
-      classification: spec.title,
+      classification: poiClassification,
       archetypeId,
       x: poiPos.x,
       y: poiPos.y,
@@ -357,7 +381,7 @@ export function collectSectorScanContacts(
       scanned: scannedSet.has(poi.id),
       accentColor: poi.color,
       deposits,
-      scientificNote: spec.description,
+      scientificNote: poiScientificNote,
       waypointKind: 'POI',
       ...(salvagePoi
         ? {

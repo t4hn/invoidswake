@@ -876,7 +876,7 @@ export function generateBeltDeposits(
  */
 export function generatePoiDeposits(
   globalSeed: string,
-  poi: Pick<DeepSpacePoiData, 'id' | 'kind' | 'seed'>,
+  poi: Pick<DeepSpacePoiData, 'id' | 'kind' | 'seed' | 'rogueCategory'>,
   archetype?: SystemArchetype,
 ): ResourceDeposit[] {
   const rng = new SeededRng(
@@ -884,6 +884,102 @@ export function generatePoiDeposits(
   );
 
   if (poi.kind === 'ROGUE_PLANET') {
+    if (poi.rogueCategory === 'FROZEN_ORPHAN') {
+      return sampleWeightedDeposits(
+        rng,
+        [
+          { resourceId: 'methane_ice', weight: 3.0, richBias: 0.16 },
+          { resourceId: 'water_ice', weight: 2.6, richBias: 0.14 },
+          { resourceId: 'ammonia_ice', weight: 2.2, richBias: 0.12 },
+          { resourceId: 'platinum_ore', weight: 1.6, richBias: 0.1 },
+        ],
+        2,
+      );
+    }
+    if (poi.rogueCategory === 'GEOTHERMAL_ROGUE') {
+      return sampleWeightedDeposits(
+        rng,
+        [
+          { resourceId: 'uranium_ore', weight: 2.8, richBias: 0.16 },
+          { resourceId: 'platinum_ore', weight: 2.4, richBias: 0.14 },
+          { resourceId: 'titanium_ore', weight: 2.0, richBias: 0.12 },
+          { resourceId: 'water_ice', weight: 1.6, richBias: 0.08 },
+        ],
+        2,
+      );
+    }
+    if (poi.rogueCategory === 'ROGUE_GIANT') {
+      return sampleWeightedDeposits(
+        rng,
+        [
+          { resourceId: 'helium', weight: 3.2, richBias: 0.18 },
+          { resourceId: 'hydrogen', weight: 3.0, richBias: 0.16 },
+          { resourceId: 'methane_ice', weight: 2.0, richBias: 0.1 },
+          { resourceId: 'ammonia_ice', weight: 1.5, richBias: 0.08 },
+        ],
+        2,
+      );
+    }
+    if (poi.rogueCategory === 'RINGED_ROGUE') {
+      return sampleWeightedDeposits(
+        rng,
+        [
+          { resourceId: 'platinum_ore', weight: 2.8, richBias: 0.16 },
+          { resourceId: 'titanium_ore', weight: 2.4, richBias: 0.14 },
+          { resourceId: 'water_ice', weight: 2.2, richBias: 0.12 },
+          { resourceId: 'gold_ore', weight: 1.8, richBias: 0.12 },
+        ],
+        2,
+      );
+    }
+    if (poi.rogueCategory === 'CARBON_ROGUE') {
+      return sampleWeightedDeposits(
+        rng,
+        [
+          { resourceId: 'platinum_ore', weight: 2.8, richBias: 0.16 },
+          { resourceId: 'titanium_ore', weight: 2.4, richBias: 0.14 },
+          { resourceId: 'gold_ore', weight: 2.2, richBias: 0.14 },
+          { resourceId: 'methane_ice', weight: 1.5, richBias: 0.08 },
+        ],
+        2,
+      );
+    }
+    if (poi.rogueCategory === 'ABYSSAL_ROGUE') {
+      return sampleWeightedDeposits(
+        rng,
+        [
+          { resourceId: 'verdant_spores', weight: 2.6, richBias: 0.16 },
+          { resourceId: 'water_ice', weight: 2.6, richBias: 0.14 },
+          { resourceId: 'hydrogen', weight: 2.2, richBias: 0.12 },
+          { resourceId: 'methane_ice', weight: 1.8, richBias: 0.1 },
+        ],
+        2,
+      );
+    }
+    if (poi.rogueCategory === 'CORE_REMNANT') {
+      return sampleWeightedDeposits(
+        rng,
+        [
+          { resourceId: 'uranium_ore', weight: 2.8, richBias: 0.18 },
+          { resourceId: 'platinum_ore', weight: 2.6, richBias: 0.16 },
+          { resourceId: 'titanium_ore', weight: 2.2, richBias: 0.14 },
+          { resourceId: 'quantum_crystal', weight: 1.4, richBias: 0.12 },
+        ],
+        2,
+      );
+    }
+    if (poi.rogueCategory === 'CRYSTALLINE_ROGUE') {
+      return sampleWeightedDeposits(
+        rng,
+        [
+          { resourceId: 'quantum_crystal', weight: 2.8, richBias: 0.2 },
+          { resourceId: 'platinum_ore', weight: 2.2, richBias: 0.14 },
+          { resourceId: 'gold_ore', weight: 2.0, richBias: 0.14 },
+          { resourceId: 'ammonia_ice', weight: 1.4, richBias: 0.08 },
+        ],
+        2,
+      );
+    }
     return sampleWeightedDeposits(
       rng,
       [

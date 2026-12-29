@@ -9,8 +9,17 @@ import {
   getSectorOutpost,
   OUTPOST_DOCKING_RING_RADIUS,
 } from '../orbitalMath';
-import { generateSector, getStarPosition } from '../worldGen';
-import { PlanetCategory, PlanetData } from '../../types/universe';
+import {
+  formatRoguePlanetCategory,
+  generateSector,
+  getStarPosition,
+} from '../worldGen';
+import { generatePoiDeposits } from '../resources';
+import {
+  PlanetCategory,
+  PlanetData,
+  RoguePlanetCategory,
+} from '../../types/universe';
 
 function makePlanet(overrides: Partial<PlanetData> = {}): PlanetData {
   return {
@@ -203,5 +212,45 @@ describe('Procedural Planet Textures, Atmospheres, Ringlets & Living World Detai
     expect(farZoom).toBe(1);
     expect(nearStarZoom).toBeLessThan(0.88);
     expect(nearStarZoom).toBeGreaterThanOrEqual(0.64);
+  });
+
+  it('spawns all 8 RoguePlanetCategory types with valid geometry, rings, labels, and deposits', () => {
+    const seen = new Set<RoguePlanetCategory>();
+    const expected: RoguePlanetCategory[] = [
+      'FROZEN_ORPHAN',
+      'GEOTHERMAL_ROGUE',
+      'ROGUE_GIANT',
+      'RINGED_ROGUE',
+      'CARBON_ROGUE',
+      'ABYSSAL_ROGUE',
+      'CORE_REMNANT',
+      'CRYSTALLINE_ROGUE',
+    ];
+
+    for (let q = -16; q <= 16; q++) {
+      for (let r = -16; r <= 16; r++) {
+        const sector = generateSector('ROGUE-POOL-SEED', q, r);
+        for (const poi of sector.pois) {
+          if (poi.kind !== 'ROGUE_PLANET') continue;
+          expect(poi.rogueCategory).toBeDefined();
+          const cat = poi.rogueCategory!;
+          seen.add(cat);
+          expect(poi.radius).toBeGreaterThanOrEqual(82);
+          expect(formatRoguePlanetCategory(cat).length).toBeGreaterThan(0);
+
+          if (cat === 'RINGED_ROGUE') {
+            expect(poi.hasRings).toBe(true);
+            expect(poi.ringBands && poi.ringBands.length).toBeGreaterThan(0);
+          }
+
+          const deposits = generatePoiDeposits('ROGUE-POOL-SEED', poi);
+          expect(deposits.length).toBeGreaterThan(0);
+        }
+      }
+    }
+
+    for (const cat of expected) {
+      expect(seen.has(cat)).toBe(true);
+    }
   });
 });

@@ -64,6 +64,7 @@ import {
   formatPhenomenonKindName,
   formatPlanetCategory,
   formatRegionLabel,
+  formatRoguePlanetCategory,
   formatSectorKindLabel,
   formatStarClassification,
   getArchetypeAccentColor,
@@ -339,7 +340,9 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
         : poi.kind === 'ANCIENT_RUINS'
           ? 'Ancient Ruins'
           : poi.kind === 'ROGUE_PLANET'
-            ? 'Rogue Planet'
+            ? poi.rogueCategory
+              ? formatRoguePlanetCategory(poi.rogueCategory)
+              : 'Rogue Planet'
             : poi.kind === 'COMET_CLUSTER'
               ? 'Comet Cluster'
               : 'Dense Nebula Pocket';

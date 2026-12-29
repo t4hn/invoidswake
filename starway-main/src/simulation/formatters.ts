@@ -4,6 +4,7 @@ import {
   GalacticRegionKind,
   MoonCategory,
   PlanetCategory,
+  RoguePlanetCategory,
   SectorData,
   StarData,
   SystemArchetype,
@@ -199,6 +200,27 @@ export function formatMoonCategory(category: MoonCategory): string {
       return 'Hazy Moon';
     case 'CAPTURED_ASTEROID':
       return 'Captured Asteroid';
+  }
+}
+
+export function formatRoguePlanetCategory(category: RoguePlanetCategory): string {
+  switch (category) {
+    case 'FROZEN_ORPHAN':
+      return 'Frozen Orphan';
+    case 'GEOTHERMAL_ROGUE':
+      return 'Geothermal Rift';
+    case 'ROGUE_GIANT':
+      return 'Orphan Giant';
+    case 'RINGED_ROGUE':
+      return 'Ringed Wanderer';
+    case 'CARBON_ROGUE':
+      return 'Carbon Drifter';
+    case 'ABYSSAL_ROGUE':
+      return 'Abyssal Orphan';
+    case 'CORE_REMNANT':
+      return 'Core Remnant';
+    case 'CRYSTALLINE_ROGUE':
+      return 'Void Shard';
   }
 }
 

@@ -22,6 +22,7 @@ import {
 import { fbm2D, hashStringToSeed, SeededRng } from '../simulation/prng';
 import {
   getBakedPlanetTextures,
+  getBakedRogueTextures,
   getPlanetAtmosphereProfile,
   getPlanetCityLightClusters,
   getPlanetRingletSystem,
@@ -3712,47 +3713,201 @@ export function drawDeepSpacePois(
     const activeFuse = activeSalvageFuses?.find((f) => f.poiId === poi.id) ?? null;
 
     if (poi.kind === 'ROGUE_PLANET') {
-      // Starless drifting rogue world with faint twilight atmospheric rim
       const r = poi.radius;
-      const rimGrad = ctx.createRadialGradient(poi.x, poi.y, r * 0.82, poi.x, poi.y, r * 1.45);
-      rimGrad.addColorStop(0, 'rgba(148, 163, 184, 0.22)');
+      const category = poi.rogueCategory ?? 'FROZEN_ORPHAN';
+      const axisTilt = poi.axisTilt ?? 0;
+      const hasRings = Boolean(poi.hasRings && poi.ringBands && poi.ringBands.length > 0);
+      const ringTilt = poi.ringTilt ?? axisTilt;
+      const ringBands = poi.ringBands ?? [];
+
+      const drawRogueRingHalf = (frontHalf: boolean) => {
+        if (!hasRings) return;
+        ctx.save();
+        ctx.translate(poi.x, poi.y);
+        ctx.rotate(ringTilt);
+        const startA = frontHalf ? 0 : Math.PI;
+        const endA = frontHalf ? Math.PI : Math.PI * 2;
+        for (const band of ringBands) {
+          const midR = r * (band.innerScale + band.outerScale) * 0.5;
+          const width = Math.max(1.5, r * (band.outerScale - band.innerScale));
+          ctx.strokeStyle = band.color;
+          ctx.globalAlpha = band.opacity * (frontHalf ? 0.92 : 0.52);
+          ctx.lineWidth = width;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, midR, midR * 0.34, 0, startA, endA);
+          ctx.stroke();
+
+          // Subtle frosty inner specular filament
+          ctx.strokeStyle = '#E0F2FE';
+          ctx.globalAlpha = band.opacity * (frontHalf ? 0.32 : 0.14);
+          ctx.lineWidth = Math.max(0.8, width * 0.16);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, midR, midR * 0.34, 0, startA, endA);
+          ctx.stroke();
+        }
+        ctx.restore();
+      };
+
+      // 1. Back half of debris/ice rings
+      drawRogueRingHalf(false);
+
+      // 2. Category-tailored deep-space twilight rim halo
+      const haloColor =
+        category === 'GEOTHERMAL_ROGUE'
+          ? 'rgba(249, 115, 22, 0.24)'
+          : category === 'ROGUE_GIANT'
+            ? 'rgba(168, 85, 247, 0.26)'
+            : category === 'ABYSSAL_ROGUE'
+              ? 'rgba(45, 212, 191, 0.24)'
+              : category === 'CORE_REMNANT'
+                ? 'rgba(52, 211, 153, 0.22)'
+                : category === 'CRYSTALLINE_ROGUE'
+                  ? 'rgba(232, 121, 249, 0.28)'
+                  : category === 'CARBON_ROGUE'
+                    ? 'rgba(147, 197, 253, 0.18)'
+                    : category === 'RINGED_ROGUE'
+                      ? 'rgba(186, 230, 253, 0.22)'
+                      : 'rgba(148, 163, 184, 0.22)';
+      const haloScale =
+        category === 'ROGUE_GIANT'
+          ? 1.56
+          : category === 'CRYSTALLINE_ROGUE' || category === 'ABYSSAL_ROGUE'
+            ? 1.5
+            : 1.44;
+      const rimGrad = ctx.createRadialGradient(
+        poi.x,
+        poi.y,
+        r * 0.82,
+        poi.x,
+        poi.y,
+        r * haloScale,
+      );
+      rimGrad.addColorStop(0, haloColor);
       rimGrad.addColorStop(1, 'rgba(5, 8, 17, 0)');
       ctx.fillStyle = rimGrad;
       ctx.beginPath();
-      ctx.arc(poi.x, poi.y, r * 1.45, 0, Math.PI * 2);
+      ctx.arc(poi.x, poi.y, r * haloScale, 0, Math.PI * 2);
       ctx.fill();
 
+      // 3. Procedural spherical body
+      const baked = getBakedRogueTextures(poi);
       ctx.save();
       ctx.beginPath();
       ctx.arc(poi.x, poi.y, r, 0, Math.PI * 2);
       ctx.clip();
 
-      ctx.fillStyle = poi.color;
-      ctx.fillRect(poi.x - r, poi.y - r, r * 2, r * 2);
+      if (baked) {
+        ctx.save();
+        ctx.translate(poi.x, poi.y);
+        ctx.rotate(axisTilt);
+        ctx.drawImage(baked.surfaceCanvas, -r, -r, r * 2, r * 2);
 
-      // Dim starless hemisphere gradient
+        if (baked.cloudCanvas) {
+          const drift = Math.sin(worldTime * 0.04 + poi.pulseOffset) * r * 0.06;
+          ctx.globalAlpha = category === 'ABYSSAL_ROGUE' ? 0.56 : 0.62;
+          ctx.drawImage(baked.cloudCanvas, -r + drift, -r, r * 2, r * 2);
+          ctx.globalAlpha = 1;
+        }
+        ctx.restore();
+      } else {
+        ctx.fillStyle = poi.color;
+        ctx.fillRect(poi.x - r, poi.y - r, r * 2, r * 2);
+      }
+
+      // 4. Starless deep-space lighting (faint cosmic bounce + deep umbral shadow)
       const darkGrad = ctx.createRadialGradient(
-        poi.x - r * 0.35,
-        poi.y - r * 0.35,
-        r * 0.1,
-        poi.x,
-        poi.y,
-        r * 1.15,
+        poi.x - r * 0.36,
+        poi.y - r * 0.36,
+        r * 0.08,
+        poi.x + r * 0.14,
+        poi.y + r * 0.14,
+        r * 1.18,
       );
-      darkGrad.addColorStop(0, 'rgba(255, 255, 255, 0.12)');
-      darkGrad.addColorStop(0.55, 'rgba(4, 8, 18, 0.55)');
-      darkGrad.addColorStop(1, 'rgba(2, 5, 14, 0.94)');
+      darkGrad.addColorStop(
+        0,
+        category === 'CRYSTALLINE_ROGUE'
+          ? 'rgba(240, 171, 252, 0.18)'
+          : category === 'CARBON_ROGUE'
+            ? 'rgba(191, 219, 254, 0.14)'
+            : 'rgba(226, 232, 240, 0.14)',
+      );
+      darkGrad.addColorStop(
+        0.52,
+        category === 'GEOTHERMAL_ROGUE' ||
+          category === 'ROGUE_GIANT' ||
+          category === 'CRYSTALLINE_ROGUE' ||
+          category === 'ABYSSAL_ROGUE'
+          ? 'rgba(4, 7, 16, 0.42)'
+          : 'rgba(4, 8, 18, 0.56)',
+      );
+      darkGrad.addColorStop(
+        1,
+        category === 'CARBON_ROGUE'
+          ? 'rgba(2, 4, 10, 0.94)'
+          : 'rgba(2, 5, 14, 0.88)',
+      );
       ctx.fillStyle = darkGrad;
       ctx.fillRect(poi.x - r, poi.y - r, r * 2, r * 2);
+
+      // 5. Subtle ring shadow across planet face
+      if (hasRings) {
+        ctx.save();
+        ctx.translate(poi.x, poi.y);
+        ctx.rotate(ringTilt);
+        ctx.fillStyle = 'rgba(2, 6, 16, 0.36)';
+        ctx.beginPath();
+        ctx.ellipse(0, r * 0.12, r * 1.12, r * 0.12, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 6. Emissive layer (geothermal fissures, infrared, diamond glints, abyssal blooms, decay seams, crystal facets)
+      if (baked?.emissiveCanvas) {
+        const pulse =
+          category === 'CARBON_ROGUE' || category === 'CRYSTALLINE_ROGUE'
+            ? 0.62 + 0.34 * Math.sin(worldTime * poi.pulseSpeed * 1.5 + poi.pulseOffset)
+            : 0.78 + 0.22 * Math.sin(worldTime * poi.pulseSpeed + poi.pulseOffset);
+        ctx.save();
+        ctx.translate(poi.x, poi.y);
+        ctx.rotate(axisTilt);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = pulse;
+        ctx.drawImage(baked.emissiveCanvas, -r, -r, r * 2, r * 2);
+        ctx.restore();
+      }
+
+      // 7. Faint magnetospheric polar aurora on ROGUE_GIANT
+      if (category === 'ROGUE_GIANT') {
+        const auroraWave = 0.22 + 0.14 * Math.sin(worldTime * 1.15 + poi.pulseOffset);
+        ctx.save();
+        ctx.translate(poi.x, poi.y);
+        ctx.rotate(axisTilt);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = `rgba(192, 132, 252, ${auroraWave.toFixed(3)})`;
+        ctx.lineWidth = Math.max(2, r * 0.045);
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 0.76, r * 0.44, r * 0.1, 0, Math.PI * 0.1, Math.PI * 0.9);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(244, 63, 94, ${(auroraWave * 0.75).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(0, r * 0.76, r * 0.4, r * 0.09, 0, Math.PI * 1.1, Math.PI * 1.9);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.restore();
 
+      // 8. Crisp cosmic rim highlight crescent so dark rogues remain legible in deep space
       ctx.strokeStyle = poi.secondaryColor;
-      ctx.globalAlpha = 0.45;
-      ctx.lineWidth = 1.6 / zoom;
+      ctx.globalAlpha = category === 'CARBON_ROGUE' ? 0.62 : 0.48;
+      ctx.lineWidth = (category === 'CARBON_ROGUE' ? 2.0 : 1.6) / zoom;
       ctx.beginPath();
-      ctx.arc(poi.x, poi.y, r, -2.6, -1.1);
+      ctx.arc(poi.x, poi.y, r, -2.75, -0.95);
       ctx.stroke();
       ctx.globalAlpha = 1;
+
+      // 9. Front half of debris/ice rings
+      drawRogueRingHalf(true);
     } else if (poi.kind === 'COMET_CLUSTER') {
       const cullMargin = poi.radius * 2.2 + 340;
       const cullHalfW = cssWidth / (2 * zoom) + cullMargin;

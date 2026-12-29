@@ -953,6 +953,17 @@ export function renderSystemMapFrame({
               ctx.beginPath();
               ctx.arc(px - gr * 0.18, py - gr * 0.14, gr * 0.44, Math.PI * 0.2, Math.PI * 1.3);
               ctx.fill();
+              if (poi.hasRings) {
+                ctx.save();
+                ctx.translate(px, py);
+                ctx.rotate(poi.ringTilt ?? -0.32);
+                ctx.strokeStyle = poi.secondaryColor;
+                ctx.lineWidth = 1.1;
+                ctx.beginPath();
+                ctx.ellipse(0, 0, gr * 1.35, gr * 0.42, 0, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+              }
             } else if (poi.kind === 'COMET_CLUSTER') {
               ctx.lineCap = 'round';
               ctx.beginPath();

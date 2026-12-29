@@ -14,6 +14,7 @@ import {
   PlanetCategory,
   PlanetData,
   PlanetRingBand,
+  RoguePlanetCategory,
   SectorBioSpawn,
   SectorData,
   SectorKind,
@@ -190,6 +191,165 @@ function buildMultiRings(
     cursor += width + gap;
   }
   return bands;
+}
+
+interface RoguePlanetAppearance {
+  rogueCategory: RoguePlanetCategory;
+  radius: number;
+  color: string;
+  secondaryColor: string;
+  axisTilt: number;
+  hasRings: boolean;
+  ringTilt: number;
+  ringBands: PlanetRingBand[];
+}
+
+function buildRogueRings(
+  rng: SeededRng,
+  category: RoguePlanetCategory,
+): PlanetRingBand[] {
+  const isGiant = category === 'ROGUE_GIANT';
+  const isCrystal = category === 'CRYSTALLINE_ROGUE';
+  const bandCount = isGiant || isCrystal ? rng.int(2, 3) : rng.int(2, 4);
+  const bands: PlanetRingBand[] = [];
+  let cursor = isGiant ? rng.range(1.42, 1.56) : rng.range(1.38, 1.52);
+  const palette = isGiant
+    ? ['#6B21A8', '#94A3B8', '#A855F7', '#475569']
+    : isCrystal
+      ? ['#E879F9', '#67E8F9', '#C084FC', '#A5F3FC']
+      : ['#BAE6FD', '#CBD5E1', '#93C5FD', '#E2E8F0'];
+
+  for (let i = 0; i < bandCount; i++) {
+    const width = isGiant ? rng.range(0.12, 0.22) : rng.range(0.14, 0.26);
+    const gap = rng.range(0.06, 0.14);
+    bands.push({
+      innerScale: cursor,
+      outerScale: cursor + width,
+      color: rng.pick(palette),
+      opacity: isGiant ? rng.range(0.18, 0.34) : rng.range(0.24, 0.44),
+    });
+    cursor += width + gap;
+  }
+  return bands;
+}
+
+function pickRoguePlanetAppearance(rng: SeededRng): RoguePlanetAppearance {
+  const roll = rng.next();
+  let rogueCategory: RoguePlanetCategory;
+  if (roll < 0.24) {
+    rogueCategory = 'FROZEN_ORPHAN';
+  } else if (roll < 0.44) {
+    rogueCategory = 'GEOTHERMAL_ROGUE';
+  } else if (roll < 0.60) {
+    rogueCategory = 'ROGUE_GIANT';
+  } else if (roll < 0.73) {
+    rogueCategory = 'RINGED_ROGUE';
+  } else if (roll < 0.85) {
+    rogueCategory = 'CARBON_ROGUE';
+  } else if (roll < 0.91) {
+    rogueCategory = 'ABYSSAL_ROGUE';
+  } else if (roll < 0.97) {
+    rogueCategory = 'CORE_REMNANT';
+  } else {
+    rogueCategory = 'CRYSTALLINE_ROGUE';
+  }
+
+  const axisTilt = rng.range(-0.34, 0.34);
+
+  switch (rogueCategory) {
+    case 'FROZEN_ORPHAN':
+      return {
+        rogueCategory,
+        radius: rng.range(88, 126),
+        color: rng.pick(['#475569', '#334155', '#3B4D6B']),
+        secondaryColor: rng.pick(['#93C5FD', '#BAE6FD', '#94A3B8']),
+        axisTilt,
+        hasRings: false,
+        ringTilt: 0,
+        ringBands: [],
+      };
+    case 'GEOTHERMAL_ROGUE':
+      return {
+        rogueCategory,
+        radius: rng.range(86, 122),
+        color: rng.pick(['#451A03', '#3F1D1B', '#292524']),
+        secondaryColor: rng.pick(['#FB923C', '#F97316', '#F87171']),
+        axisTilt,
+        hasRings: false,
+        ringTilt: 0,
+        ringBands: [],
+      };
+    case 'ROGUE_GIANT': {
+      const hasRings = rng.chance(0.24);
+      return {
+        rogueCategory,
+        radius: rng.range(132, 176),
+        color: rng.pick(['#4C1D95', '#3B0764', '#312E81']),
+        secondaryColor: rng.pick(['#F43F5E', '#C084FC', '#E879F9']),
+        axisTilt,
+        hasRings,
+        ringTilt: hasRings ? rng.range(-0.36, 0.36) : 0,
+        ringBands: hasRings ? buildRogueRings(rng, rogueCategory) : [],
+      };
+    }
+    case 'RINGED_ROGUE':
+      return {
+        rogueCategory,
+        radius: rng.range(90, 124),
+        color: rng.pick(['#475569', '#334155', '#52525B']),
+        secondaryColor: rng.pick(['#BAE6FD', '#E2E8F0', '#7DD3FC']),
+        axisTilt,
+        hasRings: true,
+        ringTilt: rng.range(-0.42, 0.42),
+        ringBands: buildRogueRings(rng, rogueCategory),
+      };
+    case 'CARBON_ROGUE':
+      return {
+        rogueCategory,
+        radius: rng.range(84, 118),
+        color: rng.pick(['#18181B', '#27272A', '#1E293B']),
+        secondaryColor: rng.pick(['#93C5FD', '#CBD5E1', '#A5B4FC']),
+        axisTilt,
+        hasRings: false,
+        ringTilt: 0,
+        ringBands: [],
+      };
+    case 'ABYSSAL_ROGUE':
+      return {
+        rogueCategory,
+        radius: rng.range(92, 128),
+        color: rng.pick(['#0F2942', '#0D2638', '#162044']),
+        secondaryColor: rng.pick(['#2DD4BF', '#38BDF8', '#A78BFA']),
+        axisTilt,
+        hasRings: false,
+        ringTilt: 0,
+        ringBands: [],
+      };
+    case 'CORE_REMNANT':
+      return {
+        rogueCategory,
+        radius: rng.range(82, 114),
+        color: rng.pick(['#334155', '#3F3F46', '#1F2937']),
+        secondaryColor: rng.pick(['#34D399', '#FBBF24', '#86EFAC']),
+        axisTilt,
+        hasRings: false,
+        ringTilt: 0,
+        ringBands: [],
+      };
+    case 'CRYSTALLINE_ROGUE': {
+      const hasRings = rng.chance(0.42);
+      return {
+        rogueCategory,
+        radius: rng.range(82, 112),
+        color: rng.pick(['#4A044E', '#3B0764', '#1E1B4B']),
+        secondaryColor: rng.pick(['#E879F9', '#67E8F9', '#F0ABFC']),
+        axisTilt,
+        hasRings,
+        ringTilt: hasRings ? rng.range(-0.4, 0.4) : 0,
+        ringBands: hasRings ? buildRogueRings(rng, rogueCategory) : [],
+      };
+    }
+  }
 }
 
 interface MoonAppearance {
@@ -2170,19 +2330,24 @@ export function generateSector(
       const poiSeed = rng.int(1, 0x7fffffff);
 
       if (poiKind === 'ROGUE_PLANET') {
-        const icy = rng.chance(0.65);
+        const rogueApp = pickRoguePlanetAppearance(rng);
         pois.push({
           id: `${key}-poi-${i}`,
           name: `Rogue World ${stemCode(rng)}`,
           kind: poiKind,
+          rogueCategory: rogueApp.rogueCategory,
           x: Math.cos(angle) * dist,
           y: Math.sin(angle) * dist,
-          radius: rng.range(82, 130),
+          radius: rogueApp.radius,
           seed: poiSeed,
           pulseSpeed: rng.range(0.8, 1.3),
           pulseOffset: rng.range(0, Math.PI * 2),
-          color: icy ? '#64748B' : '#7C2D12',
-          secondaryColor: icy ? '#94A3B8' : '#EA580C',
+          color: rogueApp.color,
+          secondaryColor: rogueApp.secondaryColor,
+          axisTilt: rogueApp.axisTilt,
+          hasRings: rogueApp.hasRings,
+          ringTilt: rogueApp.ringTilt,
+          ringBands: rogueApp.ringBands,
         });
       } else if (poiKind === 'COMET_CLUSTER') {
         pois.push({

@@ -20,6 +20,7 @@ import {
   formatPhenomenonSubtitle,
   formatPlanetCategory,
   formatRegionLabel,
+  formatRoguePlanetCategory,
   formatSectorKindLabel,
   formatStarClassification,
   formatTagLabel,
@@ -771,7 +772,14 @@ export const DrawerTelemetryView: React.FC<DrawerTelemetryViewProps> = ({
                       className="w-2.5 h-2.5 rounded-sm rotate-45 shrink-0"
                       style={{ backgroundColor: poi.color }}
                     />
-                    <span className="truncate">{poi.name}</span>
+                    <div className="min-w-0 text-left">
+                      <div className="truncate">{poi.name}</div>
+                      {poi.kind === 'ROGUE_PLANET' && poi.rogueCategory && (
+                        <div className="text-[10px] text-slate-400 truncate">
+                          {formatRoguePlanetCategory(poi.rogueCategory)}
+                        </div>
+                      )}
+                    </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="text-slate-500 tabular-nums">

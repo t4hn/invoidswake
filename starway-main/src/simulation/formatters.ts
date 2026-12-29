@@ -129,6 +129,8 @@ export function formatPlanetCategory(category: PlanetCategory): string {
       return 'Volcanic';
     case 'SCORCHED':
       return 'Scorched';
+    case 'TOXIC':
+      return 'Toxic';
     case 'ARID':
       return 'Arid';
     case 'TERRAN':

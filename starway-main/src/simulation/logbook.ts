@@ -327,6 +327,17 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     typicalResources: ['iron_ore', 'nickel_ore', 'titanium_ore', 'gold_ore'],
   },
   {
+    id: 'PLANET_TOXIC',
+    category: 'WORLDS_BELTS',
+    title: 'Toxic World',
+    subtitle: 'Sulfuric Greenhouse Terrestrial',
+    accentColor: '#BEF264',
+    description:
+      'Choked beneath crushing sulfuric cloud decks and caustic basins, runaway greenhouse worlds trap volatile Ammonia and Methane Ice alongside corroded Copper, Nickel, and Uranium deposits.',
+    fieldHint: 'Survey warm inner-to-mid orbits between scorched and temperate zones.',
+    typicalResources: ['ammonia_ice', 'copper_ore', 'nickel_ore', 'titanium_ore'],
+  },
+  {
     id: 'PLANET_ARID',
     category: 'WORLDS_BELTS',
     title: 'Arid World',
@@ -702,6 +713,8 @@ export function getPlanetArchetypeId(category: PlanetCategory): LogbookArchetype
       return 'PLANET_VOLCANIC';
     case 'SCORCHED':
       return 'PLANET_SCORCHED';
+    case 'TOXIC':
+      return 'PLANET_TOXIC';
     case 'ARID':
       return 'PLANET_ARID';
     case 'TERRAN':

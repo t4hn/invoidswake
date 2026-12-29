@@ -821,7 +821,8 @@ function getPlanetSurfaceFeatures(planet: PlanetData): PlanetSurfaceFeatures {
   } else if (
     planet.category === 'TERRAN' ||
     planet.category === 'OCEANIC' ||
-    planet.category === 'FROZEN'
+    planet.category === 'FROZEN' ||
+    planet.category === 'TOXIC'
   ) {
     const patchCount =
       planet.category === 'TERRAN'
@@ -854,7 +855,11 @@ function getPlanetSurfaceFeatures(planet: PlanetData): PlanetSurfaceFeatures {
     }
 
     const cloudCount =
-      planet.category === 'FROZEN' ? rng.int(3, 5) : rng.int(5, 8);
+      planet.category === 'FROZEN'
+        ? rng.int(3, 5)
+        : planet.category === 'TOXIC'
+          ? rng.int(7, 10)
+          : rng.int(5, 8);
     for (let c = 0; c < cloudCount; c++) {
       clouds.push({
         xNorm: rng.range(-0.7, 0.7),
@@ -865,17 +870,24 @@ function getPlanetSurfaceFeatures(planet: PlanetData): PlanetSurfaceFeatures {
         alpha:
           planet.category === 'FROZEN'
             ? rng.range(0.14, 0.26)
-            : rng.range(0.22, 0.42),
-        driftSpeed: rng.range(0.012, 0.028),
+            : planet.category === 'TOXIC'
+              ? rng.range(0.34, 0.54)
+              : rng.range(0.22, 0.42),
+        driftSpeed:
+          planet.category === 'TOXIC'
+            ? rng.range(0.018, 0.036)
+            : rng.range(0.012, 0.028),
       });
     }
 
     polarCapSize =
-      planet.category === 'FROZEN'
-        ? rng.range(0.38, 0.5)
-        : planet.category === 'TERRAN'
-          ? rng.range(0.22, 0.32)
-          : rng.range(0.18, 0.26);
+      planet.category === 'TOXIC'
+        ? 0
+        : planet.category === 'FROZEN'
+          ? rng.range(0.38, 0.5)
+          : planet.category === 'TERRAN'
+            ? rng.range(0.22, 0.32)
+            : rng.range(0.18, 0.26);
   } else if (
     planet.category === 'VOLCANIC' ||
     planet.category === 'SCORCHED'
@@ -3110,6 +3122,7 @@ export function drawPlanetsAndMoons(
       const haloScale =
         planet.category === 'TERRAN' ||
         planet.category === 'OCEANIC' ||
+        planet.category === 'TOXIC' ||
         planet.category === 'GAS_GIANT' ||
         planet.category === 'ICE_GIANT'
           ? 1.36
@@ -3225,12 +3238,18 @@ export function drawPlanetsAndMoons(
       ctx.restore();
     }
 
-    // Separate slowly drifting fractal cloud layer on top (TERRAN, OCEANIC, FROZEN)
+    // Separate slowly drifting fractal cloud layer on top (TERRAN, OCEANIC, FROZEN, TOXIC)
     if (baked?.cloudCanvas) {
       const drawR = r * 1.02;
       ctx.save();
-      ctx.rotate(worldTime * 0.011 + (planet.seed % 100) * 0.02);
-      ctx.globalAlpha = planet.category === 'FROZEN' ? 0.55 : 0.86;
+      const cloudSpeed = planet.category === 'TOXIC' ? 0.017 : 0.011;
+      ctx.rotate(worldTime * cloudSpeed + (planet.seed % 100) * 0.02);
+      ctx.globalAlpha =
+        planet.category === 'FROZEN'
+          ? 0.55
+          : planet.category === 'TOXIC'
+            ? 0.9
+            : 0.86;
       ctx.drawImage(baked.cloudCanvas, -drawR, -drawR, drawR * 2, drawR * 2);
       ctx.restore();
     }

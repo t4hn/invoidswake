@@ -31,6 +31,7 @@ export type LogbookArchetypeId =
   | 'STAR_BLACK_HOLE'
   | 'PLANET_VOLCANIC'
   | 'PLANET_SCORCHED'
+  | 'PLANET_TOXIC'
   | 'PLANET_ARID'
   | 'PLANET_TERRAN'
   | 'PLANET_OCEANIC'

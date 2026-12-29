@@ -1026,6 +1026,7 @@ const VALID_SURVEY_FILTERS = new Set<SurveySectorFilter>([
 const VALID_PLANET_CATEGORIES = new Set<PlanetCategory>([
   'VOLCANIC',
   'SCORCHED',
+  'TOXIC',
   'ARID',
   'TERRAN',
   'OCEANIC',

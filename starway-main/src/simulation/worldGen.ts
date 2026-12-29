@@ -251,6 +251,16 @@ function buildPlanetAppearanceForCategory(
         hasRings: false,
         ringBands: [],
       };
+    case 'TOXIC':
+      return {
+        category,
+        radius: rng.range(74, 106),
+        color: rng.pick(['#5C6B2E', '#4D6B3C', '#6E7A2A', '#566936']),
+        secondaryColor: rng.pick(['#BEF264', '#D9F99D', '#A3E635', '#EAB308']),
+        atmosphereColor: 'rgba(190, 242, 100, 0.44)',
+        hasRings: false,
+        ringBands: [],
+      };
     case 'ARID':
       return {
         category,
@@ -328,14 +338,16 @@ function pickPlanetFromOrbitalZone(
   archetype: SystemArchetype = 'FRONTIER_STANDARD',
 ): PlanetAppearance {
   if (archetype === 'FORGE_SYSTEM') {
-    const category: PlanetCategory = rng.chance(0.56) ? 'VOLCANIC' : 'SCORCHED';
+    const r = rng.next();
+    const category: PlanetCategory =
+      r < 0.46 ? 'VOLCANIC' : r < 0.8 ? 'SCORCHED' : 'TOXIC';
     return buildPlanetAppearanceForCategory(rng, category);
   }
 
   if (archetype === 'BELT_CLUSTER') {
     const r = rng.next();
     const category: PlanetCategory =
-      r < 0.46 ? 'SCORCHED' : r < 0.82 ? 'ARID' : 'VOLCANIC';
+      r < 0.4 ? 'SCORCHED' : r < 0.7 ? 'ARID' : r < 0.86 ? 'VOLCANIC' : 'TOXIC';
     return buildPlanetAppearanceForCategory(rng, category);
   }
 
@@ -369,11 +381,13 @@ function pickPlanetFromOrbitalZone(
   let category: PlanetCategory;
   const r = rng.next();
   if (insolation >= 2.25) {
-    category = r < 0.56 ? 'VOLCANIC' : 'SCORCHED';
+    category = r < 0.5 ? 'VOLCANIC' : r < 0.86 ? 'SCORCHED' : 'TOXIC';
   } else if (insolation >= 1.38) {
-    category = r < 0.42 ? 'SCORCHED' : r < 0.85 ? 'ARID' : 'VOLCANIC';
+    category =
+      r < 0.3 ? 'SCORCHED' : r < 0.58 ? 'ARID' : r < 0.84 ? 'TOXIC' : 'VOLCANIC';
   } else if (insolation >= 0.78) {
-    category = r < 0.4 ? 'TERRAN' : r < 0.72 ? 'OCEANIC' : 'ARID';
+    category =
+      r < 0.36 ? 'TERRAN' : r < 0.64 ? 'OCEANIC' : r < 0.86 ? 'ARID' : 'TOXIC';
   } else if (insolation >= 0.42) {
     category = r < 0.58 ? 'GAS_GIANT' : r < 0.88 ? 'ICE_GIANT' : 'ARID';
   } else if (insolation >= 0.24) {

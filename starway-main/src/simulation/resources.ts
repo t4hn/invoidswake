@@ -418,6 +418,15 @@ const PLANET_RESOURCE_POOLS: Readonly<
     { resourceId: 'uranium_ore', weight: 1.1, richBias: -0.04 },
     { resourceId: 'platinum_ore', weight: 0.9, richBias: -0.06 },
   ],
+  TOXIC: [
+    { resourceId: 'ammonia_ice', weight: 2.8, richBias: 0.14 },
+    { resourceId: 'copper_ore', weight: 2.6, richBias: 0.12 },
+    { resourceId: 'nickel_ore', weight: 2.3, richBias: 0.08 },
+    { resourceId: 'titanium_ore', weight: 2.1, richBias: 0.08 },
+    { resourceId: 'methane_ice', weight: 1.8, richBias: 0.04 },
+    { resourceId: 'uranium_ore', weight: 1.6, richBias: 0.04 },
+    { resourceId: 'platinum_ore', weight: 0.9, richBias: -0.06 },
+  ],
   ARID: [
     { resourceId: 'iron_ore', weight: 3.1, richBias: 0.14 },
     { resourceId: 'copper_ore', weight: 3.0, richBias: 0.14 },
@@ -588,10 +597,12 @@ export function generatePlanetDeposits(
   );
   const deposits = sampleWeightedDeposits(rng, pool, count);
 
-  // Forge Systems guarantee high Titanium/Uranium/Gold richness on inner scorched/volcanic worlds
+  // Forge Systems guarantee high Titanium/Uranium/Gold richness on inner scorched/volcanic/toxic worlds
   if (
     archetype === 'FORGE_SYSTEM' &&
-    (planet.category === 'VOLCANIC' || planet.category === 'SCORCHED')
+    (planet.category === 'VOLCANIC' ||
+      planet.category === 'SCORCHED' ||
+      planet.category === 'TOXIC')
   ) {
     let hasForgeMetal = false;
     for (let i = 0; i < deposits.length; i++) {

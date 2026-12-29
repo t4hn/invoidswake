@@ -41,6 +41,7 @@ export type StellarObjectKind =
 export type PlanetCategory =
   | 'VOLCANIC'
   | 'SCORCHED'
+  | 'TOXIC'
   | 'ARID'
   | 'TERRAN'
   | 'OCEANIC'

@@ -259,6 +259,7 @@ const PLANET_HABITABILITY_SCORE: Record<PlanetCategory, number> = {
   ARID: 72,
   FROZEN: 52,
   SCORCHED: 40,
+  TOXIC: 34,
   VOLCANIC: 30,
   ICE_GIANT: 24,
   GAS_GIANT: 18,

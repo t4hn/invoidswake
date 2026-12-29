@@ -126,6 +126,17 @@ const ATMOSPHERE_PROFILES: Record<PlanetCategory, PlanetAtmosphereProfile> = {
     auroraSecondaryRgb: [239, 68, 68],
     auroraIntensity: 0,
   },
+  TOXIC: {
+    hasAtmosphere: true,
+    twilightRgb: [217, 249, 157],
+    twilightOpacity: 0.4,
+    fresnelRgb: [190, 242, 100],
+    fresnelOpacity: 0.78,
+    hasAurora: false,
+    auroraPrimaryRgb: [163, 230, 53],
+    auroraSecondaryRgb: [250, 204, 21],
+    auroraIntensity: 0,
+  },
   SCORCHED: {
     hasAtmosphere: false,
     twilightRgb: [217, 119, 6],
@@ -262,7 +273,8 @@ export function getBakedPlanetTextures(
   const needsClouds =
     planet.category === 'TERRAN' ||
     planet.category === 'OCEANIC' ||
-    planet.category === 'FROZEN';
+    planet.category === 'FROZEN' ||
+    planet.category === 'TOXIC';
   const needsEmissive =
     planet.category === 'VOLCANIC' || planet.category === 'SCORCHED';
 
@@ -644,6 +656,76 @@ export function getBakedPlanetTextures(
             cImg.data[idx + 1] = 242;
             cImg.data[idx + 2] = 254;
             cImg.data[idx + 3] = Math.round(edgeAlpha * d * 105);
+          }
+        }
+      } else if (planet.category === 'TOXIC') {
+        // Corrosive sulfur-stained crust, glowing acid basins, & thick Venusian greenhouse cloud deck
+        const warpX = fbm2D(sx * 2.6 + 3.4, sy * 2.6 - 1.9, (seed + 6007) >>> 0, 3) - 0.5;
+        const warpY = fbm2D(sx * 2.6 - 2.8, sy * 2.6 + 4.3, (seed + 6113) >>> 0, 3) - 0.5;
+        const terrain = fbm2D(
+          sx * 3.3 + warpX * 1.15,
+          sy * 3.3 + warpY * 1.15,
+          (seed + 6217) >>> 0,
+          4,
+          2.05,
+          0.52,
+        );
+        const sulfurRidge =
+          1 -
+          Math.abs(
+            fbm2D(
+              sx * 5.2 - warpY * 0.9,
+              sy * 5.2 + warpX * 0.9,
+              (seed + 6323) >>> 0,
+              3,
+            ) *
+              2 -
+              1,
+          );
+
+        const darkCrust = scaleRgb(baseRgb, 0.54);
+        const oliveHighland = mixRgb(baseRgb, [138, 134, 62], 0.42);
+        const sulfurDeposit = mixRgb(secRgb, [212, 204, 92], 0.45);
+
+        if (terrain < 0.41) {
+          // Shallow-to-deep caustic acid seas & sulfur-green basins
+          const poolT = clamp01((0.41 - terrain) / 0.41);
+          rgb = mixRgb([124, 168, 38], [186, 232, 74], Math.pow(poolT, 0.72));
+        } else {
+          const landT = clamp01((terrain - 0.41) / 0.59);
+          rgb = mixRgb(darkCrust, oliveHighland, landT);
+          if (sulfurRidge > 0.74) {
+            const ridgeT = clamp01((sulfurRidge - 0.74) / 0.26);
+            rgb = mixRgb(rgb, sulfurDeposit, ridgeT * 0.58);
+          }
+        }
+
+        // Dense shear-warped sulfuric cloud canopy with swirling breaks
+        if (cImg) {
+          const shear =
+            fbm2D(sx * 2.4 + 6.1, sy * 4.8 - 2.3, (seed + 6521) >>> 0, 3) - 0.5;
+          const cloudVal = fbm2D(
+            sx * 2.9 + shear * 1.85,
+            sy * 5.4 + shear * 0.95,
+            (seed + 6637) >>> 0,
+            4,
+            2.05,
+            0.54,
+          );
+          const cloudThreshold = 0.42;
+          if (cloudVal > cloudThreshold) {
+            const density = clamp01(
+              ((cloudVal - cloudThreshold) / (1 - cloudThreshold)) * 1.65,
+            );
+            const cloudTone = mixRgb(
+              [184, 214, 88],
+              [238, 246, 164],
+              clamp01(density * 0.9 + shear * 0.35),
+            );
+            cImg.data[idx] = cloudTone[0];
+            cImg.data[idx + 1] = cloudTone[1];
+            cImg.data[idx + 2] = cloudTone[2];
+            cImg.data[idx + 3] = Math.round(edgeAlpha * Math.pow(density, 0.72) * 232);
           }
         }
       } else {

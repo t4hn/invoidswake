@@ -39,6 +39,7 @@ describe('Procedural Planet Textures, Atmospheres, Ringlets & Living World Detai
     const categories: PlanetCategory[] = [
       'TERRAN',
       'OCEANIC',
+      'TOXIC',
       'GAS_GIANT',
       'ICE_GIANT',
       'FROZEN',
@@ -59,6 +60,11 @@ describe('Procedural Planet Textures, Atmospheres, Ringlets & Living World Detai
     expect(getPlanetAtmosphereProfile('ICE_GIANT').hasAurora).toBe(true);
     expect(getPlanetAtmosphereProfile('TERRAN').fresnelOpacity).toBeGreaterThan(
       getPlanetAtmosphereProfile('SCORCHED').fresnelOpacity,
+    );
+    expect(getPlanetAtmosphereProfile('TOXIC').hasAtmosphere).toBe(true);
+    expect(getPlanetAtmosphereProfile('TOXIC').hasAurora).toBe(false);
+    expect(getPlanetAtmosphereProfile('TOXIC').fresnelOpacity).toBeGreaterThan(
+      getPlanetAtmosphereProfile('ARID').fresnelOpacity,
     );
     expect(getPlanetAtmosphereProfile('ARID').hasAurora).toBe(false);
   });

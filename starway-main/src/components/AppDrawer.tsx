@@ -298,6 +298,7 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
                 onOpenLogbook={onOpenLogbook}
                 onOpenCargo={onOpenCargo}
                 onOpenComms={() => setView('COMMS')}
+                onOpenAdminConsole={onOpenAdminConsole}
               />
             )}
 
@@ -350,7 +351,6 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
                 onExportSave={onExportSave}
                 onImportSave={onImportSave}
                 onOpenNewGalaxyModal={onOpenNewGalaxyModal}
-                onOpenAdminConsole={onOpenAdminConsole}
               />
             )}
           </div>

@@ -11,8 +11,8 @@ describe('Bespoke Inventory Icons', () => {
     const refinedIds = Object.keys(REFINED_MATERIAL_REGISTRY);
     const salvageIds = Object.keys(SALVAGE_ITEM_REGISTRY);
 
-    expect(refinedIds.length).toBe(8);
-    expect(salvageIds.length).toBe(4);
+    expect(refinedIds.length).toBe(10);
+    expect(salvageIds.length).toBe(6);
 
     for (const id of refinedIds) {
       expect(hasBespokeInventoryIcon(id)).toBe(true);
@@ -20,6 +20,8 @@ describe('Bespoke Inventory Icons', () => {
     for (const id of salvageIds) {
       expect(hasBespokeInventoryIcon(id)).toBe(true);
     }
+    expect(hasBespokeInventoryIcon('gate_core')).toBe(true);
+    expect(hasBespokeInventoryIcon('voidgate_kit')).toBe(true);
 
     expect(BESPOKE_INVENTORY_ICON_IDS.length).toBe(
       refinedIds.length + salvageIds.length,

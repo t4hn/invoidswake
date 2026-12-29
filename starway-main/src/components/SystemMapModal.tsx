@@ -6,6 +6,7 @@ import {
   Crosshair,
   Home,
   LocateFixed,
+  Lock,
   Maximize2,
   Minus,
   Navigation,
@@ -27,7 +28,10 @@ import {
   formatCredits,
   getClaimedTerritoryAt,
   getCurrentSector,
+  getEngageableVoidgate,
+  isFallenVoidgateSalvaged,
   isSectorClaimed,
+  isVoidgateAwakened,
   resolveActiveSectorOutpost,
 } from '../simulation/engine';
 import {
@@ -40,6 +44,10 @@ import {
   HEX_EDGE_DEFS,
   SECTOR_HEX_RADIUS,
 } from '../simulation/hexMath';
+import {
+  isWarpDriveUnlocked,
+  WARP_DRIVE_UNLOCK_LEVEL,
+} from '../simulation/progression';
 import { getActiveShipSpec } from '../simulation/ships';
 import {
   CelestialInspectorCard,
@@ -84,6 +92,7 @@ export interface SystemMapModalProps {
   onRenameBody?: (gridX: number, gridY: number, bodyId: string, newName: string) => void;
   onTriggerScan?: () => void;
   onRenameHomeBase: (stationName: string) => void;
+  onEngageVoidgate?: () => void;
 }
 
 interface TargetEntry {
@@ -94,7 +103,7 @@ interface TargetEntry {
   color: string;
 }
 
-const MIN_ZOOM = 0.011;
+const MIN_ZOOM = 0.0065;
 const MAX_ZOOM = 0.24;
 
 function clamp(v: number, min: number, max: number): number {
@@ -119,6 +128,7 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
   onRenameBody,
   onTriggerScan,
   onRenameHomeBase,
+  onEngageVoidgate,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
@@ -166,7 +176,7 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
   });
 
   // Live HUD distance readout refreshed gently at ~8Hz while modal is open
-  const [liveDistanceText, setLiveDistanceText] = useState<string>('');
+  const liveDistanceRef = useRef<HTMLSpanElement | null>(null);
   const [confirmingRelocate, setConfirmingRelocate] = useState<boolean>(false);
   const [editingStationName, setEditingStationName] = useState<boolean>(false);
   const [editingSectorName, setEditingSectorName] = useState<boolean>(false);
@@ -238,6 +248,32 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
           ? `Frontier Outpost · Orbiting ${hostPlanet.name}`
           : 'Frontier Outpost · Home Base',
         color: '#FBBF24',
+      });
+    }
+    if (
+      sector.voidgate &&
+      initialState &&
+      isVoidgateAwakened(initialState, sector.key)
+    ) {
+      list.push({
+        kind: 'VOIDGATE',
+        id: sector.voidgate.id,
+        label: sector.voidgate.name,
+        sublabel: 'Awakened Voidgate · Transit Relay',
+        color: '#38BDF8',
+      });
+    }
+    if (
+      sector.fallenVoidgateWreck &&
+      initialState &&
+      !isFallenVoidgateSalvaged(initialState, sector.key)
+    ) {
+      list.push({
+        kind: 'FALLEN_VOIDGATE',
+        id: sector.fallenVoidgateWreck.id,
+        label: sector.fallenVoidgateWreck.name,
+        sublabel: 'Fallen Voidgate Wreck · Gate Core',
+        color: '#A78BFA',
       });
     }
     for (const phen of activePhenomenaList) {
@@ -471,24 +507,30 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
             state,
             cam: camRef.current,
             now,
-            homeBase,
-            activeWaypoint,
+            homeBase: state.homeBase,
+            activeWaypoint: state.activeWaypoint,
             showBioSignatures: showBioRef.current,
             showPhenomena: showPhenRef.current,
           });
 
-          // Update waypoint distance readout gently (~8Hz)
+          // Update waypoint distance readout gently (~8Hz) via DOM ref to avoid modal re-renders
           hudTimer += dt;
           if (hudTimer >= 0.12) {
             hudTimer = 0;
-            if (resolvedWp) {
-              const d = Math.hypot(
-                resolvedWp.pos.x - state.ship.x,
-                resolvedWp.pos.y - state.ship.y,
-              );
-              setLiveDistanceText(formatDistance(d));
-            } else {
-              setLiveDistanceText('');
+            const distEl = liveDistanceRef.current;
+            if (distEl) {
+              if (resolvedWp) {
+                const d = Math.hypot(
+                  resolvedWp.pos.x - state.ship.x,
+                  resolvedWp.pos.y - state.ship.y,
+                );
+                const text = formatDistance(d);
+                if (distEl.textContent !== text) {
+                  distEl.textContent = text;
+                }
+              } else if (distEl.textContent !== 'Calculating…') {
+                distEl.textContent = 'Calculating…';
+              }
             }
           }
         }
@@ -640,7 +682,48 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
       }
     }
 
+    // Awakened Voidgate & Fallen Voidgate Wreck
+    if (curSector.voidgate && isVoidgateAwakened(state, curSector.key)) {
+      const gate = curSector.voidgate;
+      const d = Math.hypot(toScreenX(gate.x) - tapX, toScreenY(gate.y) - tapY);
+      if (d < Math.max(bestDist, 28)) {
+        bestDist = d;
+        bestTarget = {
+          kind: 'VOIDGATE',
+          id: gate.id,
+          label: gate.name,
+          sublabel: 'Awakened Voidgate · Transit Relay',
+          color: '#38BDF8',
+        };
+      }
+    }
+    if (
+      curSector.fallenVoidgateWreck &&
+      !isFallenVoidgateSalvaged(state, curSector.key)
+    ) {
+      const wreck = curSector.fallenVoidgateWreck;
+      const d = Math.hypot(toScreenX(wreck.x) - tapX, toScreenY(wreck.y) - tapY);
+      if (d < bestDist) {
+        bestDist = d;
+        bestTarget = {
+          kind: 'FALLEN_VOIDGATE',
+          id: wreck.id,
+          label: wreck.name,
+          sublabel: 'Fallen Voidgate Wreck · Gate Core',
+          color: '#A78BFA',
+        };
+      }
+    }
+
     if (bestTarget) {
+      if (
+        bestTarget.kind === 'VOIDGATE' &&
+        onEngageVoidgate &&
+        getEngageableVoidgate(state) !== null
+      ) {
+        onEngageVoidgate();
+        return;
+      }
       if (
         bestTarget.kind === 'PLANET' ||
         bestTarget.kind === 'STAR' ||
@@ -847,6 +930,12 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
                 >
                   {formatArchetypeLabel(sector.archetype)}
                 </span>
+                {!isWarpDriveUnlocked(getLiveState().progression) && (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded border border-amber-500/50 bg-amber-500/15 font-mono text-[9.5px] font-medium uppercase tracking-wider text-amber-300 shrink-0 whitespace-nowrap">
+                    <Lock className="w-2.5 h-2.5 shrink-0" />
+                    WARP DRIVE OFFLINE (LVL {WARP_DRIVE_UNLOCK_LEVEL})
+                  </span>
+                )}
               </>
             )}
           </div>
@@ -966,7 +1055,8 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
                       </h3>
                     </div>
                     <div className="font-mono text-[10.5px] text-slate-400 tabular-nums leading-tight mt-0.5 truncate">
-                      Active Waypoint · {liveDistanceText || 'Calculating…'}
+                      Active Waypoint ·{' '}
+                      <span ref={liveDistanceRef}>Calculating…</span>
                     </div>
                   </>
                 ) : (

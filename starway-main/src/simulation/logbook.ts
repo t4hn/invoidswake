@@ -13,8 +13,7 @@ import {
   ResourceId,
   StarData,
 } from '../types/universe';
-import { BIO_COLOR_VARIANTS } from './ecology';
-import { FAUNA_COLOR_VARIANTS } from './hostiles';
+import { BIO_COLOR_VARIANTS, FAUNA_COLOR_VARIANTS } from './colorVariants';
 import { getRichnessRank } from './resources';
 
 export interface LogbookArchetypeSpec {
@@ -626,6 +625,28 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     description:
       'An aggressive pelagic cousin of the Aether Jelly crowned with thorny chitin ridges. When approached, it charges a visible mantle ring before releasing a devastating shield-shredding bio-electric shockwave.',
     fieldHint: 'Unclaimed Bio Sanctuaries, Exotic Systems, Ion Storms, and Nebula Clouds.',
+    typicalResources: [],
+  },
+  {
+    id: 'RELIC_VOIDGATE',
+    category: 'COSMIC_PHENOMENA',
+    title: 'Ancient Voidgate',
+    subtitle: 'Precursor Interstellar Stargate',
+    accentColor: '#38BDF8',
+    description:
+      'A colossal ring megalith forged by an extinct precursor civilization. Approaching within 450 u or sweeping it with a Sensor Pulse awakens its aperture and links it into your active galactic transit network.',
+    fieldHint: 'Rarely encountered across any sector (~3%), weighted toward Relic Anomalies and Galactic Voids.',
+    typicalResources: [],
+  },
+  {
+    id: 'RELIC_FALLEN_VOIDGATE',
+    category: 'COSMIC_PHENOMENA',
+    title: 'Fallen Voidgate Wreck',
+    subtitle: 'Shattered Precursor Megalith',
+    accentColor: '#A78BFA',
+    description:
+      'Fractured arc segments of a ruined stargate guarded by a squadron of Ancient Defence Drones. Neutralize the guardians, scan the wreck with a Sensor Pulse, then extract its intact Gate Core via Mining Beam or Orbital Drones.',
+    fieldHint: 'Rarely encountered in outer orbits and deep voids (~3.5% of sectors).',
     typicalResources: [],
   },
 ];

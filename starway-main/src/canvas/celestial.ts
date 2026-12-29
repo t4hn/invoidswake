@@ -41,8 +41,10 @@ import {
   getMoonPosition,
   getPlanetPosition,
   getPoiPosition,
+  getSectorSystemCenter,
   getStarPosition,
 } from '../simulation/worldGen';
+import { setLruMapEntry } from './utils';
 
 interface CachedBeltRock {
   angle: number;
@@ -228,8 +230,7 @@ function getDerelictDebrisChunks(seed: number, radius: number): DerelictDebrisCh
     });
   }
 
-  derelictDebrisCache.set(cacheKey, chunks);
-  return chunks;
+  return setLruMapEntry(derelictDebrisCache, cacheKey, chunks, 128);
 }
 
 /**
@@ -740,8 +741,7 @@ function getBeltRocks(belt: AsteroidBeltData): CachedBeltRock[] {
       variant: rng.int(0, 1024),
     });
   }
-  beltRockCache.set(belt.seed, rocks);
-  return rocks;
+  return setLruMapEntry(beltRockCache, belt.seed, rocks, 96);
 }
 
 function getAsteroidPolygon(shapeSeed: number): Vec2[] {
@@ -757,8 +757,7 @@ function getAsteroidPolygon(shapeSeed: number): Vec2[] {
     const r = rng.range(0.66, 1.12);
     pts.push({ x: Math.cos(jitterAngle) * r, y: Math.sin(jitterAngle) * r });
   }
-  asteroidShapeCache.set(shapeSeed, pts);
-  return pts;
+  return setLruMapEntry(asteroidShapeCache, shapeSeed, pts, 256);
 }
 
 function getPlanetSurfaceFeatures(planet: PlanetData): PlanetSurfaceFeatures {
@@ -952,8 +951,7 @@ function getPlanetSurfaceFeatures(planet: PlanetData): PlanetSurfaceFeatures {
     polarCapSize,
     magmaVeins,
   };
-  planetSurfaceCache.set(planet.seed, features);
-  return features;
+  return setLruMapEntry(planetSurfaceCache, planet.seed, features, 128);
 }
 
 function getCometCluster(seed: number, clusterRadius: number): CachedCometCluster {
@@ -1054,8 +1052,7 @@ function getCometCluster(seed: number, clusterRadius: number): CachedCometCluste
   }
 
   const cluster: CachedCometCluster = { comets, motes, corridorLength };
-  cometClusterCache.set(seed, cluster);
-  return cluster;
+  return setLruMapEntry(cometClusterCache, seed, cluster, 64);
 }
 
 export function drawAsteroidBelts(
@@ -1070,6 +1067,7 @@ export function drawAsteroidBelts(
   camY: number,
   cssWidth: number,
   cssHeight: number,
+  systemCenter: Vec2 = { x: 0, y: 0 },
 ): void {
   const cullHalfW = cssWidth / (2 * zoom) + 120;
   const cullHalfH = cssHeight / (2 * zoom) + 120;
@@ -1085,7 +1083,7 @@ export function drawAsteroidBelts(
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.065)';
     ctx.lineWidth = belt.outerRadius - belt.innerRadius;
     ctx.beginPath();
-    ctx.arc(0, 0, midR, 0, Math.PI * 2);
+    ctx.arc(systemCenter.x, systemCenter.y, midR, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
 
@@ -1095,8 +1093,8 @@ export function drawAsteroidBelts(
     for (let i = 0; i < rocks.length; i++) {
       const rock = rocks[i];
       const angle = rock.angle + worldTime * belt.orbitSpeed;
-      const rx = Math.cos(angle) * rock.radius;
-      const ry = Math.sin(angle) * rock.radius;
+      const rx = systemCenter.x + Math.cos(angle) * rock.radius;
+      const ry = systemCenter.y + Math.sin(angle) * rock.radius;
       if (Math.abs(rx - camX) > cullHalfW || Math.abs(ry - camY) > cullHalfH) {
         continue;
       }
@@ -1534,6 +1532,10 @@ export function drawOrbitalPaths(
   sector: SectorData,
   zoom: number,
 ): void {
+  const sysCenter = getSectorSystemCenter(sector);
+  const cx = sysCenter.x;
+  const cy = sysCenter.y;
+
   if (sector.stars.length > 1) {
     ctx.save();
     ctx.setLineDash([8 / zoom, 10 / zoom]);
@@ -1542,7 +1544,7 @@ export function drawOrbitalPaths(
     for (const star of sector.stars) {
       if (star.orbitRadius > 0) {
         ctx.beginPath();
-        ctx.arc(0, 0, star.orbitRadius, 0, Math.PI * 2);
+        ctx.arc(cx, cy, star.orbitRadius, 0, Math.PI * 2);
         ctx.stroke();
       }
     }
@@ -1552,10 +1554,10 @@ export function drawOrbitalPaths(
     ctx.strokeStyle = 'rgba(253, 224, 71, 0.35)';
     ctx.lineWidth = 1.2 / zoom;
     ctx.beginPath();
-    ctx.moveTo(-cross, 0);
-    ctx.lineTo(cross, 0);
-    ctx.moveTo(0, -cross);
-    ctx.lineTo(0, cross);
+    ctx.moveTo(cx - cross, cy);
+    ctx.lineTo(cx + cross, cy);
+    ctx.moveTo(cx, cy - cross);
+    ctx.lineTo(cx, cy + cross);
     ctx.stroke();
   }
 
@@ -1563,7 +1565,7 @@ export function drawOrbitalPaths(
   ctx.lineWidth = 1.15 / zoom;
   for (const planet of sector.planets) {
     ctx.beginPath();
-    ctx.arc(0, 0, planet.orbitRadius, 0, Math.PI * 2);
+    ctx.arc(cx, cy, planet.orbitRadius, 0, Math.PI * 2);
     ctx.stroke();
   }
 }
@@ -2213,8 +2215,7 @@ function getStarCoronaGeometry(
     streamers,
     prominences,
   };
-  starCoronaGeometryCache.set(key, geom);
-  return geom;
+  return setLruMapEntry(starCoronaGeometryCache, key, geom, 64);
 }
 
 /**

@@ -6,6 +6,7 @@ import {
 } from '../simulation/engine';
 import { evaluateAmbientSectorHazard } from '../simulation/hazards';
 import { evaluateSolarFlarePrecursors } from '../simulation/phenomena';
+import { isWarpDriveUnlocked } from '../simulation/progression';
 import {
   formatSalvagePoiShortLabel,
   getSalvagePoiStatus,
@@ -18,6 +19,7 @@ import {
   getPlanetPosition,
   getPoiPosition,
   getSectorOutpost,
+  getSectorSystemCenter,
   getStarPosition,
   resolveWaypointTarget,
   sampleGalacticBackdropAtWorldPos,
@@ -47,8 +49,13 @@ import {
   drawFreeTraders,
   drawLocalSystemVessels,
   drawNpcFactionOutpost,
+  drawNpcSecondaryInfrastructure,
 } from './npc';
-import { getNpcCapitalFactionAt } from '../simulation/npcFactions';
+import {
+  getNpcCapitalFactionAt,
+  getNpcFactionClaimAt,
+  getNpcSecondaryInfrastructure,
+} from '../simulation/npcFactions';
 import { drawMiningBeam, drawMiningPickupReadouts } from './mining';
 import { drawFrontierOutpost, drawOrbitalOutpost } from './outpost';
 import {
@@ -68,14 +75,17 @@ import {
   drawSolarFlares,
 } from './phenomena';
 import { drawExhaustAndShip } from './ship';
+import { drawStationTrafficLayer } from './stationTraffic';
 import { drawHostilesLayer } from './hostiles';
 import { drawWeaponsLayer } from './weapons';
+import { drawSectorVoidgates } from './voidgates';
 import type { RenderOptions } from './utils';
 
 export type { RenderOptions } from './utils';
 export type { DockedOutpostScreenBounds } from './outpost';
 export { getDockedOutpostScreenBounds } from './outpost';
 export { drawShipHullMiniSilhouette } from './ship';
+export { drawVoidgateGlyph } from './voidgates';
 
 /**
  * Selects the focal planet (or fallback star/POI) and frames it gently in the lower third
@@ -342,6 +352,7 @@ export function renderUniverse(
       camY,
       zoom,
       state.sectorHexRadius,
+      !isWarpDriveUnlocked(state.progression),
     );
     ctx.restore();
   }
@@ -373,6 +384,7 @@ export function renderUniverse(
     camY,
     cssWidth,
     cssHeight,
+    getSectorSystemCenter(sector),
   );
 
   const effectiveOrbitalPaths = showOrbitalPaths && guideFade > 0.01;
@@ -470,6 +482,9 @@ export function renderUniverse(
     state.salvageBlastEffects,
   );
 
+  // Ancient Voidgates & Fallen Voidgate Wrecks
+  drawSectorVoidgates(ctx, state, sector, state.worldTime, showFlightLabels);
+
   // Dynamic Eccentric Comets with anti-solar ion & dust tails
   drawEccentricComets(
     ctx,
@@ -536,6 +551,17 @@ export function renderUniverse(
       cssHeight,
       showFlightLabels,
     );
+    drawStationTrafficLayer(
+      ctx,
+      state,
+      primaryStarPos,
+      zoom,
+      camX,
+      camY,
+      cssWidth,
+      cssHeight,
+      showFlightLabels,
+    );
     drawExhaustAndShip(ctx, state, primaryStarPos, zoom);
     drawWeaponsLayer(ctx, state, zoom);
     if (state.miningPickups.length > 0) {
@@ -546,7 +572,7 @@ export function renderUniverse(
 
   ctx.restore();
 
-  // 3a. Screen-space NPC outposts, local autonomous system vessels, and Free Traders
+  // 3a. Screen-space NPC outposts, secondary relays/beacons, local autonomous vessels, and Free Traders
   const npcCapitalFaction = getNpcCapitalFactionAt(
     state.npcFactions,
     state.currentGridX,
@@ -568,6 +594,33 @@ export function renderUniverse(
       showFlightLabels,
       primaryStarPos,
     );
+  } else {
+    const npcClaimOwner = getNpcFactionClaimAt(
+      state.npcFactions,
+      state.currentGridX,
+      state.currentGridY,
+    );
+    if (npcClaimOwner) {
+      const infra = getNpcSecondaryInfrastructure(
+        npcClaimOwner,
+        sector,
+        state.worldTime,
+      );
+      if (infra) {
+        drawNpcSecondaryInfrastructure(
+          ctx,
+          npcClaimOwner,
+          infra,
+          state.worldTime,
+          zoom,
+          camX,
+          camY,
+          cssWidth,
+          cssHeight,
+          showFlightLabels,
+        );
+      }
+    }
   }
 
   const combinedLocalVessels = [

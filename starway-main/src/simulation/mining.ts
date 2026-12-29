@@ -15,6 +15,7 @@ import {
   getAsteroidTransform,
   getMoonPosition,
   getPlanetPosition,
+  getSectorSystemCenter,
 } from './orbitalMath';
 
 export const MINING_BEAM_MAX_RANGE = 380;
@@ -98,6 +99,7 @@ export function resolveMiningTargetInfo(
   scannedSet: Set<string>,
   asteroidNodes: Record<string, AsteroidNodeRuntimeState>,
   worldTime: number,
+  isFallenVoidgateSalvagedFlag: boolean = false,
 ): ResolvedMiningTarget {
   if (!targetId || !impactKind) {
     return {
@@ -108,6 +110,52 @@ export function resolveMiningTargetInfo(
       isAsteroidNode: false,
       maxCycles: null,
       remainingCycles: null,
+    };
+  }
+
+  if (impactKind === 'FALLEN_VOIDGATE') {
+    const wreck = sector.fallenVoidgateWreck;
+    if (!wreck || wreck.id !== targetId) {
+      return {
+        mineable: false,
+        status: 'NON_MINEABLE',
+        deposits: [],
+        targetName: 'Fallen Voidgate',
+        isAsteroidNode: false,
+        maxCycles: null,
+        remainingCycles: null,
+      };
+    }
+    if (isFallenVoidgateSalvagedFlag) {
+      return {
+        mineable: false,
+        status: 'DEPLETED',
+        deposits: [],
+        targetName: wreck.name,
+        isAsteroidNode: false,
+        maxCycles: 1,
+        remainingCycles: 0,
+      };
+    }
+    if (!scannedSet.has(wreck.id)) {
+      return {
+        mineable: false,
+        status: 'SCAN_REQUIRED',
+        deposits: [],
+        targetName: wreck.name,
+        isAsteroidNode: false,
+        maxCycles: 1,
+        remainingCycles: 1,
+      };
+    }
+    return {
+      mineable: true,
+      status: 'EXTRACTING',
+      deposits: [],
+      targetName: wreck.name,
+      isAsteroidNode: false,
+      maxCycles: 1,
+      remainingCycles: 1,
     };
   }
 
@@ -521,9 +569,26 @@ function raycastMiningBeam(
     }
   }
 
+  // 3b. Fallen Voidgate Wreck (ancient shattered stargate)
+  if (sector.fallenVoidgateWreck) {
+    const wreck = sector.fallenVoidgateWreck;
+    tryCircleHit(
+      wreck.id,
+      wreck.name,
+      wreck.x,
+      wreck.y,
+      wreck.radius,
+      'FALLEN_VOIDGATE',
+      '#38BDF8',
+    );
+  }
+
   // 4. Asteroid Belt Ring annulus fallback when aiming into dense belt rubble between rocks
   if (!hasImpact && sector.asteroidBelts.length > 0) {
-    const originR = Math.hypot(originX, originY);
+    const sysCenter = getSectorSystemCenter(sector);
+    const relX = originX - sysCenter.x;
+    const relY = originY - sysCenter.y;
+    const originR = Math.hypot(relX, relY);
     for (const belt of sector.asteroidBelts) {
       if (originR >= belt.innerRadius && originR <= belt.outerRadius) {
         const beltHitT = Math.min(bestT, 165);
@@ -537,10 +602,10 @@ function raycastMiningBeam(
           impactNormalAngle = rayAngle + Math.PI;
         }
       } else if (originR < belt.innerRadius) {
-        const b = 2 * (originX * dx + originY * dy);
+        const b = 2 * (relX * dx + relY * dy);
         const c =
-          originX * originX +
-          originY * originY -
+          relX * relX +
+          relY * relY -
           belt.innerRadius * belt.innerRadius;
         const disc = b * b - 4 * c;
         const tRim = disc >= 0 ? (-b + Math.sqrt(disc)) * 0.5 : null;
@@ -560,8 +625,8 @@ function raycastMiningBeam(
           originY,
           dx,
           dy,
-          0,
-          0,
+          sysCenter.x,
+          sysCenter.y,
           belt.outerRadius,
           bestT,
         );
@@ -801,9 +866,32 @@ export function computeMiningBeamState(
     }
   }
 
+  // 3b. Fallen Voidgate Wreck gimbal target (Tier 1 when scanned, Tier 2 when unscanned)
+  if (sector.fallenVoidgateWreck) {
+    const wreck = sector.fallenVoidgateWreck;
+    const isWaypoint =
+      sectorWaypoint?.targetKind === 'FALLEN_VOIDGATE' &&
+      sectorWaypoint.targetId === wreck.id;
+    const isScanned = scannedSet.has(wreck.id);
+    const wreckTier = isWaypoint ? 0 : isScanned ? 1 : 2;
+    considerCircleTarget(
+      wreck.id,
+      wreck.name,
+      wreck.x,
+      wreck.y,
+      wreck.radius,
+      'FALLEN_VOIDGATE',
+      '#38BDF8',
+      wreckTier,
+    );
+  }
+
   // 4. Asteroid Belt Ring annulus candidates when within range and ±32° forward cone
   if (sector.asteroidBelts.length > 0) {
-    const originR = Math.hypot(originX, originY);
+    const sysCenter = getSectorSystemCenter(sector);
+    const relX = originX - sysCenter.x;
+    const relY = originY - sysCenter.y;
+    const originR = Math.hypot(relX, relY);
     for (const belt of sector.asteroidBelts) {
       if (originR >= belt.innerRadius && originR <= belt.outerRadius) {
         const candidate: MiningGimbalCandidate = {
@@ -820,7 +908,7 @@ export function computeMiningBeamState(
         }
       } else if (originR < belt.innerRadius) {
         const outwardAngle =
-          originR > 0.001 ? Math.atan2(originY, originX) : angle;
+          originR > 0.001 ? Math.atan2(relY, relX) : angle;
         const radialOffset = normalizeAngleDiff(outwardAngle, angle);
         const clampedOffset = Math.max(
           -MINING_BEAM_GIMBAL_HALF_ARC,
@@ -829,10 +917,10 @@ export function computeMiningBeamState(
         const aimAngle = angle + clampedOffset;
         const rdx = Math.cos(aimAngle);
         const rdy = Math.sin(aimAngle);
-        const b = 2 * (originX * rdx + originY * rdy);
+        const b = 2 * (relX * rdx + relY * rdy);
         const c =
-          originX * originX +
-          originY * originY -
+          relX * relX +
+          relY * relY -
           belt.innerRadius * belt.innerRadius;
         const disc = b * b - 4 * c;
         const tRim = disc >= 0 ? (-b + Math.sqrt(disc)) * 0.5 : null;
@@ -851,7 +939,7 @@ export function computeMiningBeamState(
           }
         }
       } else {
-        const inwardAngle = Math.atan2(-originY, -originX);
+        const inwardAngle = Math.atan2(-relY, -relX);
         const radialOffset = normalizeAngleDiff(inwardAngle, angle);
         const clampedOffset = Math.max(
           -MINING_BEAM_GIMBAL_HALF_ARC,
@@ -863,8 +951,8 @@ export function computeMiningBeamState(
           originY,
           Math.cos(aimAngle),
           Math.sin(aimAngle),
-          0,
-          0,
+          sysCenter.x,
+          sysCenter.y,
           belt.outerRadius,
           maxRange,
         );

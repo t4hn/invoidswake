@@ -12,6 +12,7 @@ import {
   getObservatoryCooldownRemaining,
   STATION_DECK_CATALOG,
 } from '../simulation/engine';
+import { WARP_DRIVE_UNLOCK_LEVEL } from '../simulation/progression';
 import { getActiveOwnedShip, getShipSpec } from '../simulation/ships';
 import { computeSoundscapeTargets } from '../simulation/soundscape';
 import {
@@ -53,6 +54,7 @@ export interface UseAudioSyncParams {
 interface EventCursors {
   warpEventId: number;
   warpInterlockEventId: number;
+  warpGateBlockEventId: number;
   dockingEventId: number;
   bioSightingId: number;
   phenomenonSightingId: number;
@@ -69,6 +71,7 @@ interface EventCursors {
   shieldHit: number;
   hullHit: number;
   shieldDepleted: number;
+  cruiseFuelDepleted: number;
   weaponFire: number;
   weaponImpact: number;
   weaponOverheat: number;
@@ -84,6 +87,9 @@ interface EventCursors {
   salvageLeadEventId: number;
   logbookMilestoneEventId: number;
   levelUpEventId: number;
+  npcHailEventId: number;
+  voidgateAwakenedId: number;
+  gateCoreRecoveredId: number;
   lastRefineryUiSyncMs: number;
 }
 
@@ -91,6 +97,7 @@ function buildCursorsFromState(state: UniverseState): EventCursors {
   return {
     warpEventId: state.lastWarpEvent?.id ?? 0,
     warpInterlockEventId: state.lastWarpInterlockEvent?.id ?? 0,
+    warpGateBlockEventId: state.lastWarpGateBlockEvent?.id ?? 0,
     dockingEventId: state.lastDockingEvent?.id ?? 0,
     bioSightingId: state.lastBioSightingEvent?.id ?? 0,
     phenomenonSightingId: state.lastPhenomenonSightingEvent?.id ?? 0,
@@ -107,6 +114,7 @@ function buildCursorsFromState(state: UniverseState): EventCursors {
     shieldHit: state.shieldHitCounter,
     hullHit: state.hullHitCounter,
     shieldDepleted: state.shieldDepletedCounter,
+    cruiseFuelDepleted: state.cruiseFuelDepletedCounter ?? 0,
     weaponFire: state.weaponFireCounter ?? 0,
     weaponImpact: state.weaponImpactCounter ?? 0,
     weaponOverheat: state.weaponOverheatCounter ?? 0,
@@ -122,6 +130,9 @@ function buildCursorsFromState(state: UniverseState): EventCursors {
     salvageLeadEventId: state.lastSalvageLeadEvent?.id ?? 0,
     logbookMilestoneEventId: state.lastLogbookMilestoneEvent?.id ?? 0,
     levelUpEventId: state.lastLevelUpEvent?.id ?? 0,
+    npcHailEventId: state.lastNpcHailEvent?.id ?? 0,
+    voidgateAwakenedId: state.lastVoidgateAwakenedEvent?.id ?? 0,
+    gateCoreRecoveredId: state.lastGateCoreRecoveredEvent?.id ?? 0,
     lastRefineryUiSyncMs: 0,
   };
 }
@@ -188,6 +199,22 @@ export function useAudioSync({
       if (nextState.shieldDepletedCounter !== cursors.shieldDepleted) {
         cursors.shieldDepleted = nextState.shieldDepletedCounter;
         spaceAudio.playShieldDepleted();
+      }
+
+      // Cruise fuel depletion warning & auto-disengage feedback
+      const nextFuelDepleted = nextState.cruiseFuelDepletedCounter ?? 0;
+      if (nextFuelDepleted !== cursors.cruiseFuelDepleted) {
+        cursors.cruiseFuelDepleted = nextFuelDepleted;
+        spaceAudio.playShieldDepleted();
+        showToast(
+          {
+            title: 'CRUISE FUEL DEPLETED — SUB-LIGHT THRUSTERS ACTIVE',
+            subtitle:
+              'Refuel from Cargo (H2 +10 u, He +20 u, or Fuel Cell +100 u)',
+            tone: 'warning',
+          },
+          3400,
+        );
       }
       if (nextState.hullHitCounter !== cursors.hullHit) {
         cursors.hullHit = nextState.hullHitCounter;
@@ -480,7 +507,11 @@ export function useAudioSync({
         (nextState.refineryJobs.length > 0 ||
           nextState.shipyardJobs.length > 0 ||
           nextState.stationBuildJobs.length > 0 ||
-          (nextState.playerSystemVessels?.length ?? 0) > 0 ||
+          (nextState.playerSystemVessels?.some(
+            (v) =>
+              v.activity === 'BUILDING' || (v.buildRemainingSeconds ?? 0) > 0,
+          ) ??
+            false) ||
           (nextState.defencePlatforms?.length ?? 0) > 0 ||
           getObservatoryCooldownRemaining(nextState) > 0) &&
         now - cursors.lastRefineryUiSyncMs >= 100
@@ -682,6 +713,29 @@ export function useAudioSync({
         setCockpit(buildCockpitSnapshot(nextState));
       }
 
+      // Passive NPC enclave transponder hail when entering claimed territory (cooldown-gated)
+      const hailEvt = nextState.lastNpcHailEvent;
+      if (hailEvt && hailEvt.id !== cursors.npcHailEventId) {
+        cursors.npcHailEventId = hailEvt.id;
+        const roleLabel =
+          hailEvt.sectorRole === 'CAPITAL'
+            ? 'Capital System'
+            : hailEvt.sectorRole === 'CORE'
+              ? 'Core Territory'
+              : 'Frontier Border';
+        showToast(
+          {
+            title: `[${hailEvt.shortCode}] ${hailEvt.factionName} — ${roleLabel}`,
+            subtitle:
+              hailEvt.sectorRole === 'CAPITAL'
+                ? 'Docks open · Extraction laws enforced'
+                : 'Automated extraction restrictions active',
+            tone: 'info',
+          },
+          3400,
+        );
+      }
+
       // Handle Warp Safety Interlock (insufficient Ship Hazard Rating)
       const interlockEvt = nextState.lastWarpInterlockEvent;
       if (interlockEvt && interlockEvt.id !== cursors.warpInterlockEventId) {
@@ -697,6 +751,21 @@ export function useAudioSync({
         );
       }
 
+      // Handle Level 5 Warp Drive Gate warning toast (cooldown enforced in simulation)
+      const gateEvt = nextState.lastWarpGateBlockEvent;
+      if (gateEvt && gateEvt.id !== cursors.warpGateBlockEventId) {
+        cursors.warpGateBlockEventId = gateEvt.id;
+        spaceAudio.playWarpInterlock();
+        showToast(
+          {
+            title: 'WARP DRIVE OFFLINE — LEVEL 5 REQUIRED',
+            subtitle: `Commander Lv ${gateEvt.currentLevel}/${gateEvt.requiredLevel} · Interstellar transit locked`,
+            tone: 'warning',
+          },
+          3200,
+        );
+      }
+
       // Commander Level & Discipline Level-Up feedback (placed last so level-up takes toast priority)
       const levelUpEvt = nextState.lastLevelUpEvent;
       if (levelUpEvt && levelUpEvt.id !== cursors.levelUpEventId) {
@@ -707,17 +776,31 @@ export function useAudioSync({
         setOverlaySnapshot(nextState);
 
         if (levelUpEvt.kind === 'COMMANDER') {
-          const sourceLabel =
-            COMMANDER_SKILL_CATALOG[levelUpEvt.sourceSkill]?.shortLabel ??
-            'Frontier';
-          showToast(
-            {
-              title: `COMMANDER LEVEL ${levelUpEvt.newLevel}`,
-              subtitle: `${nextState.playerIdentity.commanderName} advanced via ${sourceLabel} · Open Commander in Ship OS`,
-              tone: 'info',
-            },
-            3600,
-          );
+          const unlockedWarpDrive =
+            levelUpEvt.previousLevel < WARP_DRIVE_UNLOCK_LEVEL &&
+            levelUpEvt.newLevel >= WARP_DRIVE_UNLOCK_LEVEL;
+          if (unlockedWarpDrive) {
+            showToast(
+              {
+                title: 'WARP DRIVE ONLINE — INTERSTELLAR TRANSIT UNLOCKED',
+                subtitle: `Commander Level ${levelUpEvt.newLevel} reached · All 6 sector borders open`,
+                tone: 'info',
+              },
+              4800,
+            );
+          } else {
+            const sourceLabel =
+              COMMANDER_SKILL_CATALOG[levelUpEvt.sourceSkill]?.shortLabel ??
+              'Frontier';
+            showToast(
+              {
+                title: `COMMANDER LEVEL ${levelUpEvt.newLevel}`,
+                subtitle: `${nextState.playerIdentity.commanderName} advanced via ${sourceLabel} · Open Commander in Ship OS`,
+                tone: 'info',
+              },
+              3600,
+            );
+          }
         } else if (levelUpEvt.skillId) {
           const skillMeta = COMMANDER_SKILL_CATALOG[levelUpEvt.skillId];
           const cmdLvl = getCommanderLevelInfo(
@@ -732,6 +815,45 @@ export function useAudioSync({
             2900,
           );
         }
+      }
+
+      // Ancient Voidgate awakening feedback & autosave
+      const awakenedEvt = nextState.lastVoidgateAwakenedEvent;
+      if (awakenedEvt && awakenedEvt.id !== cursors.voidgateAwakenedId) {
+        cursors.voidgateAwakenedId = awakenedEvt.id;
+        spaceAudio.playScanLock(true);
+        setOverlaySnapshot(nextState);
+        setCockpit(buildCockpitSnapshot(nextState));
+        scheduleAutoSave(nextState);
+        showToast(
+          {
+            title: `VOIDGATE AWAKENED · ${awakenedEvt.gateName.toUpperCase()}`,
+            subtitle:
+              awakenedEvt.networkCount >= 2
+                ? `Relay linked (${awakenedEvt.networkCount} active gates) · Slow inside aperture to transit`
+                : 'Logged to Voidgate Network & Logbook · Awaken another gate to establish transit',
+            tone: 'info',
+          },
+          4200,
+        );
+      }
+
+      // Fallen Voidgate Wreck Gate Core salvage feedback & autosave
+      const gateCoreEvt = nextState.lastGateCoreRecoveredEvent;
+      if (gateCoreEvt && gateCoreEvt.id !== cursors.gateCoreRecoveredId) {
+        cursors.gateCoreRecoveredId = gateCoreEvt.id;
+        spaceAudio.playScanLock(true);
+        setOverlaySnapshot(nextState);
+        setCockpit(buildCockpitSnapshot(nextState));
+        scheduleAutoSave(nextState);
+        showToast(
+          {
+            title: `GATE CORE RECOVERED · ${gateCoreEvt.totalRecovered}/${gateCoreEvt.milestoneTarget}`,
+            subtitle: `1× Gate Core deposited to Cargo Hold from ${gateCoreEvt.wreckName}`,
+            tone: 'info',
+          },
+          3800,
+        );
       }
     },
     [

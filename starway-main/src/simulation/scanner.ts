@@ -61,9 +61,15 @@ import {
   getPhenomenonPosition,
   getPlanetPosition,
   getPoiPosition,
+  getSectorSystemCenter,
   getStarPosition,
   sectorKey,
 } from './worldGen';
+import {
+  awakenSectorVoidgate,
+  isFallenVoidgateSalvaged,
+  isVoidgateAwakened,
+} from './voidgates';
 
 export const SCAN_PULSE_DURATION_SEC = 1.15;
 export const SCAN_PULSE_COOLDOWN_SEC = 0.65;
@@ -261,9 +267,12 @@ export function collectSectorScanContacts(
   }
 
   // 3. Asteroid Belts (evaluated by radial proximity to the ring band, anchored at nearest point on belt)
+  const beltCenter = getSectorSystemCenter(sector);
   for (let bIdx = 0; bIdx < sector.asteroidBelts.length; bIdx++) {
     const belt = sector.asteroidBelts[bIdx];
-    const shipR = Math.hypot(shipX, shipY);
+    const relShipX = shipX - beltCenter.x;
+    const relShipY = shipY - beltCenter.y;
+    const shipR = Math.hypot(relShipX, relShipY);
     const midR = (belt.innerRadius + belt.outerRadius) * 0.5;
     let edgeDist = 0;
     let anchorR = shipR;
@@ -278,9 +287,9 @@ export function collectSectorScanContacts(
       anchorR = Math.max(belt.innerRadius + 30, Math.min(belt.outerRadius - 30, shipR));
     }
 
-    const shipAngle = shipR > 1 ? Math.atan2(shipY, shipX) : 0;
-    const anchorX = Math.cos(shipAngle) * (edgeDist === 0 ? midR : anchorR);
-    const anchorY = Math.sin(shipAngle) * (edgeDist === 0 ? midR : anchorR);
+    const shipAngle = shipR > 1 ? Math.atan2(relShipY, relShipX) : 0;
+    const anchorX = beltCenter.x + Math.cos(shipAngle) * (edgeDist === 0 ? midR : anchorR);
+    const anchorY = beltCenter.y + Math.sin(shipAngle) * (edgeDist === 0 ? midR : anchorR);
     const beltSpec = getLogbookSpec('BODY_ASTEROID_BELT');
     const deposits =
       belt.deposits ?? generateBeltDeposits(state.globalSeed, belt);
@@ -513,6 +522,63 @@ export function collectSectorScanContacts(
     }
   }
 
+  // 7. Ancient Voidgate & Fallen Voidgate Wreck
+  if (sector.voidgate) {
+    const gate = sector.voidgate;
+    const edgeDist = Math.max(
+      0,
+      Math.hypot(gate.x - shipX, gate.y - shipY) - gate.radius,
+    );
+    const awakened = isVoidgateAwakened(state, sector.key);
+    const spec = getLogbookSpec('RELIC_VOIDGATE');
+    contacts.push({
+      targetId: gate.id,
+      targetKind: 'VOIDGATE',
+      name: gate.name,
+      classification: awakened ? 'Awakened Voidgate' : 'Dormant Ancient Voidgate',
+      archetypeId: 'RELIC_VOIDGATE',
+      x: gate.x,
+      y: gate.y,
+      visualRadius: gate.radius,
+      distance: edgeDist,
+      inRange: edgeDist <= sensorRange,
+      scanned: scannedSet.has(gate.id) || awakened,
+      accentColor: gate.primaryColor,
+      deposits: [],
+      scientificNote: spec.description,
+      waypointKind: 'VOIDGATE',
+    });
+  }
+
+  if (sector.fallenVoidgateWreck) {
+    const wreck = sector.fallenVoidgateWreck;
+    const edgeDist = Math.max(
+      0,
+      Math.hypot(wreck.x - shipX, wreck.y - shipY) - wreck.radius,
+    );
+    const salvaged = isFallenVoidgateSalvaged(state, sector.key);
+    const spec = getLogbookSpec('RELIC_FALLEN_VOIDGATE');
+    contacts.push({
+      targetId: wreck.id,
+      targetKind: 'FALLEN_VOIDGATE',
+      name: wreck.name,
+      classification: salvaged
+        ? 'Salvaged Voidgate Wreck'
+        : 'Fallen Voidgate Wreck · Gate Core',
+      archetypeId: 'RELIC_FALLEN_VOIDGATE',
+      x: wreck.x,
+      y: wreck.y,
+      visualRadius: wreck.radius,
+      distance: edgeDist,
+      inRange: edgeDist <= sensorRange,
+      scanned: scannedSet.has(wreck.id),
+      accentColor: salvaged ? '#94A3B8' : '#38BDF8',
+      deposits: [],
+      scientificNote: spec.description,
+      waypointKind: 'FALLEN_VOIDGATE',
+    });
+  }
+
   contacts.sort((a, b) => a.distance - b.distance);
   return contacts;
 }
@@ -639,6 +705,7 @@ export function tickScannerRuntime(
   let lastLogbookMilestoneEvent = state.lastLogbookMilestoneEvent;
   let lastDiscoveryEvent: ScanDiscoveryEvent | null = scanner.lastDiscoveryEvent;
   let explorationXpEarned = 0;
+  let shouldAwakenVoidgate = false;
 
   let cachedContacts: ScannerContact[] | null = null;
   const ensureContacts = () => {
@@ -667,7 +734,11 @@ export function tickScannerRuntime(
         if (contact.targetKind === 'ASTEROID_BELT') {
           const belt = sector.asteroidBelts.find((b) => b.id === contact.targetId);
           if (belt) {
-            const origR = Math.hypot(pulse.originX, pulse.originY);
+            const sysCenter = getSectorSystemCenter(sector);
+            const origR = Math.hypot(
+              pulse.originX - sysCenter.x,
+              pulse.originY - sysCenter.y,
+            );
             if (origR < belt.innerRadius) distFromOrigin = belt.innerRadius - origR;
             else if (origR > belt.outerRadius)
               distFromOrigin = origR - belt.outerRadius;
@@ -694,6 +765,10 @@ export function tickScannerRuntime(
 
         // Wave front just swept over this target!
         analyzedSet.add(contact.targetId);
+
+        if (contact.targetKind === 'VOIDGATE') {
+          shouldAwakenVoidgate = true;
+        }
 
         const wasAlreadyScanned = sectorScannedSet.has(contact.targetId);
         if (!wasAlreadyScanned) {
@@ -883,7 +958,7 @@ export function tickScannerRuntime(
     nextLastLevelUpEvent = xpRes.lastLevelUpEvent;
   }
 
-  return {
+  let nextState: UniverseState = {
     ...state,
     progression: nextProgression,
     lastLevelUpEvent: nextLastLevelUpEvent,
@@ -906,6 +981,12 @@ export function tickScannerRuntime(
       lastDiscoveryEvent,
     },
   };
+
+  if (sector && shouldAwakenVoidgate) {
+    nextState = awakenSectorVoidgate(nextState, sector.key);
+  }
+
+  return nextState;
 }
 
 /**

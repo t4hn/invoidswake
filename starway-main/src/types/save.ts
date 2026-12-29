@@ -28,8 +28,10 @@ import type {
   StationColorPalette,
   StationDeckState,
   StationPowerAllocation,
+  StationSkinId,
   StationVitals,
 } from './station';
+import type { DiscoveredVoidgateRecord } from './voidgates';
 
 export interface SavedSectorDelta {
   q: number;
@@ -82,9 +84,12 @@ export interface HeliosSaveData {
   observatoryState?: ObservatoryState;
   hydroponicsState?: HydroponicsState;
   stationColors?: StationColorPalette;
+  activeStationSkinId?: StationSkinId;
+  unlockedStationSkins?: StationSkinId[];
   crewRoster?: CrewRosterState;
   freeTraders?: FreeTraderVessel[];
   npcFactions?: NpcFaction[];
+  initializedNpcMacroRegions?: string[];
   playerSystemVessels?: LocalSystemVessel[];
   defencePlatforms?: DefencePlatform[];
   stationVitals?: Record<string, StationVitals>;
@@ -96,5 +101,8 @@ export interface HeliosSaveData {
   galacticRoute?: GalacticRoute | null;
   visitedAndScannedSectors: Record<string, SavedSectorDelta>;
   logbook?: Record<string, LogbookEntry>;
+  discoveredVoidgates?: Record<string, DiscoveredVoidgateRecord>;
+  salvagedVoidgateWrecks?: Record<string, boolean>;
+  gateCoresRecovered?: number;
   options: SavedOptions;
 }

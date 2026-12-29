@@ -25,6 +25,8 @@ import type {
   FreeTraderVessel,
   LocalSystemVessel,
   NpcFaction,
+  NpcHailEvent,
+  StationTrafficState,
 } from './npc';
 import type { PhenomenonSightingEvent, SectorPhenomenaState } from './phenomena';
 import type {
@@ -50,6 +52,7 @@ import type {
   ShipyardCompletedEvent,
   ShipyardJob,
   WarpEvent,
+  WarpGateBlockEvent,
   WarpInterlockBlockEvent,
   WeaponImpactEffect,
   WeaponKind,
@@ -66,8 +69,15 @@ import type {
   StationColorPalette,
   StationDeckState,
   StationPowerAllocation,
+  StationSkinId,
   StationVitals,
 } from './station';
+import type {
+  DiscoveredVoidgateRecord,
+  GateCoreRecoveredEvent,
+  VoidgateAwakenedEvent,
+  VoidgateTransitEvent,
+} from './voidgates';
 
 export * from './common';
 export * from './contracts';
@@ -82,6 +92,7 @@ export * from './phenomena';
 export * from './sector';
 export * from './ship';
 export * from './station';
+export * from './voidgates';
 export * from './save';
 
 export interface UniverseState {
@@ -152,6 +163,10 @@ export interface UniverseState {
   hydroponicsState: HydroponicsState;
   /** Custom primary & per-deck hex accent colors for the Orbital Outpost and Tower UI. */
   stationColors: StationColorPalette;
+  /** Currently equipped Home Capital Station exterior architecture skin. */
+  activeStationSkinId: StationSkinId;
+  /** Permanently unlocked Home Capital Station architecture skins (always includes ORBITAL_RING). */
+  unlockedStationSkins: StationSkinId[];
   /** Crew Quarters roster of recruited specialists and available frontier applicants. */
   crewRoster: CrewRosterState;
   /** Separate orbital defence platforms stationed around claimed sector outposts. */
@@ -182,6 +197,8 @@ export interface UniverseState {
   hullHitCounter: number;
   /** Incremented whenever shields drop from >0 to 0 for audio feedback. */
   shieldDepletedCounter: number;
+  /** Incremented whenever Cruise fuel depletes to 0 or Cruise is attempted on an empty tank. */
+  cruiseFuelDepletedCounter?: number;
   /** Lazily generated & cached sectors keyed by "x,y" across any integer coordinate. */
   sectors: Record<string, SectorData>;
   /** Sparse discovery map keyed by "x,y"; absent keys are 'UNEXPLORED'. */
@@ -208,6 +225,18 @@ export interface UniverseState {
   salvageFuseAlarmCounter: number;
   /** Persistent Galactic Field Guide & Prospected Sites Logbook keyed by LogbookArchetypeId. */
   logbook: Record<string, LogbookEntry>;
+  /** Persisted discovered/awakened Voidgates keyed by "q,r". */
+  discoveredVoidgates: Record<string, DiscoveredVoidgateRecord>;
+  /** Persisted salvaged Fallen Voidgate Wrecks keyed by "q,r". */
+  salvagedVoidgateWrecks: Record<string, boolean>;
+  /** Total Gate Cores recovered from Fallen Voidgate Wrecks (tracked toward 5-Core unlock milestone). */
+  gateCoresRecovered: number;
+  /** Most recent Voidgate awakening event for toast/audio/autosave hooks. */
+  lastVoidgateAwakenedEvent?: VoidgateAwakenedEvent | null;
+  /** Most recent Fallen Voidgate Gate Core salvage event for toast/audio/autosave hooks. */
+  lastGateCoreRecoveredEvent?: GateCoreRecoveredEvent | null;
+  /** Most recent Voidgate-to-Voidgate transit event for toast/audio/autosave hooks. */
+  lastVoidgateTransitEvent?: VoidgateTransitEvent | null;
   /** Live runtime sonar pulse waves and diegetic telemetry highlight brackets. */
   scanner: ScannerRuntimeState;
   /** Live autonomous spaceborne ecosystem for the currently occupied sector. */
@@ -216,10 +245,18 @@ export interface UniverseState {
   freeTraders: FreeTraderVessel[];
   /** Procedurally generated independent NPC enclaves & their claimed territories. */
   npcFactions: NpcFaction[];
+  /** Outer-rim 64x64 macro-region keys ("rx,ry") that have already been lazily seeded with frontier enclaves. */
+  initializedNpcMacroRegions?: string[];
   /** Player-commissioned autonomous local system ships (miners, surveyors, patrols). */
   playerSystemVessels: LocalSystemVessel[];
   /** Live ambient NPC enclave vessels operating in the currently occupied NPC sector. */
   ambientNpcVessels: LocalSystemVessel[];
+  /** Ephemeral ambient civilian visitors arriving at & departing from the player's station (never persisted). */
+  stationTraffic?: StationTrafficState;
+  /** Most recent passive NPC enclave border/sector transponder hail event for toast notifications. */
+  lastNpcHailEvent?: NpcHailEvent | null;
+  /** World time when the last NPC transponder hail was emitted (cooldown gate). */
+  lastNpcHailTime?: number;
   /** Live hostile vessels & derelict defense drones in the currently occupied sector (cleared/regenerated on warp). */
   hostiles?: HostileShip[];
   /** Incremented whenever a hostile enters ALERT state for warning audio feedback. */
@@ -245,6 +282,10 @@ export interface UniverseState {
   lastWarpEvent: WarpEvent | null;
   /** Most recent blocked warp attempt due to insufficient Ship Hazard Rating. */
   lastWarpInterlockEvent: WarpInterlockBlockEvent | null;
+  /** Most recent blocked warp attempt due to locked Level 5 warp drive. */
+  lastWarpGateBlockEvent?: WarpGateBlockEvent | null;
+  /** World time when the last warp-drive-offline warning event was emitted (for cooldown). */
+  lastWarpGateWarningTime?: number;
   /** Live environmental surge state in Class II–III hazardous sectors. */
   ambientSurgeWarning: boolean;
   ambientSurgeActive: boolean;

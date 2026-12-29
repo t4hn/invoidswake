@@ -26,7 +26,12 @@ import { useAudioSync } from './hooks/useAudioSync';
 import { useAutoSave } from './hooks/useAutoSave';
 import { useCanvasResize } from './hooks/useCanvasResize';
 import { useFlightInput } from './hooks/useFlightInput';
-import { TitleTransitionState, useGameLoop } from './hooks/useGameLoop';
+import {
+  ActiveOverlay,
+  OverlayLoopState,
+  TitleTransitionState,
+  useGameLoop,
+} from './hooks/useGameLoop';
 import { useGameOptions } from './hooks/useGameOptions';
 import { useNpcTradeActions } from './hooks/useNpcTradeActions';
 import { useStationActions } from './hooks/useStationActions';
@@ -35,14 +40,26 @@ import { spaceAudio } from './simulation/audio';
 import {
   clearGalacticRoute,
   createUniverseState,
+  debugSpawnVoidgateInCurrentSector,
   DEFAULT_SEED,
+  deployVoidgateKitFromCargo,
+  fabricateVoidgateKit,
+  getCargoItemCount,
   getDiscoveryState,
   getRouteGuidance,
   isSectorClaimed,
   plotGalacticRoute,
+  refuelActiveShipFromCargo,
+  RefuelItemId,
+  salvageFallenVoidgateCore,
+  transitThroughVoidgate,
 } from './simulation/engine';
 import { triggerSensorPulse } from './simulation/scanner';
 import { getActiveOwnedShip, getShipSpec } from './simulation/ships';
+import {
+  toggleWeaponAmmoMode,
+  WEAPON_AMMO_ITEM_ID,
+} from './simulation/weapons';
 import {
   importSaveJson,
   loadFallbackOptions,
@@ -110,6 +127,11 @@ const SystemMapModal = lazy(() =>
     default: m.SystemMapModal,
   })),
 );
+const VoidgateModal = lazy(() =>
+  import('./components/VoidgateModal').then((m) => ({
+    default: m.VoidgateModal,
+  })),
+);
 
 export default function App() {
   // Initialize universe state & options once via versioned persistence module
@@ -142,23 +164,26 @@ export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const outpostHitBtnRef = useRef<HTMLButtonElement | null>(null);
+  const speedReadoutRef = useRef<HTMLSpanElement | null>(null);
   const viewportSizeRef = useRef<{ width: number; height: number }>({
     width: typeof window !== 'undefined' ? window.innerWidth : 1280,
     height: typeof window !== 'undefined' ? window.innerHeight : 720,
   });
 
   const [screen, setScreen] = useState<GameScreen>('TITLE_MENU');
-  const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
+  const [activeOverlay, setActiveOverlay] = useState<ActiveOverlay>('NONE');
   const [drawerInitialView, setDrawerInitialView] = useState<DrawerView>('HOME');
-  const [shipyardOpen, setShipyardOpen] = useState<boolean>(false);
   const [outpostInitialTab, setOutpostInitialTab] = useState<OutpostTab>('HUB');
-  const [scannerOpen, setScannerOpen] = useState<boolean>(false);
-  const [logbookOpen, setLogbookOpen] = useState<boolean>(false);
-  const [cargoOpen, setCargoOpen] = useState<boolean>(false);
-  const [mapOpen, setMapOpen] = useState<boolean>(false);
-  const [systemMapOpen, setSystemMapOpen] = useState<boolean>(false);
   const [galaxyModalOpen, setGalaxyModalOpen] = useState<boolean>(false);
-  const [adminConsoleOpen, setAdminConsoleOpen] = useState<boolean>(false);
+  const drawerOpen = activeOverlay === 'DRAWER';
+  const shipyardOpen = activeOverlay === 'SHIPYARD';
+  const scannerOpen = activeOverlay === 'SCANNER';
+  const logbookOpen = activeOverlay === 'LOGBOOK';
+  const cargoOpen = activeOverlay === 'CARGO';
+  const mapOpen = activeOverlay === 'MAP';
+  const systemMapOpen = activeOverlay === 'SYSTEM_MAP';
+  const voidgateModalOpen = activeOverlay === 'VOIDGATE';
+  const adminConsoleOpen = activeOverlay === 'ADMIN_CONSOLE';
   const [activeWaypoint, setActiveWaypoint] =
     useState<NavigationWaypoint | null>(universeRef.current.activeWaypoint);
   const [inspectedBody, setInspectedBody] =
@@ -186,6 +211,7 @@ export default function App() {
     lastSavedAt,
     setLastSavedAt,
     scheduleAutoSave,
+    cancelAutoSave,
     handleExportSave,
   } = useAutoSave({
     initialHasSave: initialLoadedRef.current.hasSave,
@@ -231,34 +257,55 @@ export default function App() {
     startMs: 0,
     durationMs: 650,
   });
-  const drawerOpenRef = useRef<boolean>(drawerOpen);
-  drawerOpenRef.current = drawerOpen;
-  const shipyardOpenRef = useRef<boolean>(shipyardOpen);
-  shipyardOpenRef.current = shipyardOpen;
-  const scannerOpenRef = useRef<boolean>(scannerOpen);
-  scannerOpenRef.current = scannerOpen;
-  const logbookOpenRef = useRef<boolean>(logbookOpen);
-  logbookOpenRef.current = logbookOpen;
-  const cargoOpenRef = useRef<boolean>(cargoOpen);
-  cargoOpenRef.current = cargoOpen;
-  const mapOpenRef = useRef<boolean>(mapOpen);
-  mapOpenRef.current = mapOpen;
-  const systemMapOpenRef = useRef<boolean>(systemMapOpen);
-  systemMapOpenRef.current = systemMapOpen;
-  const galaxyModalOpenRef = useRef<boolean>(galaxyModalOpen);
-  galaxyModalOpenRef.current = galaxyModalOpen;
-  const adminConsoleOpenRef = useRef<boolean>(adminConsoleOpen);
-  adminConsoleOpenRef.current = adminConsoleOpen;
+  const closeNpcTradeModalsRef = useRef<() => void>(() => {});
+  const overlayStateRef = useRef<OverlayLoopState>({
+    activeOverlay,
+    galaxyModalOpen,
+    tradeModalOpen: false,
+  });
+  overlayStateRef.current.activeOverlay = activeOverlay;
+  overlayStateRef.current.galaxyModalOpen = galaxyModalOpen;
+
+  const setDrawerOpen = useCallback(
+    (update: boolean | ((prev: boolean) => boolean)) => {
+      setActiveOverlay((prev) => {
+        const next =
+          typeof update === 'function' ? update(prev === 'DRAWER') : update;
+        return next ? 'DRAWER' : prev === 'DRAWER' ? 'NONE' : prev;
+      });
+    },
+    [],
+  );
+
+  const setShipyardOpen = useCallback(
+    (update: boolean | ((prev: boolean) => boolean)) => {
+      setActiveOverlay((prev) => {
+        const next =
+          typeof update === 'function' ? update(prev === 'SHIPYARD') : update;
+        return next ? 'SHIPYARD' : prev === 'SHIPYARD' ? 'NONE' : prev;
+      });
+    },
+    [],
+  );
+
+  const setAdminConsoleOpen = useCallback(
+    (update: boolean | ((prev: boolean) => boolean)) => {
+      setActiveOverlay((prev) => {
+        const next =
+          typeof update === 'function'
+            ? update(prev === 'ADMIN_CONSOLE')
+            : update;
+        return next ? 'ADMIN_CONSOLE' : prev === 'ADMIN_CONSOLE' ? 'NONE' : prev;
+      });
+    },
+    [],
+  );
 
   const closeAllOverlays = useCallback(() => {
-    setDrawerOpen(false);
-    setShipyardOpen(false);
-    setMapOpen(false);
-    setSystemMapOpen(false);
-    setScannerOpen(false);
-    setLogbookOpen(false);
-    setCargoOpen(false);
-    setAdminConsoleOpen(false);
+    setActiveOverlay('NONE');
+    setGalaxyModalOpen(false);
+    setInspectedBody(null);
+    closeNpcTradeModalsRef.current();
   }, []);
 
   const beginFlightTransition = useCallback(() => {
@@ -348,6 +395,8 @@ export default function App() {
     handleSetStationPrimaryColor,
     handleSetStationDeckColor,
     handleResetStationColors,
+    handlePurchaseStationSkin,
+    handleEquipStationSkin,
     handleRunObservatorySweep,
     handlePlantHydroponicsCrop,
     handleUprootHydroponicsBed,
@@ -492,6 +541,17 @@ export default function App() {
   }, []);
 
   // Modal & Overlay open/close callbacks
+  const handleCloseOverlay = useCallback(() => {
+    spaceAudio.playUiTick();
+    setActiveOverlay('NONE');
+  }, []);
+
+  const handleCloseShipyard = useCallback(() => {
+    spaceAudio.playUiTick();
+    clearStationFeedback();
+    setActiveOverlay('NONE');
+  }, [clearStationFeedback]);
+
   const handleOpenShipyard = useCallback(() => {
     if (!universeRef.current.ship.isDocked) return;
     spaceAudio.playUiTick();
@@ -499,7 +559,7 @@ export default function App() {
     setOutpostInitialTab('HUB');
     clearStationFeedback();
     setOverlaySnapshot(universeRef.current);
-    setShipyardOpen(true);
+    setActiveOverlay('SHIPYARD');
   }, [closeAllOverlays, clearStationFeedback]);
 
   const handleOpenDrawer = useCallback(() => {
@@ -507,7 +567,7 @@ export default function App() {
     closeAllOverlays();
     setDrawerInitialView('HOME');
     setOverlaySnapshot(universeRef.current);
-    setDrawerOpen(true);
+    setActiveOverlay('DRAWER');
   }, [closeAllOverlays]);
 
   const handleClickTrackedContract = useCallback(() => {
@@ -519,7 +579,7 @@ export default function App() {
       setOutpostInitialTab('BRIDGE');
       clearStationFeedback();
       setOverlaySnapshot(current);
-      setShipyardOpen(true);
+      setActiveOverlay('SHIPYARD');
       return;
     }
     if (
@@ -539,7 +599,7 @@ export default function App() {
     closeAllOverlays();
     setDrawerInitialView('COMMS');
     setOverlaySnapshot(current);
-    setDrawerOpen(true);
+    setActiveOverlay('DRAWER');
   }, [
     cockpit.trackedContract?.completed,
     closeAllOverlays,
@@ -547,10 +607,7 @@ export default function App() {
     handlePlotRoute,
   ]);
 
-  const handleCloseDrawer = useCallback(() => {
-    spaceAudio.playUiTick();
-    setDrawerOpen(false);
-  }, []);
+  const handleCloseDrawer = handleCloseOverlay;
 
   const handleTogglePassiveMining = useCallback(() => {
     spaceAudio.playUiTick();
@@ -571,6 +628,50 @@ export default function App() {
           ? 'Orbital probes and proximity scooping active.'
           : 'Auto-harvesting paused to preserve cargo space.',
         tone: nextEnabled ? 'info' : 'neutral',
+      },
+      2200,
+    );
+  }, [showToast]);
+
+  const handleToggleWeaponAmmoMode = useCallback(() => {
+    spaceAudio.playUiTick();
+    const cur = universeRef.current;
+    const activeShip = getActiveOwnedShip(cur.hangarShips, cur.activeShipId);
+    const availableAmmo = getCargoItemCount(
+      activeShip.cargo,
+      WEAPON_AMMO_ITEM_ID,
+    );
+    const result = toggleWeaponAmmoMode(cur.ship.weapons, availableAmmo);
+    if (!result.changed && result.reason === 'NO_AMMO') {
+      showToast(
+        {
+          title: 'NO OVERCHARGE ROUNDS',
+          subtitle: 'Craft Overcharge Rounds at the Outpost Refinery (Ordnance).',
+          tone: 'neutral',
+        },
+        2600,
+      );
+      return;
+    }
+    universeRef.current = {
+      ...cur,
+      ship: {
+        ...cur.ship,
+        weapons: result.nextRuntime,
+      },
+    };
+    setCockpit(buildCockpitSnapshot(universeRef.current));
+    showToast(
+      {
+        title:
+          result.nextMode === 'OVERCHARGE'
+            ? `OVERCHARGE ROUNDS · ${availableAmmo} RDS`
+            : 'STANDARD CAPACITOR · ∞',
+        subtitle:
+          result.nextMode === 'OVERCHARGE'
+            ? '+40% bolt damage · -35% heat per volley.'
+            : 'Unlimited standard fire active.',
+        tone: result.nextMode === 'OVERCHARGE' ? 'warning' : 'info',
       },
       2200,
     );
@@ -602,16 +703,15 @@ export default function App() {
   );
 
   const handleToggleMap = useCallback(() => {
+    const { activeOverlay: cur, galaxyModalOpen: gOpen, tradeModalOpen: tOpen } =
+      overlayStateRef.current;
+    if (cur !== 'MAP' && (cur !== 'NONE' || gOpen || tOpen)) {
+      return;
+    }
     spaceAudio.playUiTick();
-    setDrawerOpen(false);
-    setShipyardOpen(false);
-    setSystemMapOpen(false);
-    setScannerOpen(false);
-    setLogbookOpen(false);
-    setCargoOpen(false);
-    setMapOpen((prev) => {
-      const next = !prev;
-      if (next) {
+    setActiveOverlay((prev) => {
+      const next = prev === 'MAP' ? 'NONE' : 'MAP';
+      if (next === 'MAP') {
         setOverlaySnapshot(universeRef.current);
       }
       return next;
@@ -622,52 +722,50 @@ export default function App() {
     spaceAudio.playUiTick();
     closeAllOverlays();
     setOverlaySnapshot(universeRef.current);
-    setMapOpen(true);
+    setActiveOverlay('MAP');
   }, [closeAllOverlays]);
 
   const handleOpenSystemMap = useCallback(() => {
     spaceAudio.playUiTick();
     closeAllOverlays();
     setOverlaySnapshot(universeRef.current);
-    setSystemMapOpen(true);
+    setActiveOverlay('SYSTEM_MAP');
   }, [closeAllOverlays]);
 
   const handleOpenScannerFromDrawer = useCallback(() => {
     spaceAudio.playUiTick();
     closeAllOverlays();
     setOverlaySnapshot(universeRef.current);
-    setScannerOpen(true);
+    setActiveOverlay('SCANNER');
   }, [closeAllOverlays]);
 
   const handleOpenLogbookFromDrawer = useCallback(() => {
     spaceAudio.playUiTick();
     closeAllOverlays();
     setOverlaySnapshot(universeRef.current);
-    setLogbookOpen(true);
+    setActiveOverlay('LOGBOOK');
   }, [closeAllOverlays]);
 
   const handleOpenCargoFromDrawer = useCallback(() => {
     spaceAudio.playUiTick();
     closeAllOverlays();
     setOverlaySnapshot(universeRef.current);
-    setCargoOpen(true);
+    setActiveOverlay('CARGO');
   }, [closeAllOverlays]);
 
   const handleOpenStationStorageFromCargo = useCallback(() => {
     if (!universeRef.current.ship.isDocked) return;
     spaceAudio.playUiTick();
-    setCargoOpen(false);
     setOutpostInitialTab('STORAGE');
     clearStationFeedback();
     setOverlaySnapshot(universeRef.current);
-    setShipyardOpen(true);
+    setActiveOverlay('SHIPYARD');
   }, [clearStationFeedback]);
 
   const handleOpenLogbookFromScanner = useCallback(() => {
     spaceAudio.playUiTick();
-    setScannerOpen(false);
     setOverlaySnapshot(universeRef.current);
-    setLogbookOpen(true);
+    setActiveOverlay('LOGBOOK');
   }, []);
 
   // Save import & New Galaxy lifecycle
@@ -689,15 +787,11 @@ export default function App() {
       setActiveWaypoint(nextState.activeWaypoint);
       setCockpit(buildCockpitSnapshot(nextState));
       setOverlaySnapshot(nextState);
+      cancelAutoSave();
       const savedAt = saveGameToStorage(nextState, nextOptions);
       setLastSavedAt(savedAt ?? Date.now());
       setHasSavedProgress(true);
-      setMapOpen(false);
-      setSystemMapOpen(false);
-      setShipyardOpen(false);
-      setScannerOpen(false);
-      setLogbookOpen(false);
-      setCargoOpen(false);
+      closeAllOverlays();
 
       showToast(
         {
@@ -714,6 +808,8 @@ export default function App() {
       syncCursorsToState,
       resetTransientInput,
       applyImportedOptions,
+      cancelAutoSave,
+      closeAllOverlays,
       setLastSavedAt,
       setHasSavedProgress,
       showToast,
@@ -752,21 +848,24 @@ export default function App() {
       universeRef.current = fresh;
       syncCursorsToState(fresh);
       resetTransientInput();
+      cancelAutoSave();
       const savedAt = saveGameToStorage(fresh, optionsRef.current);
       setLastSavedAt(savedAt);
       setHasSavedProgress(false);
       setActiveWaypoint(null);
       setCockpit(buildCockpitSnapshot(fresh));
       setOverlaySnapshot(fresh);
-      setGalaxyModalOpen(false);
-      setDrawerOpen(false);
-      setShipyardOpen(false);
-      setScannerOpen(false);
-      setLogbookOpen(false);
-      setCargoOpen(false);
       if (launchIntoFlight) {
-        setMapOpen(false);
-        setSystemMapOpen(false);
+        closeAllOverlays();
+      } else {
+        setGalaxyModalOpen(false);
+        setInspectedBody(null);
+        closeNpcTradeModalsRef.current();
+        setActiveOverlay((prev) =>
+          prev === 'MAP' || prev === 'SYSTEM_MAP' ? prev : 'NONE',
+        );
+      }
+      if (launchIntoFlight) {
         if (screenRef.current === 'TITLE_MENU') {
           beginFlightTransition();
         } else {
@@ -794,6 +893,8 @@ export default function App() {
     [
       syncCursorsToState,
       resetTransientInput,
+      cancelAutoSave,
+      closeAllOverlays,
       optionsRef,
       setLastSavedAt,
       setHasSavedProgress,
@@ -860,6 +961,8 @@ export default function App() {
     handleAdminUnlockAllLogbook,
     handleAdminGrantFarmingXp,
     handleAdminMaxFarmingLevel,
+    handleAdminGrantCommanderXp,
+    handleAdminLevelUpCommander,
   } = useAdminActions({
     screen,
     universeRef,
@@ -881,21 +984,12 @@ export default function App() {
     canvasRef,
     viewportSizeRef,
     outpostHitBtnRef,
+    speedReadoutRef,
     optionsRef,
     inputRef,
     screenRef,
     titleTransitionRef,
-    overlayRefs: {
-      drawerOpenRef,
-      shipyardOpenRef,
-      scannerOpenRef,
-      logbookOpenRef,
-      cargoOpenRef,
-      mapOpenRef,
-      systemMapOpenRef,
-      galaxyModalOpenRef,
-      adminConsoleOpenRef,
-    },
+    overlayStateRef,
     setScreen,
     setCockpit,
     scheduleAutoSave,
@@ -922,30 +1016,238 @@ export default function App() {
     handleNpcOutpostRepair,
     handleBuyFromNpcOutpost,
     handleSellToNpcOutpost,
+    closeNpcTradeModals,
   } = useNpcTradeActions({
     universeRef,
     setOverlaySnapshot,
     setCockpit,
     scheduleAutoSave,
   });
+  closeNpcTradeModalsRef.current = closeNpcTradeModals;
+  overlayStateRef.current.tradeModalOpen =
+    hailedTraderId !== null || hailedNpcFactionId !== null;
+
+  const handleOpenVoidgateModal = useCallback(() => {
+    spaceAudio.playUiTick();
+    setOverlaySnapshot(universeRef.current);
+    setActiveOverlay('VOIDGATE');
+  }, []);
+
+  const handleTransitVoidgate = useCallback(
+    (targetSectorKey: string) => {
+      const res = transitThroughVoidgate(universeRef.current, targetSectorKey);
+      if (!res.ok) {
+        showToast(
+          {
+            title: 'VOIDGATE TRANSIT ABORTED',
+            subtitle: res.reason ?? 'Unable to establish relay lock',
+            tone: 'warning',
+          },
+          2800,
+        );
+        return;
+      }
+      universeRef.current = res.state;
+      setActiveOverlay('NONE');
+      setActiveWaypoint(res.state.activeWaypoint);
+      setOverlaySnapshot(res.state);
+      setCockpit(buildCockpitSnapshot(res.state));
+      spaceAudio.playScanLock(true);
+      scheduleAutoSave(res.state);
+      const evt = res.state.lastVoidgateTransitEvent;
+      if (evt) {
+        showToast(
+          {
+            title: `VOIDGATE TRANSIT · ${evt.toGateName.toUpperCase()}`,
+            subtitle: `Arrived in Sector (${evt.toQ}, ${evt.toR}) · ${evt.hexDistance} hexes traversed`,
+            tone: 'info',
+          },
+          3600,
+        );
+      }
+    },
+    [scheduleAutoSave, showToast],
+  );
+
+  const handleSalvageFallenVoidgate = useCallback(() => {
+    const res = salvageFallenVoidgateCore(universeRef.current);
+    if (res.outcome === 'CARGO_FULL') {
+      spaceAudio.playUiTick();
+      showToast(
+        {
+          title: 'CARGO HOLD FULL',
+          subtitle: 'Free 1 cargo slot to recover the Gate Core',
+          tone: 'warning',
+        },
+        3000,
+      );
+      return;
+    }
+    if (res.outcome !== 'RECOVERED') return;
+    universeRef.current = res.state;
+    setOverlaySnapshot(res.state);
+    setCockpit(buildCockpitSnapshot(res.state));
+    scheduleAutoSave(res.state);
+  }, [scheduleAutoSave, showToast]);
+
+  const handleDebugSpawnVoidgate = useCallback(() => {
+    const res = debugSpawnVoidgateInCurrentSector(universeRef.current);
+    universeRef.current = res.state;
+    setOverlaySnapshot(res.state);
+    setCockpit(buildCockpitSnapshot(res.state));
+    spaceAudio.playScanLock(true);
+    scheduleAutoSave(res.state);
+    showToast(
+      {
+        title:
+          res.action === 'AWAKENED_EXISTING'
+            ? `VOIDGATE AWAKENED · ${res.gateName.toUpperCase()}`
+            : res.action === 'ALREADY_ACTIVE'
+              ? `VOIDGATE ONLINE · ${res.gateName.toUpperCase()}`
+              : `VOIDGATE SPAWNED · ${res.gateName.toUpperCase()}`,
+        subtitle:
+          res.action === 'ALREADY_ACTIVE'
+            ? 'An awakened Voidgate is already active in this sector'
+            : 'Placed ahead of ship · Fly into aperture (< 180 u) to transit',
+        tone: 'info',
+      },
+      3600,
+    );
+  }, [scheduleAutoSave, showToast]);
+
+  const handleFabricateVoidgate = useCallback(
+    (options: { mode: 'CARGO' | 'DEPLOY_NOW'; customName?: string }) => {
+      const res = fabricateVoidgateKit(universeRef.current, options);
+      if (!res.ok) {
+        spaceAudio.playUiTick();
+        showToast(
+          {
+            title: 'VOIDGATE ASSEMBLY BLOCKED',
+            subtitle: res.reason ?? 'Unable to fabricate Voidgate',
+            tone: 'warning',
+          },
+          3000,
+        );
+        return;
+      }
+      universeRef.current = res.state;
+      setOverlaySnapshot(res.state);
+      setCockpit(buildCockpitSnapshot(res.state));
+      spaceAudio.playScanLock(true);
+      scheduleAutoSave(res.state);
+      showToast(
+        {
+          title:
+            res.mode === 'DEPLOY_NOW'
+              ? `VOIDGATE DEPLOYED · ${(res.gateName ?? 'RELAY').toUpperCase()}`
+              : 'VOIDGATE KIT FABRICATED',
+          subtitle:
+            res.mode === 'DEPLOY_NOW'
+              ? 'Linked to your Voidgate transit network'
+              : 'Deposited 1× Deployable Voidgate Kit into Ship Cargo Hold',
+          tone: 'info',
+        },
+        3800,
+      );
+    },
+    [scheduleAutoSave, showToast],
+  );
+
+  const handleDeployVoidgateKit = useCallback(
+    (customName?: string) => {
+      const res = deployVoidgateKitFromCargo(universeRef.current, customName);
+      if (!res.ok) {
+        spaceAudio.playUiTick();
+        showToast(
+          {
+            title: 'DEPLOYMENT BLOCKED',
+            subtitle: res.reason ?? 'Unable to deploy Voidgate Kit',
+            tone: 'warning',
+          },
+          3000,
+        );
+        return;
+      }
+      universeRef.current = res.state;
+      setActiveOverlay('NONE');
+      setOverlaySnapshot(res.state);
+      setCockpit(buildCockpitSnapshot(res.state));
+      spaceAudio.playScanLock(true);
+      scheduleAutoSave(res.state);
+      showToast(
+        {
+          title: `VOIDGATE DEPLOYED · ${(res.gateName ?? 'RELAY').toUpperCase()}`,
+          subtitle: 'Player-built stargate awakened & linked to transit network',
+          tone: 'info',
+        },
+        3800,
+      );
+    },
+    [scheduleAutoSave, showToast],
+  );
+
+  const handleRefuelFromCargo = useCallback(
+    (itemId: RefuelItemId) => {
+      const res = refuelActiveShipFromCargo(universeRef.current, itemId);
+      if (!res.refueled) {
+        spaceAudio.playUiTick();
+        showToast(
+          {
+            title:
+              res.reason === 'TANK_FULL'
+                ? 'CRUISE FUEL TANK FULL'
+                : 'NO FUEL AVAILABLE IN CARGO',
+            subtitle:
+              res.reason === 'TANK_FULL'
+                ? `${Math.round(res.newFuel)} / ${res.maxFuel} u`
+                : 'Scoop Hydrogen or load Cruise Fuel Cells into Ship Cargo',
+            tone: 'neutral',
+          },
+          2200,
+        );
+        return;
+      }
+      universeRef.current = res.nextState;
+      setOverlaySnapshot(res.nextState);
+      setCockpit(buildCockpitSnapshot(res.nextState));
+      spaceAudio.playUiTick();
+      scheduleAutoSave(res.nextState);
+      showToast(
+        {
+          title:
+            itemId === 'cruise_fuel_cell'
+              ? `CRUISE FUEL CELL CONSUMED (+${Math.round(res.fuelAdded)} u)`
+              : itemId === 'helium'
+                ? `RAW HELIUM BURNED (+${Math.round(res.fuelAdded)} u)`
+                : `RAW HYDROGEN BURNED (+${Math.round(res.fuelAdded)} u)`,
+          subtitle: `Cruise Fuel: ${Math.round(res.newFuel)} / ${res.maxFuel} u`,
+          tone: 'info',
+        },
+        2400,
+      );
+    },
+    [scheduleAutoSave, showToast],
+  );
 
   const anyOverlayOpen =
-    mapOpen ||
-    systemMapOpen ||
-    drawerOpen ||
-    shipyardOpen ||
-    scannerOpen ||
-    logbookOpen ||
-    cargoOpen ||
+    activeOverlay !== 'NONE' ||
     galaxyModalOpen ||
-    adminConsoleOpen ||
     hailedTraderId !== null ||
     hailedNpcFactionId !== null;
 
   // Refresh live Range / Scanned telemetry at ~4Hz while floating inspector card is open
   useEffect(() => {
     if (!inspectedBody || anyOverlayOpen) return;
+    const openedGridX = universeRef.current.currentGridX;
+    const openedGridY = universeRef.current.currentGridY;
     const timer = window.setInterval(() => {
+      if (
+        universeRef.current.currentGridX !== openedGridX ||
+        universeRef.current.currentGridY !== openedGridY
+      ) {
+        setInspectedBody(null);
+        return;
+      }
       setInspectorTick((t) => (t + 1) % 10000);
     }, 250);
     return () => window.clearInterval(timer);
@@ -1005,6 +1307,13 @@ export default function App() {
               showPhenomena={radarSettings.showPhenomena}
               emInterferenceActive={cockpit.emInterferenceActive}
               uiTheme={uiTheme}
+              cruiseFuel={cockpit.cruiseFuel}
+              maxCruiseFuel={cockpit.maxCruiseFuel}
+              hydrogenInCargo={cockpit.hydrogenInCargo}
+              heliumInCargo={cockpit.heliumInCargo}
+              fuelCellsInCargo={cockpit.fuelCellsInCargo}
+              onQuickRefuel={handleRefuelFromCargo}
+              onOpenCargo={handleOpenCargoFromDrawer}
               onOpenSystemMap={handleOpenSystemMap}
             />
           )}
@@ -1025,22 +1334,32 @@ export default function App() {
             onTriggerScan={handleTriggerScan}
             onHailFreeTrader={handleHailFreeTrader}
             onHailNpcOutpost={handleHailNpcOutpost}
+            onEngageVoidgate={handleOpenVoidgateModal}
+            onSalvageFallenVoidgate={handleSalvageFallenVoidgate}
           />
 
           {/* Mobile-First Cockpit Touch Controls & Keyboard Bridge */}
           <TouchControls
             enabled={!anyOverlayOpen}
             joystickSide={joystickSide}
+            radarEnabled={radarSettings.enabled}
             isDocked={cockpit.isDocked}
             cruiseActive={cockpit.cruiseActive}
             cruiseToggled={cockpit.cruiseToggled}
             cruiseCapReason={cockpit.cruiseCapReason}
+            cruiseFuel={cockpit.cruiseFuel}
+            maxCruiseFuel={cockpit.maxCruiseFuel}
+            hydrogenInCargo={cockpit.hydrogenInCargo}
+            heliumInCargo={cockpit.heliumInCargo}
+            fuelCellsInCargo={cockpit.fuelCellsInCargo}
             passiveMiningEnabled={cockpit.passiveMiningEnabled}
-            speed={cockpit.speed}
+            speedReadoutRef={speedReadoutRef}
             miningBeamActive={cockpit.miningBeamActive}
             weaponFiring={cockpit.weaponFiring}
             weaponHeat={cockpit.weaponHeat}
             weaponOverheated={cockpit.weaponOverheated}
+            weaponAmmoMode={cockpit.weaponAmmoMode}
+            weaponAmmoInCargo={cockpit.weaponAmmoInCargo}
             weaponAccentColor={cockpit.weaponAccentColor}
             weaponShortLabel={cockpit.weaponShortLabel}
             scanSummary={cockpit.scanSummary}
@@ -1049,7 +1368,9 @@ export default function App() {
             onShiftBoostChange={handleShiftBoostChange}
             onMiningBeamChange={handleMiningBeamChange}
             onWeaponFireChange={handleWeaponFireChange}
+            onToggleWeaponAmmoMode={handleToggleWeaponAmmoMode}
             onToggleCruise={handleToggleCruise}
+            onQuickRefuel={handleRefuelFromCargo}
             onTogglePassiveMining={handleTogglePassiveMining}
             onTriggerScan={handleTriggerScan}
             onOpenDrawer={handleOpenDrawer}
@@ -1134,10 +1455,7 @@ export default function App() {
               <ScannerModal
                 isOpen={scannerOpen}
                 getLiveState={getLiveState}
-                onClose={() => {
-                  spaceAudio.playUiTick();
-                  setScannerOpen(false);
-                }}
+                onClose={handleCloseOverlay}
                 onTriggerPulse={handleTriggerScan}
                 onSetWaypoint={handleSetWaypoint}
                 onOpenLogbook={handleOpenLogbookFromScanner}
@@ -1149,10 +1467,7 @@ export default function App() {
               <LogbookModal
                 isOpen={logbookOpen}
                 state={overlaySnapshot}
-                onClose={() => {
-                  spaceAudio.playUiTick();
-                  setLogbookOpen(false);
-                }}
+                onClose={handleCloseOverlay}
                 onPlotRoute={handlePlotRoute}
               />
             )}
@@ -1162,12 +1477,11 @@ export default function App() {
               <CargoModal
                 isOpen={cargoOpen}
                 state={overlaySnapshot}
-                onClose={() => {
-                  spaceAudio.playUiTick();
-                  setCargoOpen(false);
-                }}
+                onClose={handleCloseOverlay}
                 onJettisonSlot={handleJettisonCargoSlot}
                 onOpenStationStorage={handleOpenStationStorageFromCargo}
+                onDeployVoidgateKit={handleDeployVoidgateKit}
+                onRefuelFromCargo={handleRefuelFromCargo}
               />
             )}
 
@@ -1211,11 +1525,7 @@ export default function App() {
                 lastRefineryFeedback={refineryFeedback}
                 lastRepairUpgradeFeedback={repairUpgradeFeedback}
                 lastShipyardFeedback={shipyardFeedback}
-                onClose={() => {
-                  spaceAudio.playUiTick();
-                  clearStationFeedback();
-                  setShipyardOpen(false);
-                }}
+                onClose={handleCloseShipyard}
                 onChangeDeckOrder={handleChangeStationDeckOrder}
                 onAcceptContract={handleAcceptContract}
                 onAbandonContract={handleAbandonContract}
@@ -1231,6 +1541,8 @@ export default function App() {
                 onSetStationPrimaryColor={handleSetStationPrimaryColor}
                 onSetStationDeckColor={handleSetStationDeckColor}
                 onResetStationColors={handleResetStationColors}
+                onPurchaseStationSkin={handlePurchaseStationSkin}
+                onEquipStationSkin={handleEquipStationSkin}
                 onRunObservatorySweep={handleRunObservatorySweep}
                 onPlantHydroponicsCrop={handlePlantHydroponicsCrop}
                 onUprootHydroponicsBed={handleUprootHydroponicsBed}
@@ -1257,6 +1569,7 @@ export default function App() {
                 onTransferShipToWarehouse={handleTransferShipToWarehouse}
                 onOffloadAllToWarehouse={handleOffloadAllToWarehouse}
                 onTransferWarehouseToShip={handleTransferWarehouseToShip}
+                onFabricateVoidgate={handleFabricateVoidgate}
               />
             )}
 
@@ -1269,16 +1582,24 @@ export default function App() {
                 activeWaypoint={activeWaypoint}
                 showBioSignatures={radarSettings.showBioSignatures}
                 showPhenomena={radarSettings.showPhenomena}
-                onClose={() => {
-                  spaceAudio.playUiTick();
-                  setSystemMapOpen(false);
-                }}
+                onClose={handleCloseOverlay}
                 onSetWaypoint={handleSetWaypoint}
                 onClaimTerritory={handleClaimTerritory}
                 onRenameSector={handleRenameSector}
                 onRenameBody={handleRenameCelestialBody}
                 onTriggerScan={handleTriggerScan}
                 onRenameHomeBase={handleRenameHomeBase}
+                onEngageVoidgate={handleOpenVoidgateModal}
+              />
+            )}
+
+            {/* Ancient Voidgate Transit Network Modal */}
+            {voidgateModalOpen && (
+              <VoidgateModal
+                isOpen={voidgateModalOpen}
+                state={overlaySnapshot}
+                onClose={handleCloseOverlay}
+                onSelectDestination={handleTransitVoidgate}
               />
             )}
 
@@ -1288,10 +1609,7 @@ export default function App() {
                 isOpen={mapOpen}
                 suppressEscape={galaxyModalOpen}
                 state={overlaySnapshot}
-                onClose={() => {
-                  spaceAudio.playUiTick();
-                  setMapOpen(false);
-                }}
+                onClose={handleCloseOverlay}
                 onToggleBookmark={handleToggleBookmark}
                 onClaimTerritory={handleClaimTerritory}
                 onRenameClaimedTerritory={handleRenameClaimedTerritory}
@@ -1307,10 +1625,7 @@ export default function App() {
               <AdminConsoleModal
                 isOpen={adminConsoleOpen}
                 state={overlaySnapshot}
-                onClose={() => {
-                  spaceAudio.playUiTick();
-                  setAdminConsoleOpen(false);
-                }}
+                onClose={handleCloseOverlay}
                 onGrantCredits={handleAdminGrantCredits}
                 onStockWarehouse={handleAdminStockWarehouse}
                 onLoadSampleCargo={handleDebugLoadSampleCargo}
@@ -1325,12 +1640,16 @@ export default function App() {
                 onRevealHexRadius={handleAdminRevealHexRadius}
                 onSpawnSalvage={handleAdminSpawnSalvage}
                 onSpawnSystemVessel={handleAdminSpawnSystemVessel}
+                onSpawnVoidgate={() => {
+                  setActiveOverlay('NONE');
+                  handleDebugSpawnVoidgate();
+                }}
                 onSpawnPhenomenaNearShip={() => {
-                  setAdminConsoleOpen(false);
+                  setActiveOverlay('NONE');
                   handleDebugSpawnPhenomenaNearShip();
                 }}
                 onSpawnBioNearShip={() => {
-                  setAdminConsoleOpen(false);
+                  setActiveOverlay('NONE');
                   handleDebugSpawnBioNearShip();
                 }}
                 onSpawnFaunaNearShip={handleAdminSpawnFaunaNearShip}
@@ -1345,6 +1664,8 @@ export default function App() {
                 onUnlockAllLogbook={handleAdminUnlockAllLogbook}
                 onGrantFarmingXp={handleAdminGrantFarmingXp}
                 onMaxFarmingLevel={handleAdminMaxFarmingLevel}
+                onGrantCommanderXp={handleAdminGrantCommanderXp}
+                onLevelUpCommander={handleAdminLevelUpCommander}
               />
             )}
           </Suspense>

@@ -15,11 +15,13 @@ import {
   getResolvedOutpostRelativeVelocity,
   getStationDeckLevel,
   getStationModifiers,
+  getStationSkinSpec,
   isDefencePlatformDisabled,
   isDefencePlatformOperational,
   isDefencePlatformUpgrading,
   ResolvedSectorOutpost,
   resolveActiveSectorOutpost,
+  resolveActiveStationSkinId,
   resolveStationDeckColor,
   resolveStationPrimaryColor,
 } from '../simulation/engine';
@@ -30,7 +32,7 @@ import {
   getSectorOutpost,
 } from '../simulation/worldGen';
 import { getDefencePlatformSprite } from '../assets/defencePlatformSprite';
-import { getHomeStationSprite } from '../assets/stationSprite';
+import { getStationSprite } from '../assets/stationSprite';
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
   const clean = hex.replace('#', '');
@@ -240,10 +242,14 @@ export function drawOrbitalOutpost(
   }
 
   // 2. Home Capital Station (Nano Banana top-down sprite with procedural fallback while loading)
-  ctx.save();
-  ctx.rotate(stationRot);
+  const activeSkinId = resolveActiveStationSkinId(state);
+  const skinSpec = getStationSkinSpec(activeSkinId);
+  const skinRot = worldTime * skinSpec.spinRate;
 
-  const stationSprite = getHomeStationSprite();
+  ctx.save();
+  ctx.rotate(skinRot);
+
+  const stationSprite = getStationSprite(activeSkinId);
   if (stationSprite) {
     const unlockedCount = [
       bridgeLvl,
@@ -255,7 +261,10 @@ export function drawOrbitalOutpost(
       crewLvl,
       shipyardLvl,
     ].filter((lvl) => lvl > 0).length;
-    const drawRadius = r * (1.58 + Math.min(0.24, (unlockedCount - 3) * 0.048));
+    const drawRadius =
+      r *
+      (1.58 + Math.min(0.24, (unlockedCount - 3) * 0.048)) *
+      skinSpec.drawRadiusMultiplier;
     const drawSize = drawRadius * 2;
 
     // Soft ambient core glow tinted with the player's station primary color
@@ -275,7 +284,7 @@ export function drawOrbitalOutpost(
     ctx.arc(0, 0, drawRadius * 0.62, 0, Math.PI * 2);
     ctx.fill();
 
-    // Draw high-detail top-down orbital citadel sprite
+    // Draw high-detail top-down orbital station sprite
     ctx.drawImage(
       stationSprite,
       -drawRadius,
@@ -284,42 +293,41 @@ export function drawOrbitalOutpost(
       drawSize,
     );
 
-    // Subtle pulsing perimeter navigation strobes
+    // Subtle pulsing perimeter navigation strobes calibrated to this hull's anchors
     const strobeA = Math.max(0, Math.sin(worldTime * 3.1));
     const strobeB = Math.max(0, Math.sin(worldTime * 3.1 + Math.PI));
-    const spriteStrobes: Array<{
-      x: number;
-      y: number;
-      color: string;
-      intensity: number;
-    }> = [
-      { x: drawRadius * 0.94, y: 0, color: primaryColor, intensity: strobeA },
-      { x: -drawRadius * 0.94, y: 0, color: primaryColor, intensity: strobeA },
-      { x: 0, y: -drawRadius * 0.94, color: '#FBBF24', intensity: strobeB },
-      { x: 0, y: drawRadius * 0.94, color: repairColor, intensity: strobeB },
-    ];
-    for (const st of spriteStrobes) {
-      const a = 0.25 + st.intensity * 0.75;
-      if (st.intensity > 0.12) {
+    for (let i = 0; i < skinSpec.strobes.length; i++) {
+      const anchor = skinSpec.strobes[i];
+      const stX = drawRadius * anchor.x;
+      const stY = drawRadius * anchor.y;
+      const stColor =
+        anchor.kind === 'primary'
+          ? primaryColor
+          : anchor.kind === 'amber'
+            ? '#FBBF24'
+            : repairColor;
+      const intensity = i % 2 === 0 ? strobeA : strobeB;
+      const a = 0.25 + intensity * 0.75;
+      if (intensity > 0.12) {
         const sg = ctx.createRadialGradient(
-          st.x,
-          st.y,
+          stX,
+          stY,
           0.5,
-          st.x,
-          st.y,
-          8 + st.intensity * 5,
+          stX,
+          stY,
+          8 + intensity * 5,
         );
-        sg.addColorStop(0, rgbaFromHex(st.color, st.intensity * 0.75));
-        sg.addColorStop(1, rgbaFromHex(st.color, 0));
+        sg.addColorStop(0, rgbaFromHex(stColor, intensity * 0.75));
+        sg.addColorStop(1, rgbaFromHex(stColor, 0));
         ctx.fillStyle = sg;
         ctx.beginPath();
-        ctx.arc(st.x, st.y, 8 + st.intensity * 5, 0, Math.PI * 2);
+        ctx.arc(stX, stY, 8 + intensity * 5, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.globalAlpha = a;
-      ctx.fillStyle = st.color;
+      ctx.fillStyle = stColor;
       ctx.beginPath();
-      ctx.arc(st.x, st.y, 2.0, 0, Math.PI * 2);
+      ctx.arc(stX, stY, 2.0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;

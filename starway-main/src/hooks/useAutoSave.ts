@@ -50,6 +50,10 @@ export function useAutoSave({
     [universeRef, getOptions],
   );
 
+  const cancelAutoSave = useCallback(() => {
+    autoSaverRef.current?.cancel();
+  }, []);
+
   // Flush debounced auto-save cleanly on tab hide / pagehide / unmount
   useEffect(() => {
     const flushSave = () => {
@@ -65,7 +69,7 @@ export function useAutoSave({
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('pagehide', flushSave);
-      autoSaverRef.current?.cancel();
+      flushSave();
     };
   }, [universeRef, getOptions]);
 
@@ -114,6 +118,7 @@ export function useAutoSave({
     lastSavedAt,
     setLastSavedAt,
     scheduleAutoSave,
+    cancelAutoSave,
     handleExportSave,
   };
 }

@@ -76,6 +76,7 @@ import {
   getOutpostRelativeVelocity,
   getPlanetPosition,
   getSectorOutpost,
+  getSectorSystemCenter,
   getStarPosition,
   HALF_SECTOR,
   sanitizeGalaxyConfig,
@@ -118,6 +119,10 @@ import {
 } from './health';
 import { tickRefineryJobs } from './refinery';
 import { tickShipyardJobs } from './shipyard';
+import {
+  createInitialUnlockedStationSkins,
+  DEFAULT_STATION_SKIN_ID,
+} from './stationSkins';
 import { reconcileRouteAfterWarp } from './routing';
 import {
   getResolvedOutpostPosition,
@@ -160,6 +165,7 @@ import {
   getNpcOutpostRepairQuote,
   isSectorClaimedByNpc,
   repairShipAtNpcOutpost,
+  seedOuterMacroRegionNpcFactions,
   sellToNpcOutpost,
 } from './npcFactions';
 import {
@@ -224,6 +230,7 @@ import {
   getStationModifiers,
   tickStationBuildJobs,
 } from './stationDecks';
+import { createEmptyStationTrafficState } from './stationTraffic';
 import {
   awardProgressionXp,
   COMMANDER_LEVEL_XP_THRESHOLDS,
@@ -253,6 +260,65 @@ import {
 } from './engine/harvestingAndSalvageTick';
 import { stepHexBoundaryWarp } from './engine/hexWarpTick';
 import { stepStationAndFleet } from './engine/stationAndFleetTick';
+import { CRUISE_FUEL_PER_WORLD_UNIT } from './fuel';
+import { stepVoidgateProximity } from './voidgates';
+
+export {
+  CRUISE_FUEL_CELL_GAIN,
+  CRUISE_FUEL_PER_HEX,
+  CRUISE_FUEL_PER_WORLD_UNIT,
+  CRUISE_HEX_CROSSING_DISTANCE,
+  estimateCruiseHexRange,
+  getCargoItemCount,
+  getFuelGainForItem,
+  getShipCruiseFuel,
+  isRefuelItemId,
+  LOW_CRUISE_FUEL_RATIO,
+  RAW_HELIUM_FUEL_GAIN,
+  RAW_HYDROGEN_FUEL_GAIN,
+  refuelActiveShipFromCargo,
+} from './fuel';
+export type { RefuelItemId, RefuelShipResult } from './fuel';
+
+export {
+  awakenSectorVoidgate,
+  debugSpawnVoidgateInCurrentSector,
+  deployVoidgateKitFromCargo,
+  evaluateVoidgateFabrication,
+  fabricateVoidgateKit,
+  FALLEN_VOIDGATE_DRONE_DURATION,
+  FALLEN_VOIDGATE_MINING_DURATION,
+  FALLEN_VOIDGATE_SALVAGE_RANGE,
+  GATE_CORE_MILESTONE_TARGET,
+  getAvailableGateCores,
+  getEngageableVoidgate,
+  getSalvageableFallenVoidgate,
+  getVoidgateNetworkDestinations,
+  isFallenVoidgateSalvaged,
+  isVoidgateAssemblyUnlocked,
+  isVoidgateAwakened,
+  salvageFallenVoidgateCore,
+  stepVoidgateProximity,
+  transitThroughVoidgate,
+  VOIDGATE_APERTURE_RANGE,
+  VOIDGATE_AWAKEN_RANGE,
+  VOIDGATE_FABRICATION_MATERIALS,
+  VOIDGATE_TRANSIT_WORLD_TIME_DELTA,
+} from './voidgates';
+export type {
+  DebugSpawnVoidgateResult,
+  DeployVoidgateKitResult,
+  EngageableVoidgateInfo,
+  FabricateVoidgateResult,
+  GateCoreAvailability,
+  SalvageableFallenVoidgateInfo,
+  SalvageFallenVoidgateResult,
+  VoidgateDestinationEntry,
+  VoidgateFabricationMaterialCheck,
+  VoidgateFabricationMaterialCost,
+  VoidgateFabricationStatus,
+  VoidgateTransitResult,
+} from './voidgates';
 
 export {
   awardProgressionXp,
@@ -482,6 +548,27 @@ export {
   tickStationBuildJobs,
 } from './stationDecks';
 export {
+  createInitialUnlockedStationSkins,
+  DEFAULT_STATION_SKIN_ID,
+  equipStationSkin,
+  getStationSkinSpec,
+  isStationSkinUnlocked,
+  isValidStationSkinId,
+  purchaseStationSkin,
+  resolveActiveStationSkinId,
+  sanitizeStationSkinId,
+  sanitizeUnlockedStationSkins,
+  STATION_SKIN_CATALOG,
+  STATION_SKIN_CREDIT_COST,
+} from './stationSkins';
+export type {
+  StationSkinEquipResult,
+  StationSkinPurchaseResult,
+  StationSkinRunwayAnchor,
+  StationSkinSpec,
+  StationSkinStrobeAnchor,
+} from './stationSkins';
+export {
   buildGalacticRoute,
   clearGalacticRoute,
   getRouteGuidance,
@@ -706,6 +793,8 @@ export function createUniverseState(
       dockingCooldown: 0,
       hull: starterSpec.maxHull,
       maxHull: starterSpec.maxHull,
+      cruiseFuel: starterSpec.maxCruiseFuel,
+      maxCruiseFuel: starterSpec.maxCruiseFuel,
       shield: starterSpec.maxShield,
       maxShield: starterSpec.maxShield,
       shieldRegenCooldown: 0,
@@ -751,6 +840,8 @@ export function createUniverseState(
     observatoryState: createInitialObservatoryState(),
     hydroponicsState: createInitialHydroponicsState(),
     stationColors: initialStationColors,
+    activeStationSkinId: DEFAULT_STATION_SKIN_ID,
+    unlockedStationSkins: createInitialUnlockedStationSkins(),
     crewRoster: createInitialCrewRoster(globalSeed),
     activeWaypoint: null,
     galacticRoute: null,
@@ -764,6 +855,7 @@ export function createUniverseState(
     shieldHitCounter: 0,
     hullHitCounter: 0,
     shieldDepletedCounter: 0,
+    cruiseFuelDepletedCounter: 0,
     sectors: nextSectors,
     discovery: nextDiscovery,
     bookmarks: {},
@@ -777,14 +869,22 @@ export function createUniverseState(
     lastSalvageDetonationEvent: null,
     salvageFuseAlarmCounter: 0,
     logbook: {},
+    discoveredVoidgates: {},
+    salvagedVoidgateWrecks: {},
+    gateCoresRecovered: 0,
+    lastVoidgateAwakenedEvent: null,
+    lastGateCoreRecoveredEvent: null,
+    lastVoidgateTransitEvent: null,
     scanner: createInitialScannerState(),
     ecology: startEcology,
     freeTraders: createInitialFreeTraders(globalSeed, galaxyConfig),
     npcFactions: createInitialNpcFactions(globalSeed, galaxyConfig),
+    initializedNpcMacroRegions: [],
     playerSystemVessels: [],
     defencePlatforms: [],
     stationVitals: {},
     ambientNpcVessels: [],
+    stationTraffic: createEmptyStationTrafficState(),
     hostiles: [],
     hostileAlertCounter: 0,
     hostileFireCounter: 0,
@@ -798,6 +898,7 @@ export function createUniverseState(
     emPulseCounter: 0,
     lastWarpEvent: null,
     lastWarpInterlockEvent: null,
+    lastWarpGateBlockEvent: null,
     ambientSurgeWarning: false,
     ambientSurgeActive: false,
     ambientSurgeSheltered: false,
@@ -992,7 +1093,8 @@ export function computeCruiseSafeModeCap(params: {
 
   // 2. Dense asteroid belt safe-passage throttle
   if (sector.asteroidBelts.length > 0) {
-    const rFromOrigin = Math.hypot(x, y);
+    const sysCenter = getSectorSystemCenter(sector);
+    const rFromOrigin = Math.hypot(x - sysCenter.x, y - sysCenter.y);
     for (const belt of sector.asteroidBelts) {
       if (
         rFromOrigin >= belt.innerRadius - 60 &&
@@ -1064,13 +1166,30 @@ export function updateSimulation(
 
   const miningBeamFiring = Boolean(input.miningBeamHeld) && !state.ship.isDocked;
 
+  const activeSpec = getActiveShipSpec(state.hangarShips, state.activeShipId);
+  const maxCruiseFuel = activeSpec.maxCruiseFuel;
+  let cruiseFuel = Math.max(
+    0,
+    Math.min(maxCruiseFuel, state.ship.cruiseFuel ?? maxCruiseFuel),
+  );
+  let cruiseFuelDepletedCounter = state.cruiseFuelDepletedCounter ?? 0;
+
   // Engaging the Mining Beam automatically drops out of Cruise for precision aiming
-  const cruiseToggled = miningBeamFiring
+  let cruiseToggled = miningBeamFiring
     ? false
     : input.cruiseToggleJustPressed
       ? !state.ship.cruiseToggled
       : state.ship.cruiseToggled;
-  const cruiseActive = !miningBeamFiring && (cruiseToggled || input.shiftBoostHeld);
+  let cruiseActive = !miningBeamFiring && (cruiseToggled || input.shiftBoostHeld);
+
+  // Prevent Cruise from engaging when Cruise fuel is depleted; sub-light thrusters remain free
+  if (cruiseFuel <= 0 && cruiseActive) {
+    if (input.cruiseToggleJustPressed) {
+      cruiseFuelDepletedCounter += 1;
+    }
+    cruiseToggled = false;
+    cruiseActive = false;
+  }
 
   // Sanitize input vector to unit disk
   let ix = input.moveX;
@@ -1083,7 +1202,6 @@ export function updateSimulation(
   }
 
   let { x, y, vx, vy, angle } = state.ship;
-  const activeSpec = getActiveShipSpec(state.hangarShips, state.activeShipId);
   const milestoneBonuses = getLogbookMilestoneBonuses(state.logbook);
   const effectiveSightingRangeMult =
     activeSpec.sightingRangeMultiplier * milestoneBonuses.scannerRangeMultiplier;
@@ -1519,7 +1637,8 @@ export function updateSimulation(
 
     // Physical Asteroid Belt collision deflection (drifting orbiting rock clusters)
     if (dt > 0 && activeSector.asteroidBelts.length > 0) {
-      const rFromOrigin = Math.hypot(x, y);
+      const sysCenter = getSectorSystemCenter(activeSector);
+      const rFromOrigin = Math.hypot(x - sysCenter.x, y - sysCenter.y);
       let bumpedThisFrame = false;
 
       for (const belt of activeSector.asteroidBelts) {
@@ -1627,13 +1746,32 @@ export function updateSimulation(
   let bioPulseCounter = state.bioPulseCounter;
   let sectors = state.sectors;
 
-  // Track cumulative flight distance odometer on the active ship
+  // Track cumulative flight distance odometer & Cruise fuel consumption on the active ship
   let hangarShips = state.hangarShips;
   const flightStepDist = !isDocked && dt > 0 ? Math.hypot(vx * dt, vy * dt) : 0;
-  if (flightStepDist > 0.01) {
+  let cruiseFuelChanged = false;
+  if (cruiseActive && flightStepDist > 0.01) {
+    const prevFuel = cruiseFuel;
+    cruiseFuel = Math.max(
+      0,
+      cruiseFuel - flightStepDist * CRUISE_FUEL_PER_WORLD_UNIT,
+    );
+    cruiseFuelChanged = cruiseFuel !== prevFuel;
+    if (prevFuel > 0 && cruiseFuel <= 0) {
+      cruiseFuel = 0;
+      cruiseActive = false;
+      cruiseToggled = false;
+      cruiseFuelDepletedCounter += 1;
+    }
+  }
+  if (flightStepDist > 0.01 || cruiseFuelChanged) {
     hangarShips = state.hangarShips.map((s) =>
       s.id === state.activeShipId
-        ? { ...s, totalDistanceFlown: s.totalDistanceFlown + flightStepDist }
+        ? {
+            ...s,
+            totalDistanceFlown: s.totalDistanceFlown + flightStepDist,
+            cruiseFuel,
+          }
         : s,
     );
   }
@@ -1851,8 +1989,15 @@ export function updateSimulation(
     discovery,
     lastWarpEvent,
     lastWarpInterlockEvent,
+    lastWarpGateBlockEvent,
+    lastWarpGateWarningTime,
+    disengageCruise,
     nextScannerState,
   } = warpResult;
+  if (disengageCruise) {
+    cruiseActive = false;
+    cruiseToggled = false;
+  }
   let { activeWaypoint, galacticRoute, lastRouteArrivalEvent } = warpResult;
   x = warpResult.x;
   y = warpResult.y;
@@ -1882,8 +2027,34 @@ export function updateSimulation(
   const currentBeamSector =
     sectors[sectorKey(currentGridX, currentGridY)] ?? activeSector;
 
+  let npcFactions = state.npcFactions ?? [];
+  let initializedNpcMacroRegions = state.initializedNpcMacroRegions ?? [];
+  if (didWarp) {
+    const outerSeed = seedOuterMacroRegionNpcFactions(
+      state.globalSeed,
+      state.galaxyConfig,
+      currentGridX,
+      currentGridY,
+      npcFactions,
+      initializedNpcMacroRegions,
+    );
+    if (outerSeed.macroRegionKey) {
+      initializedNpcMacroRegions = [
+        ...initializedNpcMacroRegions,
+        outerSeed.macroRegionKey,
+      ];
+      if (outerSeed.addedFactions.length > 0) {
+        npcFactions = [...npcFactions, ...outerSeed.addedFactions];
+      }
+    }
+  }
+  const stateWithNpcFactions =
+    npcFactions === state.npcFactions
+      ? state
+      : { ...state, npcFactions, initializedNpcMacroRegions };
+
   const harvestResult = stepHarvestingAndSalvage({
-    state,
+    state: stateWithNpcFactions,
     dt,
     worldTime,
     exitDir,
@@ -1945,11 +2116,14 @@ export function updateSimulation(
     lastSalvageDetonationEvent,
     salvageFuseAlarmCounter,
     salvageBlastDamage,
+    salvagedVoidgateWrecks,
+    gateCoresRecovered,
+    lastGateCoreRecoveredEvent,
   } = harvestResult;
   let { miningPickups } = harvestResult;
 
   const combatResult = stepCombatAndSurvivability({
-    state,
+    state: stateWithNpcFactions,
     dt,
     worldTime,
     didWarp,
@@ -2023,7 +2197,7 @@ export function updateSimulation(
   let { hull, hullChanged } = combatResult;
 
   const stationFleetResult = stepStationAndFleet({
-    state,
+    state: stateWithNpcFactions,
     dt,
     worldTime,
     didWarp,
@@ -2054,6 +2228,9 @@ export function updateSimulation(
     defencePlatforms,
     stationVitals,
     ambientNpcVessels,
+    stationTraffic,
+    lastNpcHailEvent,
+    lastNpcHailTime,
     outpostWarehouse,
     refineryJobs,
     refineryCompletedCounter,
@@ -2229,13 +2406,21 @@ export function updateSimulation(
     lastSalvageEvent,
     lastSalvageDetonationEvent,
     salvageFuseAlarmCounter,
+    salvagedVoidgateWrecks,
+    gateCoresRecovered,
+    lastGateCoreRecoveredEvent,
     scanner: nextScannerState,
     ecology,
     freeTraders,
-    npcFactions: state.npcFactions ?? [],
+    npcFactions,
+    initializedNpcMacroRegions,
     playerSystemVessels,
     defencePlatforms,
+    stationVitals,
     ambientNpcVessels,
+    stationTraffic,
+    lastNpcHailEvent,
+    lastNpcHailTime,
     hostiles: combatResult.hostiles,
     hostileAlertCounter,
     hostileFireCounter,
@@ -2249,6 +2434,8 @@ export function updateSimulation(
     emPulseCounter,
     lastWarpEvent,
     lastWarpInterlockEvent,
+    lastWarpGateBlockEvent,
+    lastWarpGateWarningTime,
     ambientSurgeWarning,
     ambientSurgeActive,
     ambientSurgeSheltered,
@@ -2274,6 +2461,7 @@ export function updateSimulation(
     particles,
     particleAccumulator,
     eventCounter,
+    cruiseFuelDepletedCounter,
     ship: {
       x,
       y,
@@ -2318,6 +2506,8 @@ export function updateSimulation(
       dockingCooldown,
       hull,
       maxHull,
+      cruiseFuel,
+      maxCruiseFuel,
       shield,
       maxShield,
       shieldRegenCooldown,
@@ -2338,7 +2528,8 @@ export function updateSimulation(
     return triggerShipDestruction(stepped, fatalCause ?? 'ASTEROID_IMPACT');
   }
 
-  return dt > 0 ? tickScannerRuntime(stepped, dt) : stepped;
+  const afterScanner = dt > 0 ? tickScannerRuntime(stepped, dt) : stepped;
+  return stepVoidgateProximity(afterScanner);
 }
 
 export {

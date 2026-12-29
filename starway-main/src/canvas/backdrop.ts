@@ -15,7 +15,7 @@ import {
   getPhenomenonPosition,
   getStarPosition,
 } from '../simulation/worldGen';
-import { positiveMod, smoothstep } from './utils';
+import { positiveMod, setLruMapEntry, smoothstep } from './utils';
 
 interface ParallaxStar {
   x: number;
@@ -473,8 +473,7 @@ function getRemnantWisps(seed: number): RemnantWispRibbon[] {
       phase: rng.range(0, Math.PI * 2),
     });
   }
-  remnantWispCache.set(seed, wisps);
-  return wisps;
+  return setLruMapEntry(remnantWispCache, seed, wisps, 64);
 }
 
 function getMagnetarFluxArcs(seed: number): MagnetarFluxArc[] {
@@ -496,8 +495,7 @@ function getMagnetarFluxArcs(seed: number): MagnetarFluxArc[] {
       phase: rng.range(0, Math.PI * 2),
     });
   }
-  magnetarFluxCache.set(seed, arcs);
-  return arcs;
+  return setLruMapEntry(magnetarFluxCache, seed, arcs, 64);
 }
 
 export function buildPhenomenaBleedContext(
@@ -657,8 +655,7 @@ function getBioSporeMotes(seed: number): BioSporeMote[] {
       paletteSlot: i % 3,
     });
   }
-  bioSporeCache.set(seed, motes);
-  return motes;
+  return setLruMapEntry(bioSporeCache, seed, motes, 64);
 }
 
 export function buildBioSporeDriftContext(
@@ -737,8 +734,7 @@ function getGraveyardDebrisShards(seed: number): GraveyardDebrisShard[] {
       emberPhase: rng.range(0, Math.PI * 2),
     });
   }
-  graveyardDebrisCache.set(seed, shards);
-  return shards;
+  return setLruMapEntry(graveyardDebrisCache, seed, shards, 64);
 }
 
 export function buildGraveyardDebrisContext(
@@ -866,8 +862,7 @@ function getNebulaLobes(cloudSeed: number): NebulaLobe[] {
     });
   }
 
-  nebulaLobeCache.set(cloudSeed, lobes);
-  return lobes;
+  return setLruMapEntry(nebulaLobeCache, cloudSeed, lobes, 128);
 }
 
 function computeGalacticBandIntensity(backdrop: GalacticBackdropSample): number {
@@ -2095,6 +2090,7 @@ export function drawCoordinateGridAndBounds(
   camY: number,
   zoom: number,
   hexRadius: number,
+  warpLocked = false,
 ): void {
   const apothem = getHexApothem(hexRadius);
   const hexVerts = getHexVertices(hexRadius);
@@ -2176,15 +2172,19 @@ export function drawCoordinateGridAndBounds(
 
   ctx.restore();
 
-  // Subtle, faint hexagonal perimeter warp boundary line
+  // Subtle hexagonal perimeter warp boundary line (amber warning tint while Warp Drive is locked < Lv 5)
   ctx.save();
   traceHexPath();
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.11)';
+  ctx.strokeStyle = warpLocked
+    ? 'rgba(245, 158, 11, 0.14)'
+    : 'rgba(56, 189, 248, 0.11)';
   ctx.lineWidth = 7 / zoom;
   ctx.stroke();
   ctx.setLineDash([28 / zoom, 20 / zoom]);
   ctx.lineWidth = 2.0 / zoom;
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.44)';
+  ctx.strokeStyle = warpLocked
+    ? 'rgba(251, 191, 36, 0.56)'
+    : 'rgba(56, 189, 248, 0.44)';
   ctx.stroke();
   ctx.restore();
 }

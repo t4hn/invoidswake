@@ -10,8 +10,9 @@ import type {
   SectorPhenomenonData,
   StarData,
   SystemArchetype,
+  Vec2,
 } from '../../types/universe';
-import { SECTOR_HEX_APOTHEM } from '../hexMath';
+import { clampPointToHex, SECTOR_HEX_APOTHEM } from '../hexMath';
 import { SeededRng, hashStringToSeed } from '../prng';
 
 export function stemCode(rng: SeededRng): string {
@@ -61,6 +62,7 @@ export function rollSalvagePois(
   existingPois: DeepSpacePoiData[],
   nebula: NebulaRegionInfo,
   salvageFrequency = 1.0,
+  systemCenter: Vec2 = { x: 0, y: 0 },
 ): DeepSpacePoiData[] {
   if (salvageFrequency <= 0.001) return [];
 
@@ -81,9 +83,13 @@ export function rollSalvagePois(
   ): boolean => {
     const distFromOrigin = Math.hypot(px, py);
     if (distFromOrigin > maxSafeRadius) return false;
+    const distFromSystem = Math.hypot(
+      px - systemCenter.x,
+      py - systemCenter.y,
+    );
     if (
       stars.length > 0 &&
-      distFromOrigin < Math.max(850, minStarClearance * 0.72)
+      distFromSystem < Math.max(850, minStarClearance * 0.72)
     ) {
       return false;
     }
@@ -209,12 +215,17 @@ export function rollSalvagePois(
   if (isStarterSector) {
     const angle = rng.range(-Math.PI, Math.PI);
     const dist = rng.range(2200, 3200);
+    const relayPos = clampPointToHex(
+      systemCenter.x + Math.cos(angle) * dist,
+      systemCenter.y + Math.sin(angle) * dist,
+      maxSafeRadius,
+    );
     spawned.push(
       buildSalvagePoi(
         0,
         'SURVEY_PROBE',
-        Math.cos(angle) * dist,
-        Math.sin(angle) * dist,
+        relayPos.x,
+        relayPos.y,
         true,
         'Home Sector Relay',
       ),
@@ -230,8 +241,13 @@ export function rollSalvagePois(
       stars.length === 0
         ? rng.range(1100, 3600)
         : rng.range(Math.max(2400, minStarClearance + 900), 5600);
-    const clusterX = Math.cos(clusterAngle) * clusterDist;
-    const clusterY = Math.sin(clusterAngle) * clusterDist;
+    const clampedCluster = clampPointToHex(
+      systemCenter.x + Math.cos(clusterAngle) * clusterDist,
+      systemCenter.y + Math.sin(clusterAngle) * clusterDist,
+      maxSafeRadius - 900,
+    );
+    const clusterX = clampedCluster.x;
+    const clusterY = clampedCluster.y;
     const graveyardContexts = [
       'Graveyard Drift',
       'Battlefield Hulk',
@@ -349,12 +365,9 @@ export function rollSalvagePois(
     if (!placed && i === 0 && swarmerBelt && rng.chance(0.65)) {
       chosenKind = 'DERELICT_WRECK';
       const angle = rng.range(0, Math.PI * 2);
-      const dist = Math.min(
-        maxSafeRadius,
-        swarmerBelt.outerRadius + rng.range(160, 380),
-      );
-      px = Math.cos(angle) * dist;
-      py = Math.sin(angle) * dist;
+      const dist = swarmerBelt.outerRadius + rng.range(160, 380);
+      px = systemCenter.x + Math.cos(angle) * dist;
+      py = systemCenter.y + Math.sin(angle) * dist;
       if (isPositionClear(px, py)) {
         context = 'Swarmer Nest Fringe';
         placed = true;
@@ -395,12 +408,9 @@ export function rollSalvagePois(
       const belt = asteroidBelts[rng.int(0, asteroidBelts.length - 1)];
       chosenKind = 'DERELICT_WRECK';
       const angle = rng.range(0, Math.PI * 2);
-      const dist = Math.min(
-        maxSafeRadius,
-        belt.outerRadius + rng.range(180, 460),
-      );
-      px = Math.cos(angle) * dist;
-      py = Math.sin(angle) * dist;
+      const dist = belt.outerRadius + rng.range(180, 460);
+      px = systemCenter.x + Math.cos(angle) * dist;
+      py = systemCenter.y + Math.sin(angle) * dist;
       if (isPositionClear(px, py)) {
         context =
           archetype === 'BELT_CLUSTER' ? 'Prospector Claim' : 'Belt Perimeter';

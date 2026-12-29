@@ -31,6 +31,7 @@ export interface RefineryInputCost {
 
 export type RefineryRecipeGroup =
   | 'INDUSTRIAL'
+  | 'ORDNANCE'
   | 'ENERGY_EXOTIC'
   | 'XENOBIO'
   | 'SALVAGE';
@@ -115,6 +116,30 @@ export const REFINED_MATERIAL_REGISTRY: Readonly<
     accentColor: '#38BDF8',
     description:
       'Pressurized volatile-ice thermal sink used to cool overclocked thrusters, lasers, and sensor arrays.',
+  },
+  cruise_fuel_cell: {
+    id: 'cruise_fuel_cell',
+    name: 'Cruise Fuel Cell',
+    shortCode: 'FC',
+    category: 'REFINED_MATERIAL',
+    rarity: 'UNCOMMON',
+    unitVolume: 0.8,
+    maxStackSize: 50,
+    accentColor: '#22D3EE',
+    description:
+      'High-density compressed hydrogen fuel cell engineered for sustained Cruise Drive travel. Restores +100 u of Cruise Fuel in flight.',
+  },
+  overcharge_rounds: {
+    id: 'overcharge_rounds',
+    name: 'Overcharge Rounds',
+    shortCode: 'OR',
+    category: 'REFINED_MATERIAL',
+    rarity: 'UNCOMMON',
+    unitVolume: 0.12,
+    maxStackSize: 120,
+    accentColor: '#FB923C',
+    description:
+      'High-energy alloy munitions fabricated from mined ores. Toggle Overcharge Mode in flight to fire boosted bolts (+40% damage, -35% heat); auto-reverts to unlimited standard fire when depleted.',
   },
   reinforced_alloy: {
     id: 'reinforced_alloy',
@@ -249,7 +274,49 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     summary: 'Precision telemetry processors for sensors and mining rigs.',
   },
 
+  // --- ORDNANCE & WEAPON MUNITIONS ---
+  {
+    id: 'refine-overcharge-rounds',
+    name: 'Overcharge Rounds (Batch ×25)',
+    group: 'ORDNANCE',
+    outputItemId: 'overcharge_rounds',
+    outputQuantity: 25,
+    processDurationSeconds: 5,
+    inputs: [
+      { itemId: 'iron_ore', quantity: 3 },
+      { itemId: 'copper_ore', quantity: 2 },
+    ],
+    summary:
+      'Fabricate 25 Overcharge Rounds from mined Iron & Copper for boosted weapon volleys (+40% DMG, -35% heat).',
+  },
+  {
+    id: 'refine-overcharge-rounds-bulk',
+    name: 'Overcharge Rounds (High-Yield ×60)',
+    group: 'ORDNANCE',
+    outputItemId: 'overcharge_rounds',
+    outputQuantity: 60,
+    processDurationSeconds: 9,
+    inputs: [
+      { itemId: 'titanium_ore', quantity: 2 },
+      { itemId: 'copper_ore', quantity: 3 },
+      { itemId: 'hydrogen', quantity: 2 },
+    ],
+    summary:
+      'High-yield titanium-jacketed munitions press producing 60 Overcharge Rounds per batch.',
+  },
+
   // --- ENERGY & EXOTIC PROCESSING ---
+  {
+    id: 'refine-cruise-fuel-cell',
+    name: 'Cruise Fuel Cell',
+    group: 'ENERGY_EXOTIC',
+    outputItemId: 'cruise_fuel_cell',
+    outputQuantity: 1,
+    processDurationSeconds: 5,
+    inputs: [{ itemId: 'hydrogen', quantity: 4 }],
+    summary:
+      'Compress mined Hydrogen into a high-efficiency Cruise Fuel Cell (+100 u Cruise Fuel).',
+  },
   {
     id: 'refine-flux-cell',
     name: 'Flux Reactor Cell',

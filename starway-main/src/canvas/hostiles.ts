@@ -1,6 +1,43 @@
 import { getHostileSprite } from '../assets/hostileSprites';
 import { getHostileColorVariant, getHostileSpec } from '../simulation/hostiles';
 import { UniverseState } from '../types/universe';
+import { getLruMapEntry, setLruMapEntry } from './utils';
+
+const MAX_TINTED_HOSTILE_CACHE = 48;
+const tintedHostileCache = new Map<string, HTMLCanvasElement>();
+
+function getTintedHostileCanvas(
+  archetypeId: string,
+  baseCanvas: HTMLCanvasElement,
+  hueRotateDeg: number,
+  saturate: number,
+  brightness: number,
+): HTMLCanvasElement {
+  if (hueRotateDeg === 0 && saturate === 1 && brightness === 1) {
+    return baseCanvas;
+  }
+  const key = `${archetypeId}:${hueRotateDeg}:${saturate}:${brightness}`;
+  const cached = getLruMapEntry(tintedHostileCache, key);
+  if (cached) return cached;
+  if (typeof document === 'undefined') return baseCanvas;
+
+  const off = document.createElement('canvas');
+  off.width = baseCanvas.width;
+  off.height = baseCanvas.height;
+  const offCtx = off.getContext('2d');
+  if (!offCtx) return baseCanvas;
+  if (typeof offCtx.filter === 'string') {
+    offCtx.filter = `hue-rotate(${hueRotateDeg}deg) saturate(${saturate}) brightness(${brightness})`;
+  }
+  offCtx.drawImage(baseCanvas, 0, 0);
+  offCtx.filter = 'none';
+  return setLruMapEntry(
+    tintedHostileCache,
+    key,
+    off,
+    MAX_TINTED_HOSTILE_CACHE,
+  );
+}
 
 /**
  * Draws live frontier hostiles (Sentinel Defense Drones, Raider Scouts, Raider Corvettes,
@@ -180,18 +217,18 @@ export function drawHostilesLayer(
     if (sprite) {
       const drawW = spec.drawWidth;
       const drawH = drawW * sprite.heightToWidth;
+      const drawCanvas = variant
+        ? getTintedHostileCanvas(
+            h.archetypeId,
+            sprite.canvas,
+            variant.hueRotateDeg,
+            variant.saturate,
+            variant.brightness,
+          )
+        : sprite.canvas;
       ctx.save();
       ctx.rotate(Math.PI / 2);
-      if (
-        variant &&
-        (variant.hueRotateDeg !== 0 ||
-          variant.saturate !== 1 ||
-          variant.brightness !== 1) &&
-        typeof ctx.filter === 'string'
-      ) {
-        ctx.filter = `hue-rotate(${variant.hueRotateDeg}deg) saturate(${variant.saturate}) brightness(${variant.brightness})`;
-      }
-      ctx.drawImage(sprite.canvas, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.drawImage(drawCanvas, -drawW / 2, -drawH / 2, drawW, drawH);
       ctx.restore();
     } else {
       // Crisp vector silhouettes (used until optional .webp sprites are added)
@@ -211,6 +248,34 @@ export function drawHostilesLayer(
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
+      } else if (h.archetypeId === 'ANCIENT_DEFENCE_DRONE') {
+        // Precursor obsidian ring-chassis with glowing cyan/violet chevron emitters & aperture eye
+        ctx.fillStyle = '#0F172A';
+        ctx.strokeStyle = '#38BDF8';
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        ctx.moveTo(r * 1.15, 0);
+        ctx.lineTo(r * 0.2, -r * 0.95);
+        ctx.lineTo(-r * 0.95, -r * 0.55);
+        ctx.lineTo(-r * 0.65, 0);
+        ctx.lineTo(-r * 0.95, r * 0.55);
+        ctx.lineTo(r * 0.2, r * 0.95);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner violet halo ring
+        ctx.strokeStyle = '#A78BFA';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.44, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Luminous cyan aperture core
+        ctx.fillStyle = coreColor;
+        ctx.beginPath();
+        ctx.arc(r * 0.12, 0, Math.max(2.6, r * 0.22), 0, Math.PI * 2);
+        ctx.fill();
       } else if (h.archetypeId === 'RAIDER_INTERCEPTOR') {
         // Swept needle dart
         ctx.beginPath();

@@ -37,16 +37,22 @@ export interface TitleTransitionState {
   durationMs: number;
 }
 
-export interface OverlayOpenRefs {
-  drawerOpenRef: RefObject<boolean>;
-  shipyardOpenRef: RefObject<boolean>;
-  scannerOpenRef: RefObject<boolean>;
-  logbookOpenRef: RefObject<boolean>;
-  cargoOpenRef: RefObject<boolean>;
-  mapOpenRef: RefObject<boolean>;
-  systemMapOpenRef: RefObject<boolean>;
-  galaxyModalOpenRef: RefObject<boolean>;
-  adminConsoleOpenRef: RefObject<boolean>;
+export type ActiveOverlay =
+  | 'NONE'
+  | 'DRAWER'
+  | 'SHIPYARD'
+  | 'SCANNER'
+  | 'LOGBOOK'
+  | 'CARGO'
+  | 'MAP'
+  | 'SYSTEM_MAP'
+  | 'VOIDGATE'
+  | 'ADMIN_CONSOLE';
+
+export interface OverlayLoopState {
+  activeOverlay: ActiveOverlay;
+  galaxyModalOpen: boolean;
+  tradeModalOpen: boolean;
 }
 
 export interface UseGameLoopParams {
@@ -54,11 +60,12 @@ export interface UseGameLoopParams {
   canvasRef: RefObject<HTMLCanvasElement | null>;
   viewportSizeRef: RefObject<ViewportSize>;
   outpostHitBtnRef: RefObject<HTMLButtonElement | null>;
+  speedReadoutRef?: RefObject<HTMLSpanElement | null>;
   optionsRef: RefObject<SavedOptions>;
   inputRef: MutableRefObject<FlightInputState>;
   screenRef: MutableRefObject<GameScreen>;
   titleTransitionRef: MutableRefObject<TitleTransitionState>;
-  overlayRefs: OverlayOpenRefs;
+  overlayStateRef: RefObject<OverlayLoopState>;
   setScreen: (screen: GameScreen) => void;
   setCockpit: Dispatch<SetStateAction<CockpitSnapshot>>;
   scheduleAutoSave: (stateOverride?: UniverseState) => void;
@@ -75,28 +82,17 @@ export function useGameLoop({
   canvasRef,
   viewportSizeRef,
   outpostHitBtnRef,
+  speedReadoutRef,
   optionsRef,
   inputRef,
   screenRef,
   titleTransitionRef,
-  overlayRefs,
+  overlayStateRef,
   setScreen,
   setCockpit,
   scheduleAutoSave,
   processFrameEvents,
 }: UseGameLoopParams): void {
-  const {
-    drawerOpenRef,
-    shipyardOpenRef,
-    scannerOpenRef,
-    logbookOpenRef,
-    cargoOpenRef,
-    mapOpenRef,
-    systemMapOpenRef,
-    galaxyModalOpenRef,
-    adminConsoleOpenRef,
-  } = overlayRefs;
-
   useEffect(() => {
     let rafId = 0;
     let lastTimestamp = performance.now();
@@ -133,18 +129,12 @@ export function useGameLoop({
       }
 
       const isPlaying = screenRef.current === 'PLAYING';
-      const systemMapActive = systemMapOpenRef.current;
-      const scannerActive = scannerOpenRef.current;
+      const { activeOverlay, galaxyModalOpen, tradeModalOpen } =
+        overlayStateRef.current;
+      const systemMapActive = activeOverlay === 'SYSTEM_MAP';
+      const scannerActive = activeOverlay === 'SCANNER';
       const overlayActive =
-        mapOpenRef.current ||
-        drawerOpenRef.current ||
-        shipyardOpenRef.current ||
-        scannerActive ||
-        logbookOpenRef.current ||
-        cargoOpenRef.current ||
-        systemMapActive ||
-        galaxyModalOpenRef.current ||
-        adminConsoleOpenRef.current;
+        activeOverlay !== 'NONE' || galaxyModalOpen || tradeModalOpen;
       const controlsActive = isPlaying && !overlayActive;
 
       const inp = inputRef.current;
@@ -368,6 +358,7 @@ export function useGameLoop({
           }
         }
         if (
+          !(systemMapActive || scannerActive) &&
           stationMods.observatoryUnlocked &&
           nextState.worldTime - nextState.observatoryState.lastSweepWorldTime <
             stationMods.observatoryCooldownSeconds
@@ -388,7 +379,7 @@ export function useGameLoop({
       processFrameEvents(nextState, {
         controlsActive,
         now,
-        shipyardOpen: shipyardOpenRef.current,
+        shipyardOpen: activeOverlay === 'SHIPYARD',
         screen: screenRef.current,
         overlayActive,
       });
@@ -397,11 +388,11 @@ export function useGameLoop({
       // or when a translucent modal pauses simulation and nothing visible has changed)
       const opaqueModalActive =
         isPlaying &&
-        (mapOpenRef.current ||
+        (activeOverlay === 'MAP' ||
           systemMapActive ||
           scannerActive ||
-          logbookOpenRef.current ||
-          cargoOpenRef.current);
+          activeOverlay === 'LOGBOOK' ||
+          activeOverlay === 'CARGO');
 
       const canvas = canvasRef.current;
       if (canvas && !opaqueModalActive) {
@@ -458,6 +449,13 @@ export function useGameLoop({
       cockpitTimer += dt;
       if (isPlaying && !overlayActive && cockpitTimer >= 0.066) {
         cockpitTimer = 0;
+        const speedEl = speedReadoutRef?.current;
+        if (speedEl) {
+          const speedText = `${Math.round(nextState.ship.speed)} u/s`;
+          if (speedEl.textContent !== speedText) {
+            speedEl.textContent = speedText;
+          }
+        }
         const nextSnapshot = buildCockpitSnapshot(nextState);
         setCockpit((prev) => reconcileCockpitSnapshot(prev, nextSnapshot));
       }
@@ -480,19 +478,12 @@ export function useGameLoop({
     canvasRef,
     viewportSizeRef,
     outpostHitBtnRef,
+    speedReadoutRef,
     optionsRef,
     inputRef,
     screenRef,
     titleTransitionRef,
-    drawerOpenRef,
-    shipyardOpenRef,
-    scannerOpenRef,
-    logbookOpenRef,
-    cargoOpenRef,
-    mapOpenRef,
-    systemMapOpenRef,
-    galaxyModalOpenRef,
-    adminConsoleOpenRef,
+    overlayStateRef,
     setScreen,
     setCockpit,
     scheduleAutoSave,

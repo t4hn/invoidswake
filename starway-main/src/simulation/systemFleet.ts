@@ -9,13 +9,18 @@ import {
   Vec2,
   WarehouseInventory,
 } from '../types/universe';
-import { getNpcOutpostPosition } from './npcFactions';
+import {
+  getNpcOutpostPosition,
+  getNpcSecondaryInfrastructure,
+  getNpcSectorRoleAt,
+} from './npcFactions';
 import {
   getAsteroidTransform,
   getOutpostPosition,
   getPlanetPosition,
   getPoiPosition,
   getSectorOutpost,
+  getSectorSystemCenter,
   sectorKey,
 } from './orbitalMath';
 import { hashStringToSeed, SeededRng } from './prng';
@@ -229,7 +234,11 @@ function pickLocalWorkTarget(
       const belt = rng.pick(sector.asteroidBelts);
       const midR = (belt.innerRadius + belt.outerRadius) * 0.5;
       const a = rng.range(0, Math.PI * 2);
-      return { x: Math.cos(a) * midR, y: Math.sin(a) * midR };
+      const center = getSectorSystemCenter(sector);
+      return {
+        x: center.x + Math.cos(a) * midR,
+        y: center.y + Math.sin(a) * midR,
+      };
     }
   }
 
@@ -365,41 +374,67 @@ export function createAmbientNpcVesselsForSector(
   sector: SectorData,
   worldTime: number,
 ): LocalSystemVessel[] {
-  const isCapital =
-    faction.capitalQ === sector.gridX && faction.capitalR === sector.gridY;
-  const anchor = isCapital
-    ? getNpcOutpostPosition(faction, sector, worldTime)
-    : { x: 0, y: 0 };
+  const role =
+    getNpcSectorRoleAt(faction, sector.gridX, sector.gridY) ?? 'BORDER';
+  const infra =
+    role !== 'CAPITAL'
+      ? getNpcSecondaryInfrastructure(faction, sector, worldTime)
+      : null;
+  const anchor =
+    role === 'CAPITAL'
+      ? getNpcOutpostPosition(faction, sector, worldTime)
+      : infra
+        ? infra.position
+        : getSectorSystemCenter(sector);
 
-  const roles: SystemVesselRole[] = [];
-  if (sector.asteroidBelts.length > 0) roles.push('MINER');
-  roles.push('SURVEYOR');
-  if (isCapital) roles.push('PATROL');
+  const vesselRoles: SystemVesselRole[] = [];
+  if (role === 'CAPITAL') {
+    vesselRoles.push('PATROL', 'SURVEYOR');
+    if (sector.asteroidBelts.length > 0) {
+      vesselRoles.push('MINER');
+      if (sector.asteroidBelts.length > 1) vesselRoles.push('MINER');
+    }
+  } else if (role === 'CORE') {
+    if (sector.asteroidBelts.length > 0) {
+      vesselRoles.push('MINER');
+      if (sector.asteroidBelts[0].asteroids.length >= 6) {
+        vesselRoles.push('MINER');
+      }
+    }
+    vesselRoles.push('SURVEYOR');
+  } else {
+    // BORDER: single frontier patrol cutter or recon surveyor near the claim beacon
+    const borderRng = new SeededRng(
+      hashStringToSeed(`${sector.seed}::BORDER_SHIP::${faction.id}`),
+    );
+    vesselRoles.push(borderRng.chance(0.55) ? 'PATROL' : 'SURVEYOR');
+  }
 
-  return roles.map((role, idx) => {
-    const bp = SYSTEM_VESSEL_CATALOG[role];
-    const id = `npc-sys-${faction.id}-${sector.key}-${role.toLowerCase()}`;
+  return vesselRoles.map((vRole, idx) => {
+    const bp = SYSTEM_VESSEL_CATALOG[vRole];
+    const id = `npc-sys-${faction.id}-${sector.key}-${vRole.toLowerCase()}-${idx + 1}`;
     const target = pickLocalWorkTarget(
-      role,
+      vRole,
       sector,
       anchor,
       worldTime,
       `${sector.seed}::${id}`,
     );
     const orbitAngle = idx * 2.1;
+    const patrolStartRadius = role === 'BORDER' ? 380 : 540;
     const startX =
-      role === 'PATROL'
-        ? anchor.x + Math.cos(orbitAngle) * 540
+      vRole === 'PATROL'
+        ? anchor.x + Math.cos(orbitAngle) * patrolStartRadius
         : (anchor.x + target.x) * 0.5;
     const startY =
-      role === 'PATROL'
-        ? anchor.y + Math.sin(orbitAngle) * 540
+      vRole === 'PATROL'
+        ? anchor.y + Math.sin(orbitAngle) * patrolStartRadius
         : (anchor.y + target.y) * 0.5;
 
     return {
       id,
       name: `${faction.shortCode} ${bp.shortLabel}-${idx + 1}`,
-      role,
+      role: vRole,
       ownerKind: 'NPC_FACTION',
       ownerFactionId: faction.id,
       hullType: bp.hullType,
@@ -412,7 +447,7 @@ export function createAmbientNpcVesselsForSector(
       vx: 0,
       vy: 0,
       angle: Math.atan2(target.y - startY, target.x - startX),
-      activity: role === 'PATROL' ? 'ORBITING' : 'OUTBOUND',
+      activity: vRole === 'PATROL' ? 'ORBITING' : 'OUTBOUND',
       targetX: target.x,
       targetY: target.y,
       workTimer: 0,

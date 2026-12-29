@@ -9,8 +9,8 @@ import type {
   SalvageCompletionEvent,
   UniverseState,
 } from '../types/universe';
-import { getInventoryItemDef } from './inventory';
 import { RESOURCE_REGISTRY } from './resources';
+import { SALVAGE_ITEM_REGISTRY } from './salvageCatalog';
 
 export const COMMANDER_SKILL_ORDER: readonly CommanderSkillId[] = [
   'MINING',
@@ -76,6 +76,8 @@ export const COMMANDER_SKILL_CATALOG: Readonly<
 
 export const MAX_COMMANDER_LEVEL = 50;
 export const MAX_SKILL_LEVEL = 25;
+export const WARP_DRIVE_UNLOCK_LEVEL = 5;
+export const WARP_GATE_WARNING_COOLDOWN = 4.0;
 
 /**
  * Cumulative XP thresholds for overall Commander Level (index 0 = Lv 1, index 49 = Lv 50).
@@ -217,6 +219,16 @@ export function getCommanderLevelInfo(totalXp: number): LevelProgressInfo {
   return computeLevelProgressFromThresholds(
     totalXp,
     COMMANDER_LEVEL_XP_THRESHOLDS,
+  );
+}
+
+/** Returns true once the player has reached Commander Level 5 and unlocked interstellar sector warping. */
+export function isWarpDriveUnlocked(
+  progression: CommanderProgressionState | undefined,
+): boolean {
+  return (
+    getCommanderLevelInfo(progression?.totalXp ?? 0).level >=
+    WARP_DRIVE_UNLOCK_LEVEL
   );
 }
 
@@ -376,8 +388,9 @@ export function computeCommanderBonuses(
 export function computeMiningHarvestXp(evt: MiningHarvestEvent): number {
   const resDef =
     RESOURCE_REGISTRY[evt.itemId as keyof typeof RESOURCE_REGISTRY];
-  const itemDef = getInventoryItemDef(evt.itemId);
-  const rarity = resDef?.rarity ?? itemDef?.rarity ?? 'COMMON';
+  const salvageDef =
+    SALVAGE_ITEM_REGISTRY[evt.itemId as keyof typeof SALVAGE_ITEM_REGISTRY];
+  const rarity = resDef?.rarity ?? salvageDef?.rarity ?? 'COMMON';
   const basePerCycle =
     rarity === 'EXOTIC'
       ? 24

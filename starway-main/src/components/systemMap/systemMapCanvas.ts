@@ -3,12 +3,25 @@ import {
   NavigationWaypoint,
   UniverseState,
 } from "../../types/universe";
-import { drawShipHullMiniSilhouette } from "../../canvas/renderer";
+import {
+  drawShipHullMiniSilhouette,
+  drawVoidgateGlyph,
+} from "../../canvas/renderer";
+import { getHomeStationSprite } from "../../assets/stationSprite";
+import { hashStringToSeed, SeededRng } from "../../simulation/prng";
 import {
   getCurrentSector,
   getResolvedOutpostPosition,
+  isFallenVoidgateSalvaged,
+  isVoidgateAwakened,
   resolveActiveSectorOutpost,
 } from "../../simulation/engine";
+import {
+  getNpcCapitalFactionAt,
+  getNpcFactionClaimAt,
+  getNpcOutpostPosition,
+  getNpcSecondaryInfrastructure,
+} from "../../simulation/npcFactions";
 import {
   getSalvagePoiStatus,
   isSalvagePoiKind,
@@ -17,6 +30,7 @@ import {
   getHexVertices,
   HEX_EDGE_DEFS,
 } from "../../simulation/hexMath";
+import { isWarpDriveUnlocked } from "../../simulation/progression";
 import { getActiveShipSpec } from "../../simulation/ships";
 import {
   formatBioSpeciesName,
@@ -30,6 +44,7 @@ import {
   getPlanetPosition,
   getPoiPosition,
   getSectorOutpost,
+  getSectorSystemCenter,
   getStarPosition,
   resolveWaypointTarget,
 } from "../../simulation/worldGen";
@@ -54,6 +69,114 @@ export interface SystemMapRenderParams {
   showPhenomena: boolean;
 }
 
+const SYS_BG_TILE_SIZE = 320;
+const SYS_BG_STAR_COUNT = 38;
+const SYS_BG_CORE_PARALLAX = 0.12;
+const SYS_BG_STAR_PARALLAX = 0.3;
+
+interface SysBgStar {
+  x: number;
+  y: number;
+  size: number;
+  alpha: number;
+  rgb: string;
+}
+
+const sysBgStarTileCache = new Map<string, SysBgStar[]>();
+
+function positiveMod(n: number, m: number): number {
+  return ((n % m) + m) % m;
+}
+
+function hexToRgbTriplet(hex: string): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return '56, 189, 248';
+  const num = parseInt(clean, 16);
+  if (Number.isNaN(num)) return '56, 189, 248';
+  return `${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}`;
+}
+
+function getSysBgStarTile(seedKey: string): SysBgStar[] {
+  const cached = sysBgStarTileCache.get(seedKey);
+  if (cached) return cached;
+
+  const rng = new SeededRng(hashStringToSeed(`${seedKey}::SYSMAP_BG_STARS_V1`));
+  const stars: SysBgStar[] = [];
+  for (let i = 0; i < SYS_BG_STAR_COUNT; i++) {
+    const toneRoll = rng.next();
+    const rgb =
+      toneRoll < 0.48
+        ? '219, 234, 254'
+        : toneRoll < 0.78
+          ? '226, 232, 240'
+          : '254, 243, 199';
+    stars.push({
+      x: rng.range(0, SYS_BG_TILE_SIZE),
+      y: rng.range(0, SYS_BG_TILE_SIZE),
+      size: rng.range(0.5, 1.2),
+      alpha: rng.range(0.14, 0.32),
+      rgb,
+    });
+  }
+  if (sysBgStarTileCache.size >= 8) {
+    const oldest = sysBgStarTileCache.keys().next().value;
+    if (oldest !== undefined) sysBgStarTileCache.delete(oldest);
+  }
+  sysBgStarTileCache.set(seedKey, stars);
+  return stars;
+}
+
+function drawSoftGlow(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  outerR: number,
+  hexColor: string,
+  alpha: number,
+): void {
+  const rgb = hexToRgbTriplet(hexColor);
+  const grad = ctx.createRadialGradient(x, y, 0, x, y, outerR);
+  grad.addColorStop(0, `rgba(${rgb}, ${alpha.toFixed(3)})`);
+  grad.addColorStop(0.45, `rgba(${rgb}, ${(alpha * 0.42).toFixed(3)})`);
+  grad.addColorStop(1, `rgba(${rgb}, 0)`);
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(x, y, outerR, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawDiffractionSpikes(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  hexColor: string,
+  alpha: number,
+): void {
+  const rgb = hexToRgbTriplet(hexColor);
+  ctx.save();
+  ctx.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
+  ctx.lineWidth = 0.85;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - radius, y);
+  ctx.lineTo(x + radius, y);
+  ctx.moveTo(x, y - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.stroke();
+
+  const diag = radius * 0.54;
+  ctx.strokeStyle = `rgba(${rgb}, ${(alpha * 0.55).toFixed(3)})`;
+  ctx.lineWidth = 0.65;
+  ctx.beginPath();
+  ctx.moveTo(x - diag, y - diag);
+  ctx.lineTo(x + diag, y + diag);
+  ctx.moveTo(x + diag, y - diag);
+  ctx.lineTo(x - diag, y + diag);
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function renderSystemMapFrame({
   ctx,
   canvasWidth,
@@ -76,25 +199,58 @@ export function renderSystemMapFrame({
 
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-          // Base dark observatory background
-          ctx.fillStyle = '#040812';
+          // Base deep obsidian-blue void (aligned with Galactic Star Chart)
+          ctx.fillStyle = '#04070F';
           ctx.fillRect(0, 0, w, h);
 
-          // Subtle nebula tint if sector sits inside a nebula cloud
+          // Layer 1: Distant Galactic Core & Dust Wash (~0.12x pan parallax)
+          const panPxX = cam.cx * z;
+          const panPxY = cam.cy * z;
+          const coreX = w * 0.5 - panPxX * SYS_BG_CORE_PARALLAX + w * 0.05;
+          const coreY = h * 0.5 - panPxY * SYS_BG_CORE_PARALLAX - h * 0.04;
+          const coreR = Math.max(w, h) * 0.85;
+          const coreGrad = ctx.createRadialGradient(coreX, coreY, 0, coreX, coreY, coreR);
+          coreGrad.addColorStop(0, 'rgba(217, 155, 86, 0.075)');
+          coreGrad.addColorStop(0.3, 'rgba(116, 86, 152, 0.06)');
+          coreGrad.addColorStop(0.62, 'rgba(28, 42, 86, 0.07)');
+          coreGrad.addColorStop(1, 'rgba(4, 7, 15, 0)');
+          ctx.fillStyle = coreGrad;
+          ctx.fillRect(0, 0, w, h);
+
+          // Layer 2: Mid-depth tiling background starfield (~0.30x pan parallax)
+          const bgStars = getSysBgStarTile(`${state.globalSeed}::${curSector.key}`);
+          const bgOffX = positiveMod(-panPxX * SYS_BG_STAR_PARALLAX, SYS_BG_TILE_SIZE);
+          const bgOffY = positiveMod(-panPxY * SYS_BG_STAR_PARALLAX, SYS_BG_TILE_SIZE);
+          for (let tx = bgOffX - SYS_BG_TILE_SIZE; tx < w; tx += SYS_BG_TILE_SIZE) {
+            for (let ty = bgOffY - SYS_BG_TILE_SIZE; ty < h; ty += SYS_BG_TILE_SIZE) {
+              for (let i = 0; i < bgStars.length; i++) {
+                const s = bgStars[i];
+                const sx = tx + s.x;
+                const sy = ty + s.y;
+                if (sx < -2 || sx > w + 2 || sy < -2 || sy > h + 2) continue;
+                ctx.fillStyle = `rgba(${s.rgb}, ${s.alpha.toFixed(3)})`;
+                ctx.fillRect(sx - s.size * 0.5, sy - s.size * 0.5, s.size, s.size);
+              }
+            }
+          }
+
+          // Subtle nebula wash blending primary & secondary RGB
           if (curSector.nebula.isNebula) {
             const nebGrad = ctx.createRadialGradient(
-              w * 0.5,
-              h * 0.5,
+              w * 0.5 - panPxX * 0.18,
+              h * 0.5 - panPxY * 0.18,
               10,
-              w * 0.5,
-              h * 0.5,
-              Math.max(w, h) * 0.65,
+              w * 0.5 - panPxX * 0.18,
+              h * 0.5 - panPxY * 0.18,
+              Math.max(w, h) * 0.7,
             );
+            const alpha = 0.11 + curSector.nebula.intensity * 0.1;
+            nebGrad.addColorStop(0, `rgba(${curSector.nebula.rgb}, ${alpha.toFixed(3)})`);
             nebGrad.addColorStop(
-              0,
-              `rgba(${curSector.nebula.rgb}, ${(0.1 + curSector.nebula.intensity * 0.08).toFixed(3)})`,
+              0.48,
+              `rgba(${curSector.nebula.secondaryRgb || curSector.nebula.rgb}, ${(alpha * 0.45).toFixed(3)})`,
             );
-            nebGrad.addColorStop(1, 'rgba(4, 8, 18, 0)');
+            nebGrad.addColorStop(1, 'rgba(4, 7, 15, 0)');
             ctx.fillStyle = nebGrad;
             ctx.fillRect(0, 0, w, h);
           }
@@ -116,10 +272,21 @@ export function renderSystemMapFrame({
             ctx.closePath();
           };
 
-          // Subtle interior playspace tint & clipped coordinate grid
+          // Soft interior playspace radial wash & subtle clipped coordinate grid
           ctx.save();
           buildHexPath();
-          ctx.fillStyle = 'rgba(11, 22, 44, 0.32)';
+          const playGrad = ctx.createRadialGradient(
+            toScreenX(0),
+            toScreenY(0),
+            0,
+            toScreenX(0),
+            toScreenY(0),
+            hexRadius * z * 1.15,
+          );
+          playGrad.addColorStop(0, 'rgba(18, 30, 58, 0.22)');
+          playGrad.addColorStop(0.7, 'rgba(11, 22, 44, 0.14)');
+          playGrad.addColorStop(1, 'rgba(4, 7, 15, 0.04)');
+          ctx.fillStyle = playGrad;
           ctx.fill();
           ctx.clip();
 
@@ -128,10 +295,12 @@ export function renderSystemMapFrame({
           const by1 = toScreenY(-hexRadius);
           const by2 = toScreenY(hexRadius);
 
-          ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.045)';
           ctx.lineWidth = 1;
           ctx.beginPath();
-          for (let g = -12500; g <= 12500; g += 2500) {
+          const gridStep = 2500;
+          const gridLimit = Math.ceil(hexRadius / gridStep) * gridStep;
+          for (let g = -gridLimit; g <= gridLimit; g += gridStep) {
             const gx = toScreenX(g);
             const gy = toScreenY(g);
             ctx.moveTo(gx, by1);
@@ -142,7 +311,7 @@ export function renderSystemMapFrame({
           ctx.stroke();
 
           // Center axes
-          ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
           ctx.beginPath();
           ctx.moveTo(toScreenX(0), by1);
           ctx.lineTo(toScreenX(0), by2);
@@ -151,12 +320,15 @@ export function renderSystemMapFrame({
           ctx.stroke();
           ctx.restore();
 
-          // Hexagonal sector perimeter frame
+          // Hexagonal sector perimeter frame with soft outer glow
           ctx.save();
           buildHexPath();
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.1)';
+          ctx.lineWidth = 4.5;
+          ctx.stroke();
           ctx.setLineDash([6, 6]);
-          ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
-          ctx.lineWidth = 1.3;
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.36)';
+          ctx.lineWidth = 1.15;
           ctx.stroke();
           ctx.restore();
 
@@ -173,8 +345,9 @@ export function renderSystemMapFrame({
           }
           ctx.restore();
 
-          const originX = toScreenX(0);
-          const originY = toScreenY(0);
+          const sysCenter = getSectorSystemCenter(curSector);
+          const originX = toScreenX(sysCenter.x);
+          const originY = toScreenY(sysCenter.y);
 
           // Asteroid belts & live drifting asteroid blips
           for (const belt of curSector.asteroidBelts) {
@@ -253,8 +426,10 @@ export function renderSystemMapFrame({
             const sr = Math.max(5.5, star.radius * z);
 
             if (star.objectKind === 'BLACK_HOLE') {
-              ctx.strokeStyle = 'rgba(245, 158, 11, 0.8)';
-              ctx.lineWidth = 2;
+              drawSoftGlow(ctx, sx, sy, sr * 2.8, '#F59E0B', 0.36);
+              drawDiffractionSpikes(ctx, sx, sy, sr * 2.1, '#FEF3C7', 0.25);
+              ctx.strokeStyle = 'rgba(245, 158, 11, 0.88)';
+              ctx.lineWidth = 1.8;
               ctx.beginPath();
               ctx.arc(sx, sy, sr + 3, 0, Math.PI * 2);
               ctx.stroke();
@@ -262,15 +437,50 @@ export function renderSystemMapFrame({
               ctx.beginPath();
               ctx.arc(sx, sy, sr, 0, Math.PI * 2);
               ctx.fill();
+            } else if (star.objectKind === 'NEUTRON_STAR') {
+              drawSoftGlow(ctx, sx, sy, sr * 3.0, '#67E8F9', 0.48);
+              drawDiffractionSpikes(ctx, sx, sy, sr * 2.2, '#ECFEFF', 0.34);
+              ctx.strokeStyle = 'rgba(103, 232, 249, 0.85)';
+              ctx.lineWidth = 1.3;
+              ctx.beginPath();
+              ctx.moveTo(sx - sr * 2.2, sy - sr * 1.25);
+              ctx.lineTo(sx + sr * 2.2, sy + sr * 1.25);
+              ctx.stroke();
+              ctx.fillStyle = '#ECFEFF';
+              ctx.beginPath();
+              ctx.arc(sx, sy, sr * 0.82, 0, Math.PI * 2);
+              ctx.fill();
+            } else if (star.objectKind === 'WHITE_DWARF') {
+              drawSoftGlow(ctx, sx, sy, sr * 2.6, '#BAE6FD', 0.46);
+              drawDiffractionSpikes(ctx, sx, sy, sr * 2.0, '#FFFFFF', 0.42);
+              ctx.fillStyle = '#FFFFFF';
+              ctx.beginPath();
+              ctx.arc(sx, sy, sr * 0.78, 0, Math.PI * 2);
+              ctx.fill();
             } else {
-              const g = ctx.createRadialGradient(sx, sy, sr * 0.2, sx, sy, sr * 2.8);
+              const isBright =
+                star.spectralClass === 'O' ||
+                star.spectralClass === 'B' ||
+                star.spectralClass === 'A';
+              const g = ctx.createRadialGradient(sx, sy, sr * 0.15, sx, sy, sr * (isBright ? 3.2 : 2.8));
               g.addColorStop(0, star.coreColor);
               g.addColorStop(0.45, star.color);
-              g.addColorStop(1, 'rgba(4, 8, 18, 0)');
+              g.addColorStop(1, 'rgba(4, 7, 15, 0)');
               ctx.fillStyle = g;
               ctx.beginPath();
-              ctx.arc(sx, sy, sr * 2.8, 0, Math.PI * 2);
+              ctx.arc(sx, sy, sr * (isBright ? 3.2 : 2.8), 0, Math.PI * 2);
               ctx.fill();
+
+              if (isBright) {
+                drawDiffractionSpikes(
+                  ctx,
+                  sx,
+                  sy,
+                  sr * (star.spectralClass === 'O' ? 2.5 : star.spectralClass === 'B' ? 2.15 : 1.75),
+                  star.coreColor || star.color,
+                  star.spectralClass === 'O' ? 0.52 : 0.36,
+                );
+              }
 
               ctx.fillStyle = star.coreColor;
               ctx.beginPath();
@@ -299,14 +509,17 @@ export function renderSystemMapFrame({
             const pPos = getPlanetPosition(planet, state.worldTime);
             const px = toScreenX(pPos.x);
             const py = toScreenY(pPos.y);
-            const pr = Math.max(4.2, planet.radius * z);
+            const pr = Math.max(4.4, planet.radius * z);
+            const lightAngle = Math.atan2(originY - py, originX - px);
+            const lx = Math.cos(lightAngle);
+            const ly = Math.sin(lightAngle);
 
-            // Moon orbits & moons
+            // Moon orbits & shaded moons
             for (const moon of planet.moons) {
               const mOrbR = moon.orbitRadius * z;
               if (mOrbR > 4) {
-                ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
-                ctx.lineWidth = 0.85;
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+                ctx.lineWidth = 0.8;
                 ctx.beginPath();
                 ctx.arc(px, py, mOrbR, 0, Math.PI * 2);
                 ctx.stroke();
@@ -314,12 +527,32 @@ export function renderSystemMapFrame({
               const mPos = getMoonPosition(moon, pPos, state.worldTime);
               const mx = toScreenX(mPos.x);
               const my = toScreenY(mPos.y);
-              const mr = Math.max(2.1, moon.radius * z);
+              const mr = Math.max(2.2, moon.radius * z);
+              const mAngle = Math.atan2(originY - my, originX - mx);
+              const mlx = Math.cos(mAngle);
+              const mly = Math.sin(mAngle);
 
-              ctx.fillStyle = moon.color;
+              ctx.save();
               ctx.beginPath();
               ctx.arc(mx, my, mr, 0, Math.PI * 2);
+              ctx.fillStyle = moon.color;
               ctx.fill();
+
+              // Directional day/night terminator on moon
+              const mShade = ctx.createRadialGradient(
+                mx + mlx * mr * 0.42,
+                my + mly * mr * 0.42,
+                mr * 0.08,
+                mx - mlx * mr * 0.28,
+                my - mly * mr * 0.28,
+                mr * 1.35,
+              );
+              mShade.addColorStop(0, 'rgba(255, 255, 255, 0.28)');
+              mShade.addColorStop(0.55, 'rgba(0, 0, 0, 0)');
+              mShade.addColorStop(1, 'rgba(2, 6, 18, 0.72)');
+              ctx.fillStyle = mShade;
+              ctx.fill();
+              ctx.restore();
 
               if (
                 state.activeWaypoint?.targetKind === 'MOON' &&
@@ -333,23 +566,108 @@ export function renderSystemMapFrame({
               }
             }
 
-            // Ring bar schematic
-            if (planet.hasRings) {
+            // Soft radial atmosphere halo behind planet
+            if (planet.atmosphereColor) {
+              const atmoR = pr * 1.55;
+              const atmoGrad = ctx.createRadialGradient(px, py, pr * 0.75, px, py, atmoR);
+              atmoGrad.addColorStop(0, planet.atmosphereColor);
+              atmoGrad.addColorStop(1, 'rgba(4, 7, 15, 0)');
+              ctx.fillStyle = atmoGrad;
+              ctx.beginPath();
+              ctx.arc(px, py, atmoR, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            // Back half of planetary rings (drawn behind sphere)
+            const drawRingHalf = (front: boolean) => {
+              if (!planet.hasRings) return;
               ctx.save();
               ctx.translate(px, py);
               ctx.rotate(planet.ringTilt);
-              ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
-              ctx.lineWidth = 1.4;
-              ctx.beginPath();
-              ctx.ellipse(0, 0, pr * 1.9, pr * 0.55, 0, 0, Math.PI * 2);
-              ctx.stroke();
+              const startA = front ? 0 : Math.PI;
+              const endA = front ? Math.PI : Math.PI * 2;
+              if (planet.ringBands.length > 0) {
+                for (let b = 0; b < planet.ringBands.length; b++) {
+                  const band = planet.ringBands[b];
+                  const midScale = (band.innerScale + band.outerScale) * 0.5;
+                  const bandWidth = Math.max(0.9, (band.outerScale - band.innerScale) * pr * 0.85);
+                  ctx.strokeStyle = band.color;
+                  ctx.globalAlpha = band.opacity * (front ? 0.92 : 0.62);
+                  ctx.lineWidth = bandWidth;
+                  ctx.beginPath();
+                  ctx.ellipse(0, 0, pr * midScale, pr * midScale * 0.28, 0, startA, endA);
+                  ctx.stroke();
+                }
+              } else {
+                ctx.strokeStyle = 'rgba(226, 232, 240, 0.5)';
+                ctx.globalAlpha = front ? 0.85 : 0.55;
+                ctx.lineWidth = Math.max(1.1, pr * 0.14);
+                ctx.beginPath();
+                ctx.ellipse(0, 0, pr * 1.85, pr * 0.52, 0, startA, endA);
+                ctx.stroke();
+              }
               ctx.restore();
-            }
+            };
 
-            ctx.fillStyle = planet.color;
+            drawRingHalf(false);
+
+            // Clipped 3D shaded planet sphere with subtle secondary color band
+            ctx.save();
             ctx.beginPath();
             ctx.arc(px, py, pr, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.clip();
+
+            ctx.fillStyle = planet.color;
+            ctx.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+
+            if (planet.secondaryColor) {
+              const isGiant =
+                planet.category === 'GAS_GIANT' ||
+                planet.category === 'ICE_GIANT';
+              ctx.fillStyle = planet.secondaryColor;
+              ctx.globalAlpha = isGiant ? 0.36 : 0.28;
+              if (isGiant) {
+                ctx.save();
+                ctx.translate(px, py);
+                ctx.rotate(planet.ringTilt);
+                ctx.fillRect(-pr, -pr * 0.42, pr * 2, pr * 0.24);
+                ctx.fillRect(-pr, pr * 0.16, pr * 2, pr * 0.2);
+                ctx.restore();
+              } else {
+                ctx.beginPath();
+                ctx.arc(px + lx * pr * 0.22, py + ly * pr * 0.22, pr * 0.52, 0, Math.PI * 2);
+                ctx.fill();
+              }
+              ctx.globalAlpha = 1;
+            }
+
+            // Directional star-lit gradient & night-side terminator
+            const shade = ctx.createRadialGradient(
+              px + lx * pr * 0.48,
+              py + ly * pr * 0.48,
+              pr * 0.08,
+              px - lx * pr * 0.35,
+              py - ly * pr * 0.35,
+              pr * 1.48,
+            );
+            shade.addColorStop(0, 'rgba(255, 255, 255, 0.26)');
+            shade.addColorStop(0.5, 'rgba(0, 0, 0, 0)');
+            shade.addColorStop(1, 'rgba(2, 6, 18, 0.78)');
+            ctx.fillStyle = shade;
+            ctx.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+            ctx.restore();
+
+            // Delicate sunlit rim highlight
+            ctx.save();
+            ctx.strokeStyle = planet.atmosphereColor ?? 'rgba(226, 232, 240, 0.32)';
+            ctx.lineWidth = 0.85;
+            ctx.beginPath();
+            ctx.arc(px, py, pr, lightAngle - Math.PI * 0.48, lightAngle + Math.PI * 0.48);
+            ctx.stroke();
+            ctx.restore();
+
+            // Front half of planetary rings (drawn in front of sphere)
+            drawRingHalf(true);
 
             const isWp =
               state.activeWaypoint?.targetKind === 'PLANET' &&
@@ -419,28 +737,61 @@ export function renderSystemMapFrame({
               ctx.stroke();
             }
 
-            // Crisp geometric station icon
-            ctx.save();
-            ctx.translate(ox, oy);
-            ctx.strokeStyle = '#38BDF8';
-            ctx.lineWidth = 1.6;
-            ctx.beginPath();
-            ctx.moveTo(-8, 0);
-            ctx.lineTo(8, 0);
-            ctx.stroke();
+            // Station icon (Home Station sprite badge for Capital, geometric diamond for Frontier)
+            const capitalSprite =
+              resolvedOutpost.kind === 'CAPITAL'
+                ? getHomeStationSprite(state.activeStationSkinId)
+                : null;
+            if (resolvedOutpost.kind === 'CAPITAL') {
+              const sr = 9.2;
+              ctx.save();
+              ctx.fillStyle = 'rgba(4, 7, 15, 0.92)';
+              ctx.beginPath();
+              ctx.arc(ox, oy, sr, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = state.ship.isDocked
+                ? '#34D399'
+                : 'rgba(251, 191, 36, 0.78)';
+              ctx.lineWidth = 1.15;
+              ctx.stroke();
 
-            ctx.fillStyle = state.ship.isDocked ? '#34D399' : '#FBBF24';
-            ctx.strokeStyle = '#040812';
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(0, -5.5);
-            ctx.lineTo(5.5, 0);
-            ctx.lineTo(0, 5.5);
-            ctx.lineTo(-5.5, 0);
-            ctx.closePath();
-            ctx.fill();
-            ctx.stroke();
-            ctx.restore();
+              if (capitalSprite) {
+                const sz = sr * 1.62;
+                ctx.beginPath();
+                ctx.arc(ox, oy, sr - 1.2, 0, Math.PI * 2);
+                ctx.clip();
+                ctx.drawImage(capitalSprite, ox - sz * 0.5, oy - sz * 0.5, sz, sz);
+              } else {
+                ctx.strokeStyle = '#FBBF24';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.arc(ox, oy, sr * 0.44, 0, Math.PI * 2);
+                ctx.stroke();
+              }
+              ctx.restore();
+            } else {
+              ctx.save();
+              ctx.translate(ox, oy);
+              ctx.strokeStyle = '#38BDF8';
+              ctx.lineWidth = 1.6;
+              ctx.beginPath();
+              ctx.moveTo(-8, 0);
+              ctx.lineTo(8, 0);
+              ctx.stroke();
+
+              ctx.fillStyle = state.ship.isDocked ? '#34D399' : '#FBBF24';
+              ctx.strokeStyle = '#040812';
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(0, -5.5);
+              ctx.lineTo(5.5, 0);
+              ctx.lineTo(0, 5.5);
+              ctx.lineTo(-5.5, 0);
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            }
 
             const isOutpostWp =
               state.activeWaypoint?.targetKind === 'OUTPOST' &&
@@ -455,6 +806,78 @@ export function renderSystemMapFrame({
 
             ctx.fillStyle = isOutpostWp || state.ship.isDocked ? '#6EE7B7' : '#FDE68A';
             ctx.fillText(curOutpost.stationName, ox, oy + 9);
+          }
+
+          // NPC Enclave Capital Outpost, Mining Relay, or Frontier Claim Beacon
+          const npcCapFaction = getNpcCapitalFactionAt(
+            state.npcFactions,
+            curSector.gridX,
+            curSector.gridY,
+          );
+          if (npcCapFaction) {
+            const npcPos = getNpcOutpostPosition(
+              npcCapFaction,
+              curSector,
+              state.worldTime,
+            );
+            const nx = toScreenX(npcPos.x);
+            const ny = toScreenY(npcPos.y);
+            ctx.save();
+            ctx.translate(nx, ny);
+            ctx.strokeStyle = npcCapFaction.colorHex;
+            ctx.lineWidth = 1.6;
+            ctx.strokeRect(-5.5, -5.5, 11, 11);
+            ctx.fillStyle = npcCapFaction.colorHex;
+            ctx.fillRect(-2.8, -2.8, 5.6, 5.6);
+            ctx.restore();
+            ctx.fillStyle = npcCapFaction.colorHex;
+            ctx.fillText(
+              `[${npcCapFaction.shortCode}] ${npcCapFaction.outpost.stationName}`,
+              nx,
+              ny + 9,
+            );
+          } else {
+            const npcClaimOwner = getNpcFactionClaimAt(
+              state.npcFactions,
+              curSector.gridX,
+              curSector.gridY,
+            );
+            const npcInfra = npcClaimOwner
+              ? getNpcSecondaryInfrastructure(
+                  npcClaimOwner,
+                  curSector,
+                  state.worldTime,
+                )
+              : null;
+            if (npcClaimOwner && npcInfra) {
+              const ix = toScreenX(npcInfra.position.x);
+              const iy = toScreenY(npcInfra.position.y);
+              ctx.save();
+              ctx.translate(ix, iy);
+              ctx.strokeStyle = npcClaimOwner.colorHex;
+              ctx.fillStyle = '#040812';
+              ctx.lineWidth = 1.4;
+              if (npcInfra.kind === 'RELAY') {
+                ctx.beginPath();
+                for (let i = 0; i < 6; i++) {
+                  const a = (i * Math.PI * 2) / 6;
+                  const vx = Math.cos(a) * 5;
+                  const vy = Math.sin(a) * 5;
+                  if (i === 0) ctx.moveTo(vx, vy);
+                  else ctx.lineTo(vx, vy);
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+              } else {
+                ctx.rotate(Math.PI / 4);
+                ctx.fillRect(-3.8, -3.8, 7.6, 7.6);
+                ctx.strokeRect(-3.8, -3.8, 7.6, 7.6);
+              }
+              ctx.restore();
+              ctx.fillStyle = npcClaimOwner.colorHex;
+              ctx.fillText(npcInfra.name, ix, iy + 8);
+            }
           }
 
           // Deep-Space Natural & Salvage POIs
@@ -513,11 +936,72 @@ export function renderSystemMapFrame({
             }
 
             ctx.save();
-            ctx.translate(px, py);
             ctx.globalAlpha = salvageStatus ? 0.42 : 1;
-            ctx.rotate(Math.PI / 4);
-            ctx.fillStyle = salvageStatus ? '#64748B' : poi.color;
-            ctx.fillRect(-pr * 0.65, -pr * 0.65, pr * 1.3, pr * 1.3);
+            const poiColor = salvageStatus ? '#64748B' : poi.color;
+            const gr = Math.max(4.6, pr * 1.15);
+            if (!salvageStatus) {
+              drawSoftGlow(ctx, px, py, gr * 2.0, poiColor, 0.28);
+            }
+            ctx.strokeStyle = poiColor;
+            ctx.fillStyle = poiColor;
+            ctx.lineWidth = 1.25;
+
+            if (poi.kind === 'ROGUE_PLANET') {
+              ctx.beginPath();
+              ctx.arc(px, py, gr * 0.72, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(px - gr * 0.18, py - gr * 0.14, gr * 0.44, Math.PI * 0.2, Math.PI * 1.3);
+              ctx.fill();
+            } else if (poi.kind === 'COMET_CLUSTER') {
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(px - gr * 0.9, py + gr * 0.65);
+              ctx.lineTo(px + gr * 0.35, py - gr * 0.25);
+              ctx.moveTo(px - gr * 0.55, py + gr * 0.85);
+              ctx.lineTo(px + gr * 0.45, py + gr * 0.05);
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(px + gr * 0.45, py - gr * 0.2, gr * 0.32, 0, Math.PI * 2);
+              ctx.fill();
+            } else if (poi.kind === 'ANCIENT_RUINS') {
+              ctx.beginPath();
+              ctx.moveTo(px, py - gr * 0.95);
+              ctx.lineTo(px + gr * 0.95, py);
+              ctx.lineTo(px, py + gr * 0.95);
+              ctx.lineTo(px - gr * 0.95, py);
+              ctx.closePath();
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(px, py, gr * 0.28, 0, Math.PI * 2);
+              ctx.fill();
+            } else if (poi.kind === 'DENSE_NEBULA_POCKET') {
+              ctx.globalAlpha = salvageStatus ? 0.34 : 0.84;
+              ctx.beginPath();
+              ctx.arc(px - gr * 0.28, py + gr * 0.12, gr * 0.5, 0, Math.PI * 2);
+              ctx.arc(px + gr * 0.26, py - gr * 0.12, gr * 0.44, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.globalAlpha = salvageStatus ? 0.42 : 1;
+              ctx.beginPath();
+              ctx.arc(px, py, gr * 0.22, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              // Salvage / Signal POI: crisp crosshair beacon with center pip
+              const gapR = gr * 0.42;
+              ctx.beginPath();
+              ctx.moveTo(px - gr * 0.9, py);
+              ctx.lineTo(px - gapR, py);
+              ctx.moveTo(px + gapR, py);
+              ctx.lineTo(px + gr * 0.9, py);
+              ctx.moveTo(px, py - gr * 0.9);
+              ctx.lineTo(px, py - gapR);
+              ctx.moveTo(px, py + gapR);
+              ctx.lineTo(px, py + gr * 0.9);
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(px, py, gr * 0.28, 0, Math.PI * 2);
+              ctx.fill();
+            }
             ctx.restore();
 
             if (salvagePoi && !salvageStatus) {
@@ -544,6 +1028,76 @@ export function renderSystemMapFrame({
                 ? 'rgba(148, 163, 184, 0.5)'
                 : 'rgba(203, 213, 225, 0.8)';
             ctx.fillText(poi.name, px, py + pr + 6);
+          }
+
+          // Awakened Ancient Voidgate stargate icon on System Map
+          if (curSector.voidgate && isVoidgateAwakened(state, curSector.key)) {
+            const gate = curSector.voidgate;
+            const gx = toScreenX(gate.x);
+            const gy = toScreenY(gate.y);
+            const gr = Math.max(7.5, Math.min(13, gate.radius * z * 1.4));
+            const isWp =
+              state.activeWaypoint?.targetKind === 'VOIDGATE' &&
+              state.activeWaypoint.targetId === gate.id;
+
+            drawVoidgateGlyph(ctx, gx, gy, gr, '#38BDF8', true);
+
+            if (isWp) {
+              ctx.strokeStyle = '#34D399';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(gx, gy, gr + 6, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            ctx.font = '600 9.5px "IBM Plex Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+            ctx.fillStyle = isWp ? '#6EE7B7' : '#7DD3FC';
+            ctx.fillText(gate.name, gx, gy + gr + 6);
+          }
+
+          // Fallen Voidgate Wreck marker on System Map (if unsalvaged or scanned)
+          if (curSector.fallenVoidgateWreck) {
+            const wreck = curSector.fallenVoidgateWreck;
+            const salvaged = isFallenVoidgateSalvaged(state, curSector.key);
+            const scannedList = state.scannedBodies[curSector.key] ?? [];
+            const isScanned = scannedList.includes(wreck.id);
+            if (!salvaged || isScanned) {
+              const wx = toScreenX(wreck.x);
+              const wy = toScreenY(wreck.y);
+              const wr = Math.max(6, Math.min(10.5, wreck.radius * z * 1.25));
+              const isWp =
+                state.activeWaypoint?.targetKind === 'FALLEN_VOIDGATE' &&
+                state.activeWaypoint.targetId === wreck.id;
+
+              drawVoidgateGlyph(
+                ctx,
+                wx,
+                wy,
+                wr,
+                salvaged ? '#64748B' : '#A78BFA',
+                false,
+              );
+
+              if (isWp) {
+                ctx.strokeStyle = '#34D399';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(wx, wy, wr + 6, 0, Math.PI * 2);
+                ctx.stroke();
+              }
+
+              ctx.font = '600 9px "IBM Plex Mono", monospace';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'top';
+              ctx.fillStyle = isWp
+                ? '#6EE7B7'
+                : salvaged
+                  ? 'rgba(148, 163, 184, 0.55)'
+                  : '#C4B5FD';
+              ctx.fillText(wreck.name, wx, wy + wr + 6);
+            }
           }
 
           // Rare Cosmic Phenomena & Eccentric Comets Schematic Overlays

@@ -1,5 +1,6 @@
 export type HostileArchetypeId =
   | 'SENTINEL_DRONE'
+  | 'ANCIENT_DEFENCE_DRONE'
   | 'RAIDER_INTERCEPTOR'
   | 'RAIDER_SCOUT'
   | 'RAIDER_CORVETTE'

@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowUpCircle,
+  Check,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -24,7 +25,17 @@ import {
   Zap,
   Shield,
 } from 'lucide-react';
-import { StationDeckLevelId, UniverseState } from '../../types/universe';
+import {
+  StationDeckLevelId,
+  StationSkinId,
+  UniverseState,
+} from '../../types/universe';
+import { STATION_SPRITE_SOURCES } from '../../assets/stationSprite';
+import {
+  isStationSkinUnlocked,
+  resolveActiveStationSkinId,
+  STATION_SKIN_CATALOG,
+} from '../../simulation/stationSkins';
 import { formatCredits } from '../../simulation/contracts';
 import { calculateHullRepairCost } from '../../simulation/health';
 import {
@@ -106,6 +117,8 @@ export interface StationHubViewProps {
   onSetStationPrimaryColor?: (hex: string | null) => void;
   onSetStationDeckColor?: (deckId: StationDeckLevelId, hex: string | null) => void;
   onResetStationColors?: () => void;
+  onPurchaseStationSkin?: (skinId: StationSkinId) => void;
+  onEquipStationSkin?: (skinId: StationSkinId) => void;
 }
 
 interface DeckCardDescriptor {
@@ -165,6 +178,8 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
   onSetStationPrimaryColor,
   onSetStationDeckColor,
   onResetStationColors,
+  onPurchaseStationSkin,
+  onEquipStationSkin,
 }) => {
   const orderedIds = useMemo(
     () => sanitizeStationDeckOrder(deckOrder),
@@ -876,6 +891,127 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
               </button>
             )}
           </div>
+
+          {/* Station Hull Architecture Skins */}
+          {(onPurchaseStationSkin || onEquipStationSkin) && (() => {
+            const activeSkinId = resolveActiveStationSkinId(state);
+            return (
+              <div className="rounded-xl border border-slate-800/90 bg-ui-inset/75 p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-mono text-[10.5px] uppercase tracking-wider text-slate-200">
+                      Station Hull Architecture
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      Commission a full exterior refit for your Home Station.
+                      Unlocked hulls can be swapped anytime at no cost.
+                    </div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-md border border-slate-700/80 bg-ui-card font-mono text-[10px] text-amber-300 inline-flex items-center gap-1">
+                    <Coins className="w-3 h-3" />
+                    {formatCredits(state.credits)}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {STATION_SKIN_CATALOG.map((skin) => {
+                    const owned = isStationSkinUnlocked(state, skin.id);
+                    const equipped = activeSkinId === skin.id;
+                    const canAfford = state.credits >= skin.costCredits;
+                    return (
+                      <div
+                        key={skin.id}
+                        className={`rounded-xl border p-2.5 flex flex-col justify-between gap-2 transition-colors ${
+                          equipped
+                            ? 'border-sky-400/75 bg-sky-950/30 ring-1 ring-sky-400/30'
+                            : owned
+                              ? 'border-slate-700/85 bg-ui-card/85 hover:border-slate-600'
+                              : 'border-slate-800/90 bg-ui-card/65'
+                        }`}
+                      >
+                        <div className="space-y-2">
+                          <div className="relative h-24 rounded-lg border border-slate-800/90 bg-[#050812] flex items-center justify-center overflow-hidden">
+                            <div
+                              className="absolute inset-0 opacity-30 pointer-events-none"
+                              style={{
+                                background: `radial-gradient(circle at center, ${primaryStationColor}66 0%, transparent 70%)`,
+                              }}
+                            />
+                            <img
+                              src={STATION_SPRITE_SOURCES[skin.id]}
+                              alt={skin.name}
+                              className={`relative w-20 h-20 object-contain transition-transform ${
+                                equipped ? 'scale-105' : ''
+                              } ${!owned ? 'opacity-85' : ''}`}
+                              draggable={false}
+                            />
+                            {equipped && (
+                              <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-sky-500/25 border border-sky-400/50 text-sky-200 font-mono text-[9px] uppercase tracking-wider inline-flex items-center gap-1">
+                                <Check className="w-2.5 h-2.5" />
+                                Active
+                              </span>
+                            )}
+                            {!owned && (
+                              <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-slate-900/85 border border-slate-700/80 text-slate-300 font-mono text-[9px] uppercase tracking-wider inline-flex items-center gap-1">
+                                <Lock className="w-2.5 h-2.5" />
+                                Locked
+                              </span>
+                            )}
+                          </div>
+
+                          <div>
+                            <div className="font-mono text-[11px] font-semibold text-slate-100 leading-tight">
+                              {skin.name}
+                            </div>
+                            <div className="text-[10px] text-sky-300/80 font-mono mt-0.5">
+                              {skin.subtitle}
+                            </div>
+                            <p className="text-[11px] text-slate-400 mt-1 leading-snug">
+                              {skin.tagline}
+                            </p>
+                          </div>
+                        </div>
+
+                        {equipped ? (
+                          <div className="w-full py-1.5 px-2.5 rounded-lg border border-sky-400/45 bg-sky-500/15 text-sky-200 font-mono text-[10px] uppercase tracking-wider text-center inline-flex items-center justify-center gap-1.5">
+                            <Check className="w-3 h-3" />
+                            Equipped
+                          </div>
+                        ) : owned ? (
+                          <button
+                            type="button"
+                            onClick={() => onEquipStationSkin?.(skin.id)}
+                            className="w-full py-1.5 px-2.5 rounded-lg border border-slate-600/90 bg-ui-inset hover:bg-ui-hover hover:border-sky-400/60 text-slate-100 font-mono text-[10px] uppercase tracking-wider cursor-pointer transition-colors"
+                          >
+                            Equip Hull
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!canAfford}
+                            onClick={() => onPurchaseStationSkin?.(skin.id)}
+                            title={
+                              canAfford
+                                ? `Unlock and equip ${skin.name} for ${formatCredits(skin.costCredits)}`
+                                : `Requires ${formatCredits(skin.costCredits)}`
+                            }
+                            className={`w-full py-1.5 px-2.5 rounded-lg border font-mono text-[10px] uppercase tracking-wider inline-flex items-center justify-center gap-1.5 transition-colors ${
+                              canAfford
+                                ? 'border-amber-400/60 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 cursor-pointer'
+                                : 'border-slate-800 bg-slate-900/60 text-slate-500 cursor-not-allowed'
+                            }`}
+                          >
+                            <Coins className="w-3 h-3" />
+                            Buy · {formatCredits(skin.costCredits)}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Primary Outpost Livery Color */}
           <div className="rounded-xl border border-slate-800/90 bg-ui-inset/75 p-3 flex flex-wrap items-center justify-between gap-3">

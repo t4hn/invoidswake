@@ -53,6 +53,7 @@ const GROUP_FILTERS: readonly {
 }[] = [
   { id: 'ALL', label: 'All' },
   { id: 'INDUSTRIAL', label: 'Alloys' },
+  { id: 'ORDNANCE', label: 'Ordnance' },
   { id: 'ENERGY_EXOTIC', label: 'Energy' },
   { id: 'XENOBIO', label: 'Xeno' },
   { id: 'SALVAGE', label: 'Salvage' },

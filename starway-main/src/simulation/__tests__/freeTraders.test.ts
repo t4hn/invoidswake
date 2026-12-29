@@ -63,8 +63,8 @@ describe('Free Trader Roaming NPC System', () => {
       playerY: 0,
     };
 
-    // Simulate ~40 seconds in 0.5s steps so the freighter transits to edge and warps
-    for (let i = 0; i < 90; i++) {
+    // Simulate ~70 seconds in 0.5s steps so the freighter transits to the 20,000 u hex edge and warps
+    for (let i = 0; i < 140; i++) {
       traders = tickFreeTraders(traders, ctx, 0.5);
     }
 

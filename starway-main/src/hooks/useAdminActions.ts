@@ -9,7 +9,9 @@ import {
   adminFindAndTeleportToArchetype,
   adminFullRestoreShip,
   adminGrantCredits,
+  adminGrantCommanderXp,
   adminGrantFarmingXp,
+  adminLevelUpCommander,
   adminMaxAllStationDecks,
   adminMaxFarmingLevel,
   adminRevealHexRadius,
@@ -475,6 +477,37 @@ export function useAdminActions({
     );
   }, [universeRef, applyAdminState]);
 
+  const handleAdminGrantCommanderXp = useCallback(
+    (deltaXp: number) => {
+      const next = adminGrantCommanderXp(universeRef.current, deltaXp);
+      applyAdminState(
+        next,
+        `ADMIN · +${deltaXp.toLocaleString()} COMMANDER XP`,
+        `Total XP now ${(next.progression?.totalXp ?? 0).toLocaleString()}`,
+      );
+    },
+    [universeRef, applyAdminState],
+  );
+
+  const handleAdminLevelUpCommander = useCallback(() => {
+    const prevXp = universeRef.current.progression?.totalXp ?? 0;
+    const next = adminLevelUpCommander(universeRef.current);
+    if ((next.progression?.totalXp ?? 0) === prevXp) {
+      applyAdminState(
+        next,
+        'ADMIN · MAX COMMANDER LEVEL',
+        'Commander is already at the highest level',
+        { persist: false },
+      );
+      return;
+    }
+    applyAdminState(
+      next,
+      'ADMIN · COMMANDER LEVEL UP',
+      `Total XP now ${(next.progression?.totalXp ?? 0).toLocaleString()}`,
+    );
+  }, [universeRef, applyAdminState]);
+
   const handleAdminSpawnFaunaNearShip = useCallback(
     (choice: AdminFaunaSpawnChoice) => {
       const next = adminSpawnFaunaNearShip(universeRef.current, choice);
@@ -534,5 +567,7 @@ export function useAdminActions({
     handleAdminUnlockAllLogbook,
     handleAdminGrantFarmingXp,
     handleAdminMaxFarmingLevel,
+    handleAdminGrantCommanderXp,
+    handleAdminLevelUpCommander,
   };
 }

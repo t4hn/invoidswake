@@ -6,15 +6,16 @@ import {
   HexDirection,
   NpcFaction,
   NpcFactionCoord,
+  NpcSectorRole,
   SectorData,
   UniverseState,
   Vec2,
 } from '../types/universe';
 import { getHexNeighborInDirection, hexDistance } from './hexMath';
 import {
-  getNpcEnclaveDistanceSpec,
+  getNpcEnclaveTopologySpec,
   resolveNpcEnclaveCount,
-  resolveNpcEnclaveDistance,
+  resolveNpcEnclaveTopology,
 } from './galaxyConfig';
 import { getItemBaseTradeValue } from './freeTraders';
 import {
@@ -24,19 +25,34 @@ import {
 } from './inventory';
 import {
   getPlanetPosition,
+  getSectorSystemCenter,
   START_GRID_X,
   START_GRID_Y,
 } from './orbitalMath';
 import { hashStringToSeed, SeededRng } from './prng';
 import { getActiveOwnedShip } from './ships';
-import { generateSector } from './worldGen';
+import { generateSector, sampleGalacticFields } from './worldGen';
+import {
+  getNpcCapitalFactionAt,
+  getNpcOutpostPosition,
+  NPC_OUTPOST_HAIL_RANGE,
+} from './npcOutpostMath';
 
-export const NPC_FACTION_COUNT = 4;
-export const NPC_FACTION_MIN_RING = 8;
-export const NPC_FACTION_MAX_RING = 12;
-export const NPC_FACTION_MIN_SEPARATION = 4;
-export const NPC_OUTPOST_HAIL_RANGE = 320;
+export {
+  getNpcCapitalFactionAt,
+  getNpcOutpostPosition,
+  NPC_OUTPOST_HAIL_RANGE,
+};
+
+export const NPC_CORE_RADIUS = 50;
+export const NPC_HOME_BUFFER_RADIUS = 5;
+export const NPC_SAMPLE_STRIDE = 3;
+export const NPC_TOP_CANDIDATES_LIMIT = 30;
+export const NPC_MACRO_REGION_SIZE = 64;
 export const NPC_OUTPOST_RADIUS = 44;
+export const NPC_RELAY_RADIUS = 26;
+export const NPC_BEACON_RADIUS = 18;
+export const NPC_HAIL_COOLDOWN_SECONDS = 25;
 
 const ALL_HEX_DIRS: readonly HexDirection[] = ['N', 'NE', 'SE', 'S', 'SW', 'NW'];
 
@@ -124,6 +140,7 @@ const OUTPOST_SUPPLY_POOL = [
   'structural_plating',
   'conduit_coil',
   'cryo_coolant',
+  'cruise_fuel_cell',
   'reinforced_alloy',
   'avionics_core',
   'flux_cell',
@@ -142,7 +159,17 @@ function buildOutpostSupplies(
   const chosen = new Set<string>();
   const supplies: FreeTraderStockItem[] = [];
 
-  for (let attempt = 0; attempt < 20 && supplies.length < 4; attempt++) {
+  // Every NPC enclave outpost reliably stocks Cruise Fuel Cells for travelers
+  chosen.add('cruise_fuel_cell');
+  supplies.push({
+    itemId: 'cruise_fuel_cell',
+    quantity: rng.int(4, 9),
+    unitPrice: Math.round(
+      getItemBaseTradeValue('cruise_fuel_cell') * rng.range(1.1, 1.25),
+    ),
+  });
+
+  for (let attempt = 0; attempt < 20 && supplies.length < 5; attempt++) {
     const itemId = rng.pick(OUTPOST_SUPPLY_POOL);
     if (chosen.has(itemId)) continue;
     chosen.add(itemId);
@@ -156,46 +183,268 @@ function buildOutpostSupplies(
   return supplies;
 }
 
-/**
- * Deterministically generates procedurally named Stellaris-style independent enclaves
- * according to `galaxyConfig.npcEnclaveCount` (0–8, default 4) and `npcEnclaveDistance`
- * (`CLOSE` 5–8, `STANDARD` 8–12, `DISTANT` 12–16), each claiming a 1–3 hex cluster.
- */
-export function createInitialNpcFactions(
+function scoreCapitalCandidateFields(
+  globalSeed: string,
+  q: number,
+  r: number,
+  galaxyConfig: GalaxyConfig,
+): number {
+  const fields = sampleGalacticFields(globalSeed, q, r, galaxyConfig);
+  const regionBonus =
+    fields.regionKind === 'STAR_CLUSTER'
+      ? 3.0
+      : fields.regionKind === 'GALACTIC_ARM'
+        ? 1.6
+        : -1.5;
+  const jitter =
+    ((hashStringToSeed(`${globalSeed}::CAP_JITTER::${q},${r}`) >>> 0) /
+      0xffffffff) *
+    0.45;
+  return (
+    regionBonus +
+    fields.spiralRidge * 2.2 +
+    fields.density * 1.4 +
+    fields.detailDensity * 0.5 +
+    jitter
+  );
+}
+
+function evaluateExpansionCost(
   globalSeed: string,
   galaxyConfig: GalaxyConfig,
-): NpcFaction[] {
-  const targetCount = resolveNpcEnclaveCount(galaxyConfig);
-  if (targetCount <= 0) {
-    return [];
+  capQ: number,
+  capR: number,
+  q: number,
+  r: number,
+): number {
+  const fields = sampleGalacticFields(globalSeed, q, r, galaxyConfig);
+  let baseCost: number;
+  if (fields.regionKind === 'STAR_CLUSTER') {
+    baseCost = 0.55 - fields.spiralRidge * 0.25;
+  } else if (fields.regionKind === 'GALACTIC_ARM') {
+    baseCost = 1.0 - fields.spiralRidge * 0.35;
+  } else {
+    baseCost = 4.2 - fields.density * 0.8;
   }
-  const distSpec = getNpcEnclaveDistanceSpec(
-    resolveNpcEnclaveDistance(galaxyConfig),
-  );
-  const minRing = distSpec.minRing;
-  const maxRing = distSpec.maxRing;
-  const minSeparation = distSpec.minSeparation;
+  const distPenalty = hexDistance(capQ, capR, q, r) * 0.12;
+  const jitter =
+    ((hashStringToSeed(`${globalSeed}::EXP_JITTER::${capQ},${capR}::${q},${r}`) >>>
+      0) /
+      0xffffffff) *
+    0.25;
+  return Math.max(0.1, baseCost + distPenalty + jitter);
+}
 
-  const rng = new SeededRng(hashStringToSeed(`${globalSeed}::NPC_FACTIONS_V1`));
-  const factions: NpcFaction[] = [];
-  const claimedSet = new Set<string>();
-  const usedRoots = new Set<string>();
-  const capitals: NpcFactionCoord[] = [];
-  const candidateSectorCache = new Map<string, SectorData>();
+function expandFilamentTerritory(
+  globalSeed: string,
+  galaxyConfig: GalaxyConfig,
+  capQ: number,
+  capR: number,
+  targetSize: number,
+  claimedSet: Set<string>,
+): NpcFactionCoord[] {
+  const claimedCoords: NpcFactionCoord[] = [
+    { q: capQ, r: capR, role: 'CAPITAL' },
+  ];
+  claimedSet.add(`${capQ},${capR}`);
 
-  const getOrGenerateSector = (q: number, r: number): SectorData => {
-    const key = `${q},${r}`;
-    let sec = candidateSectorCache.get(key);
-    if (!sec) {
-      sec = generateSector(globalSeed, q, r, galaxyConfig);
-      candidateSectorCache.set(key, sec);
+  if (targetSize <= 1) {
+    return claimedCoords;
+  }
+
+  const frontier: Array<{ q: number; r: number; cost: number }> = [];
+  const inFrontier = new Set<string>();
+
+  const pushNeighbors = (q: number, r: number) => {
+    for (const dir of ALL_HEX_DIRS) {
+      const n = getHexNeighborInDirection(q, r, dir);
+      const nKey = `${n.q},${n.r}`;
+      if (claimedSet.has(nKey) || inFrontier.has(nKey)) continue;
+      if (hexDistance(START_GRID_X, START_GRID_Y, n.q, n.r) <= NPC_HOME_BUFFER_RADIUS) {
+        continue;
+      }
+      inFrontier.add(nKey);
+      frontier.push({
+        q: n.q,
+        r: n.r,
+        cost: evaluateExpansionCost(
+          globalSeed,
+          galaxyConfig,
+          capQ,
+          capR,
+          n.q,
+          n.r,
+        ),
+      });
     }
-    return sec;
   };
 
-  for (let i = 0; i < targetCount; i++) {
-    // Pick a unique Stellaris-style root name
-    let root: string = STELLARIS_ROOTS[i % STELLARIS_ROOTS.length];
+  pushNeighbors(capQ, capR);
+
+  while (claimedCoords.length < targetSize && frontier.length > 0) {
+    let bestIdx = 0;
+    for (let i = 1; i < frontier.length; i++) {
+      if (frontier[i].cost < frontier[bestIdx].cost) {
+        bestIdx = i;
+      }
+    }
+    const [next] = frontier.splice(bestIdx, 1);
+    const key = `${next.q},${next.r}`;
+    if (claimedSet.has(key)) continue;
+    claimedSet.add(key);
+    claimedCoords.push({ q: next.q, r: next.r, role: 'BORDER' });
+    pushNeighbors(next.q, next.r);
+  }
+
+  return claimedCoords;
+}
+
+function buildNpcFactionRecord(params: {
+  globalSeed: string;
+  galaxyConfig: GalaxyConfig;
+  rng: SeededRng;
+  id: string;
+  root: string;
+  paletteIndex: number;
+  capQ: number;
+  capR: number;
+  chosenSector: SectorData;
+  claimedCoords: NpcFactionCoord[];
+}): NpcFaction {
+  const {
+    globalSeed,
+    rng,
+    id,
+    root,
+    paletteIndex,
+    capQ,
+    capR,
+    chosenSector,
+    claimedCoords,
+  } = params;
+  const template = rng.pick(STELLARIS_NAME_TEMPLATES);
+  const name = template(root);
+  const shortCode = root.slice(0, 3).toUpperCase();
+  const palette = FACTION_PALETTES[paletteIndex % FACTION_PALETTES.length];
+
+  const hostPlanetIndex = chosenSector.planets.length > 0 ? 0 : null;
+  const hostPlanet =
+    hostPlanetIndex !== null ? chosenSector.planets[hostPlanetIndex] : null;
+  const outpostAngle = rng.range(0, Math.PI * 2);
+  const systemCenter = getSectorSystemCenter(chosenSector);
+
+  const outpost = {
+    stationName: `${root} ${rng.pick(OUTPOST_SUFFIXES)}`,
+    planetIndex: hostPlanetIndex,
+    anchorX: hostPlanet ? 0 : systemCenter.x + Math.cos(outpostAngle) * 1400,
+    anchorY: hostPlanet ? 0 : systemCenter.y + Math.sin(outpostAngle) * 1400,
+    orbitRadius: hostPlanet ? hostPlanet.radius + 175 : 0,
+    orbitSpeed: hostPlanet ? 0.14 : 0,
+    initialAngle: outpostAngle,
+    dockingRingRadius: 210,
+    stationRadius: NPC_OUTPOST_RADIUS,
+  };
+
+  return {
+    id,
+    name,
+    shortCode,
+    designation: rng.pick(ENCLAVE_DESIGNATIONS),
+    greeting: rng.pick(ENCLAVE_GREETINGS),
+    colorHex: palette.colorHex,
+    colorRgb: palette.colorRgb,
+    liveryId: palette.liveryId,
+    capitalQ: capQ,
+    capitalR: capR,
+    claimedCoords,
+    outpost,
+    supplies: buildOutpostSupplies(globalSeed, id),
+  };
+}
+
+function seedEnclavesFromCandidates(params: {
+  globalSeed: string;
+  galaxyConfig: GalaxyConfig;
+  rng: SeededRng;
+  rawCandidates: Array<{ q: number; r: number; fieldScore: number }>;
+  targetCount: number;
+  topLimit: number;
+  minSeparation: number;
+  targetHexRange: readonly [number, number];
+  existingCapitals: NpcFactionCoord[];
+  claimedSet: Set<string>;
+  usedRoots: Set<string>;
+  idPrefix: string;
+  paletteOffset: number;
+}): NpcFaction[] {
+  const {
+    globalSeed,
+    galaxyConfig,
+    rng,
+    rawCandidates,
+    targetCount,
+    topLimit,
+    minSeparation,
+    targetHexRange,
+    existingCapitals,
+    claimedSet,
+    usedRoots,
+    idPrefix,
+    paletteOffset,
+  } = params;
+
+  if (targetCount <= 0 || rawCandidates.length === 0) return [];
+
+  rawCandidates.sort((a, b) => b.fieldScore - a.fieldScore);
+  const topSlice = rawCandidates.slice(0, topLimit);
+
+  // Materialize full sector details only for top candidates to verify planets/belts
+  const verified = topSlice.map((cand) => {
+    const sector = generateSector(globalSeed, cand.q, cand.r, galaxyConfig);
+    const planetBonus =
+      sector.planets.length > 0 ? 2.0 + Math.min(1.0, sector.planets.length * 0.2) : -1.2;
+    const beltBonus = sector.asteroidBelts.length > 0 ? 0.45 : 0;
+    return {
+      q: cand.q,
+      r: cand.r,
+      sector,
+      totalScore: cand.fieldScore + planetBonus + beltBonus,
+    };
+  });
+  verified.sort((a, b) => b.totalScore - a.totalScore);
+
+  const selected: Array<{ q: number; r: number; sector: SectorData }> = [];
+  const allCapitals = [...existingCapitals];
+
+  for (const sepFactor of [1.0, 0.65, 0.0]) {
+    const effectiveSep = Math.floor(minSeparation * sepFactor);
+    for (const cand of verified) {
+      if (selected.length >= targetCount) break;
+      const key = `${cand.q},${cand.r}`;
+      if (claimedSet.has(key)) continue;
+      if (
+        selected.some((s) => s.q === cand.q && s.r === cand.r)
+      ) {
+        continue;
+      }
+      if (
+        effectiveSep > 0 &&
+        allCapitals.some((c) => hexDistance(c.q, c.r, cand.q, cand.r) < effectiveSep)
+      ) {
+        continue;
+      }
+      selected.push(cand);
+      allCapitals.push({ q: cand.q, r: cand.r, role: 'CAPITAL' });
+    }
+    if (selected.length >= targetCount) break;
+  }
+
+  const factions: NpcFaction[] = [];
+  for (let i = 0; i < selected.length; i++) {
+    const { q: capQ, r: capR, sector: chosenSector } = selected[i];
+    if (claimedSet.has(`${capQ},${capR}`)) continue;
+
+    let root: string = STELLARIS_ROOTS[(paletteOffset + i) % STELLARIS_ROOTS.length];
     for (let attempt = 0; attempt < 30; attempt++) {
       const candidate = rng.pick(STELLARIS_ROOTS);
       if (!usedRoots.has(candidate)) {
@@ -205,136 +454,222 @@ export function createInitialNpcFactions(
     }
     usedRoots.add(root);
 
-    const template = rng.pick(STELLARIS_NAME_TEMPLATES);
-    const name = template(root);
     const shortCode = root.slice(0, 3).toUpperCase();
-    const palette = FACTION_PALETTES[i % FACTION_PALETTES.length];
-    const id = `npc-enclave-${i + 1}-${shortCode.toLowerCase()}`;
+    const id = `${idPrefix}-${i + 1}-${shortCode.toLowerCase()}`;
+    const targetClusterSize = rng.int(targetHexRange[0], targetHexRange[1]);
+    const claimedCoords = expandFilamentTerritory(
+      globalSeed,
+      galaxyConfig,
+      capQ,
+      capR,
+      targetClusterSize,
+      claimedSet,
+    );
 
-    // Place capital inside [minRing, maxRing], well separated from other enclaves
-    let capQ = START_GRID_X + minRing + (i % Math.max(1, maxRing - minRing + 1));
-    let capR = START_GRID_Y - 2 + i * 2;
-    let chosenSector: SectorData | null = null;
-
-    for (let attempt = 0; attempt < 80; attempt++) {
-      const q = START_GRID_X + rng.int(-maxRing, maxRing);
-      const r = START_GRID_Y + rng.int(-maxRing, maxRing);
-      const dist = hexDistance(START_GRID_X, START_GRID_Y, q, r);
-      if (dist < minRing || dist > maxRing) continue;
-      if (claimedSet.has(`${q},${r}`)) continue;
-
-      const tooClose = capitals.some(
-        (c) => hexDistance(c.q, c.r, q, r) < minSeparation,
-      );
-      if (tooClose) continue;
-
-      const sec = getOrGenerateSector(q, r);
-      // Prefer sectors with stars/planets on early attempts
-      if (attempt < 50 && sec.planets.length === 0) continue;
-
-      capQ = q;
-      capR = r;
-      chosenSector = sec;
-      break;
-    }
-
-    if (!chosenSector) {
-      // Deterministic ring fallback scan: respect minSeparation first, then relax if crowded
-      for (const enforceSep of [true, false]) {
-        let found = false;
-        for (let radius = minRing; radius <= maxRing && !found; radius++) {
-          for (let dq = -radius; dq <= radius && !found; dq++) {
-            for (let dr = -radius; dr <= radius && !found; dr++) {
-              const q = START_GRID_X + dq;
-              const r = START_GRID_Y + dr;
-              if (hexDistance(START_GRID_X, START_GRID_Y, q, r) !== radius) {
-                continue;
-              }
-              if (claimedSet.has(`${q},${r}`)) continue;
-              if (
-                enforceSep &&
-                capitals.some(
-                  (c) => hexDistance(c.q, c.r, q, r) < minSeparation,
-                )
-              ) {
-                continue;
-              }
-              capQ = q;
-              capR = r;
-              chosenSector = getOrGenerateSector(q, r);
-              found = true;
-            }
-          }
-        }
-        if (found) break;
-      }
-      if (!chosenSector) {
-        chosenSector = getOrGenerateSector(capQ, capR);
-      }
-    }
-
-    capitals.push({ q: capQ, r: capR });
-    const claimedCoords: NpcFactionCoord[] = [{ q: capQ, r: capR }];
-    claimedSet.add(`${capQ},${capR}`);
-
-    // Expand to 1–3 hex enclave cluster
-    const targetClusterSize = rng.int(1, 3);
-    const shuffledDirs = [...ALL_HEX_DIRS];
-    for (let k = shuffledDirs.length - 1; k > 0; k--) {
-      const swapIdx = rng.int(0, k);
-      const tmp = shuffledDirs[k];
-      shuffledDirs[k] = shuffledDirs[swapIdx];
-      shuffledDirs[swapIdx] = tmp;
-    }
-
-    const clusterMinRing = Math.max(2, minRing - 1);
-    for (const dir of shuffledDirs) {
-      if (claimedCoords.length >= targetClusterSize) break;
-      const n = getHexNeighborInDirection(capQ, capR, dir);
-      const dist = hexDistance(START_GRID_X, START_GRID_Y, n.q, n.r);
-      const nKey = `${n.q},${n.r}`;
-      if (dist < clusterMinRing || claimedSet.has(nKey)) continue;
-      claimedCoords.push({ q: n.q, r: n.r });
-      claimedSet.add(nKey);
-    }
-
-    // Anchor rudimentary orbital outpost in the capital sector
-    const hostPlanetIndex =
-      chosenSector.planets.length > 0 ? 0 : null;
-    const hostPlanet =
-      hostPlanetIndex !== null ? chosenSector.planets[hostPlanetIndex] : null;
-    const outpostAngle = rng.range(0, Math.PI * 2);
-
-    const outpost = {
-      stationName: `${root} ${rng.pick(OUTPOST_SUFFIXES)}`,
-      planetIndex: hostPlanetIndex,
-      anchorX: hostPlanet ? 0 : Math.cos(outpostAngle) * 1400,
-      anchorY: hostPlanet ? 0 : Math.sin(outpostAngle) * 1400,
-      orbitRadius: hostPlanet ? hostPlanet.radius + 175 : 0,
-      orbitSpeed: hostPlanet ? 0.14 : 0,
-      initialAngle: outpostAngle,
-      dockingRingRadius: 210,
-      stationRadius: NPC_OUTPOST_RADIUS,
-    };
-
-    factions.push({
-      id,
-      name,
-      shortCode,
-      designation: rng.pick(ENCLAVE_DESIGNATIONS),
-      greeting: rng.pick(ENCLAVE_GREETINGS),
-      colorHex: palette.colorHex,
-      colorRgb: palette.colorRgb,
-      liveryId: palette.liveryId,
-      capitalQ: capQ,
-      capitalR: capR,
-      claimedCoords,
-      outpost,
-      supplies: buildOutpostSupplies(globalSeed, id),
-    });
+    factions.push(
+      buildNpcFactionRecord({
+        globalSeed,
+        galaxyConfig,
+        rng,
+        id,
+        root,
+        paletteIndex: paletteOffset + i,
+        capQ,
+        capR,
+        chosenSector,
+        claimedCoords,
+      }),
+    );
   }
 
   return factions;
+}
+
+/**
+ * Deterministically generates procedurally named independent enclaves across the
+ * core galactic region (radius 50 hexes around home, excluding a 5-hex neutral buffer)
+ * using coarse-stride galactic-field sampling and weighted best-first filament growth.
+ */
+export function createInitialNpcFactions(
+  globalSeed: string,
+  galaxyConfig: GalaxyConfig,
+): NpcFaction[] {
+  const targetCount = resolveNpcEnclaveCount(galaxyConfig);
+  if (targetCount <= 0) {
+    return [];
+  }
+  const topoSpec = getNpcEnclaveTopologySpec(
+    resolveNpcEnclaveTopology(galaxyConfig),
+  );
+
+  const rng = new SeededRng(hashStringToSeed(`${globalSeed}::NPC_FACTIONS_V2`));
+  const rawCandidates: Array<{ q: number; r: number; fieldScore: number }> = [];
+
+  for (let dq = -NPC_CORE_RADIUS; dq <= NPC_CORE_RADIUS; dq += NPC_SAMPLE_STRIDE) {
+    for (let dr = -NPC_CORE_RADIUS; dr <= NPC_CORE_RADIUS; dr += NPC_SAMPLE_STRIDE) {
+      const q = START_GRID_X + dq;
+      const r = START_GRID_Y + dr;
+      const dist = hexDistance(START_GRID_X, START_GRID_Y, q, r);
+      if (dist <= NPC_HOME_BUFFER_RADIUS || dist > NPC_CORE_RADIUS) continue;
+      rawCandidates.push({
+        q,
+        r,
+        fieldScore: scoreCapitalCandidateFields(globalSeed, q, r, galaxyConfig),
+      });
+    }
+  }
+
+  return assignNpcSectorRoles(
+    seedEnclavesFromCandidates({
+      globalSeed,
+      galaxyConfig,
+      rng,
+      rawCandidates,
+      targetCount,
+      topLimit: NPC_TOP_CANDIDATES_LIMIT,
+      minSeparation: topoSpec.minCapitalSeparation,
+      targetHexRange: topoSpec.targetHexRange,
+      existingCapitals: [],
+      claimedSet: new Set<string>(),
+      usedRoots: new Set<string>(),
+      idPrefix: 'npc-enclave',
+      paletteOffset: 0,
+    }),
+  );
+}
+
+/**
+ * Deterministically assigns CAPITAL / CORE / BORDER roles to every claimed hex across
+ * a list of factions. A non-capital hex is BORDER if any of its 6 neighbors is unclaimed
+ * or owned by a rival faction, and CORE if surrounded on all 6 sides by the same faction.
+ */
+export function assignNpcSectorRoles(
+  factions: readonly NpcFaction[],
+): NpcFaction[] {
+  const ownerByKey = new Map<string, string>();
+  for (const faction of factions) {
+    for (const coord of faction.claimedCoords) {
+      ownerByKey.set(`${coord.q},${coord.r}`, faction.id);
+    }
+  }
+
+  return factions.map((faction) => ({
+    ...faction,
+    claimedCoords: faction.claimedCoords.map((coord) => {
+      let role: NpcSectorRole;
+      if (coord.q === faction.capitalQ && coord.r === faction.capitalR) {
+        role = 'CAPITAL';
+      } else {
+        let isBorder = false;
+        for (const dir of ALL_HEX_DIRS) {
+          const n = getHexNeighborInDirection(coord.q, coord.r, dir);
+          if (ownerByKey.get(`${n.q},${n.r}`) !== faction.id) {
+            isBorder = true;
+            break;
+          }
+        }
+        role = isBorder ? 'BORDER' : 'CORE';
+      }
+      return { q: coord.q, r: coord.r, role };
+    }),
+  }));
+}
+
+export function isOuterRimCoord(q: number, r: number): boolean {
+  return (
+    Math.max(Math.abs(q - START_GRID_X), Math.abs(r - START_GRID_Y)) >
+    NPC_CORE_RADIUS
+  );
+}
+
+export function getNpcMacroRegionKey(q: number, r: number): string {
+  const rx = Math.floor((q - START_GRID_X) / NPC_MACRO_REGION_SIZE);
+  const ry = Math.floor((r - START_GRID_Y) / NPC_MACRO_REGION_SIZE);
+  return `${rx},${ry}`;
+}
+
+/**
+ * Lazily seeds 0–2 distant frontier enclaves when the player enters an uninitialized
+ * 64×64 outer-rim macro-region outside the core 50-hex radius.
+ */
+export function seedOuterMacroRegionNpcFactions(
+  globalSeed: string,
+  galaxyConfig: GalaxyConfig,
+  q: number,
+  r: number,
+  existingFactions: readonly NpcFaction[],
+  initializedMacroRegions: readonly string[],
+): { addedFactions: NpcFaction[]; macroRegionKey: string | null } {
+  if (resolveNpcEnclaveCount(galaxyConfig) <= 0 || !isOuterRimCoord(q, r)) {
+    return { addedFactions: [], macroRegionKey: null };
+  }
+
+  const macroKey = getNpcMacroRegionKey(q, r);
+  if (initializedMacroRegions.includes(macroKey)) {
+    return { addedFactions: [], macroRegionKey: null };
+  }
+
+  const [rx, ry] = macroKey.split(',').map(Number);
+  const rng = new SeededRng(
+    hashStringToSeed(`${globalSeed}::NPC_OUTER_MACRO::${macroKey}`),
+  );
+  const targetCount = rng.int(0, 2);
+  if (targetCount === 0) {
+    return { addedFactions: [], macroRegionKey: macroKey };
+  }
+
+  const topoSpec = getNpcEnclaveTopologySpec(
+    resolveNpcEnclaveTopology(galaxyConfig),
+  );
+  const minQ = START_GRID_X + rx * NPC_MACRO_REGION_SIZE + 4;
+  const maxQ = START_GRID_X + (rx + 1) * NPC_MACRO_REGION_SIZE - 4;
+  const minR = START_GRID_Y + ry * NPC_MACRO_REGION_SIZE + 4;
+  const maxR = START_GRID_Y + (ry + 1) * NPC_MACRO_REGION_SIZE - 4;
+  const outerStride = 4;
+
+  const rawCandidates: Array<{ q: number; r: number; fieldScore: number }> = [];
+  for (let cq = minQ; cq <= maxQ; cq += outerStride) {
+    for (let cr = minR; cr <= maxR; cr += outerStride) {
+      if (!isOuterRimCoord(cq, cr)) continue;
+      rawCandidates.push({
+        q: cq,
+        r: cr,
+        fieldScore: scoreCapitalCandidateFields(globalSeed, cq, cr, galaxyConfig),
+      });
+    }
+  }
+
+  const claimedSet = new Set<string>();
+  const existingCapitals: NpcFactionCoord[] = [];
+  const usedRoots = new Set<string>();
+  for (const f of existingFactions) {
+    existingCapitals.push({ q: f.capitalQ, r: f.capitalR, role: 'CAPITAL' });
+    for (const c of f.claimedCoords) {
+      claimedSet.add(`${c.q},${c.r}`);
+    }
+  }
+
+  const safeRegionTag = `${rx < 0 ? 'm' : 'p'}${Math.abs(rx)}_${ry < 0 ? 'm' : 'p'}${Math.abs(ry)}`;
+  const rawAdded = seedEnclavesFromCandidates({
+    globalSeed,
+    galaxyConfig,
+    rng,
+    rawCandidates,
+    targetCount,
+    topLimit: 16,
+    minSeparation: topoSpec.minCapitalSeparation,
+    targetHexRange: topoSpec.targetHexRange,
+    existingCapitals,
+    claimedSet,
+    usedRoots,
+    idPrefix: `npc-rim-${safeRegionTag}`,
+    paletteOffset: existingFactions.length,
+  });
+
+  const combined = assignNpcSectorRoles([...existingFactions, ...rawAdded]);
+  const addedFactions = combined.slice(existingFactions.length);
+
+  return { addedFactions, macroRegionKey: macroKey };
 }
 
 export function sanitizeNpcFactions(
@@ -388,7 +723,17 @@ export function sanitizeNpcFactions(
           (c): c is NpcFactionCoord =>
             Boolean(c) && typeof c.q === 'number' && typeof c.r === 'number',
         )
-        .map((c) => ({ q: Math.round(c.q), r: Math.round(c.r) })),
+        .map((c) => ({
+          q: Math.round(c.q),
+          r: Math.round(c.r),
+          role:
+            c.role === 'CAPITAL' || c.role === 'CORE' || c.role === 'BORDER'
+              ? c.role
+              : Math.round(c.q) === Math.round(f.capitalQ!) &&
+                  Math.round(c.r) === Math.round(f.capitalR!)
+                ? 'CAPITAL'
+                : 'BORDER',
+        })),
       outpost: {
         stationName:
           typeof f.outpost.stationName === 'string'
@@ -430,7 +775,7 @@ export function sanitizeNpcFactions(
     });
   }
   return valid.length > 0
-    ? valid
+    ? assignNpcSectorRoles(valid)
     : createInitialNpcFactions(globalSeed, galaxyConfig);
 }
 
@@ -448,42 +793,138 @@ export function getNpcFactionClaimAt(
   return null;
 }
 
+export function getNpcSectorRoleAt(
+  faction: NpcFaction,
+  q: number,
+  r: number,
+): NpcSectorRole | null {
+  if (faction.capitalQ === q && faction.capitalR === r) return 'CAPITAL';
+  const entry = faction.claimedCoords.find((c) => c.q === q && c.r === r);
+  return entry ? entry.role : null;
+}
+
+export function formatNpcSectorRoleLabel(role: NpcSectorRole): string {
+  switch (role) {
+    case 'CAPITAL':
+      return 'Capital System';
+    case 'CORE':
+      return 'Core Territory';
+    case 'BORDER':
+      return 'Frontier Border';
+  }
+}
+
+export interface NpcSecondaryInfrastructure {
+  kind: 'RELAY' | 'BEACON';
+  name: string;
+  radius: number;
+  position: Vec2;
+  role: Exclude<NpcSectorRole, 'CAPITAL'>;
+}
+
+/**
+ * Returns the deterministic lightweight orbital fixture for a non-capital NPC sector:
+ * - CORE sectors host an automated Orbital Mining Relay (radius 26)
+ * - BORDER sectors host a Frontier Claim Beacon (radius 18)
+ */
+export function getNpcSecondaryInfrastructure(
+  faction: NpcFaction,
+  sector: SectorData,
+  worldTime: number,
+): NpcSecondaryInfrastructure | null {
+  const role = getNpcSectorRoleAt(faction, sector.gridX, sector.gridY);
+  if (!role || role === 'CAPITAL') return null;
+
+  const seed = hashStringToSeed(
+    `${sector.seed}::NPC_INFRA::${faction.id}::${role}`,
+  );
+  const rng = new SeededRng(seed);
+  const angle = rng.range(0, Math.PI * 2);
+  const center = getSectorSystemCenter(sector);
+
+  if (role === 'CORE') {
+    let position: Vec2;
+    if (sector.asteroidBelts.length > 0) {
+      const belt = sector.asteroidBelts[0];
+      const orbitR = (belt.innerRadius + belt.outerRadius) * 0.5;
+      const liveAngle = angle + worldTime * 0.02;
+      position = {
+        x: center.x + Math.cos(liveAngle) * orbitR,
+        y: center.y + Math.sin(liveAngle) * orbitR,
+      };
+    } else if (sector.planets.length > 0) {
+      const planet = sector.planets[0];
+      const pPos = getPlanetPosition(planet, worldTime);
+      const orbitR = planet.radius + 165;
+      const liveAngle = angle + worldTime * 0.1;
+      position = {
+        x: pPos.x + Math.cos(liveAngle) * orbitR,
+        y: pPos.y + Math.sin(liveAngle) * orbitR,
+      };
+    } else {
+      position = {
+        x: center.x + Math.cos(angle) * 1150,
+        y: center.y + Math.sin(angle) * 1150,
+      };
+    }
+    return {
+      kind: 'RELAY',
+      name: `${faction.shortCode} Mining Relay`,
+      radius: NPC_RELAY_RADIUS,
+      position,
+      role: 'CORE',
+    };
+  }
+
+  // BORDER: Frontier Claim Beacon positioned near system center or primary planet
+  let position: Vec2;
+  if (sector.planets.length > 0) {
+    const planet = sector.planets[0];
+    const pPos = getPlanetPosition(planet, worldTime);
+    const orbitR = planet.radius + 150;
+    const liveAngle = angle + worldTime * 0.08;
+    position = {
+      x: pPos.x + Math.cos(liveAngle) * orbitR,
+      y: pPos.y + Math.sin(liveAngle) * orbitR,
+    };
+  } else {
+    position = {
+      x: center.x + Math.cos(angle) * 900,
+      y: center.y + Math.sin(angle) * 900,
+    };
+  }
+
+  return {
+    kind: 'BEACON',
+    name: `${faction.shortCode} Claim Beacon`,
+    radius: NPC_BEACON_RADIUS,
+    position,
+    role: 'BORDER',
+  };
+}
+
+export function formatNpcBorderHailMessage(
+  faction: NpcFaction,
+  role: NpcSectorRole,
+  empireName: string,
+): { title: string; subtitle: string } {
+  const roleLabel = formatNpcSectorRoleLabel(role);
+  const title = `[${faction.shortCode}] ${faction.name} — ${roleLabel}`;
+  const subtitle =
+    role === 'CAPITAL'
+      ? `${empireName} recognized. Docks open; extraction laws enforced.`
+      : role === 'CORE'
+        ? `Automated extraction restrictions active for ${empireName} vessels.`
+        : `Automated extraction restrictions active. Border monitored.`;
+  return { title, subtitle };
+}
+
 export function isSectorClaimedByNpc(
   factions: readonly NpcFaction[] | undefined,
   q: number,
   r: number,
 ): boolean {
   return getNpcFactionClaimAt(factions, q, r) !== null;
-}
-
-export function getNpcCapitalFactionAt(
-  factions: readonly NpcFaction[] | undefined,
-  q: number,
-  r: number,
-): NpcFaction | null {
-  if (!factions || factions.length === 0) return null;
-  return factions.find((f) => f.capitalQ === q && f.capitalR === r) ?? null;
-}
-
-export function getNpcOutpostPosition(
-  faction: NpcFaction,
-  sector: SectorData,
-  worldTime: number,
-): Vec2 {
-  const { outpost } = faction;
-  if (
-    outpost.planetIndex !== null &&
-    sector.planets[outpost.planetIndex]
-  ) {
-    const planet = sector.planets[outpost.planetIndex];
-    const pPos = getPlanetPosition(planet, worldTime);
-    const angle = outpost.initialAngle + outpost.orbitSpeed * worldTime;
-    return {
-      x: pPos.x + Math.cos(angle) * outpost.orbitRadius,
-      y: pPos.y + Math.sin(angle) * outpost.orbitRadius,
-    };
-  }
-  return { x: outpost.anchorX, y: outpost.anchorY };
 }
 
 export function getNearestHailableNpcOutpost(

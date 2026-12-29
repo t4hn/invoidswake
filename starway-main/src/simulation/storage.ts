@@ -54,6 +54,11 @@ import {
   sanitizeStationPowerAllocation,
 } from './stationDecks';
 import {
+  sanitizeStationSkinId,
+  sanitizeUnlockedStationSkins,
+} from './stationSkins';
+import { createEmptyStationTrafficState } from './stationTraffic';
+import {
   DEFAULT_STATION_DECK_ORDER,
   sanitizeStationDeckOrder,
 } from './stationLayout';
@@ -117,8 +122,14 @@ import {
   START_GRID_X,
   START_GRID_Y,
 } from './worldGen';
+import {
+  reconcileSectorVoidgateFromRecord,
+  sanitizeDiscoveredVoidgates,
+  sanitizeGateCoresRecovered,
+  sanitizeSalvagedVoidgateWrecks,
+} from './voidgates';
 
-export const CURRENT_SAVE_VERSION = 12;
+export const CURRENT_SAVE_VERSION = 15;
 export const SAVE_STORAGE_KEY = 'helios_drift_save_v3';
 
 const LEGACY_SAVE_STORAGE_KEY = 'helios_drift_save_v2';
@@ -532,6 +543,11 @@ function sanitizeFleet(
       );
       const rawHull = finiteNumber(entry.currentHull, spec.maxHull);
       const currentHull = Math.max(1, Math.min(spec.maxHull, rawHull));
+      const rawFuel = finiteNumber(entry.cruiseFuel, spec.maxCruiseFuel);
+      const cruiseFuel = Math.max(
+        0,
+        Math.min(spec.maxCruiseFuel, Math.round(rawFuel * 10) / 10),
+      );
 
       const rawLivery = isValidShipLiveryId(entry.liveryId)
         ? entry.liveryId
@@ -546,6 +562,7 @@ function sanitizeFleet(
           Math.round(finiteNumber(entry.totalDistanceFlown, 0)),
         ),
         currentHull,
+        cruiseFuel,
         cargo: sanitizeCargoSlots(entry.cargo, spec.cargoSlots),
         ...(Object.keys(upgrades).length > 0 ? { upgrades } : {}),
         ...(rawLivery && rawLivery !== DEFAULT_SHIP_LIVERY_ID
@@ -950,6 +967,13 @@ export function migrateSaveData(
     sanitizedHydroponicsState.farmingXp,
   );
   const sanitizedStationColors = sanitizeStationColors(working.stationColors);
+  const sanitizedActiveStationSkinId = sanitizeStationSkinId(
+    working.activeStationSkinId,
+  );
+  const sanitizedUnlockedStationSkins = sanitizeUnlockedStationSkins(
+    working.unlockedStationSkins,
+    sanitizedActiveStationSkinId,
+  );
   const sanitizedCrewRoster = sanitizeCrewRoster(
     working.crewRoster,
     galaxyConfig.seed,
@@ -1100,9 +1124,25 @@ export function migrateSaveData(
     observatoryState: sanitizedObservatoryState,
     hydroponicsState: sanitizedHydroponicsState,
     stationColors: sanitizedStationColors,
+    activeStationSkinId: sanitizedActiveStationSkinId,
+    unlockedStationSkins: sanitizedUnlockedStationSkins,
     crewRoster: sanitizedCrewRoster,
     freeTraders: sanitizedFreeTraders,
     npcFactions: sanitizedNpcFactions,
+    ...(Array.isArray(working.initializedNpcMacroRegions)
+      ? (() => {
+          const cleaned = Array.from(
+            new Set(
+              working.initializedNpcMacroRegions.filter(
+                (k): k is string => typeof k === 'string' && k.length > 0,
+              ),
+            ),
+          );
+          return cleaned.length > 0
+            ? { initializedNpcMacroRegions: cleaned }
+            : {};
+        })()
+      : {}),
     ...(sanitizedPlayerSystemVessels.length > 0
       ? { playerSystemVessels: sanitizedPlayerSystemVessels }
       : {}),
@@ -1114,6 +1154,15 @@ export function migrateSaveData(
       : {}),
     visitedAndScannedSectors,
     logbook: sanitizeLogbook(working.logbook),
+    ...(Object.keys(sanitizeDiscoveredVoidgates(working.discoveredVoidgates)).length > 0
+      ? { discoveredVoidgates: sanitizeDiscoveredVoidgates(working.discoveredVoidgates) }
+      : {}),
+    ...(Object.keys(sanitizeSalvagedVoidgateWrecks(working.salvagedVoidgateWrecks)).length > 0
+      ? { salvagedVoidgateWrecks: sanitizeSalvagedVoidgateWrecks(working.salvagedVoidgateWrecks) }
+      : {}),
+    ...(sanitizeGateCoresRecovered(working.gateCoresRecovered) > 0
+      ? { gateCoresRecovered: sanitizeGateCoresRecovered(working.gateCoresRecovered) }
+      : {}),
     options: sanitizeOptions(working.options, fallbackOptions),
   };
 }
@@ -1209,23 +1258,31 @@ export function serializeSaveData(
         : {}),
     },
     activeShipId: state.activeShipId,
-    hangarShips: state.hangarShips.map((s) => ({
-      id: s.id,
-      hullType: s.hullType,
-      customName: s.customName,
-      totalDistanceFlown: Math.max(0, Math.round(s.totalDistanceFlown)),
-      currentHull: Math.max(0, Math.round(s.currentHull * 10) / 10),
-      cargo: s.cargo.map((slot) => ({
-        itemId: slot.itemId,
-        quantity: slot.quantity,
-      })),
-      ...(s.upgrades && Object.keys(s.upgrades).length > 0
-        ? { upgrades: sanitizeShipUpgrades(s.upgrades) }
-        : {}),
-      ...(s.liveryId && s.liveryId !== DEFAULT_SHIP_LIVERY_ID
-        ? { liveryId: s.liveryId }
-        : {}),
-    })),
+    hangarShips: state.hangarShips.map((s) => {
+      const shipSpec = getEffectiveShipSpec(s);
+      const rawFuel = s.cruiseFuel ?? shipSpec.maxCruiseFuel;
+      return {
+        id: s.id,
+        hullType: s.hullType,
+        customName: s.customName,
+        totalDistanceFlown: Math.max(0, Math.round(s.totalDistanceFlown)),
+        currentHull: Math.max(0, Math.round(s.currentHull * 10) / 10),
+        cruiseFuel: Math.max(
+          0,
+          Math.min(shipSpec.maxCruiseFuel, Math.round(rawFuel * 10) / 10),
+        ),
+        cargo: s.cargo.map((slot) => ({
+          itemId: slot.itemId,
+          quantity: slot.quantity,
+        })),
+        ...(s.upgrades && Object.keys(s.upgrades).length > 0
+          ? { upgrades: sanitizeShipUpgrades(s.upgrades) }
+          : {}),
+        ...(s.liveryId && s.liveryId !== DEFAULT_SHIP_LIVERY_ID
+          ? { liveryId: s.liveryId }
+          : {}),
+      };
+    }),
     homeBase: state.homeBase ? { ...state.homeBase } : null,
     ...(Object.keys(state.claimedTerritories).length > 0
       ? { claimedTerritories: { ...state.claimedTerritories } }
@@ -1300,6 +1357,11 @@ export function serializeSaveData(
       beds: state.hydroponicsState.beds.map((b) => ({ ...b })),
     },
     stationColors: sanitizeStationColors(state.stationColors),
+    activeStationSkinId: sanitizeStationSkinId(state.activeStationSkinId),
+    unlockedStationSkins: sanitizeUnlockedStationSkins(
+      state.unlockedStationSkins,
+      sanitizeStationSkinId(state.activeStationSkinId),
+    ),
     crewRoster: {
       recruits: state.crewRoster.recruits.map((r) => ({ ...r })),
       applicants: state.crewRoster.applicants.map((a) => ({ ...a })),
@@ -1316,6 +1378,12 @@ export function serializeSaveData(
       outpost: { ...f.outpost },
       supplies: f.supplies.map((s) => ({ ...s })),
     })),
+    ...(state.initializedNpcMacroRegions &&
+    state.initializedNpcMacroRegions.length > 0
+      ? {
+          initializedNpcMacroRegions: [...state.initializedNpcMacroRegions],
+        }
+      : {}),
     ...(state.playerSystemVessels && state.playerSystemVessels.length > 0
       ? {
           playerSystemVessels: state.playerSystemVessels.map((v) => ({ ...v })),
@@ -1335,6 +1403,19 @@ export function serializeSaveData(
       : {}),
     visitedAndScannedSectors,
     logbook: serializedLogbook,
+    ...(state.discoveredVoidgates && Object.keys(state.discoveredVoidgates).length > 0
+      ? {
+          discoveredVoidgates: Object.fromEntries(
+            Object.entries(state.discoveredVoidgates).map(([k, v]) => [k, { ...v }]),
+          ),
+        }
+      : {}),
+    ...(state.salvagedVoidgateWrecks && Object.keys(state.salvagedVoidgateWrecks).length > 0
+      ? { salvagedVoidgateWrecks: { ...state.salvagedVoidgateWrecks } }
+      : {}),
+    ...(state.gateCoresRecovered > 0
+      ? { gateCoresRecovered: state.gateCoresRecovered }
+      : {}),
     options: sanitizeOptions(options),
   };
 }
@@ -1551,6 +1632,13 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
       restoredActiveShip?.currentHull ?? restoredSpec.maxHull,
     ),
   );
+  const restoredCruiseFuel = Math.max(
+    0,
+    Math.min(
+      restoredSpec.maxCruiseFuel,
+      restoredActiveShip?.cruiseFuel ?? restoredSpec.maxCruiseFuel,
+    ),
+  );
 
   const restoredActiveContracts = sanitizeSurveyContracts(
     save.activeContracts,
@@ -1640,6 +1728,11 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     observatoryState: sanitizeObservatoryState(save.observatoryState),
     hydroponicsState: sanitizeHydroponicsState(save.hydroponicsState),
     stationColors: sanitizeStationColors(save.stationColors),
+    activeStationSkinId: sanitizeStationSkinId(save.activeStationSkinId),
+    unlockedStationSkins: sanitizeUnlockedStationSkins(
+      save.unlockedStationSkins,
+      sanitizeStationSkinId(save.activeStationSkinId),
+    ),
     crewRoster: sanitizeCrewRoster(save.crewRoster, globalSeed),
     sectors: nextSectors,
     discovery: nextDiscovery,
@@ -1654,14 +1747,37 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     lastSalvageDetonationEvent: null,
     salvageFuseAlarmCounter: 0,
     logbook: restoredLogbook,
+    discoveredVoidgates: (() => {
+      const restoredVoidgates = sanitizeDiscoveredVoidgates(save.discoveredVoidgates);
+      for (const [secKey, rec] of Object.entries(restoredVoidgates)) {
+        const existing = nextSectors[secKey];
+        if (!existing) continue;
+        const reconciled = reconcileSectorVoidgateFromRecord(existing, rec);
+        if (reconciled !== existing) {
+          nextSectors[secKey] = reconciled;
+        }
+      }
+      return restoredVoidgates;
+    })(),
+    salvagedVoidgateWrecks: sanitizeSalvagedVoidgateWrecks(save.salvagedVoidgateWrecks),
+    gateCoresRecovered: sanitizeGateCoresRecovered(save.gateCoresRecovered),
+    lastVoidgateAwakenedEvent: null,
+    lastGateCoreRecoveredEvent: null,
+    lastVoidgateTransitEvent: null,
     scanner: createInitialScannerState(),
     ecology: restoredEcology,
     freeTraders: sanitizeFreeTraders(save.freeTraders, globalSeed, save.galaxyConfig),
     npcFactions: sanitizeNpcFactions(save.npcFactions, globalSeed, save.galaxyConfig),
+    initializedNpcMacroRegions: Array.isArray(save.initializedNpcMacroRegions)
+      ? save.initializedNpcMacroRegions.filter(
+          (k): k is string => typeof k === 'string' && k.length > 0,
+        )
+      : [],
     playerSystemVessels: sanitizePlayerSystemVessels(save.playerSystemVessels),
     defencePlatforms: sanitizeDefencePlatforms(save.defencePlatforms),
     stationVitals: sanitizeStationVitals(save.stationVitals),
     ambientNpcVessels: [],
+    stationTraffic: createEmptyStationTrafficState(),
     phenomenaState: restoredPhenomenaState,
     lastWarpInterlockEvent: null,
     ambientSurgeWarning: false,
@@ -1674,8 +1790,8 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
       vy: shipVy,
       speed: Math.hypot(shipVx, shipVy),
       angle: save.playerShip.angle,
-      cruiseToggled: save.playerShip.cruiseToggled,
-      cruiseActive: save.playerShip.cruiseToggled,
+      cruiseToggled: restoredCruiseFuel > 0 && save.playerShip.cruiseToggled,
+      cruiseActive: restoredCruiseFuel > 0 && save.playerShip.cruiseToggled,
       passiveMiningEnabled: save.playerShip.passiveMiningEnabled !== false,
       isDocked,
       dockedStationName,
@@ -1684,6 +1800,8 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
       orbitSyncPlanetName,
       hull: restoredHull,
       maxHull: restoredSpec.maxHull,
+      cruiseFuel: restoredCruiseFuel,
+      maxCruiseFuel: restoredSpec.maxCruiseFuel,
       shield: restoredSpec.maxShield,
       maxShield: restoredSpec.maxShield,
       shieldRegenCooldown: 0,

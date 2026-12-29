@@ -15,6 +15,10 @@ import {
   isPointInHex,
 } from '../simulation/hexMath';
 import { hashStringToSeed, SeededRng } from '../simulation/prng';
+import {
+  isWarpDriveUnlocked,
+  WARP_DRIVE_UNLOCK_LEVEL,
+} from '../simulation/progression';
 import { resolveHighlightPosition } from '../simulation/scanner';
 import {
   getOutpostPosition,
@@ -361,6 +365,7 @@ export function drawHexBorderIndicators(
     },
   };
 
+  const warpLocked = !isWarpDriveUnlocked(state.progression);
   const routeGuidance = getRouteGuidance(
     state.galacticRoute,
     currentGridX,
@@ -373,32 +378,45 @@ export function drawHexBorderIndicators(
     const dist = distanceToHexEdge(ship.x, ship.y, edge.dir, sectorHexRadius);
     const neighbor = getHexNeighborInDirection(currentGridX, currentGridY, edge.dir);
     const anchor = anchors[edge.dir];
-    const isRouteEdge = routeGuidance?.nextDir === edge.dir;
+    const isRouteEdge = !warpLocked && routeGuidance?.nextDir === edge.dir;
     const isNear = dist < 2600;
 
-    let suffix = '';
-    const nKey = sectorKey(neighbor.q, neighbor.r);
-    const nState = getDiscoveryState(discovery, neighbor.q, neighbor.r);
-    const nSector = sectors[nKey];
-    if (isRouteEdge && routeGuidance) {
-      suffix = `ROUTE · ${routeGuidance.hopsRemaining} ${routeGuidance.hopsRemaining === 1 ? 'HOP' : 'HOPS'}`;
-    } else if (nState === 'VISITED') {
-      suffix = `(${neighbor.q},${neighbor.r})`;
-    } else if (nState === 'SCANNED' && nSector) {
-      if (nSector.kind === 'EXOTIC_SYSTEM') {
-        suffix = 'EXOTIC';
-      } else if (nSector.stars.length > 0) {
-        suffix = 'STAR';
-      } else {
-        suffix = nSector.nebula.isNebula ? 'NEBULA' : 'VOID';
-      }
-    }
+    let color: string;
+    let text: string;
 
-    const color = isRouteEdge
-      ? 'rgba(52, 211, 153, 0.98)'
-      : isNear
-        ? 'rgba(56, 189, 248, 0.96)'
-        : 'rgba(148, 163, 184, 0.56)';
+    if (warpLocked) {
+      color = isNear
+        ? 'rgba(251, 191, 36, 0.96)'
+        : 'rgba(245, 158, 11, 0.72)';
+      text = `${edge.dir} · WARP LOCKED · LVL ${WARP_DRIVE_UNLOCK_LEVEL}`;
+    } else {
+      let suffix = '';
+      const nKey = sectorKey(neighbor.q, neighbor.r);
+      const nState = getDiscoveryState(discovery, neighbor.q, neighbor.r);
+      const nSector = sectors[nKey];
+      if (isRouteEdge && routeGuidance) {
+        suffix = `ROUTE · ${routeGuidance.hopsRemaining} ${routeGuidance.hopsRemaining === 1 ? 'HOP' : 'HOPS'}`;
+      } else if (nState === 'VISITED') {
+        suffix = `(${neighbor.q},${neighbor.r})`;
+      } else if (nState === 'SCANNED' && nSector) {
+        if (nSector.kind === 'EXOTIC_SYSTEM') {
+          suffix = 'EXOTIC';
+        } else if (nSector.stars.length > 0) {
+          suffix = 'STAR';
+        } else {
+          suffix = nSector.nebula.isNebula ? 'NEBULA' : 'VOID';
+        }
+      }
+
+      color = isRouteEdge
+        ? 'rgba(52, 211, 153, 0.98)'
+        : isNear
+          ? 'rgba(56, 189, 248, 0.96)'
+          : 'rgba(148, 163, 184, 0.56)';
+      text = suffix
+        ? `${edge.dir} ${formatUnits(dist)} · ${suffix}`
+        : `${edge.dir} ${formatUnits(dist)}`;
+    }
 
     ctx.save();
     ctx.translate(anchor.x + anchor.caretDx, anchor.y + anchor.caretDy);
@@ -416,10 +434,6 @@ export function drawHexBorderIndicators(
     }
     ctx.stroke();
     ctx.restore();
-
-    const text = suffix
-      ? `${edge.dir} ${formatUnits(dist)} · ${suffix}`
-      : `${edge.dir} ${formatUnits(dist)}`;
 
     ctx.fillStyle = color;
     ctx.textAlign = anchor.align;

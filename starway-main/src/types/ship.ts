@@ -58,6 +58,14 @@ export interface WarpInterlockBlockEvent {
     | 'EXOTIC_RIFT';
 }
 
+export interface WarpGateBlockEvent {
+  id: number;
+  requiredLevel: number;
+  currentLevel: number;
+  direction: HexDirection;
+  timestamp: number;
+}
+
 export interface ShipDeathEvent {
   id: number;
   shipName: string;
@@ -135,6 +143,8 @@ export type WeaponKind =
 
 export type WeaponMountMode = 'FORWARD_FIXED' | 'FORWARD_GIMBAL' | 'TURRET';
 
+export type WeaponAmmoMode = 'STANDARD' | 'OVERCHARGE';
+
 export interface WeaponHardpoint {
   /** Local X offset forward (+X) / aft (-X) of ship center in ship-space world units. */
   x: number;
@@ -188,6 +198,8 @@ export interface WeaponProjectile {
   coreColor: string;
   boltLength: number;
   boltWidth: number;
+  /** True when fired using crafted Overcharge Rounds. */
+  isOvercharged?: boolean;
 }
 
 export interface WeaponImpactEffect {
@@ -213,6 +225,8 @@ export interface ShipWeaponRuntimeState {
   muzzleFlash: number;
   /** Monotonic salvo counter for visual variation / alternating effects. */
   salvoIndex: number;
+  /** Active firing mode: unlimited overheat-based STANDARD or ammo-fed OVERCHARGE. */
+  ammoMode?: WeaponAmmoMode;
   /** ID of the hostile target currently tracked by a gimbal or turret mount, if any. */
   lockedTargetId?: string | null;
   /** Active world-space aim angle in radians (matches ship.angle when forward-fixed or unlocked). */
@@ -262,6 +276,8 @@ export interface ShipSpec {
   sightingRangeMultiplier: number;
   /** Number of discrete onboard cargo slots for this hull class. */
   cargoSlots: number;
+  /** Maximum Cruise Drive fuel tank capacity in fuel units (u), scaled for ~8–12 hexes. */
+  maxCruiseFuel: number;
   /** Maximum structural hull integrity points. */
   maxHull: number;
   /** Maximum regenerating deflector shield capacity. */
@@ -300,6 +316,8 @@ export interface OwnedShip {
   totalDistanceFlown: number;
   /** Persistent current hull integrity for this vessel (0..spec.maxHull). */
   currentHull: number;
+  /** Persistent current Cruise Drive fuel reserve for this vessel (0..spec.maxCruiseFuel). */
+  cruiseFuel?: number;
   /** Individual slot-based onboard cargo hold retained per vessel across ship swaps. */
   cargo: CargoSlotStack[];
   /** Installed per-ship crafted upgrade tiers (0..3 per subsystem). */
@@ -357,6 +375,10 @@ export interface ShipState {
   hull: number;
   /** Maximum hull integrity of the active ship. */
   maxHull: number;
+  /** Current live Cruise Drive fuel reserve (mirrors active OwnedShip.cruiseFuel). */
+  cruiseFuel: number;
+  /** Maximum Cruise Drive fuel capacity of the active ship. */
+  maxCruiseFuel: number;
   /** Current live deflector shield points (0..maxShield). */
   shield: number;
   /** Maximum deflector shield capacity of the active ship. */
@@ -454,7 +476,12 @@ export interface ScoopState {
   scanRequired?: boolean;
 }
 
-export type MiningBeamHitKind = 'PLANET' | 'MOON' | 'ASTEROID' | 'BELT_RING';
+export type MiningBeamHitKind =
+  | 'PLANET'
+  | 'MOON'
+  | 'ASTEROID'
+  | 'BELT_RING'
+  | 'FALLEN_VOIDGATE';
 
 export type MiningExtractionStatus =
   | 'IDLE'

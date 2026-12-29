@@ -1,8 +1,11 @@
 import {
+  getCargoItemCount,
+  getEngageableVoidgate,
   getNearestHailableFreeTrader,
   getNearestHailableNpcOutpost,
   getPinnedOrFirstActiveContract,
   getRouteGuidance,
+  getSalvageableFallenVoidgate,
 } from '../simulation/engine';
 import type { RouteGuidance } from '../simulation/routing';
 import {
@@ -21,8 +24,10 @@ import {
   SectorHazardProfile,
   ShipDamageCause,
   UniverseState,
+  WeaponAmmoMode,
 } from '../types/universe';
 import { sectorKey } from '../simulation/orbitalMath';
+import { WEAPON_AMMO_ITEM_ID } from '../simulation/weapons';
 
 export interface ActiveSalvageFuseHud {
   poiName: string;
@@ -53,18 +58,39 @@ export interface HailableNpcOutpostHud {
   distance: number;
 }
 
+export interface EngageableVoidgateHud {
+  id: string;
+  name: string;
+  distance: number;
+  networkCount: number;
+}
+
+export interface SalvageableFallenVoidgateHud {
+  id: string;
+  name: string;
+  distance: number;
+  coresRecovered: number;
+}
+
 export type GameScreen = 'TITLE_MENU' | 'TRANSITIONING' | 'PLAYING';
 
 export interface CockpitSnapshot {
   cruiseActive: boolean;
   cruiseToggled: boolean;
   cruiseCapReason: CruiseCapReason;
+  cruiseFuel: number;
+  maxCruiseFuel: number;
+  hydrogenInCargo: number;
+  heliumInCargo: number;
+  fuelCellsInCargo: number;
   speed: number;
   miningBeamActive: boolean;
   miningExtractionStatus: MiningExtractionStatus;
   weaponFiring: boolean;
   weaponHeat: number;
   weaponOverheated: boolean;
+  weaponAmmoMode: WeaponAmmoMode;
+  weaponAmmoInCargo: number;
   weaponAccentColor: string;
   weaponShortLabel: string;
   scoopActive: boolean;
@@ -106,6 +132,8 @@ export interface CockpitSnapshot {
   unresolvedLeadsCount: number;
   hailableTrader: HailableFreeTraderHud | null;
   hailableNpcOutpost: HailableNpcOutpostHud | null;
+  engageableVoidgate: EngageableVoidgateHud | null;
+  salvageableFallenVoidgate: SalvageableFallenVoidgateHud | null;
 }
 
 export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
@@ -126,16 +154,28 @@ export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
       : null;
   const nearestTrader = getNearestHailableFreeTrader(state);
   const nearestNpcOutpost = getNearestHailableNpcOutpost(state);
+  const engageableGate = getEngageableVoidgate(state);
+  const salvageableWreck = getSalvageableFallenVoidgate(state);
+  const maxCruiseFuel = Math.round(activeSpec.maxCruiseFuel);
+  const rawFuel = state.ship.cruiseFuel ?? activeShip.cruiseFuel ?? maxCruiseFuel;
+  const cruiseFuel = Math.max(0, Math.min(maxCruiseFuel, Math.round(rawFuel * 10) / 10));
   return {
     cruiseActive: state.ship.cruiseActive,
     cruiseToggled: state.ship.cruiseToggled,
     cruiseCapReason: state.ship.cruiseCapReason ?? 'NONE',
+    cruiseFuel,
+    maxCruiseFuel,
+    hydrogenInCargo: getCargoItemCount(activeShip.cargo, 'hydrogen'),
+    heliumInCargo: getCargoItemCount(activeShip.cargo, 'helium'),
+    fuelCellsInCargo: getCargoItemCount(activeShip.cargo, 'cruise_fuel_cell'),
     speed: Math.round(state.ship.speed),
     miningBeamActive: state.ship.miningBeam.active,
     miningExtractionStatus: state.ship.miningBeam.extractionStatus,
     weaponFiring: Boolean(state.ship.weapons?.firing),
     weaponHeat: Math.round((state.ship.weapons?.heat ?? 0) * 100) / 100,
     weaponOverheated: Boolean(state.ship.weapons?.overheated),
+    weaponAmmoMode: state.ship.weapons?.ammoMode ?? 'STANDARD',
+    weaponAmmoInCargo: getCargoItemCount(activeShip.cargo, WEAPON_AMMO_ITEM_ID),
     weaponAccentColor: activeSpec.weapon.accentColor,
     weaponShortLabel: activeSpec.weapon.shortLabel,
     scoopActive: Boolean(state.ship.scoop?.active),
@@ -214,6 +254,22 @@ export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
           stationName: nearestNpcOutpost.faction.outpost.stationName,
           colorHex: nearestNpcOutpost.faction.colorHex,
           distance: Math.round(nearestNpcOutpost.distance),
+        }
+      : null,
+    engageableVoidgate: engageableGate
+      ? {
+          id: engageableGate.gate.id,
+          name: engageableGate.gate.name,
+          distance: Math.round(engageableGate.distance),
+          networkCount: engageableGate.networkCount,
+        }
+      : null,
+    salvageableFallenVoidgate: salvageableWreck
+      ? {
+          id: salvageableWreck.wreck.id,
+          name: salvageableWreck.wreck.name,
+          distance: Math.round(salvageableWreck.distance),
+          coresRecovered: salvageableWreck.coresRecovered,
         }
       : null,
   };
@@ -346,17 +402,50 @@ export function reconcileCockpitSnapshot(
   )
     ? prev.hailableNpcOutpost
     : next.hailableNpcOutpost;
+  const engageableVoidgate =
+    prev.engageableVoidgate === next.engageableVoidgate ||
+    (prev.engageableVoidgate !== null &&
+      next.engageableVoidgate !== null &&
+      prev.engageableVoidgate.id === next.engageableVoidgate.id &&
+      prev.engageableVoidgate.name === next.engageableVoidgate.name &&
+      prev.engageableVoidgate.networkCount ===
+        next.engageableVoidgate.networkCount &&
+      Math.abs(
+        prev.engageableVoidgate.distance - next.engageableVoidgate.distance,
+      ) < 10)
+      ? prev.engageableVoidgate
+      : next.engageableVoidgate;
+  const salvageableFallenVoidgate =
+    prev.salvageableFallenVoidgate === next.salvageableFallenVoidgate ||
+    (prev.salvageableFallenVoidgate !== null &&
+      next.salvageableFallenVoidgate !== null &&
+      prev.salvageableFallenVoidgate.id === next.salvageableFallenVoidgate.id &&
+      prev.salvageableFallenVoidgate.coresRecovered ===
+        next.salvageableFallenVoidgate.coresRecovered &&
+      Math.abs(
+        prev.salvageableFallenVoidgate.distance -
+          next.salvageableFallenVoidgate.distance,
+      ) < 10)
+      ? prev.salvageableFallenVoidgate
+      : next.salvageableFallenVoidgate;
 
   if (
     prev.cruiseActive === next.cruiseActive &&
     prev.cruiseToggled === next.cruiseToggled &&
     prev.cruiseCapReason === next.cruiseCapReason &&
-    prev.speed === next.speed &&
+    Math.round(prev.cruiseFuel) === Math.round(next.cruiseFuel) &&
+    (prev.cruiseFuel > 0) === (next.cruiseFuel > 0) &&
+    prev.maxCruiseFuel === next.maxCruiseFuel &&
+    prev.hydrogenInCargo === next.hydrogenInCargo &&
+    prev.heliumInCargo === next.heliumInCargo &&
+    prev.fuelCellsInCargo === next.fuelCellsInCargo &&
     prev.miningBeamActive === next.miningBeamActive &&
     prev.miningExtractionStatus === next.miningExtractionStatus &&
     prev.weaponFiring === next.weaponFiring &&
     prev.weaponHeat === next.weaponHeat &&
     prev.weaponOverheated === next.weaponOverheated &&
+    prev.weaponAmmoMode === next.weaponAmmoMode &&
+    prev.weaponAmmoInCargo === next.weaponAmmoInCargo &&
     prev.weaponAccentColor === next.weaponAccentColor &&
     prev.weaponShortLabel === next.weaponShortLabel &&
     prev.scoopActive === next.scoopActive &&
@@ -397,7 +486,9 @@ export function reconcileCockpitSnapshot(
     activeSalvageFuse === prev.activeSalvageFuse &&
     trackedContract === prev.trackedContract &&
     hailableTrader === prev.hailableTrader &&
-    hailableNpcOutpost === prev.hailableNpcOutpost
+    hailableNpcOutpost === prev.hailableNpcOutpost &&
+    engageableVoidgate === prev.engageableVoidgate &&
+    salvageableFallenVoidgate === prev.salvageableFallenVoidgate
   ) {
     return prev;
   }
@@ -410,5 +501,7 @@ export function reconcileCockpitSnapshot(
     trackedContract,
     hailableTrader,
     hailableNpcOutpost,
+    engageableVoidgate,
+    salvageableFallenVoidgate,
   };
 }

@@ -11,20 +11,24 @@ export interface InventoryCategoryIconProps {
 }
 
 export const BESPOKE_INVENTORY_ICON_IDS = [
-  // 8 Refined Materials
+  // 10 Refined Materials
   'structural_plating',
   'conduit_coil',
   'cryo_coolant',
+  'cruise_fuel_cell',
+  'overcharge_rounds',
   'reinforced_alloy',
   'avionics_core',
   'flux_cell',
   'quantum_matrix',
   'bio_catalyst',
-  // 4 Salvage Items
+  // 6 Salvage Items
   'hull_scrap',
   'damaged_avionics',
   'fused_power_core',
   'encrypted_black_box',
+  'gate_core',
+  'voidgate_kit',
 ] as const;
 
 export type BespokeInventoryIconId =
@@ -114,6 +118,48 @@ function renderBespokeItemIcon(
             fillOpacity="0.14"
           />
           <path d="M12 9.5v7.5M8.8 11.4l6.4 3.7M15.2 11.4l-6.4 3.7" />
+        </svg>
+      );
+
+    case 'cruise_fuel_cell':
+      // Pressurized high-density hydrogen fuel cell canister with gauge bars & thrust chevron
+      return (
+        <svg {...baseSvg}>
+          <path d="M9 3.5h6M10.5 3.5V6M13.5 3.5V6" />
+          <rect
+            x="6"
+            y="6"
+            width="12"
+            height="14.5"
+            rx="2.4"
+            fill="currentColor"
+            fillOpacity="0.15"
+          />
+          <path
+            d="M12 9.2 14.8 13.6a2.8 2.8 0 1 1-5.6 0L12 9.2Z"
+            fill="currentColor"
+            fillOpacity="0.32"
+          />
+          <path d="M8.5 18h7" opacity="0.7" />
+        </svg>
+      );
+
+    case 'overcharge_rounds':
+      // Twin high-energy alloy ordnance cartridges with energized tip chevron
+      return (
+        <svg {...baseSvg}>
+          <path
+            d="M7.5 19.5V9.5c0-2.1 1.1-4.3 2.3-5.3 1.2 1 2.2 3.2 2.2 5.3v10h-4.5Z"
+            fill="currentColor"
+            fillOpacity="0.18"
+          />
+          <path
+            d="M12.5 19.5v-8.5c0-1.9 1-3.9 2.2-4.8 1.2.9 2.3 2.9 2.3 4.8v8.5h-4.5Z"
+            fill="currentColor"
+            fillOpacity="0.14"
+          />
+          <path d="M7.5 15.5h4.5M12.5 15.5H17" opacity="0.75" />
+          <path d="M6.5 19.5h11" />
         </svg>
       );
 
@@ -280,6 +326,37 @@ function renderBespokeItemIcon(
           <path d="M9.5 11.2V9.8a2.5 2.5 0 0 1 5 0v1.4" />
           <rect x="8.6" y="11.2" width="6.8" height="4.6" rx="1" />
           <path d="M7.5 3.5h9" opacity="0.65" />
+        </svg>
+      );
+
+    case 'gate_core':
+      // Ancient stargate hyper-spatial ring core with 4 chevrons & glowing aperture
+      return (
+        <svg {...baseSvg}>
+          <circle
+            cx="12"
+            cy="12"
+            r="7.8"
+            fill="currentColor"
+            fillOpacity="0.14"
+          />
+          <circle cx="12" cy="12" r="4.1" fill="currentColor" fillOpacity="0.28" />
+          <path d="M12 2.4v2.6M12 19v2.6M2.4 12H5M19 12h2.6" />
+          <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+        </svg>
+      );
+
+    case 'voidgate_kit':
+      // Deployable Voidgate assembly crate with folded stargate ring & beacon pylons
+      return (
+        <svg {...baseSvg}>
+          <polygon
+            points="12 2.5 20 7 20 17 12 21.5 4 17 4 7"
+            fill="currentColor"
+            fillOpacity="0.14"
+          />
+          <circle cx="12" cy="12" r="4.6" fill="currentColor" fillOpacity="0.24" />
+          <path d="M12 5.2v2.2M12 16.6v2.2M5.2 12h2.2M16.6 12h2.2" />
         </svg>
       );
   }

@@ -1,5 +1,5 @@
 import { OwnedShip, ShipHullType, ShipSpec } from '../types/universe';
-import { applyUpgradesToShipSpec } from './upgrades';
+import { applyUpgradesToShipSpec } from './shipUpgradeMath';
 
 export const BASE_RADAR_RANGE_UNITS = 4600;
 export const BASE_BIO_RADAR_RANGE_UNITS = 18125;
@@ -51,6 +51,7 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
     radarRangeMultiplier: 1.0,
     sightingRangeMultiplier: 1.0,
     cargoSlots: 3,
+    maxCruiseFuel: 80,
     maxHull: 100,
     maxShield: 120,
     hazardRating: 1,
@@ -115,6 +116,7 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
     radarRangeMultiplier: 1.15,
     sightingRangeMultiplier: 1.15,
     cargoSlots: 6,
+    maxCruiseFuel: 100,
     maxHull: 160,
     maxShield: 160,
     hazardRating: 1,
@@ -179,6 +181,7 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
     radarRangeMultiplier: 1.0,
     sightingRangeMultiplier: 1.0,
     cargoSlots: 10,
+    maxCruiseFuel: 105,
     maxHull: 185,
     maxShield: 145,
     hazardRating: 1,
@@ -245,6 +248,7 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
     miningRangeMultiplier: 1.1,
     extractionSpeedMultiplier: 1.15,
     cargoSlots: 8,
+    maxCruiseFuel: 95,
     maxHull: 180,
     maxShield: 140,
     hazardRating: 1,
@@ -311,6 +315,7 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
     miningRangeMultiplier: 1.05,
     extractionSpeedMultiplier: 1.1,
     cargoSlots: 7,
+    maxCruiseFuel: 90,
     maxHull: 165,
     maxShield: 135,
     hazardRating: 1,
@@ -374,6 +379,7 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
     radarRangeMultiplier: 1.05,
     sightingRangeMultiplier: 1.05,
     cargoSlots: 16,
+    maxCruiseFuel: 115,
     maxHull: 420,
     maxShield: 360,
     hazardRating: 2,
@@ -442,6 +448,7 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
     radarRangeMultiplier: 1.45,
     sightingRangeMultiplier: 1.45,
     cargoSlots: 10,
+    maxCruiseFuel: 120,
     maxHull: 240,
     maxShield: 220,
     hazardRating: 2,
@@ -507,6 +514,7 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
     radarRangeMultiplier: 1.32,
     sightingRangeMultiplier: 1.32,
     cargoSlots: 12,
+    maxCruiseFuel: 110,
     maxHull: 320,
     maxShield: 300,
     hazardRating: 2,
@@ -574,6 +582,7 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
     radarRangeMultiplier: 1.15,
     sightingRangeMultiplier: 1.15,
     cargoSlots: 24,
+    maxCruiseFuel: 120,
     maxHull: 620,
     maxShield: 520,
     hazardRating: 3,
@@ -644,6 +653,7 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
     miningRangeMultiplier: 1.25,
     extractionSpeedMultiplier: 1.3,
     cargoSlots: 14,
+    maxCruiseFuel: 110,
     maxHull: 320,
     maxShield: 260,
     hazardRating: 2,
@@ -710,6 +720,7 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
     radarRangeMultiplier: 1.25,
     sightingRangeMultiplier: 1.25,
     cargoSlots: 10,
+    maxCruiseFuel: 105,
     maxHull: 460,
     maxShield: 480,
     hazardRating: 2,
@@ -774,6 +785,7 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
     radarRangeMultiplier: 1.35,
     sightingRangeMultiplier: 1.3,
     cargoSlots: 8,
+    maxCruiseFuel: 90,
     maxHull: 380,
     maxShield: 560,
     hazardRating: 3,
@@ -838,6 +850,7 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
     radarRangeMultiplier: 2.2,
     sightingRangeMultiplier: 2.2,
     cargoSlots: 24,
+    maxCruiseFuel: 200,
     maxHull: 2500,
     maxShield: 2500,
     hazardRating: 3,
@@ -954,6 +967,7 @@ export function createOwnedShipFromHull(
     customName: spec.defaultName,
     totalDistanceFlown: 0,
     currentHull: spec.maxHull,
+    cruiseFuel: spec.maxCruiseFuel,
     cargo: [],
   };
 }
@@ -990,6 +1004,7 @@ export function getActiveOwnedShip(
       customName: SHIP_HULL_CATALOG.HELIOS_SURVEYOR.defaultName,
       totalDistanceFlown: 0,
       currentHull: SHIP_HULL_CATALOG.HELIOS_SURVEYOR.maxHull,
+      cruiseFuel: SHIP_HULL_CATALOG.HELIOS_SURVEYOR.maxCruiseFuel,
       cargo: [],
     }
   );

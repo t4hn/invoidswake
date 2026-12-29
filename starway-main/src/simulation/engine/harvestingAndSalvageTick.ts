@@ -5,6 +5,7 @@ import type {
   DiscoveryState,
   ExhaustParticle,
   GalacticRoute,
+  GateCoreRecoveredEvent,
   HexDirection,
   MiningBeamState,
   MiningExtractionStatus,
@@ -55,6 +56,12 @@ import {
   getShipMiningBeamRange,
 } from '../ships';
 import { MAX_PARTICLES } from './particlesAndCameraTick';
+import {
+  FALLEN_VOIDGATE_DRONE_DURATION,
+  FALLEN_VOIDGATE_MINING_DURATION,
+  FALLEN_VOIDGATE_SALVAGE_RANGE,
+  GATE_CORE_MILESTONE_TARGET,
+} from '../voidgates';
 
 export function appendMiningPickup(
   miningPickups: MiningPickupReadout[],
@@ -141,6 +148,9 @@ export interface HarvestingAndSalvageResult {
   lastSalvageDetonationEvent: SalvageDetonationEvent | null;
   salvageFuseAlarmCounter: number;
   salvageBlastDamage: number;
+  salvagedVoidgateWrecks: Record<string, boolean>;
+  gateCoresRecovered: number;
+  lastGateCoreRecoveredEvent: GateCoreRecoveredEvent | null;
 }
 
 export function stepHarvestingAndSalvage(
@@ -256,6 +266,11 @@ export function stepHarvestingAndSalvage(
     eventCounter = res.eventCounter;
   };
 
+  let salvagedVoidgateWrecks = state.salvagedVoidgateWrecks ?? {};
+  let gateCoresRecovered = state.gateCoresRecovered ?? 0;
+  let lastGateCoreRecoveredEvent: GateCoreRecoveredEvent | null =
+    state.lastGateCoreRecoveredEvent ?? null;
+
   if (
     exitDir === null &&
     rawMiningBeam.active &&
@@ -276,6 +291,9 @@ export function stepHarvestingAndSalvage(
         lockedTargetMaxCycles: null,
       };
     } else {
+      const isWreckSalvaged = Boolean(
+        salvagedVoidgateWrecks[currentBeamSector.key],
+      );
       const resolved = resolveMiningTargetInfo(
         currentBeamSector,
         rawMiningBeam.targetId,
@@ -283,6 +301,7 @@ export function stepHarvestingAndSalvage(
         scannedSet,
         asteroidNodes,
         worldTime,
+        isWreckSalvaged,
       );
 
       if (!resolved.mineable) {
@@ -293,6 +312,105 @@ export function stepHarvestingAndSalvage(
           lockedTargetCyclesRemaining: resolved.remainingCycles,
           lockedTargetMaxCycles: resolved.maxCycles,
         };
+      } else if (
+        rawMiningBeam.impactKind === 'FALLEN_VOIDGATE' &&
+        currentBeamSector.fallenVoidgateWreck
+      ) {
+        const wreck = currentBeamSector.fallenVoidgateWreck;
+        const activeShip =
+          hangarShips.find((s) => s.id === state.activeShipId) ??
+          hangarShips[0];
+        const freeGateCoreCap = activeShip
+          ? getShipFreeCapacityForItem(
+              activeShip.cargo,
+              activeSpec.cargoSlots,
+              'gate_core',
+            )
+          : 0;
+
+        if (!activeShip || freeGateCoreCap <= 0) {
+          const newlyBlocked =
+            state.ship.miningBeam.extractionStatus !== 'CARGO_FULL';
+          if (newlyBlocked) {
+            miningCargoFullCounter += 1;
+            pushMiningPickup({
+              x: x + (rawMiningBeam.endX - x) * 0.25,
+              y: y + (rawMiningBeam.endY - y) * 0.25 - 24,
+              text: 'CARGO HOLD FULL',
+              accentColor: '#FB7185',
+              maxAge: 2.0,
+              isWarning: true,
+            });
+          }
+          nextMiningBeam = {
+            ...rawMiningBeam,
+            extractionProgress: 0,
+            extractionStatus: 'CARGO_FULL',
+            lockedTargetCyclesRemaining: 1,
+            lockedTargetMaxCycles: 1,
+          };
+        } else {
+          const sameTarget =
+            state.ship.miningBeam.active &&
+            state.ship.miningBeam.extractionStatus === 'EXTRACTING' &&
+            state.ship.miningBeam.targetId === rawMiningBeam.targetId;
+          const baseProgress = sameTarget
+            ? state.ship.miningBeam.extractionProgress
+            : 0;
+          let nextProgress =
+            baseProgress +
+            (dt * extractionSpeedMult) / FALLEN_VOIDGATE_MINING_DURATION;
+          let nextStatus: MiningExtractionStatus = 'EXTRACTING';
+          let nextCyclesRemaining = 1;
+
+          if (nextProgress >= 1.0) {
+            const { nextCargo, added } = addItemToShipHold(
+              activeShip.cargo,
+              activeSpec.cargoSlots,
+              'gate_core',
+              1,
+            );
+            if (added > 0) {
+              hangarShips = hangarShips.map((s) =>
+                s.id === activeShip.id ? { ...s, cargo: nextCargo } : s,
+              );
+              salvagedVoidgateWrecks = {
+                ...salvagedVoidgateWrecks,
+                [currentBeamSector.key]: true,
+              };
+              gateCoresRecovered += 1;
+              eventCounter += 1;
+              lastGateCoreRecoveredEvent = {
+                id: eventCounter,
+                sectorKey: currentBeamSector.key,
+                wreckId: wreck.id,
+                wreckName: wreck.name,
+                totalRecovered: gateCoresRecovered,
+                milestoneTarget: GATE_CORE_MILESTONE_TARGET,
+                depositedToCargo: true,
+                timestamp: worldTime,
+              };
+              pushMiningPickup({
+                x: x + (rawMiningBeam.endX - x) * 0.36,
+                y: y + (rawMiningBeam.endY - y) * 0.36 - 18,
+                text: '+1 Gate Core',
+                accentColor: '#38BDF8',
+                maxAge: 2.2,
+              });
+              nextProgress = 0;
+              nextStatus = 'DEPLETED';
+              nextCyclesRemaining = 0;
+            }
+          }
+
+          nextMiningBeam = {
+            ...rawMiningBeam,
+            extractionProgress: Math.max(0, Math.min(1, nextProgress)),
+            extractionStatus: nextStatus,
+            lockedTargetCyclesRemaining: nextCyclesRemaining,
+            lockedTargetMaxCycles: 1,
+          };
+        }
       } else {
         const activeShip =
           hangarShips.find((s) => s.id === state.activeShipId) ??
@@ -674,6 +792,147 @@ export function stepHarvestingAndSalvage(
     pushMiningPickup(scoopResult.pickupReadout);
   }
 
+  let finalScoop: ScoopState = scoopResult.scoop;
+
+  // Extended Orbital Drone extraction on Fallen Voidgate Wrecks (requires prior Sensor Pulse scan)
+  const fallenWreck = currentBeamSector.fallenVoidgateWreck;
+  const passiveMiningEnabled = state.ship.passiveMiningEnabled !== false;
+  if (
+    exitDir === null &&
+    dt > 0 &&
+    !isDocked &&
+    !cruiseActive &&
+    !nextMiningBeam.active &&
+    !activeSalvageScoop &&
+    !finalScoop.active &&
+    passiveMiningEnabled &&
+    fallenWreck &&
+    !salvagedVoidgateWrecks[currentBeamSector.key]
+  ) {
+    const droneRange = Math.max(
+      FALLEN_VOIDGATE_SALVAGE_RANGE,
+      fallenWreck.radius + 220,
+    );
+    const distToWreck = Math.hypot(x - fallenWreck.x, y - fallenWreck.y);
+    if (distToWreck <= droneRange) {
+      const targetId = `probe-fallen-voidgate-${fallenWreck.id}`;
+      if (!scannedSet.has(fallenWreck.id)) {
+        finalScoop = {
+          active: false,
+          mode: 'ORBITAL_PROBE',
+          targetId,
+          sourceName: fallenWreck.name,
+          accentColor: '#38BDF8',
+          sourceX: fallenWreck.x,
+          sourceY: fallenWreck.y,
+          sourceRadius: fallenWreck.radius,
+          progress: 0,
+          cargoFull: false,
+          scanRequired: true,
+        };
+      } else {
+        const activeShip =
+          hangarShips.find((s) => s.id === state.activeShipId) ??
+          hangarShips[0];
+        const freeCap = activeShip
+          ? getShipFreeCapacityForItem(
+              activeShip.cargo,
+              activeSpec.cargoSlots,
+              'gate_core',
+            )
+          : 0;
+        const prevScoop = state.ship.scoop ?? createIdleScoopState();
+        if (!activeShip || freeCap <= 0) {
+          if (!prevScoop.cargoFull) {
+            miningCargoFullCounter += 1;
+            pushMiningPickup({
+              x,
+              y: y - 26,
+              text: 'CARGO HOLD FULL',
+              accentColor: '#FB7185',
+              maxAge: 2.0,
+              isWarning: true,
+            });
+          }
+          finalScoop = {
+            active: true,
+            mode: 'ORBITAL_PROBE',
+            targetId,
+            sourceName: fallenWreck.name,
+            accentColor: '#38BDF8',
+            sourceX: fallenWreck.x,
+            sourceY: fallenWreck.y,
+            sourceRadius: fallenWreck.radius,
+            progress: 0,
+            cargoFull: true,
+            scanRequired: false,
+          };
+        } else {
+          const sameTarget =
+            prevScoop.active &&
+            prevScoop.mode === 'ORBITAL_PROBE' &&
+            prevScoop.targetId === targetId;
+          const baseProgress = sameTarget ? prevScoop.progress : 0;
+          const nextProgress =
+            baseProgress +
+            (dt * extractionSpeedMult) / FALLEN_VOIDGATE_DRONE_DURATION;
+
+          if (nextProgress >= 1.0) {
+            const { nextCargo, added } = addItemToShipHold(
+              activeShip.cargo,
+              activeSpec.cargoSlots,
+              'gate_core',
+              1,
+            );
+            if (added > 0) {
+              hangarShips = hangarShips.map((s) =>
+                s.id === activeShip.id ? { ...s, cargo: nextCargo } : s,
+              );
+              salvagedVoidgateWrecks = {
+                ...salvagedVoidgateWrecks,
+                [currentBeamSector.key]: true,
+              };
+              gateCoresRecovered += 1;
+              eventCounter += 1;
+              lastGateCoreRecoveredEvent = {
+                id: eventCounter,
+                sectorKey: currentBeamSector.key,
+                wreckId: fallenWreck.id,
+                wreckName: fallenWreck.name,
+                totalRecovered: gateCoresRecovered,
+                milestoneTarget: GATE_CORE_MILESTONE_TARGET,
+                depositedToCargo: true,
+                timestamp: worldTime,
+              };
+              pushMiningPickup({
+                x: x + (fallenWreck.x - x) * 0.35,
+                y: y + (fallenWreck.y - y) * 0.35 - 18,
+                text: '+1 Gate Core',
+                accentColor: '#38BDF8',
+                maxAge: 2.2,
+              });
+              finalScoop = createIdleScoopState();
+            }
+          } else {
+            finalScoop = {
+              active: true,
+              mode: 'ORBITAL_PROBE',
+              targetId,
+              sourceName: fallenWreck.name,
+              accentColor: '#38BDF8',
+              sourceX: fallenWreck.x,
+              sourceY: fallenWreck.y,
+              sourceRadius: fallenWreck.radius,
+              progress: Math.max(0, Math.min(1, nextProgress)),
+              cargoFull: false,
+              scanRequired: false,
+            };
+          }
+        }
+      }
+    }
+  }
+
   return {
     vx,
     vy,
@@ -695,7 +954,7 @@ export function stepHarvestingAndSalvage(
     miningCargoFullCounter,
     miningCycleCounter,
     nextMiningBeam,
-    nextScoop: scoopResult.scoop,
+    nextScoop: finalScoop,
     salvageStates,
     activeSalvageFuses,
     salvageBlastEffects,
@@ -703,5 +962,8 @@ export function stepHarvestingAndSalvage(
     lastSalvageDetonationEvent,
     salvageFuseAlarmCounter,
     salvageBlastDamage,
+    salvagedVoidgateWrecks,
+    gateCoresRecovered,
+    lastGateCoreRecoveredEvent,
   };
 }

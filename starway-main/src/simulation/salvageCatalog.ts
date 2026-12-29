@@ -83,6 +83,30 @@ export const SALVAGE_ITEM_REGISTRY: Readonly<
     description:
       'Hardened quantum-crystalline flight recorder and encrypted cache core. Reprocess in the Refinery into Quantum Matrices.',
   },
+  gate_core: {
+    id: 'gate_core',
+    name: 'Gate Core',
+    shortCode: 'GC',
+    category: 'SALVAGE',
+    rarity: 'EXOTIC',
+    unitVolume: 1.5,
+    maxStackSize: 10,
+    accentColor: '#38BDF8',
+    description:
+      'Rare ancient hyper-spatial capacitor salvaged from a Fallen Voidgate Wreck. Recover 5 Gate Cores to unlock Voidgate construction milestones.',
+  },
+  voidgate_kit: {
+    id: 'voidgate_kit',
+    name: 'Deployable Voidgate Kit',
+    shortCode: 'VG',
+    category: 'SALVAGE',
+    rarity: 'EXOTIC',
+    unitVolume: 4.0,
+    maxStackSize: 5,
+    accentColor: '#A78BFA',
+    description:
+      'Prefabricated hyper-spatial stargate assembly. Deploy from Ship Cargo in any frontier sector to establish a permanent, awakened Voidgate relay.',
+  },
 };
 
 export function isValidSalvageItemId(value: unknown): value is SalvageItemId {

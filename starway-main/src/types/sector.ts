@@ -10,10 +10,12 @@ import type {
   StellarObjectKind,
   SystemArchetype,
   SystemMetadataTag,
+  Vec2,
 } from './common';
 import type { SectorBioSpawn } from './ecology';
 import type { ResourceDeposit } from './inventory';
 import type { EccentricCometData, SectorPhenomenonData } from './phenomena';
+import type { FallenVoidgateWreckData, VoidgateData } from './voidgates';
 
 export interface StarData {
   id: string;
@@ -26,6 +28,9 @@ export interface StarData {
   color: string;
   coreColor: string;
   glowColor: string;
+  /** Optional system barycenter offset inside the hex sector (defaults to 0). */
+  centerX?: number;
+  centerY?: number;
   /** Distance from the sector barycenter (0 for single stars/exotics, >0 for binary/trinary). */
   orbitRadius: number;
   /** Radians per second around barycenter. */
@@ -66,6 +71,9 @@ export interface PlanetData {
   radius: number;
   /** Radius of the planet's local co-moving gravity sphere. */
   gravitySphereRadius: number;
+  /** Optional system barycenter offset inside the hex sector (defaults to 0). */
+  centerX?: number;
+  centerY?: number;
   orbitRadius: number;
   orbitSpeed: number;
   initialAngle: number;
@@ -81,6 +89,9 @@ export interface PlanetData {
 
 export interface PhysicalAsteroidData {
   id: string;
+  /** Optional system barycenter offset inside the hex sector (defaults to 0). */
+  centerX?: number;
+  centerY?: number;
   orbitRadius: number;
   initialAngle: number;
   orbitSpeed: number;
@@ -174,6 +185,8 @@ export interface SectorData {
   hazardClass: SectorHazardClass;
   /** Dominant environmental hazard profile for this sector. */
   hazardProfile: SectorHazardProfile;
+  /** Deterministic barycenter offset for star-bearing systems ({ x: 0, y: 0 } for DEEP_SPACE or legacy saves). */
+  systemCenter?: Vec2;
   stars: StarData[];
   planets: PlanetData[];
   asteroidBelts: AsteroidBeltData[];
@@ -190,4 +203,8 @@ export interface SectorData {
   comets: EccentricCometData[];
   /** Cosmic phenomena registered via proximity scan in this sector. */
   sightedPhenomena: CosmicPhenomenonKind[];
+  /** Deterministic rare intact Ancient Voidgate stargate in this sector (~3% of sectors). */
+  voidgate?: VoidgateData | null;
+  /** Deterministic rare Fallen / Shattered Voidgate Wreck in this sector (~3.5% of sectors). */
+  fallenVoidgateWreck?: FallenVoidgateWreckData | null;
 }

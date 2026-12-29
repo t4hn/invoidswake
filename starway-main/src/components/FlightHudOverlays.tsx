@@ -1,9 +1,11 @@
 import React, { RefObject } from 'react';
-import { CheckCircle2, ClipboardList, Cpu, Flame, Navigation, Package, Radar, Radio, Sparkles, X, Zap } from 'lucide-react';
+import { CheckCircle2, ClipboardList, Cpu, Flame, Navigation, Orbit, Package, Radar, Radio, Sparkles, X, Zap } from 'lucide-react';
 import type {
   ActiveSalvageFuseHud,
+  EngageableVoidgateHud,
   HailableFreeTraderHud,
   HailableNpcOutpostHud,
+  SalvageableFallenVoidgateHud,
   TrackedContractHud,
 } from '../hooks/cockpitSnapshot';
 import { ToastMessage } from '../hooks/useToast';
@@ -52,6 +54,8 @@ export interface FlightHudCockpitSlice {
   trackedContract: TrackedContractHud | null;
   hailableTrader: HailableFreeTraderHud | null;
   hailableNpcOutpost: HailableNpcOutpostHud | null;
+  engageableVoidgate: EngageableVoidgateHud | null;
+  salvageableFallenVoidgate: SalvageableFallenVoidgateHud | null;
 }
 
 export interface FlightHudOverlaysProps {
@@ -70,6 +74,8 @@ export interface FlightHudOverlaysProps {
   onTriggerScan: () => void;
   onHailFreeTrader: (traderId: string) => void;
   onHailNpcOutpost: (factionId: string) => void;
+  onEngageVoidgate: () => void;
+  onSalvageFallenVoidgate: () => void;
 }
 
 export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
@@ -89,6 +95,8 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
     onTriggerScan,
     onHailFreeTrader,
     onHailNpcOutpost,
+    onEngageVoidgate,
+    onSalvageFallenVoidgate,
   }) => {
     const showFallbackHealth =
       !radarEnabled &&
@@ -146,6 +154,22 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
             <Zap className="w-3.5 h-3.5 text-rose-400 shrink-0" />
             MINING RESTRICTED · SOVEREIGN TERRITORY
           </div>
+        );
+      }
+
+      if (cockpit.engageableVoidgate) {
+        const gate = cockpit.engageableVoidgate;
+        return (
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onEngageVoidgate}
+            aria-label={`Engage Voidgate ${gate.name}`}
+            className="pointer-events-auto px-3 py-1 rounded-md border border-sky-400/80 bg-[#071A32]/94 hover:bg-[#0B284A]/95 font-mono text-[10px] sm:text-[11px] font-semibold text-sky-100 tracking-wide flex items-center gap-1.5 whitespace-nowrap shadow-md transition-colors cursor-pointer"
+          >
+            <Orbit className="w-3.5 h-3.5 text-sky-300 shrink-0 animate-pulse" />
+            ENGAGE VOIDGATE · {gate.name.toUpperCase()}
+          </button>
         );
       }
 
@@ -406,7 +430,13 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
 
         {/* Top-Right Flight Status Indicators (max 2 persistent nav/goal pills + 1 prioritized contextual slot) */}
         {!anyOverlayOpen && (
-          <div className="fixed top-[max(4.15rem,calc(env(safe-area-inset-top,14px)+54px))] right-3.5 sm:right-5 z-25 pointer-events-none flex flex-col items-end gap-1.5">
+          <div
+            className={`fixed ${
+              radarEnabled
+                ? 'top-[max(4.15rem,calc(env(safe-area-inset-top,14px)+54px))]'
+                : 'top-[max(6.25rem,calc(env(safe-area-inset-top,14px)+86px))]'
+            } right-3.5 sm:right-5 z-25 pointer-events-none flex flex-col items-end gap-1.5`}
+          >
             {cockpit.routeGuidance && (
               <div
                 onPointerDown={(e) => e.stopPropagation()}
@@ -521,6 +551,69 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
           )}
         </div>
       </>
+    );
+  },
+  (prev, next) => {
+    if (
+      prev.anyOverlayOpen !== next.anyOverlayOpen ||
+      prev.radarEnabled !== next.radarEnabled ||
+      prev.showOrbitSyncIndicator !== next.showOrbitSyncIndicator ||
+      prev.outpostHitBtnRef !== next.outpostHitBtnRef ||
+      prev.toast !== next.toast ||
+      prev.toastVisible !== next.toastVisible ||
+      prev.onOpenShipyard !== next.onOpenShipyard ||
+      prev.onClearRoute !== next.onClearRoute ||
+      prev.onOpenStarChart !== next.onOpenStarChart ||
+      prev.onClickTrackedContract !== next.onClickTrackedContract ||
+      prev.onOpenCargo !== next.onOpenCargo ||
+      prev.onTriggerScan !== next.onTriggerScan ||
+      prev.onHailFreeTrader !== next.onHailFreeTrader ||
+      prev.onHailNpcOutpost !== next.onHailNpcOutpost ||
+      prev.onEngageVoidgate !== next.onEngageVoidgate ||
+      prev.onSalvageFallenVoidgate !== next.onSalvageFallenVoidgate
+    ) {
+      return false;
+    }
+    const a = prev.cockpit;
+    const b = next.cockpit;
+    if (a === b) return true;
+    return (
+      a.isDocked === b.isDocked &&
+      a.dockedStationName === b.dockedStationName &&
+      a.isDestroyed === b.isDestroyed &&
+      a.respawnTimer === b.respawnTimer &&
+      a.activeHazardCause === b.activeHazardCause &&
+      a.shieldHitFlash === b.shieldHitFlash &&
+      a.hullHitFlash === b.hullHitFlash &&
+      a.hull === b.hull &&
+      a.maxHull === b.maxHull &&
+      a.shield === b.shield &&
+      a.maxShield === b.maxShield &&
+      a.orbitSyncPlanetName === b.orbitSyncPlanetName &&
+      a.emInterferenceActive === b.emInterferenceActive &&
+      a.scoopActive === b.scoopActive &&
+      a.scoopMode === b.scoopMode &&
+      a.scoopSourceName === b.scoopSourceName &&
+      a.scoopProgress === b.scoopProgress &&
+      a.scoopCargoFull === b.scoopCargoFull &&
+      a.scoopScanRequired === b.scoopScanRequired &&
+      a.miningExtractionStatus === b.miningExtractionStatus &&
+      a.cargoUsedSlots === b.cargoUsedSlots &&
+      a.cargoMaxSlots === b.cargoMaxSlots &&
+      a.thermalHeat === b.thermalHeat &&
+      a.flareShimmerIntensity === b.flareShimmerIntensity &&
+      a.ambientSurgeWarning === b.ambientSurgeWarning &&
+      a.ambientSurgeActive === b.ambientSurgeActive &&
+      a.ambientSurgeSheltered === b.ambientSurgeSheltered &&
+      a.ambientSurgeShelterName === b.ambientSurgeShelterName &&
+      a.sectorHazardProfile === b.sectorHazardProfile &&
+      a.routeGuidance === b.routeGuidance &&
+      a.activeSalvageFuse === b.activeSalvageFuse &&
+      a.trackedContract === b.trackedContract &&
+      a.hailableTrader === b.hailableTrader &&
+      a.hailableNpcOutpost === b.hailableNpcOutpost &&
+      a.engageableVoidgate === b.engageableVoidgate &&
+      a.salvageableFallenVoidgate === b.salvageableFallenVoidgate
     );
   },
 );

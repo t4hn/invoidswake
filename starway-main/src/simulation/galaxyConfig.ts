@@ -1,6 +1,6 @@
 import {
   GalaxyConfig,
-  NpcEnclaveDistance,
+  NpcEnclaveTopology,
   StartingSectorTheme,
 } from '../types/universe';
 
@@ -23,43 +23,39 @@ export const NPC_ENCLAVE_COUNT_BOUNDS = {
   default: 4,
 } as const;
 
-export interface NpcEnclaveDistanceSpec {
-  id: NpcEnclaveDistance;
+export interface NpcEnclaveTopologySpec {
+  id: NpcEnclaveTopology;
   label: string;
   rangeLabel: string;
   summary: string;
-  minRing: number;
-  maxRing: number;
-  minSeparation: number;
+  targetHexRange: readonly [number, number];
+  minCapitalSeparation: number;
 }
 
-export const NPC_ENCLAVE_DISTANCE_SPECS: readonly NpcEnclaveDistanceSpec[] = [
+export const NPC_ENCLAVE_TOPOLOGY_SPECS: readonly NpcEnclaveTopologySpec[] = [
   {
-    id: 'CLOSE',
-    label: 'Close Frontier',
-    rangeLabel: '5–8 hexes',
-    summary: 'Nearby enclaves for early trade and tight border competition',
-    minRing: 5,
-    maxRing: 8,
-    minSeparation: 3,
+    id: 'CITY_STATES',
+    label: 'Local City-States',
+    rangeLabel: '1–3 hexes',
+    summary: 'Compact polities anchored to high-fitness star cluster pockets',
+    targetHexRange: [1, 3],
+    minCapitalSeparation: 10,
   },
   {
-    id: 'STANDARD',
-    label: 'Standard Rim',
-    rangeLabel: '8–12 hexes',
-    summary: 'Independent polities in mid-frontier rings (classic pacing)',
-    minRing: 8,
-    maxRing: 12,
-    minSeparation: 4,
+    id: 'POLITIES',
+    label: 'Organic Polities',
+    rangeLabel: '3–6 hexes',
+    summary: 'Natural filament-following clusters separated by wide frontier voids',
+    targetHexRange: [3, 6],
+    minCapitalSeparation: 14,
   },
   {
-    id: 'DISTANT',
-    label: 'Deep Outer Rim',
-    rangeLabel: '12–16 hexes',
-    summary: 'Remote enclaves leaving vast unclaimed space around your capital',
-    minRing: 12,
-    maxRing: 16,
-    minSeparation: 4,
+    id: 'HEGEMONIES',
+    label: 'Sprawling Hegemonies',
+    rangeLabel: '5–10 hexes',
+    summary: 'Distant, wide polities spanning connected arm and cluster chains',
+    targetHexRange: [5, 10],
+    minCapitalSeparation: 18,
   },
 ];
 
@@ -92,22 +88,22 @@ export const STARTING_SECTOR_THEME_SPECS: readonly StartingSectorThemeSpec[] = [
   },
 ];
 
-const ENCLAVE_DISTANCE_BY_ID = new Map<
-  NpcEnclaveDistance,
-  NpcEnclaveDistanceSpec
->(NPC_ENCLAVE_DISTANCE_SPECS.map((s) => [s.id, s]));
+const ENCLAVE_TOPOLOGY_BY_ID = new Map<
+  NpcEnclaveTopology,
+  NpcEnclaveTopologySpec
+>(NPC_ENCLAVE_TOPOLOGY_SPECS.map((s) => [s.id, s]));
 
 const STARTING_THEME_BY_ID = new Map<
   StartingSectorTheme,
   StartingSectorThemeSpec
 >(STARTING_SECTOR_THEME_SPECS.map((s) => [s.id, s]));
 
-export function isValidNpcEnclaveDistance(
+export function isValidNpcEnclaveTopology(
   value: unknown,
-): value is NpcEnclaveDistance {
+): value is NpcEnclaveTopology {
   return (
     typeof value === 'string' &&
-    ENCLAVE_DISTANCE_BY_ID.has(value as NpcEnclaveDistance)
+    ENCLAVE_TOPOLOGY_BY_ID.has(value as NpcEnclaveTopology)
   );
 }
 
@@ -120,12 +116,12 @@ export function isValidStartingSectorTheme(
   );
 }
 
-export function getNpcEnclaveDistanceSpec(
-  distance?: NpcEnclaveDistance,
-): NpcEnclaveDistanceSpec {
+export function getNpcEnclaveTopologySpec(
+  topology?: NpcEnclaveTopology,
+): NpcEnclaveTopologySpec {
   return (
-    (distance ? ENCLAVE_DISTANCE_BY_ID.get(distance) : undefined) ??
-    NPC_ENCLAVE_DISTANCE_SPECS[1]
+    (topology ? ENCLAVE_TOPOLOGY_BY_ID.get(topology) : undefined) ??
+    NPC_ENCLAVE_TOPOLOGY_SPECS[1]
   );
 }
 
@@ -151,12 +147,12 @@ export function resolveNpcEnclaveCount(
   );
 }
 
-export function resolveNpcEnclaveDistance(
-  config?: Pick<GalaxyConfig, 'npcEnclaveDistance'>,
-): NpcEnclaveDistance {
-  return isValidNpcEnclaveDistance(config?.npcEnclaveDistance)
-    ? config.npcEnclaveDistance
-    : 'STANDARD';
+export function resolveNpcEnclaveTopology(
+  config?: Pick<GalaxyConfig, 'npcEnclaveTopology'>,
+): NpcEnclaveTopology {
+  return isValidNpcEnclaveTopology(config?.npcEnclaveTopology)
+    ? config.npcEnclaveTopology
+    : 'POLITIES';
 }
 
 export function resolveStartingSectorTheme(
@@ -249,7 +245,7 @@ export function createDefaultGalaxyConfig(seed: string): GalaxyConfig {
     planetAbundance: GALAXY_MODIFIER_BOUNDS.planetAbundance.default,
     salvageFrequency: GALAXY_MODIFIER_BOUNDS.salvageFrequency.default,
     npcEnclaveCount: NPC_ENCLAVE_COUNT_BOUNDS.default,
-    npcEnclaveDistance: 'STANDARD',
+    npcEnclaveTopology: 'POLITIES',
     startingSectorTheme: 'BALANCED',
   };
 }
@@ -308,7 +304,7 @@ export function sanitizeGalaxyConfig(
       GALAXY_MODIFIER_BOUNDS.salvageFrequency.default,
     ),
     npcEnclaveCount: resolveNpcEnclaveCount(input),
-    npcEnclaveDistance: resolveNpcEnclaveDistance(input),
+    npcEnclaveTopology: resolveNpcEnclaveTopology(input),
     startingSectorTheme: resolveStartingSectorTheme(input),
   };
 }

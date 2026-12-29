@@ -33,6 +33,8 @@ export type RefinedMaterialId =
   | 'structural_plating'
   | 'conduit_coil'
   | 'cryo_coolant'
+  | 'cruise_fuel_cell'
+  | 'overcharge_rounds'
   | 'reinforced_alloy'
   | 'avionics_core'
   | 'flux_cell'
@@ -43,7 +45,9 @@ export type SalvageItemId =
   | 'hull_scrap'
   | 'damaged_avionics'
   | 'fused_power_core'
-  | 'encrypted_black_box';
+  | 'encrypted_black_box'
+  | 'gate_core'
+  | 'voidgate_kit';
 
 export type DepositRichness = 'TRACE' | 'MODERATE' | 'RICH';
 

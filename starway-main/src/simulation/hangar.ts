@@ -211,6 +211,13 @@ export function boardHangarShip(
     1,
     Math.min(targetSpec.maxHull, target.currentHull ?? targetSpec.maxHull),
   );
+  const clampedFuel = Math.max(
+    0,
+    Math.min(
+      targetSpec.maxCruiseFuel,
+      target.cruiseFuel ?? targetSpec.maxCruiseFuel,
+    ),
+  );
 
   return {
     ...state,
@@ -222,6 +229,8 @@ export function boardHangarShip(
       thrustLevel: 0,
       hull: clampedHull,
       maxHull: targetSpec.maxHull,
+      cruiseFuel: clampedFuel,
+      maxCruiseFuel: targetSpec.maxCruiseFuel,
       shield: targetSpec.maxShield,
       maxShield: targetSpec.maxShield,
       shieldRegenCooldown: 0,
@@ -363,6 +372,13 @@ export function setAdminTestCruiserEnabled(
     1,
     Math.min(fallbackSpec.maxHull, fallbackShip.currentHull ?? fallbackSpec.maxHull),
   );
+  const clampedFuel = Math.max(
+    0,
+    Math.min(
+      fallbackSpec.maxCruiseFuel,
+      fallbackShip.cruiseFuel ?? fallbackSpec.maxCruiseFuel,
+    ),
+  );
 
   return {
     ...state,
@@ -376,6 +392,8 @@ export function setAdminTestCruiserEnabled(
       thrustLevel: 0,
       hull: clampedHull,
       maxHull: fallbackSpec.maxHull,
+      cruiseFuel: clampedFuel,
+      maxCruiseFuel: fallbackSpec.maxCruiseFuel,
       shield: fallbackSpec.maxShield,
       maxShield: fallbackSpec.maxShield,
       shieldRegenCooldown: 0,

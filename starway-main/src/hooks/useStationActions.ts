@@ -20,14 +20,17 @@ import {
   claimTerritorySystem,
   dismissCrewSpecialist,
   dismissSalvageLead,
+  equipStationSkin,
   formatCredits,
   formatRefineryDuration,
   getRefinedMaterialDef,
+  getStationSkinSpec,
   harvestAllReadyHydroponicsBeds,
   harvestHydroponicsBed,
   hireCrewSpecialist,
   installShipUpgrade,
   plantHydroponicsCrop,
+  purchaseStationSkin,
   queueRefineryJob,
   queueShipConstruction,
   queueStationBuildJob,
@@ -77,6 +80,7 @@ import {
   ShipLiveryId,
   ShipUpgradeSlotId,
   StationDeckLevelId,
+  StationSkinId,
   UniverseState,
 } from '../types/universe';
 import { buildCockpitSnapshot, CockpitSnapshot } from './cockpitSnapshot';
@@ -1000,6 +1004,64 @@ export function useStationActions({
     scheduleAutoSave(next);
   }, [universeRef, setOverlaySnapshot, scheduleAutoSave]);
 
+  const handlePurchaseStationSkin = useCallback(
+    (skinId: StationSkinId) => {
+      const prev = universeRef.current;
+      const spec = getStationSkinSpec(skinId);
+      const res = purchaseStationSkin(prev, skinId);
+      if (!res.purchased) {
+        spaceAudio.playCargoHoldFull();
+        if (res.reason === 'INSUFFICIENT_CREDITS') {
+          showToast(
+            {
+              title: 'INSUFFICIENT CREDITS',
+              subtitle: `${spec.name} requires ${formatCredits(spec.costCredits)}`,
+              tone: 'warning',
+            },
+            2400,
+          );
+        }
+        return;
+      }
+      spaceAudio.playRepairComplete();
+      universeRef.current = res.nextState;
+      setOverlaySnapshot(res.nextState);
+      setCockpit(buildCockpitSnapshot(res.nextState));
+      scheduleAutoSave(res.nextState);
+      showToast(
+        {
+          title: `STATION HULL REFIT · ${spec.name.toUpperCase()}`,
+          subtitle: `Unlocked for ${formatCredits(res.creditsSpent)} · Equipped & ready to swap anytime`,
+          tone: 'info',
+        },
+        3200,
+      );
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast],
+  );
+
+  const handleEquipStationSkin = useCallback(
+    (skinId: StationSkinId) => {
+      const prev = universeRef.current;
+      const res = equipStationSkin(prev, skinId);
+      if (!res.equipped) return;
+      const spec = getStationSkinSpec(skinId);
+      spaceAudio.playUiTick();
+      universeRef.current = res.nextState;
+      setOverlaySnapshot(res.nextState);
+      scheduleAutoSave(res.nextState);
+      showToast(
+        {
+          title: `STATION ARCHITECTURE · ${spec.name.toUpperCase()}`,
+          subtitle: 'Exterior station hull configuration updated',
+          tone: 'info',
+        },
+        2200,
+      );
+    },
+    [universeRef, setOverlaySnapshot, scheduleAutoSave, showToast],
+  );
+
   const handleRunObservatorySweep = useCallback(() => {
     const prev = universeRef.current;
     const res = runObservatorySweep(prev);
@@ -1274,6 +1336,8 @@ export function useStationActions({
     handleSetStationPrimaryColor,
     handleSetStationDeckColor,
     handleResetStationColors,
+    handlePurchaseStationSkin,
+    handleEquipStationSkin,
     handleRunObservatorySweep,
     handlePlantHydroponicsCrop,
     handleUprootHydroponicsBed,

@@ -38,9 +38,13 @@ import {
   resolveActiveSectorOutpost,
 } from '../territory';
 import {
+  consumeAmmoFromCargo,
   createIdleWeaponRuntimeState,
   stepShipWeapons,
+  WEAPON_AMMO_ITEM_ID,
 } from '../weapons';
+import { getCargoItemCount } from '../fuel';
+import { getActiveOwnedShip } from '../ships';
 
 export interface CombatAndSurvivabilityParams {
   state: UniverseState;
@@ -160,8 +164,18 @@ export function stepCombatAndSurvivability(
         homeBase: state.homeBase,
         claimedTerritories: state.claimedTerritories,
         salvageStates,
+        salvagedVoidgateWrecks: state.salvagedVoidgateWrecks,
       })
     : (state.hostiles ?? []);
+
+  const activeShipForWeapons = getActiveOwnedShip(
+    hangarShips,
+    state.activeShipId,
+  );
+  const availableWeaponAmmo = getCargoItemCount(
+    activeShipForWeapons.cargo,
+    WEAPON_AMMO_ITEM_ID,
+  );
 
   const weaponStep = stepShipWeapons({
     weaponSpec: activeSpec.weapon,
@@ -186,10 +200,21 @@ export function stepCombatAndSurvivability(
     isDocked,
     isDestroyed: false,
     fireHeld: weaponFireHeld && !didWarp,
+    availableAmmo: availableWeaponAmmo,
     dt,
     nextEventId: eventCounter,
   });
   eventCounter = weaponStep.nextEventId;
+  if (weaponStep.ammoConsumed > 0) {
+    hangarShips = hangarShips.map((ship) =>
+      ship.id === state.activeShipId
+        ? {
+            ...ship,
+            cargo: consumeAmmoFromCargo(ship.cargo, weaponStep.ammoConsumed),
+          }
+        : ship,
+    );
+  }
   const weaponFireCounter =
     (state.weaponFireCounter ?? 0) + weaponStep.firedCount;
   const lastFiredWeaponKind =

@@ -16,10 +16,20 @@ import {
   installShipUpgrade,
   SHIP_UPGRADE_ORDER,
 } from '../upgrades';
+import { getCargoItemCount } from '../fuel';
+import {
+  getRefineryRecipeById,
+  queueRefineryJob,
+  tickRefineryJobs,
+} from '../refinery';
 import {
   createIdleWeaponRuntimeState,
   getWeaponSustainedDps,
+  OVERCHARGE_DAMAGE_MULTIPLIER,
+  OVERCHARGE_HEAT_MULTIPLIER,
   stepShipWeapons,
+  toggleWeaponAmmoMode,
+  WEAPON_AMMO_ITEM_ID,
   WEAPON_OVERHEAT_RECOVERY_THRESHOLD,
 } from '../weapons';
 
@@ -230,5 +240,136 @@ describe('Ship Weapons Loop & Weapons Capacitor Upgrades', () => {
       (s) => s.id === hydrated.state.activeShipId,
     );
     expect(activeShip?.upgrades?.WEAPONS_ARRAY).toBe(1);
+  });
+
+  it('crafts Overcharge Rounds at the refinery from mined ores and fires boosted bolts that auto-revert when empty', () => {
+    // 1. Craft Overcharge Rounds at the refinery from mined ores
+    const recipe = getRefineryRecipeById('refine-overcharge-rounds');
+    expect(recipe).not.toBeNull();
+    expect(recipe?.outputItemId).toBe(WEAPON_AMMO_ITEM_ID);
+    expect(recipe?.outputQuantity).toBe(25);
+
+    let state = createUniverseState('WEAPONS-AMMO-01');
+    state = {
+      ...state,
+      stationDecks: { ...state.stationDecks, REFINERY: 1 },
+      ship: { ...state.ship, isDocked: true },
+      outpostWarehouse: {
+        ...state.outpostWarehouse,
+        iron_ore: 6,
+        copper_ore: 4,
+      },
+    };
+    const queued = queueRefineryJob(state, 'refine-overcharge-rounds', 1);
+    expect(queued.queued).toBe(true);
+    const ticked = tickRefineryJobs(
+      queued.nextState.refineryJobs,
+      queued.nextState.outpostWarehouse,
+      recipe!.processDurationSeconds + 1,
+    );
+    expect(ticked.nextWarehouse[WEAPON_AMMO_ITEM_ID]).toBe(25);
+
+    // 2. Toggle fails cleanly when cargo has 0 rounds
+    const emptyToggle = toggleWeaponAmmoMode(createIdleWeaponRuntimeState(), 0);
+    expect(emptyToggle.changed).toBe(false);
+    expect(emptyToggle.reason).toBe('NO_AMMO');
+    expect(emptyToggle.nextMode).toBe('STANDARD');
+
+    // 3. Load 2 rounds into active ship cargo, arm Overcharge, and fire
+    const loadedToggle = toggleWeaponAmmoMode(createIdleWeaponRuntimeState(), 2);
+    expect(loadedToggle.changed).toBe(true);
+    expect(loadedToggle.nextMode).toBe('OVERCHARGE');
+
+    const baseSpec = getShipSpec('HELIOS_SURVEYOR');
+    let combatState = createUniverseState('WEAPONS-AMMO-COMBAT-01');
+    combatState = {
+      ...combatState,
+      ship: {
+        ...combatState.ship,
+        isDocked: false,
+        x: 5200,
+        y: 5200,
+        angle: 0,
+        weapons: loadedToggle.nextRuntime,
+      },
+      hangarShips: combatState.hangarShips.map((ship) =>
+        ship.id === combatState.activeShipId
+          ? { ...ship, cargo: [{ itemId: WEAPON_AMMO_ITEM_ID, quantity: 2 }] }
+          : ship,
+      ),
+    };
+
+    // First Overcharge volley consumes 1 round, deals +40% damage, and builds -35% heat
+    combatState = updateSimulation(combatState, 0.05, {
+      moveX: 0,
+      moveY: 0,
+      shiftBoostHeld: false,
+      cruiseToggleJustPressed: false,
+      miningBeamHeld: false,
+      weaponFireHeld: true,
+    });
+    expect(combatState.weaponFireCounter).toBe(1);
+    expect(combatState.weaponProjectiles?.[0]?.damage).toBe(
+      Math.round(baseSpec.weapon.damagePerShot * OVERCHARGE_DAMAGE_MULTIPLIER),
+    );
+    expect(combatState.weaponProjectiles?.[0]?.isOvercharged).toBe(true);
+    expect(combatState.ship.weapons?.heat).toBeCloseTo(
+      baseSpec.weapon.heatPerShot * OVERCHARGE_HEAT_MULTIPLIER,
+      4,
+    );
+    expect(combatState.ship.weapons?.ammoMode).toBe('OVERCHARGE');
+    const activeAfterShot1 = combatState.hangarShips.find(
+      (s) => s.id === combatState.activeShipId,
+    )!;
+    expect(getCargoItemCount(activeAfterShot1.cargo, WEAPON_AMMO_ITEM_ID)).toBe(1);
+
+    // Wait out cooldown and fire the final round -> auto-reverts to unlimited STANDARD mode
+    for (let i = 0; i < 10; i++) {
+      combatState = updateSimulation(combatState, 0.05, {
+        moveX: 0,
+        moveY: 0,
+        shiftBoostHeld: false,
+        cruiseToggleJustPressed: false,
+        miningBeamHeld: false,
+        weaponFireHeld: false,
+      });
+    }
+    combatState = updateSimulation(combatState, 0.05, {
+      moveX: 0,
+      moveY: 0,
+      shiftBoostHeld: false,
+      cruiseToggleJustPressed: false,
+      miningBeamHeld: false,
+      weaponFireHeld: true,
+    });
+    const activeAfterShot2 = combatState.hangarShips.find(
+      (s) => s.id === combatState.activeShipId,
+    )!;
+    expect(getCargoItemCount(activeAfterShot2.cargo, WEAPON_AMMO_ITEM_ID)).toBe(0);
+    expect(combatState.ship.weapons?.ammoMode).toBe('STANDARD');
+
+    // Subsequent shot fires seamlessly in unlimited STANDARD mode
+    for (let i = 0; i < 10; i++) {
+      combatState = updateSimulation(combatState, 0.05, {
+        moveX: 0,
+        moveY: 0,
+        shiftBoostHeld: false,
+        cruiseToggleJustPressed: false,
+        miningBeamHeld: false,
+        weaponFireHeld: false,
+      });
+    }
+    combatState = updateSimulation(combatState, 0.05, {
+      moveX: 0,
+      moveY: 0,
+      shiftBoostHeld: false,
+      cruiseToggleJustPressed: false,
+      miningBeamHeld: false,
+      weaponFireHeld: true,
+    });
+    const latestProjectile =
+      combatState.weaponProjectiles?.[combatState.weaponProjectiles.length - 1];
+    expect(latestProjectile?.damage).toBe(baseSpec.weapon.damagePerShot);
+    expect(latestProjectile?.isOvercharged).toBeUndefined();
   });
 });

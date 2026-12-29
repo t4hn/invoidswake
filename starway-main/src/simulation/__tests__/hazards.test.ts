@@ -12,6 +12,10 @@ import { createUniverseState, undockShip, updateSimulation } from '../engine';
 import { generateSector, START_GRID_X, START_GRID_Y } from '../worldGen';
 import { getHexNeighborInDirection, SECTOR_HEX_RADIUS } from '../hexMath';
 import { sectorKey } from '../orbitalMath';
+import {
+  COMMANDER_LEVEL_XP_THRESHOLDS,
+  WARP_DRIVE_UNLOCK_LEVEL,
+} from '../progression';
 import { getEffectiveShipSpec } from '../ships';
 import type { SimulationInput } from '../../types/universe';
 
@@ -118,6 +122,10 @@ describe('Sector Hazard Classes & Ship Hazard Ratings', () => {
 
     state = {
       ...state,
+      progression: {
+        ...state.progression!,
+        totalXp: COMMANDER_LEVEL_XP_THRESHOLDS[WARP_DRIVE_UNLOCK_LEVEL - 1],
+      },
       sectors: {
         ...state.sectors,
         [northKey]: northSector,

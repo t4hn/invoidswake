@@ -71,6 +71,7 @@ interface EventCursors {
   shieldHit: number;
   hullHit: number;
   shieldDepleted: number;
+  cruiseFuelDepleted: number;
   weaponFire: number;
   weaponImpact: number;
   weaponOverheat: number;
@@ -113,6 +114,7 @@ function buildCursorsFromState(state: UniverseState): EventCursors {
     shieldHit: state.shieldHitCounter,
     hullHit: state.hullHitCounter,
     shieldDepleted: state.shieldDepletedCounter,
+    cruiseFuelDepleted: state.cruiseFuelDepletedCounter ?? 0,
     weaponFire: state.weaponFireCounter ?? 0,
     weaponImpact: state.weaponImpactCounter ?? 0,
     weaponOverheat: state.weaponOverheatCounter ?? 0,
@@ -197,6 +199,22 @@ export function useAudioSync({
       if (nextState.shieldDepletedCounter !== cursors.shieldDepleted) {
         cursors.shieldDepleted = nextState.shieldDepletedCounter;
         spaceAudio.playShieldDepleted();
+      }
+
+      // Cruise fuel depletion warning & auto-disengage feedback
+      const nextFuelDepleted = nextState.cruiseFuelDepletedCounter ?? 0;
+      if (nextFuelDepleted !== cursors.cruiseFuelDepleted) {
+        cursors.cruiseFuelDepleted = nextFuelDepleted;
+        spaceAudio.playShieldDepleted();
+        showToast(
+          {
+            title: 'CRUISE FUEL DEPLETED — SUB-LIGHT THRUSTERS ACTIVE',
+            subtitle:
+              'Refuel from Cargo (Hydrogen +15 u or Cruise Fuel Cell +100 u)',
+            tone: 'warning',
+          },
+          3400,
+        );
       }
       if (nextState.hullHitCounter !== cursors.hullHit) {
         cursors.hullHit = nextState.hullHitCounter;

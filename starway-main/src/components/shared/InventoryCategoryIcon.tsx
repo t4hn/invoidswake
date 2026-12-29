@@ -11,10 +11,11 @@ export interface InventoryCategoryIconProps {
 }
 
 export const BESPOKE_INVENTORY_ICON_IDS = [
-  // 8 Refined Materials
+  // 9 Refined Materials
   'structural_plating',
   'conduit_coil',
   'cryo_coolant',
+  'cruise_fuel_cell',
   'reinforced_alloy',
   'avionics_core',
   'flux_cell',
@@ -116,6 +117,29 @@ function renderBespokeItemIcon(
             fillOpacity="0.14"
           />
           <path d="M12 9.5v7.5M8.8 11.4l6.4 3.7M15.2 11.4l-6.4 3.7" />
+        </svg>
+      );
+
+    case 'cruise_fuel_cell':
+      // Pressurized high-density hydrogen fuel cell canister with gauge bars & thrust chevron
+      return (
+        <svg {...baseSvg}>
+          <path d="M9 3.5h6M10.5 3.5V6M13.5 3.5V6" />
+          <rect
+            x="6"
+            y="6"
+            width="12"
+            height="14.5"
+            rx="2.4"
+            fill="currentColor"
+            fillOpacity="0.15"
+          />
+          <path
+            d="M12 9.2 14.8 13.6a2.8 2.8 0 1 1-5.6 0L12 9.2Z"
+            fill="currentColor"
+            fillOpacity="0.32"
+          />
+          <path d="M8.5 18h7" opacity="0.7" />
         </svg>
       );
 

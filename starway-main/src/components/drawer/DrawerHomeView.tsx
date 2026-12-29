@@ -1,11 +1,15 @@
 import React from 'react';
-import { Anchor, Coins } from 'lucide-react';
+import { Anchor, Coins, Fuel } from 'lucide-react';
 import { SectorData, UniverseState } from '../../types/universe';
 import { formatCredits } from '../../simulation/contracts';
-import { getCommanderLevelInfo } from '../../simulation/engine';
+import {
+  estimateCruiseHexRange,
+  getCommanderLevelInfo,
+  LOW_CRUISE_FUEL_RATIO,
+} from '../../simulation/engine';
 import { getShipCargoCapacity } from '../../simulation/inventory';
 import { getLogbookProgressStats } from '../../simulation/logbook';
-import { getActiveOwnedShip } from '../../simulation/ships';
+import { getActiveOwnedShip, getEffectiveShipSpec } from '../../simulation/ships';
 import {
   formatTransponderShipName,
   resolvePlayerPrimaryColor,
@@ -295,6 +299,68 @@ export const DrawerHomeView: React.FC<DrawerHomeViewProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Cruise Fuel Gauge */}
+        {(() => {
+          const activeSpec = getEffectiveShipSpec(activeOwnedShip);
+          const maxFuel = activeSpec.maxCruiseFuel;
+          const currentFuel = Math.max(
+            0,
+            Math.min(
+              maxFuel,
+              state.ship.cruiseFuel ?? activeOwnedShip.cruiseFuel ?? maxFuel,
+            ),
+          );
+          const fuelRatio = maxFuel > 0 ? currentFuel / maxFuel : 0;
+          const fuelPct = Math.round(fuelRatio * 100);
+          const hexRange = estimateCruiseHexRange(currentFuel);
+          const isEmpty = currentFuel <= 0.05;
+          const isLow = !isEmpty && fuelRatio <= LOW_CRUISE_FUEL_RATIO;
+          return (
+            <div className="mt-3 pt-2.5 border-t border-slate-800/75 space-y-1.5">
+              <div className="flex items-center justify-between gap-2 font-mono text-[10.5px] tabular-nums">
+                <span className="inline-flex items-center gap-1.5 text-slate-400">
+                  <Fuel
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      isEmpty
+                        ? 'text-rose-400'
+                        : isLow
+                          ? 'text-amber-300'
+                          : 'text-cyan-300'
+                    }`}
+                  />
+                  <span className="uppercase tracking-wider text-[9.5px]">
+                    Cruise Fuel
+                  </span>
+                </span>
+                <span
+                  className={
+                    isEmpty
+                      ? 'text-rose-300 font-semibold'
+                      : isLow
+                        ? 'text-amber-200 font-medium'
+                        : 'text-cyan-200'
+                  }
+                >
+                  {Math.round(currentFuel)} / {maxFuel} u · ~
+                  {hexRange.toFixed(1)} hex
+                </span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-slate-900 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-200 ${
+                    isEmpty
+                      ? 'bg-rose-500'
+                      : isLow
+                        ? 'bg-amber-400'
+                        : 'bg-gradient-to-r from-sky-400 to-cyan-300'
+                  }`}
+                  style={{ width: `${fuelPct}%` }}
+                />
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Ship Systems App Launcher Grid */}

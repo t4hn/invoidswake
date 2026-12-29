@@ -256,7 +256,24 @@ import {
 } from './engine/harvestingAndSalvageTick';
 import { stepHexBoundaryWarp } from './engine/hexWarpTick';
 import { stepStationAndFleet } from './engine/stationAndFleetTick';
+import { CRUISE_FUEL_PER_WORLD_UNIT } from './fuel';
 import { stepVoidgateProximity } from './voidgates';
+
+export {
+  CRUISE_FUEL_CELL_GAIN,
+  CRUISE_FUEL_PER_HEX,
+  CRUISE_FUEL_PER_WORLD_UNIT,
+  CRUISE_HEX_CROSSING_DISTANCE,
+  estimateCruiseHexRange,
+  getCargoItemCount,
+  getFuelGainForItem,
+  getShipCruiseFuel,
+  isRefuelItemId,
+  LOW_CRUISE_FUEL_RATIO,
+  RAW_HYDROGEN_FUEL_GAIN,
+  refuelActiveShipFromCargo,
+} from './fuel';
+export type { RefuelItemId, RefuelShipResult } from './fuel';
 
 export {
   awakenSectorVoidgate,
@@ -748,6 +765,8 @@ export function createUniverseState(
       dockingCooldown: 0,
       hull: starterSpec.maxHull,
       maxHull: starterSpec.maxHull,
+      cruiseFuel: starterSpec.maxCruiseFuel,
+      maxCruiseFuel: starterSpec.maxCruiseFuel,
       shield: starterSpec.maxShield,
       maxShield: starterSpec.maxShield,
       shieldRegenCooldown: 0,
@@ -806,6 +825,7 @@ export function createUniverseState(
     shieldHitCounter: 0,
     hullHitCounter: 0,
     shieldDepletedCounter: 0,
+    cruiseFuelDepletedCounter: 0,
     sectors: nextSectors,
     discovery: nextDiscovery,
     bookmarks: {},
@@ -1116,6 +1136,14 @@ export function updateSimulation(
 
   const miningBeamFiring = Boolean(input.miningBeamHeld) && !state.ship.isDocked;
 
+  const activeSpec = getActiveShipSpec(state.hangarShips, state.activeShipId);
+  const maxCruiseFuel = activeSpec.maxCruiseFuel;
+  let cruiseFuel = Math.max(
+    0,
+    Math.min(maxCruiseFuel, state.ship.cruiseFuel ?? maxCruiseFuel),
+  );
+  let cruiseFuelDepletedCounter = state.cruiseFuelDepletedCounter ?? 0;
+
   // Engaging the Mining Beam automatically drops out of Cruise for precision aiming
   let cruiseToggled = miningBeamFiring
     ? false
@@ -1123,6 +1151,15 @@ export function updateSimulation(
       ? !state.ship.cruiseToggled
       : state.ship.cruiseToggled;
   let cruiseActive = !miningBeamFiring && (cruiseToggled || input.shiftBoostHeld);
+
+  // Prevent Cruise from engaging when Cruise fuel is depleted; sub-light thrusters remain free
+  if (cruiseFuel <= 0 && cruiseActive) {
+    if (input.cruiseToggleJustPressed) {
+      cruiseFuelDepletedCounter += 1;
+    }
+    cruiseToggled = false;
+    cruiseActive = false;
+  }
 
   // Sanitize input vector to unit disk
   let ix = input.moveX;
@@ -1135,7 +1172,6 @@ export function updateSimulation(
   }
 
   let { x, y, vx, vy, angle } = state.ship;
-  const activeSpec = getActiveShipSpec(state.hangarShips, state.activeShipId);
   const milestoneBonuses = getLogbookMilestoneBonuses(state.logbook);
   const effectiveSightingRangeMult =
     activeSpec.sightingRangeMultiplier * milestoneBonuses.scannerRangeMultiplier;
@@ -1680,13 +1716,32 @@ export function updateSimulation(
   let bioPulseCounter = state.bioPulseCounter;
   let sectors = state.sectors;
 
-  // Track cumulative flight distance odometer on the active ship
+  // Track cumulative flight distance odometer & Cruise fuel consumption on the active ship
   let hangarShips = state.hangarShips;
   const flightStepDist = !isDocked && dt > 0 ? Math.hypot(vx * dt, vy * dt) : 0;
-  if (flightStepDist > 0.01) {
+  let cruiseFuelChanged = false;
+  if (cruiseActive && flightStepDist > 0.01) {
+    const prevFuel = cruiseFuel;
+    cruiseFuel = Math.max(
+      0,
+      cruiseFuel - flightStepDist * CRUISE_FUEL_PER_WORLD_UNIT,
+    );
+    cruiseFuelChanged = cruiseFuel !== prevFuel;
+    if (prevFuel > 0 && cruiseFuel <= 0) {
+      cruiseFuel = 0;
+      cruiseActive = false;
+      cruiseToggled = false;
+      cruiseFuelDepletedCounter += 1;
+    }
+  }
+  if (flightStepDist > 0.01 || cruiseFuelChanged) {
     hangarShips = state.hangarShips.map((s) =>
       s.id === state.activeShipId
-        ? { ...s, totalDistanceFlown: s.totalDistanceFlown + flightStepDist }
+        ? {
+            ...s,
+            totalDistanceFlown: s.totalDistanceFlown + flightStepDist,
+            cruiseFuel,
+          }
         : s,
     );
   }
@@ -2370,6 +2425,7 @@ export function updateSimulation(
     particles,
     particleAccumulator,
     eventCounter,
+    cruiseFuelDepletedCounter,
     ship: {
       x,
       y,
@@ -2414,6 +2470,8 @@ export function updateSimulation(
       dockingCooldown,
       hull,
       maxHull,
+      cruiseFuel,
+      maxCruiseFuel,
       shield,
       maxShield,
       shieldRegenCooldown,

@@ -510,13 +510,14 @@ export function respawnShipAtHomeBase(state: UniverseState): UniverseState {
     ? createSectorPhenomenaState(targetSector, state.worldTime)
     : state.phenomenaState;
 
-  // Wipe onboard cargo of the destroyed ship & restore hull to full
+  // Wipe onboard cargo of the destroyed ship & restore hull and cruise fuel to full
   const nextHangarShips = state.hangarShips.map((s) =>
     s.id === activeOwned.id
       ? {
           ...s,
           cargo: [],
           currentHull: spec.maxHull,
+          cruiseFuel: spec.maxCruiseFuel,
         }
       : s,
   );
@@ -564,6 +565,8 @@ export function respawnShipAtHomeBase(state: UniverseState): UniverseState {
       dockingCooldown: 0,
       hull: spec.maxHull,
       maxHull: spec.maxHull,
+      cruiseFuel: spec.maxCruiseFuel,
+      maxCruiseFuel: spec.maxCruiseFuel,
       shield: spec.maxShield,
       maxShield: spec.maxShield,
       shieldRegenCooldown: 0,

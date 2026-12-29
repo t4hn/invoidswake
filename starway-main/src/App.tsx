@@ -48,6 +48,8 @@ import {
   getRouteGuidance,
   isSectorClaimed,
   plotGalacticRoute,
+  refuelActiveShipFromCargo,
+  RefuelItemId,
   salvageFallenVoidgateCore,
   transitThroughVoidgate,
 } from './simulation/engine';
@@ -1133,6 +1135,47 @@ export default function App() {
     [scheduleAutoSave, showToast],
   );
 
+  const handleRefuelFromCargo = useCallback(
+    (itemId: RefuelItemId) => {
+      const res = refuelActiveShipFromCargo(universeRef.current, itemId);
+      if (!res.refueled) {
+        spaceAudio.playUiTick();
+        showToast(
+          {
+            title:
+              res.reason === 'TANK_FULL'
+                ? 'CRUISE FUEL TANK FULL'
+                : 'NO FUEL AVAILABLE IN CARGO',
+            subtitle:
+              res.reason === 'TANK_FULL'
+                ? `${Math.round(res.newFuel)} / ${res.maxFuel} u`
+                : 'Scoop Hydrogen or load Cruise Fuel Cells into Ship Cargo',
+            tone: 'neutral',
+          },
+          2200,
+        );
+        return;
+      }
+      universeRef.current = res.nextState;
+      setOverlaySnapshot(res.nextState);
+      setCockpit(buildCockpitSnapshot(res.nextState));
+      spaceAudio.playUiTick();
+      scheduleAutoSave(res.nextState);
+      showToast(
+        {
+          title:
+            itemId === 'cruise_fuel_cell'
+              ? `CRUISE FUEL CELL CONSUMED (+${Math.round(res.fuelAdded)} u)`
+              : `RAW HYDROGEN BURNED (+${Math.round(res.fuelAdded)} u)`,
+          subtitle: `Cruise Fuel: ${Math.round(res.newFuel)} / ${res.maxFuel} u`,
+          tone: 'info',
+        },
+        2400,
+      );
+    },
+    [scheduleAutoSave, showToast],
+  );
+
   const anyOverlayOpen =
     activeOverlay !== 'NONE' ||
     galaxyModalOpen ||
@@ -1243,6 +1286,10 @@ export default function App() {
             cruiseActive={cockpit.cruiseActive}
             cruiseToggled={cockpit.cruiseToggled}
             cruiseCapReason={cockpit.cruiseCapReason}
+            cruiseFuel={cockpit.cruiseFuel}
+            maxCruiseFuel={cockpit.maxCruiseFuel}
+            hydrogenInCargo={cockpit.hydrogenInCargo}
+            fuelCellsInCargo={cockpit.fuelCellsInCargo}
             passiveMiningEnabled={cockpit.passiveMiningEnabled}
             speedReadoutRef={speedReadoutRef}
             miningBeamActive={cockpit.miningBeamActive}
@@ -1258,6 +1305,7 @@ export default function App() {
             onMiningBeamChange={handleMiningBeamChange}
             onWeaponFireChange={handleWeaponFireChange}
             onToggleCruise={handleToggleCruise}
+            onQuickRefuel={handleRefuelFromCargo}
             onTogglePassiveMining={handleTogglePassiveMining}
             onTriggerScan={handleTriggerScan}
             onOpenDrawer={handleOpenDrawer}
@@ -1368,6 +1416,7 @@ export default function App() {
                 onJettisonSlot={handleJettisonCargoSlot}
                 onOpenStationStorage={handleOpenStationStorageFromCargo}
                 onDeployVoidgateKit={handleDeployVoidgateKit}
+                onRefuelFromCargo={handleRefuelFromCargo}
               />
             )}
 

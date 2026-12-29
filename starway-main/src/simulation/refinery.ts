@@ -116,6 +116,18 @@ export const REFINED_MATERIAL_REGISTRY: Readonly<
     description:
       'Pressurized volatile-ice thermal sink used to cool overclocked thrusters, lasers, and sensor arrays.',
   },
+  cruise_fuel_cell: {
+    id: 'cruise_fuel_cell',
+    name: 'Cruise Fuel Cell',
+    shortCode: 'FC',
+    category: 'REFINED_MATERIAL',
+    rarity: 'UNCOMMON',
+    unitVolume: 0.8,
+    maxStackSize: 50,
+    accentColor: '#22D3EE',
+    description:
+      'High-density compressed hydrogen fuel cell engineered for sustained Cruise Drive travel. Restores +100 u of Cruise Fuel in flight.',
+  },
   reinforced_alloy: {
     id: 'reinforced_alloy',
     name: 'Reinforced Alloy',
@@ -250,6 +262,17 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
   },
 
   // --- ENERGY & EXOTIC PROCESSING ---
+  {
+    id: 'refine-cruise-fuel-cell',
+    name: 'Cruise Fuel Cell',
+    group: 'ENERGY_EXOTIC',
+    outputItemId: 'cruise_fuel_cell',
+    outputQuantity: 1,
+    processDurationSeconds: 5,
+    inputs: [{ itemId: 'hydrogen', quantity: 4 }],
+    summary:
+      'Compress mined Hydrogen into a high-efficiency Cruise Fuel Cell (+100 u Cruise Fuel).',
+  },
   {
     id: 'refine-flux-cell',
     name: 'Flux Reactor Cell',

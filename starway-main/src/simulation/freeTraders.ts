@@ -107,6 +107,7 @@ const ITEM_BASE_VALUES: Readonly<Record<string, number>> = {
   structural_plating: 95,
   conduit_coil: 105,
   cryo_coolant: 110,
+  cruise_fuel_cell: 115,
   reinforced_alloy: 180,
   avionics_core: 210,
   flux_cell: 230,

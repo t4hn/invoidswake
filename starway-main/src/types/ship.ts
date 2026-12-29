@@ -270,6 +270,8 @@ export interface ShipSpec {
   sightingRangeMultiplier: number;
   /** Number of discrete onboard cargo slots for this hull class. */
   cargoSlots: number;
+  /** Maximum Cruise Drive fuel tank capacity in fuel units (u), scaled for ~10–15 hexes. */
+  maxCruiseFuel: number;
   /** Maximum structural hull integrity points. */
   maxHull: number;
   /** Maximum regenerating deflector shield capacity. */
@@ -308,6 +310,8 @@ export interface OwnedShip {
   totalDistanceFlown: number;
   /** Persistent current hull integrity for this vessel (0..spec.maxHull). */
   currentHull: number;
+  /** Persistent current Cruise Drive fuel reserve for this vessel (0..spec.maxCruiseFuel). */
+  cruiseFuel?: number;
   /** Individual slot-based onboard cargo hold retained per vessel across ship swaps. */
   cargo: CargoSlotStack[];
   /** Installed per-ship crafted upgrade tiers (0..3 per subsystem). */
@@ -365,6 +369,10 @@ export interface ShipState {
   hull: number;
   /** Maximum hull integrity of the active ship. */
   maxHull: number;
+  /** Current live Cruise Drive fuel reserve (mirrors active OwnedShip.cruiseFuel). */
+  cruiseFuel: number;
+  /** Maximum Cruise Drive fuel capacity of the active ship. */
+  maxCruiseFuel: number;
   /** Current live deflector shield points (0..maxShield). */
   shield: number;
   /** Maximum deflector shield capacity of the active ship. */

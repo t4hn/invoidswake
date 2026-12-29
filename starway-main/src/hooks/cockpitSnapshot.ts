@@ -1,4 +1,5 @@
 import {
+  getCargoItemCount,
   getEngageableVoidgate,
   getNearestHailableFreeTrader,
   getNearestHailableNpcOutpost,
@@ -75,6 +76,10 @@ export interface CockpitSnapshot {
   cruiseActive: boolean;
   cruiseToggled: boolean;
   cruiseCapReason: CruiseCapReason;
+  cruiseFuel: number;
+  maxCruiseFuel: number;
+  hydrogenInCargo: number;
+  fuelCellsInCargo: number;
   speed: number;
   miningBeamActive: boolean;
   miningExtractionStatus: MiningExtractionStatus;
@@ -146,10 +151,17 @@ export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
   const nearestNpcOutpost = getNearestHailableNpcOutpost(state);
   const engageableGate = getEngageableVoidgate(state);
   const salvageableWreck = getSalvageableFallenVoidgate(state);
+  const maxCruiseFuel = Math.round(activeSpec.maxCruiseFuel);
+  const rawFuel = state.ship.cruiseFuel ?? activeShip.cruiseFuel ?? maxCruiseFuel;
+  const cruiseFuel = Math.max(0, Math.min(maxCruiseFuel, Math.round(rawFuel * 10) / 10));
   return {
     cruiseActive: state.ship.cruiseActive,
     cruiseToggled: state.ship.cruiseToggled,
     cruiseCapReason: state.ship.cruiseCapReason ?? 'NONE',
+    cruiseFuel,
+    maxCruiseFuel,
+    hydrogenInCargo: getCargoItemCount(activeShip.cargo, 'hydrogen'),
+    fuelCellsInCargo: getCargoItemCount(activeShip.cargo, 'cruise_fuel_cell'),
     speed: Math.round(state.ship.speed),
     miningBeamActive: state.ship.miningBeam.active,
     miningExtractionStatus: state.ship.miningBeam.extractionStatus,
@@ -413,6 +425,11 @@ export function reconcileCockpitSnapshot(
     prev.cruiseActive === next.cruiseActive &&
     prev.cruiseToggled === next.cruiseToggled &&
     prev.cruiseCapReason === next.cruiseCapReason &&
+    Math.round(prev.cruiseFuel) === Math.round(next.cruiseFuel) &&
+    (prev.cruiseFuel > 0) === (next.cruiseFuel > 0) &&
+    prev.maxCruiseFuel === next.maxCruiseFuel &&
+    prev.hydrogenInCargo === next.hydrogenInCargo &&
+    prev.fuelCellsInCargo === next.fuelCellsInCargo &&
     prev.miningBeamActive === next.miningBeamActive &&
     prev.miningExtractionStatus === next.miningExtractionStatus &&
     prev.weaponFiring === next.weaponFiring &&

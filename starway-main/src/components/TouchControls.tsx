@@ -1,5 +1,11 @@
 import React, { RefObject, useEffect, useRef } from 'react';
-import { Compass, Cpu, Crosshair, Gauge, LayoutGrid, Radar } from 'lucide-react';
+import { Compass, Cpu, Crosshair, Fuel, Gauge, LayoutGrid, Radar } from 'lucide-react';
+import {
+  CRUISE_FUEL_CELL_GAIN,
+  LOW_CRUISE_FUEL_RATIO,
+  RAW_HYDROGEN_FUEL_GAIN,
+  RefuelItemId,
+} from '../simulation/fuel';
 import { InRangeScanSummary } from '../simulation/scanner';
 import { CruiseCapReason } from '../types/universe';
 import { JoystickSide } from './AppDrawer';
@@ -11,6 +17,10 @@ export interface TouchControlsProps {
   cruiseActive: boolean;
   cruiseToggled: boolean;
   cruiseCapReason?: CruiseCapReason;
+  cruiseFuel: number;
+  maxCruiseFuel: number;
+  hydrogenInCargo: number;
+  fuelCellsInCargo: number;
   passiveMiningEnabled: boolean;
   speedReadoutRef: RefObject<HTMLSpanElement | null>;
   miningBeamActive: boolean;
@@ -26,6 +36,7 @@ export interface TouchControlsProps {
   onMiningBeamChange: (held: boolean) => void;
   onWeaponFireChange: (held: boolean) => void;
   onToggleCruise: () => void;
+  onQuickRefuel?: (itemId: RefuelItemId) => void;
   onTogglePassiveMining: () => void;
   onTriggerScan: () => void;
   onOpenDrawer: () => void;
@@ -65,6 +76,10 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
   cruiseActive,
   cruiseToggled,
   cruiseCapReason = 'NONE',
+  cruiseFuel,
+  maxCruiseFuel,
+  hydrogenInCargo,
+  fuelCellsInCargo,
   passiveMiningEnabled,
   speedReadoutRef,
   miningBeamActive,
@@ -80,6 +95,7 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
   onMiningBeamChange,
   onWeaponFireChange,
   onToggleCruise,
+  onQuickRefuel,
   onTogglePassiveMining,
   onTriggerScan,
   onOpenDrawer,
@@ -632,98 +648,194 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
         } ${enabled ? 'pointer-events-auto' : 'pointer-events-none'}`}
       />
 
-      {/* Top-Right Compact Passive Drones & Cruise Toggle Pills */}
-      <div className="fixed top-[max(0.85rem,env(safe-area-inset-top,14px))] right-3.5 sm:right-5 pointer-events-auto flex items-center gap-2">
-        <button
-          type="button"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={onTogglePassiveMining}
-          aria-pressed={passiveMiningEnabled}
-          aria-label={
-            passiveMiningEnabled
-              ? 'Disable passive drone mining and proximity scooping (P)'
-              : 'Enable passive drone mining and proximity scooping (P)'
-          }
-          title={
-            passiveMiningEnabled
-              ? 'Passive drones & scooping ON (P to toggle)'
-              : 'Passive drones & scooping OFF (P to toggle)'
-          }
-          className={`min-h-[44px] px-2.5 sm:px-3 py-1.5 rounded-full border backdrop-blur-md transition-all duration-150 active:scale-[0.96] flex items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 cursor-pointer ${
-            passiveMiningEnabled
-              ? 'border-amber-400/75 bg-[#241708]/88 text-amber-100 shadow-[0_0_16px_rgba(245,158,11,0.18)]'
-              : 'border-slate-700/85 bg-ui-header/84 hover:bg-ui-control/92 text-slate-400'
-          }`}
-        >
-          <Cpu
-            className={`w-3.5 h-3.5 shrink-0 ${
-              passiveMiningEnabled ? 'text-amber-300' : 'text-slate-500'
+      {/* Top-Right Compact Passive Drones, Cruise Toggle & Cruise Fuel HUD Cluster */}
+      <div className="fixed top-[max(0.85rem,env(safe-area-inset-top,14px))] right-3.5 sm:right-5 pointer-events-auto flex flex-col items-end gap-1.5">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onTogglePassiveMining}
+            aria-pressed={passiveMiningEnabled}
+            aria-label={
+              passiveMiningEnabled
+                ? 'Disable passive drone mining and proximity scooping (P)'
+                : 'Enable passive drone mining and proximity scooping (P)'
+            }
+            title={
+              passiveMiningEnabled
+                ? 'Passive drones & scooping ON (P to toggle)'
+                : 'Passive drones & scooping OFF (P to toggle)'
+            }
+            className={`min-h-[44px] px-2.5 sm:px-3 py-1.5 rounded-full border backdrop-blur-md transition-all duration-150 active:scale-[0.96] flex items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 cursor-pointer ${
+              passiveMiningEnabled
+                ? 'border-amber-400/75 bg-[#241708]/88 text-amber-100 shadow-[0_0_16px_rgba(245,158,11,0.18)]'
+                : 'border-slate-700/85 bg-ui-header/84 hover:bg-ui-control/92 text-slate-400'
             }`}
-          />
-          <span className="font-mono text-[10.5px] sm:text-[11px] font-medium tracking-wide whitespace-nowrap">
-            DRONES {passiveMiningEnabled ? 'ON' : 'OFF'}
-          </span>
-        </button>
-        {(() => {
-          const isSafeCapped = cruiseActive && cruiseCapReason !== 'NONE';
-          const capLabel =
-            cruiseCapReason === 'STAR_PROXIMITY'
-              ? 'STAR'
-              : cruiseCapReason === 'ASTEROID_BELT'
-                ? 'BELT'
-                : 'HULL';
-          return (
-            <button
-              type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={onToggleCruise}
-              aria-pressed={cruiseActive}
-              aria-label={
-                cruiseActive ? 'Disengage cruise mode' : 'Engage cruise mode'
-              }
-              className={`min-h-[44px] px-3 sm:px-3.5 py-1.5 rounded-full border backdrop-blur-md transition-all duration-150 active:scale-[0.96] flex items-center gap-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 cursor-pointer ${
-                isSafeCapped
-                  ? 'border-amber-400/85 bg-amber-950/75 text-amber-50 shadow-[0_0_18px_rgba(251,191,36,0.2)]'
-                  : cruiseActive
-                    ? 'border-sky-400/90 bg-ui-accent-bg/90 text-sky-50 shadow-[0_0_20px_rgba(56,189,248,0.22)]'
-                    : 'border-slate-700/85 bg-ui-header/84 hover:bg-ui-control/92 text-slate-200'
+          >
+            <Cpu
+              className={`w-3.5 h-3.5 shrink-0 ${
+                passiveMiningEnabled ? 'text-amber-300' : 'text-slate-500'
               }`}
-            >
-              <Gauge
-                className={`w-4 h-4 shrink-0 ${
-                  isSafeCapped
-                    ? 'text-amber-300'
+            />
+            <span className="font-mono text-[10.5px] sm:text-[11px] font-medium tracking-wide whitespace-nowrap">
+              DRONES {passiveMiningEnabled ? 'ON' : 'OFF'}
+            </span>
+          </button>
+          {(() => {
+            const isSafeCapped = cruiseActive && cruiseCapReason !== 'NONE';
+            const isFuelEmpty = cruiseFuel <= 0.05;
+            const capLabel =
+              cruiseCapReason === 'STAR_PROXIMITY'
+                ? 'STAR'
+                : cruiseCapReason === 'ASTEROID_BELT'
+                  ? 'BELT'
+                  : 'HULL';
+            return (
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={onToggleCruise}
+                aria-pressed={cruiseActive}
+                aria-label={
+                  isFuelEmpty
+                    ? 'Cruise fuel depleted'
                     : cruiseActive
-                      ? 'text-sky-300'
-                      : 'text-slate-400'
-                }`}
-              />
-              <div className="flex flex-col sm:flex-row sm:items-center sm:gap-1.5 text-left leading-tight font-mono tabular-nums whitespace-nowrap">
-                <span className="text-[10.5px] sm:text-[11px] font-medium tracking-wide">
-                  {isSafeCapped
-                    ? `SAFE · ${capLabel}`
-                    : `CRUISE ${cruiseActive ? (cruiseToggled ? 'ON' : 'BOOST') : 'OFF'}`}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className="hidden sm:inline text-slate-500 text-[11px]"
-                >
-                  ·
-                </span>
-                <span
-                  ref={speedReadoutRef}
-                  className={`text-[10px] sm:text-[11px] ${
-                    isSafeCapped
-                      ? 'text-amber-200'
+                      ? 'Disengage cruise mode'
+                      : 'Engage cruise mode'
+                }
+                className={`min-h-[44px] px-3 sm:px-3.5 py-1.5 rounded-full border backdrop-blur-md transition-all duration-150 active:scale-[0.96] flex items-center gap-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 cursor-pointer ${
+                  isFuelEmpty
+                    ? 'border-rose-500/75 bg-rose-950/70 text-rose-100 shadow-[0_0_16px_rgba(244,63,94,0.18)]'
+                    : isSafeCapped
+                      ? 'border-amber-400/85 bg-amber-950/75 text-amber-50 shadow-[0_0_18px_rgba(251,191,36,0.2)]'
                       : cruiseActive
-                        ? 'text-sky-200'
-                        : 'text-slate-400'
+                        ? 'border-sky-400/90 bg-ui-accent-bg/90 text-sky-50 shadow-[0_0_20px_rgba(56,189,248,0.22)]'
+                        : 'border-slate-700/85 bg-ui-header/84 hover:bg-ui-control/92 text-slate-200'
+                }`}
+              >
+                <Gauge
+                  className={`w-4 h-4 shrink-0 ${
+                    isFuelEmpty
+                      ? 'text-rose-300'
+                      : isSafeCapped
+                        ? 'text-amber-300'
+                        : cruiseActive
+                          ? 'text-sky-300'
+                          : 'text-slate-400'
+                  }`}
+                />
+                <div className="flex flex-col sm:flex-row sm:items-center sm:gap-1.5 text-left leading-tight font-mono tabular-nums whitespace-nowrap">
+                  <span className="text-[10.5px] sm:text-[11px] font-medium tracking-wide">
+                    {isFuelEmpty
+                      ? 'CRUISE EMPTY'
+                      : isSafeCapped
+                        ? `SAFE · ${capLabel}`
+                        : `CRUISE ${cruiseActive ? (cruiseToggled ? 'ON' : 'BOOST') : 'OFF'}`}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="hidden sm:inline text-slate-500 text-[11px]"
+                  >
+                    ·
+                  </span>
+                  <span
+                    ref={speedReadoutRef}
+                    className={`text-[10px] sm:text-[11px] ${
+                      isFuelEmpty
+                        ? 'text-rose-200/85'
+                        : isSafeCapped
+                          ? 'text-amber-200'
+                          : cruiseActive
+                            ? 'text-sky-200'
+                            : 'text-slate-400'
+                    }`}
+                  >
+                    0 u/s
+                  </span>
+                </div>
+              </button>
+            );
+          })()}
+        </div>
+
+        {/* Compact Cruise Fuel Bar & Low-Fuel Quick Refuel Pill */}
+        {(() => {
+          const safeMax = Math.max(1, maxCruiseFuel);
+          const ratio = Math.max(0, Math.min(1, cruiseFuel / safeMax));
+          const pct = Math.round(ratio * 100);
+          const isEmpty = cruiseFuel <= 0.05;
+          const isLow = !isEmpty && ratio <= LOW_CRUISE_FUEL_RATIO;
+          const showQuickRefuel =
+            Boolean(onQuickRefuel) &&
+            (isEmpty || isLow) &&
+            cruiseFuel < safeMax - 0.05 &&
+            (fuelCellsInCargo > 0 || hydrogenInCargo > 0);
+          const quickItemId: RefuelItemId =
+            fuelCellsInCargo > 0 ? 'cruise_fuel_cell' : 'hydrogen';
+          const quickLabel =
+            quickItemId === 'cruise_fuel_cell'
+              ? `REFUEL CELL (+${CRUISE_FUEL_CELL_GAIN}u)`
+              : `BURN H2 (+${RAW_HYDROGEN_FUEL_GAIN}u)`;
+
+          return (
+            <div className="flex items-center gap-1.5">
+              {showQuickRefuel && onQuickRefuel && (
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() => onQuickRefuel(quickItemId)}
+                  aria-label={`Quick refuel using ${
+                    quickItemId === 'cruise_fuel_cell'
+                      ? 'Cruise Fuel Cell'
+                      : 'Raw Hydrogen'
+                  }`}
+                  className={`px-2.5 py-1 rounded-full border backdrop-blur-md font-mono text-[10px] font-semibold tracking-wide inline-flex items-center gap-1 transition-all active:scale-[0.96] cursor-pointer whitespace-nowrap shadow-md ${
+                    quickItemId === 'cruise_fuel_cell'
+                      ? 'border-cyan-400/80 bg-cyan-950/85 hover:bg-cyan-900/90 text-cyan-100'
+                      : 'border-amber-400/80 bg-amber-950/85 hover:bg-amber-900/90 text-amber-100'
                   }`}
                 >
-                  0 u/s
+                  <Fuel className="w-3 h-3 shrink-0" />
+                  <span>{quickLabel}</span>
+                </button>
+              )}
+
+              <div
+                aria-label={`Cruise fuel ${Math.round(cruiseFuel)} of ${safeMax} units`}
+                className={`px-2.5 py-1 rounded-full border backdrop-blur-md flex items-center gap-2 font-mono text-[10px] tabular-nums whitespace-nowrap ${
+                  isEmpty
+                    ? 'border-rose-500/75 bg-rose-950/75 text-rose-200 animate-pulse'
+                    : isLow
+                      ? 'border-amber-400/70 bg-[#241606]/84 text-amber-200'
+                      : 'border-slate-700/80 bg-ui-header/80 text-slate-300'
+                }`}
+              >
+                <Fuel
+                  className={`w-3 h-3 shrink-0 ${
+                    isEmpty
+                      ? 'text-rose-400'
+                      : isLow
+                        ? 'text-amber-300'
+                        : 'text-cyan-300'
+                  }`}
+                />
+                <div className="w-16 sm:w-20 h-1.5 rounded-full bg-slate-900/90 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-150 ${
+                      isEmpty
+                        ? 'bg-rose-500'
+                        : isLow
+                          ? 'bg-amber-400'
+                          : 'bg-gradient-to-r from-sky-400 to-cyan-300'
+                    }`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+                <span className="font-medium">
+                  {Math.round(cruiseFuel)}/{safeMax}u
                 </span>
               </div>
-            </button>
+            </div>
           );
         })()}
       </div>

@@ -192,6 +192,8 @@ export interface UniverseState {
   hullHitCounter: number;
   /** Incremented whenever shields drop from >0 to 0 for audio feedback. */
   shieldDepletedCounter: number;
+  /** Incremented whenever Cruise fuel depletes to 0 or Cruise is attempted on an empty tank. */
+  cruiseFuelDepletedCounter?: number;
   /** Lazily generated & cached sectors keyed by "x,y" across any integer coordinate. */
   sectors: Record<string, SectorData>;
   /** Sparse discovery map keyed by "x,y"; absent keys are 'UNEXPLORED'. */

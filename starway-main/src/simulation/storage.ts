@@ -539,6 +539,11 @@ function sanitizeFleet(
       );
       const rawHull = finiteNumber(entry.currentHull, spec.maxHull);
       const currentHull = Math.max(1, Math.min(spec.maxHull, rawHull));
+      const rawFuel = finiteNumber(entry.cruiseFuel, spec.maxCruiseFuel);
+      const cruiseFuel = Math.max(
+        0,
+        Math.min(spec.maxCruiseFuel, Math.round(rawFuel * 10) / 10),
+      );
 
       const rawLivery = isValidShipLiveryId(entry.liveryId)
         ? entry.liveryId
@@ -553,6 +558,7 @@ function sanitizeFleet(
           Math.round(finiteNumber(entry.totalDistanceFlown, 0)),
         ),
         currentHull,
+        cruiseFuel,
         cargo: sanitizeCargoSlots(entry.cargo, spec.cargoSlots),
         ...(Object.keys(upgrades).length > 0 ? { upgrades } : {}),
         ...(rawLivery && rawLivery !== DEFAULT_SHIP_LIVERY_ID
@@ -1239,23 +1245,31 @@ export function serializeSaveData(
         : {}),
     },
     activeShipId: state.activeShipId,
-    hangarShips: state.hangarShips.map((s) => ({
-      id: s.id,
-      hullType: s.hullType,
-      customName: s.customName,
-      totalDistanceFlown: Math.max(0, Math.round(s.totalDistanceFlown)),
-      currentHull: Math.max(0, Math.round(s.currentHull * 10) / 10),
-      cargo: s.cargo.map((slot) => ({
-        itemId: slot.itemId,
-        quantity: slot.quantity,
-      })),
-      ...(s.upgrades && Object.keys(s.upgrades).length > 0
-        ? { upgrades: sanitizeShipUpgrades(s.upgrades) }
-        : {}),
-      ...(s.liveryId && s.liveryId !== DEFAULT_SHIP_LIVERY_ID
-        ? { liveryId: s.liveryId }
-        : {}),
-    })),
+    hangarShips: state.hangarShips.map((s) => {
+      const shipSpec = getEffectiveShipSpec(s);
+      const rawFuel = s.cruiseFuel ?? shipSpec.maxCruiseFuel;
+      return {
+        id: s.id,
+        hullType: s.hullType,
+        customName: s.customName,
+        totalDistanceFlown: Math.max(0, Math.round(s.totalDistanceFlown)),
+        currentHull: Math.max(0, Math.round(s.currentHull * 10) / 10),
+        cruiseFuel: Math.max(
+          0,
+          Math.min(shipSpec.maxCruiseFuel, Math.round(rawFuel * 10) / 10),
+        ),
+        cargo: s.cargo.map((slot) => ({
+          itemId: slot.itemId,
+          quantity: slot.quantity,
+        })),
+        ...(s.upgrades && Object.keys(s.upgrades).length > 0
+          ? { upgrades: sanitizeShipUpgrades(s.upgrades) }
+          : {}),
+        ...(s.liveryId && s.liveryId !== DEFAULT_SHIP_LIVERY_ID
+          ? { liveryId: s.liveryId }
+          : {}),
+      };
+    }),
     homeBase: state.homeBase ? { ...state.homeBase } : null,
     ...(Object.keys(state.claimedTerritories).length > 0
       ? { claimedTerritories: { ...state.claimedTerritories } }
@@ -1600,6 +1614,13 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
       restoredActiveShip?.currentHull ?? restoredSpec.maxHull,
     ),
   );
+  const restoredCruiseFuel = Math.max(
+    0,
+    Math.min(
+      restoredSpec.maxCruiseFuel,
+      restoredActiveShip?.cruiseFuel ?? restoredSpec.maxCruiseFuel,
+    ),
+  );
 
   const restoredActiveContracts = sanitizeSurveyContracts(
     save.activeContracts,
@@ -1746,8 +1767,8 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
       vy: shipVy,
       speed: Math.hypot(shipVx, shipVy),
       angle: save.playerShip.angle,
-      cruiseToggled: save.playerShip.cruiseToggled,
-      cruiseActive: save.playerShip.cruiseToggled,
+      cruiseToggled: restoredCruiseFuel > 0 && save.playerShip.cruiseToggled,
+      cruiseActive: restoredCruiseFuel > 0 && save.playerShip.cruiseToggled,
       passiveMiningEnabled: save.playerShip.passiveMiningEnabled !== false,
       isDocked,
       dockedStationName,
@@ -1756,6 +1777,8 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
       orbitSyncPlanetName,
       hull: restoredHull,
       maxHull: restoredSpec.maxHull,
+      cruiseFuel: restoredCruiseFuel,
+      maxCruiseFuel: restoredSpec.maxCruiseFuel,
       shield: restoredSpec.maxShield,
       maxShield: restoredSpec.maxShield,
       shieldRegenCooldown: 0,

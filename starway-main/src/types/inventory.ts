@@ -33,6 +33,7 @@ export type RefinedMaterialId =
   | 'structural_plating'
   | 'conduit_coil'
   | 'cryo_coolant'
+  | 'cruise_fuel_cell'
   | 'reinforced_alloy'
   | 'avionics_core'
   | 'flux_cell'

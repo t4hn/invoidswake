@@ -915,11 +915,11 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
         </div>
       </div>
 
-      {/* Context-Aware In-Flight Sensor Pulse Pill (positioned cleanly above the circular Mining Beam button) */}
+      {/* Context-Aware In-Flight Sensor Pulse Pill (positioned cleanly above the Ammo toggle & Beam/Weapon cluster) */}
       {enabled &&
         (scanSummary.unscannedInRangeCount > 0 || scanSummary.isPulseActive) && (
           <div
-            className={`fixed bottom-[max(6.2rem,calc(env(safe-area-inset-bottom,20px)+82px))] pointer-events-auto ${
+            className={`fixed bottom-[max(8.75rem,calc(env(safe-area-inset-bottom,20px)+124px))] pointer-events-auto ${
               isRightHanded ? 'left-3.5 sm:left-6' : 'right-3.5 sm:right-6'
             }`}
           >
@@ -970,60 +970,120 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
         )}
 
       {/* Opposite-Thumb Circular Hold-to-Fire Mining Beam & Primary Weapons Controls (bottom-left by default, mirrors when joystick is on Left) */}
-      <div
-        className={`fixed bottom-[max(1.25rem,env(safe-area-inset-bottom,20px))] flex items-center gap-2.5 pointer-events-none ${
-          isRightHanded
-            ? 'left-4 sm:left-6 flex-row text-left'
-            : 'right-4 sm:right-6 flex-row-reverse text-right'
-        }`}
-      >
-        <button
-          type="button"
-          onPointerDown={handleBeamButtonPointerDown}
-          onPointerUp={handleBeamButtonPointerUpOrCancel}
-          onPointerCancel={handleBeamButtonPointerUpOrCancel}
-          onLostPointerCapture={handleBeamButtonPointerUpOrCancel}
-          onContextMenu={(e) => e.preventDefault()}
-          aria-pressed={miningBeamActive}
-          aria-disabled={isDocked}
-          aria-label={
-            isDocked
-              ? 'Mining beam unavailable while docked'
-              : 'Hold to fire mining beam'
-          }
-          className={`pointer-events-auto relative w-[62px] h-[62px] sm:w-[66px] sm:h-[66px] rounded-full border backdrop-blur-md touch-none select-none transition-all duration-150 flex flex-col items-center justify-center gap-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${
-            isDocked
-              ? 'border-slate-700/70 bg-ui-header/72 text-slate-500 cursor-not-allowed opacity-60'
-              : miningBeamActive
-                ? 'border-amber-300 bg-[#2C1406]/94 text-amber-50 scale-[0.95] shadow-[0_0_26px_rgba(251,146,60,0.48)] cursor-pointer'
-                : 'border-amber-400/55 bg-ui-header/86 hover:bg-[#171928]/92 hover:border-amber-300/80 text-amber-100 shadow-[0_0_16px_rgba(245,158,11,0.14)] cursor-pointer'
-          }`}
-        >
-          {miningBeamActive && !isDocked && (
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute -inset-1 rounded-full border border-amber-300/65 animate-ping"
-            />
-          )}
-          <MiningBeamIcon
-            className={`w-5 h-5 shrink-0 transition-transform duration-150 ${
-              isDocked
-                ? 'text-slate-500'
-                : miningBeamActive
-                  ? 'text-amber-200 scale-110'
-                  : 'text-amber-300'
+      {(() => {
+        const isOvercharge = weaponAmmoMode === 'OVERCHARGE' && weaponAmmoInCargo > 0;
+        return (
+          <div
+            className={`fixed bottom-[max(1.25rem,env(safe-area-inset-bottom,20px))] flex flex-col gap-2 pointer-events-none ${
+              isRightHanded
+                ? 'left-4 sm:left-6 items-start text-left'
+                : 'right-4 sm:right-6 items-end text-right'
             }`}
-          />
-          <span className="font-mono text-[9px] font-medium tracking-[0.14em] leading-none">
-            {miningBeamActive && !isDocked ? 'ACTIVE' : 'BEAM'}
-          </span>
-        </button>
+          >
+            {/* Ammo Mode Toggle Pill (Standard ∞ ↔ Overcharge Rounds) stacked above Beam/Weapon buttons */}
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={onToggleWeaponAmmoMode}
+              aria-pressed={isOvercharge}
+              aria-label={
+                isOvercharge
+                  ? `Overcharge Rounds armed (${weaponAmmoInCargo} left). Press R to switch to Standard fire.`
+                  : weaponAmmoInCargo > 0
+                    ? `Standard unlimited fire. ${weaponAmmoInCargo} Overcharge Rounds ready. Press R to arm.`
+                    : 'Standard unlimited fire. Craft Overcharge Rounds at the Outpost Refinery.'
+              }
+              title={
+                isOvercharge
+                  ? `Overcharge Mode (+40% DMG, -35% heat) · ${weaponAmmoInCargo} rounds (R to toggle)`
+                  : weaponAmmoInCargo > 0
+                    ? `Standard Mode (∞) · ${weaponAmmoInCargo} Overcharge Rounds ready (R to arm)`
+                    : 'Standard Mode (∞) · Craft Overcharge Rounds at Refinery (R)'
+              }
+              className={`pointer-events-auto min-h-[34px] px-3 py-1 rounded-full border backdrop-blur-md transition-all duration-150 active:scale-[0.95] inline-flex items-center gap-1.5 leading-none font-mono tabular-nums cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${
+                isOvercharge
+                  ? 'border-amber-400/85 bg-[#2C1406]/92 text-amber-100 shadow-[0_0_16px_rgba(251,146,60,0.28)]'
+                  : weaponAmmoInCargo > 0
+                    ? 'border-amber-400/45 bg-ui-header/86 hover:bg-[#22170D]/92 hover:border-amber-300/75 text-slate-200'
+                    : 'border-slate-700/80 bg-ui-header/78 hover:bg-ui-control/88 text-slate-400'
+              }`}
+            >
+              <Zap
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  isOvercharge
+                    ? 'text-amber-300'
+                    : weaponAmmoInCargo > 0
+                      ? 'text-amber-400/80'
+                      : 'text-slate-500'
+                }`}
+              />
+              <span className="text-[10px] font-semibold tracking-wider whitespace-nowrap">
+                {isOvercharge ? 'OVC' : 'STD ∞'}
+              </span>
+              <span aria-hidden="true" className="text-slate-600 text-[10px]">
+                ·
+              </span>
+              <span
+                className={`text-[10px] whitespace-nowrap ${
+                  isOvercharge
+                    ? 'text-amber-200'
+                    : weaponAmmoInCargo > 0
+                      ? 'text-amber-300/85'
+                      : 'text-slate-500'
+                }`}
+              >
+                {weaponAmmoInCargo > 0 ? `${weaponAmmoInCargo} rds` : '0 rds'}
+              </span>
+            </button>
 
-        {/* Primary Weapons Hold-to-Fire Button with Capacitor Heat Ring */}
-        {(() => {
-          const isOvercharge = weaponAmmoMode === 'OVERCHARGE' && weaponAmmoInCargo > 0;
-          return (
-            <>
+            <div
+              className={`flex items-center gap-2.5 ${
+                isRightHanded ? 'flex-row' : 'flex-row-reverse'
+              }`}
+            >
+              <button
+                type="button"
+                onPointerDown={handleBeamButtonPointerDown}
+                onPointerUp={handleBeamButtonPointerUpOrCancel}
+                onPointerCancel={handleBeamButtonPointerUpOrCancel}
+                onLostPointerCapture={handleBeamButtonPointerUpOrCancel}
+                onContextMenu={(e) => e.preventDefault()}
+                aria-pressed={miningBeamActive}
+                aria-disabled={isDocked}
+                aria-label={
+                  isDocked
+                    ? 'Mining beam unavailable while docked'
+                    : 'Hold to fire mining beam'
+                }
+                className={`pointer-events-auto relative w-[62px] h-[62px] sm:w-[66px] sm:h-[66px] rounded-full border backdrop-blur-md touch-none select-none transition-all duration-150 flex flex-col items-center justify-center gap-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${
+                  isDocked
+                    ? 'border-slate-700/70 bg-ui-header/72 text-slate-500 cursor-not-allowed opacity-60'
+                    : miningBeamActive
+                      ? 'border-amber-300 bg-[#2C1406]/94 text-amber-50 scale-[0.95] shadow-[0_0_26px_rgba(251,146,60,0.48)] cursor-pointer'
+                      : 'border-amber-400/55 bg-ui-header/86 hover:bg-[#171928]/92 hover:border-amber-300/80 text-amber-100 shadow-[0_0_16px_rgba(245,158,11,0.14)] cursor-pointer'
+                }`}
+              >
+                {miningBeamActive && !isDocked && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -inset-1 rounded-full border border-amber-300/65 animate-ping"
+                  />
+                )}
+                <MiningBeamIcon
+                  className={`w-5 h-5 shrink-0 transition-transform duration-150 ${
+                    isDocked
+                      ? 'text-slate-500'
+                      : miningBeamActive
+                        ? 'text-amber-200 scale-110'
+                        : 'text-amber-300'
+                  }`}
+                />
+                <span className="font-mono text-[9px] font-medium tracking-[0.14em] leading-none">
+                  {miningBeamActive && !isDocked ? 'ACTIVE' : 'BEAM'}
+                </span>
+              </button>
+
+              {/* Primary Weapons Hold-to-Fire Button with Capacitor Heat Ring */}
               <button
                 type="button"
                 onPointerDown={handleWeaponButtonPointerDown}
@@ -1110,93 +1170,40 @@ export const TouchControls: React.FC<TouchControlsProps> = React.memo(({
                 </span>
               </button>
 
-              {/* Ammo Mode Toggle Pill (Standard ∞ ↔ Overcharge Rounds) */}
-              <button
-                type="button"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={onToggleWeaponAmmoMode}
-                aria-pressed={isOvercharge}
-                aria-label={
-                  isOvercharge
-                    ? `Overcharge Rounds armed (${weaponAmmoInCargo} left). Press R to switch to Standard fire.`
-                    : weaponAmmoInCargo > 0
-                      ? `Standard unlimited fire. ${weaponAmmoInCargo} Overcharge Rounds ready. Press R to arm.`
-                      : 'Standard unlimited fire. Craft Overcharge Rounds at the Outpost Refinery.'
-                }
-                title={
-                  isOvercharge
-                    ? `Overcharge Mode (+40% DMG, -35% heat) · ${weaponAmmoInCargo} rounds (R to toggle)`
-                    : weaponAmmoInCargo > 0
-                      ? `Standard Mode (∞) · ${weaponAmmoInCargo} Overcharge Rounds ready (R to arm)`
-                      : 'Standard Mode (∞) · Craft Overcharge Rounds at Refinery (R)'
-                }
-                className={`pointer-events-auto min-h-[40px] px-2.5 py-1.5 rounded-full border backdrop-blur-md transition-all duration-150 active:scale-[0.95] flex flex-col items-center justify-center leading-tight font-mono tabular-nums cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${
-                  isOvercharge
-                    ? 'border-amber-400/85 bg-[#2C1406]/92 text-amber-100 shadow-[0_0_16px_rgba(251,146,60,0.28)]'
-                    : weaponAmmoInCargo > 0
-                      ? 'border-amber-400/45 bg-ui-header/86 hover:bg-[#22170D]/92 hover:border-amber-300/75 text-slate-200'
-                      : 'border-slate-700/80 bg-ui-header/78 hover:bg-ui-control/88 text-slate-400'
-                }`}
-              >
-                <span className="flex items-center gap-1 text-[9.5px] font-semibold tracking-wider whitespace-nowrap">
-                  <Zap
-                    className={`w-3 h-3 shrink-0 ${
-                      isOvercharge
-                        ? 'text-amber-300'
-                        : weaponAmmoInCargo > 0
-                          ? 'text-amber-400/80'
-                          : 'text-slate-500'
-                    }`}
-                  />
-                  {isOvercharge ? 'OVC' : 'STD ∞'}
-                </span>
-                <span
-                  className={`text-[9px] whitespace-nowrap ${
-                    isOvercharge
-                      ? 'text-amber-200'
-                      : weaponAmmoInCargo > 0
-                        ? 'text-amber-300/85'
-                        : 'text-slate-500'
-                  }`}
+              <div className="text-[10px] font-mono leading-tight tracking-wide hidden sm:block text-slate-400/70">
+                <div
+                  className={
+                    isDocked
+                      ? 'text-slate-500'
+                      : weaponOverheated
+                        ? 'text-rose-300'
+                        : weaponFiring
+                          ? weaponAmmoMode === 'OVERCHARGE'
+                            ? 'text-amber-200'
+                            : 'text-rose-200'
+                          : miningBeamActive
+                            ? 'text-amber-200'
+                            : 'text-slate-300/75'
+                  }
                 >
-                  {weaponAmmoInCargo > 0 ? `${weaponAmmoInCargo} rds` : '0 rds'}
-                </span>
-              </button>
-            </>
-          );
-        })()}
-
-        <div className="text-[10px] font-mono leading-tight tracking-wide hidden sm:block text-slate-400/70">
-          <div
-            className={
-              isDocked
-                ? 'text-slate-500'
-                : weaponOverheated
-                  ? 'text-rose-300'
-                  : weaponFiring
-                    ? weaponAmmoMode === 'OVERCHARGE'
-                      ? 'text-amber-200'
-                      : 'text-rose-200'
-                    : miningBeamActive
-                      ? 'text-amber-200'
-                      : 'text-slate-300/75'
-            }
-          >
-            {weaponOverheated
-              ? 'WEAPONS COOLING'
-              : weaponFiring
-                ? weaponAmmoMode === 'OVERCHARGE'
-                  ? `OVC · ${weaponShortLabel.toUpperCase()}`
-                  : weaponShortLabel.toUpperCase()
-                : miningBeamActive
-                  ? 'MINING BEAM'
-                  : 'BEAM · WEAP'}
+                  {weaponOverheated
+                    ? 'WEAPONS COOLING'
+                    : weaponFiring
+                      ? weaponAmmoMode === 'OVERCHARGE'
+                        ? `OVC · ${weaponShortLabel.toUpperCase()}`
+                        : weaponShortLabel.toUpperCase()
+                      : miningBeamActive
+                        ? 'MINING BEAM'
+                        : 'BEAM · WEAP'}
+                </div>
+                <div className="text-slate-500">
+                  {isDocked ? 'Docked' : 'F Beam · G Fire · R Ammo'}
+                </div>
+              </div>
+            </div>
           </div>
-          <div className="text-slate-500">
-            {isDocked ? 'Docked' : 'F Beam · G Fire · R Ammo'}
-          </div>
-        </div>
-      </div>
+        );
+      })()}
 
       {/* Minimal Bottom-Center Ship OS App Drawer Trigger (tap or swipe up) */}
       <div className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom,20px))] left-1/2 -translate-x-1/2 pointer-events-auto">

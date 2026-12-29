@@ -93,6 +93,7 @@ export type ShipHullType =
   | 'AEGIS_CARTOGRAPHER'
   | 'TITAN_HAULER'
   | 'SOLARIS_FRIGATE'
+  | 'VANGUARD_ESCORT'
   | 'VIPER_INTERCEPTOR'
   | 'HEAVY_CRUISER';
 

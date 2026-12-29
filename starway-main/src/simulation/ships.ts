@@ -18,6 +18,7 @@ export const SHIP_HULL_ORDER: readonly ShipHullType[] = [
   'AEGIS_CARTOGRAPHER',
   'TITAN_HAULER',
   'SOLARIS_FRIGATE',
+  'VANGUARD_ESCORT',
   'VIPER_INTERCEPTOR',
   'HEAVY_CRUISER',
 ];
@@ -761,6 +762,73 @@ export const SHIP_HULL_CATALOG: Readonly<Record<ShipHullType, ShipSpec>> = {
       firepower: 92,
     },
   },
+  VANGUARD_ESCORT: {
+    hullType: 'VANGUARD_ESCORT',
+    modelName: 'Vanguard Escort Cruiser',
+    roleLabel: 'Tier III · Vanguard-Class Escort Cruiser',
+    tagline:
+      'Armored multi-pod escort cruiser with a dorsal sensor array, Class III shielding, long-haul endurance, and 360° heavy point-defense turrets.',
+    defaultName: 'Vanguard Escort',
+    accentColor: '#22D3EE',
+    secondaryAccent: '#F59E0B',
+    plumeStyle: 'CYAN_TWIN',
+    maneuverMaxSpeed: 450,
+    cruiseMaxSpeed: 1780,
+    maneuverAccel: 780,
+    cruiseAccel: 1960,
+    maneuverTurnSpeed: 7.4,
+    cruiseTurnSpeed: 5.5,
+    maneuverDamping: 1.18,
+    cruiseDamping: 0.68,
+    maneuverCoastDrag: 1.42,
+    cruiseCoastDrag: 0.74,
+    collisionRadius: 24,
+    radarRangeMultiplier: 1.4,
+    sightingRangeMultiplier: 1.38,
+    cargoSlots: 12,
+    maxCruiseFuel: 120,
+    maxHull: 580,
+    maxShield: 620,
+    hazardRating: 3,
+    shieldRegenRate: 34,
+    shieldRegenDelay: 3.2,
+    thrusterPorts: [
+      { x: -11.8, y: -18.4, widthScale: 0.56, lengthScale: 0.85 },
+      { x: -39.8, y: -5.3, widthScale: 0.88, lengthScale: 1.16 },
+      { x: -39.7, y: 5.3, widthScale: 0.88, lengthScale: 1.16 },
+      { x: -11.7, y: 18.6, widthScale: 0.56, lengthScale: 0.85 },
+    ],
+    weapon: {
+      kind: 'POINT_DEFENSE_TURRET',
+      name: 'Twin Heavy Escort Turrets',
+      shortLabel: 'Escort Turret',
+      mountMode: 'TURRET',
+      damagePerShot: 28,
+      fireRatePerSec: 4.2,
+      projectileSpeed: 1580,
+      projectileRange: 1280,
+      heatPerShot: 0.058,
+      coolRatePerSec: 0.46,
+      shieldMultiplier: 1.15,
+      hullMultiplier: 1.2,
+      accentColor: '#22D3EE',
+      coreColor: '#ECFEFF',
+      boltLength: 25,
+      boltWidth: 3.1,
+      hardpoints: [
+        { x: 24, y: -6.2 },
+        { x: 24, y: 6.2 },
+      ],
+    },
+    statRatings: {
+      maneuverability: 64,
+      cruiseSpeed: 80,
+      sensorRange: 92,
+      cargoCapacity: 68,
+      durability: 94,
+      firepower: 94,
+    },
+  },
   VIPER_INTERCEPTOR: {
     hullType: 'VIPER_INTERCEPTOR',
     modelName: 'Viper Interceptor',
@@ -909,6 +977,7 @@ export function isValidShipHullType(value: unknown): value is ShipHullType {
     value === 'AEGIS_CARTOGRAPHER' ||
     value === 'TITAN_HAULER' ||
     value === 'SOLARIS_FRIGATE' ||
+    value === 'VANGUARD_ESCORT' ||
     value === 'VIPER_INTERCEPTOR' ||
     value === 'HEAVY_CRUISER'
   );
@@ -949,6 +1018,8 @@ export function getDefaultShipIdForHull(hullType: ShipHullType): string {
       return 'ship-titan-hauler';
     case 'SOLARIS_FRIGATE':
       return 'ship-solaris-frigate';
+    case 'VANGUARD_ESCORT':
+      return 'ship-vanguard-escort';
     case 'VIPER_INTERCEPTOR':
       return 'ship-viper-interceptor';
     case 'HEAVY_CRUISER':

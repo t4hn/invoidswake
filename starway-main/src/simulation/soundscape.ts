@@ -136,6 +136,8 @@ export function getHullEnginePitchScale(hullType: ShipHullType): number {
       return 0.82;
     case 'SOLARIS_FRIGATE':
       return 0.78;
+    case 'VANGUARD_ESCORT':
+      return 0.76;
     case 'ATLAS_FREIGHTER':
       return 0.76;
     case 'CERES_PROSPECTOR':

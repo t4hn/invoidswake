@@ -42,6 +42,7 @@ export const STATION_TRAFFIC_TIER_3_HULLS: readonly ShipHullType[] = [
   'AEGIS_CARTOGRAPHER',
   'TITAN_HAULER',
   'SOLARIS_FRIGATE',
+  'VANGUARD_ESCORT',
   'VIPER_INTERCEPTOR',
 ] as const;
 

@@ -235,6 +235,24 @@ export const SHIPYARD_BLUEPRINTS: readonly ShipBlueprintSpec[] = [
     traitBadge: 'Heavy Firepower · 480 Shields',
   },
   {
+    hullType: 'VANGUARD_ESCORT',
+    tier: 'LATE',
+    tierLabel: 'Tier III · Vanguard-Class Escort Cruiser',
+    buildDurationSeconds: 90,
+    costs: [
+      { itemId: 'structural_plating', quantity: 20 },
+      { itemId: 'reinforced_alloy', quantity: 18 },
+      { itemId: 'conduit_coil', quantity: 12 },
+      { itemId: 'avionics_core', quantity: 10 },
+      { itemId: 'cryo_coolant', quantity: 8 },
+      { itemId: 'flux_cell', quantity: 8 },
+      { itemId: 'quantum_matrix', quantity: 5 },
+    ],
+    summary:
+      'Armored Vanguard-class escort cruiser mounting a dorsal long-range radar dish, quad cyan drive pods, 620-point Class III shields, and a 360° heavy escort turret battery.',
+    traitBadge: '360° Escort Turrets · 620 Shields',
+  },
+  {
     hullType: 'VIPER_INTERCEPTOR',
     tier: 'LATE',
     tierLabel: 'Tier III · Viper-Class Interceptor',

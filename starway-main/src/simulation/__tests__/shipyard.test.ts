@@ -140,6 +140,7 @@ describe('Earned Ship Progression, Timed Shipyard Construction & Atlas Freighter
       'AEGIS_CARTOGRAPHER',
       'TITAN_HAULER',
       'SOLARIS_FRIGATE',
+      'VANGUARD_ESCORT',
       'VIPER_INTERCEPTOR',
       'HEAVY_CRUISER',
     ]);

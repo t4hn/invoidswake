@@ -82,6 +82,11 @@ const HULL_NAV_STROBES: Readonly<Record<ShipHullType, NavStrobeLayout>> = {
     starboard: { x: -8.0, y: 21.5 },
     stern: { x: -31.5, y: 0 },
   },
+  VANGUARD_ESCORT: {
+    port: { x: -2.3, y: -21.9 },
+    starboard: { x: -2.3, y: 21.9 },
+    stern: { x: -40.5, y: 0 },
+  },
   VIPER_INTERCEPTOR: {
     port: { x: -11.1, y: -21.9 },
     starboard: { x: -11.1, y: 21.9 },
@@ -526,6 +531,29 @@ export function drawShipHullMiniSilhouette(
     ctx.lineTo(-2.6, 5.6);
     ctx.lineTo(0.8, 5.6);
     ctx.lineTo(3.0, 2.1);
+  } else if (hullType === 'VANGUARD_ESCORT') {
+    // Elongated Vanguard-class escort cruiser with twin outboard radar pods and aft fins
+    ctx.moveTo(7.4, 0);
+    ctx.lineTo(4.2, -1.5);
+    ctx.lineTo(0.8, -1.9);
+    ctx.lineTo(1.8, -4.7);
+    ctx.lineTo(-0.2, -5.2);
+    ctx.lineTo(-2.6, -4.4);
+    ctx.lineTo(-1.8, -2.0);
+    ctx.lineTo(-4.0, -3.7);
+    ctx.lineTo(-5.0, -3.5);
+    ctx.lineTo(-4.6, -2.1);
+    ctx.lineTo(-6.8, -1.9);
+    ctx.lineTo(-6.8, 1.9);
+    ctx.lineTo(-4.6, 2.1);
+    ctx.lineTo(-5.0, 3.5);
+    ctx.lineTo(-4.0, 3.7);
+    ctx.lineTo(-1.8, 2.0);
+    ctx.lineTo(-2.6, 4.4);
+    ctx.lineTo(-0.2, 5.2);
+    ctx.lineTo(1.8, 4.7);
+    ctx.lineTo(0.8, 1.9);
+    ctx.lineTo(4.2, 1.5);
   } else if (hullType === 'VIPER_INTERCEPTOR') {
     // Sleek elongated Viper-class silhouette with twin sweeping crescent blades
     ctx.moveTo(7.4, 0);
@@ -1460,7 +1488,9 @@ export function drawExhaustAndShip(
         ? 56
         : activeSpec.hullType === 'MERIDIAN_CORVETTE'
           ? 46
-          : activeSpec.hullType === 'VIPER_INTERCEPTOR'
+          : activeSpec.hullType === 'VANGUARD_ESCORT'
+            ? 44
+            : activeSpec.hullType === 'VIPER_INTERCEPTOR'
             ? 38
             : activeSpec.hullType === 'ATLAS_FREIGHTER'
               ? 34

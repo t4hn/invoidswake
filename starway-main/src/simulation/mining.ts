@@ -395,6 +395,8 @@ function getShipNoseOffset(hullType: ShipHullType): number {
       return 27;
     case 'TITAN_HAULER':
       return 52;
+    case 'VANGUARD_ESCORT':
+      return 42;
     case 'VIPER_INTERCEPTOR':
       return 34;
     case 'HEAVY_CRUISER':

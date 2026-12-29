@@ -19,7 +19,7 @@ import {
   getNpcCapitalFactionAt,
   getNpcOutpostPosition,
   NPC_OUTPOST_HAIL_RANGE,
-} from './npcFactions';
+} from './npcOutpostMath';
 import { getPlanetPosition, START_GRID_X, START_GRID_Y } from './orbitalMath';
 import { hashStringToSeed, SeededRng } from './prng';
 

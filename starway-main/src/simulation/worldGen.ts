@@ -68,7 +68,7 @@ import {
   sampleGalacticFields,
 } from './worldGen/galacticFields';
 import { rollSalvagePois, stemCode } from './worldGen/salvageGen';
-import { rollSectorVoidgateRelics } from './voidgates';
+import { rollSectorVoidgateRelics } from './worldGen/voidgateGen';
 
 export * from './galaxyConfig';
 export * from './orbitalMath';

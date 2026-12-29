@@ -14,6 +14,7 @@ import {
   formatTransponderShipName,
 } from '../simulation/identity';
 import { getActiveOwnedShip } from '../simulation/ships';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { UniverseState } from '../types/universe';
 import { EmpireEmblemBadge } from './galaxySetup/EmpireEmblemBadge';
 import { InventoryCategoryIcon } from './shared/InventoryCategoryIcon';
@@ -38,6 +39,7 @@ export const FreeTraderModal: React.FC<FreeTraderModalProps> = ({
   onSellItem,
 }) => {
   const [tab, setTab] = useState<'BUY' | 'SELL'>('BUY');
+  useEscapeKey(isOpen && traderId !== null, onClose);
 
   const trader = useMemo(
     () =>

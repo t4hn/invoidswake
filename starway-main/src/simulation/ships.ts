@@ -1,5 +1,5 @@
 import { OwnedShip, ShipHullType, ShipSpec } from '../types/universe';
-import { applyUpgradesToShipSpec } from './upgrades';
+import { applyUpgradesToShipSpec } from './shipUpgradeMath';
 
 export const BASE_RADAR_RANGE_UNITS = 4600;
 export const BASE_BIO_RADAR_RANGE_UNITS = 18125;

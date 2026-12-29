@@ -32,13 +32,23 @@ import {
 import { hashStringToSeed, SeededRng } from './prng';
 import { getActiveOwnedShip } from './ships';
 import { generateSector, sampleGalacticFields } from './worldGen';
+import {
+  getNpcCapitalFactionAt,
+  getNpcOutpostPosition,
+  NPC_OUTPOST_HAIL_RANGE,
+} from './npcOutpostMath';
+
+export {
+  getNpcCapitalFactionAt,
+  getNpcOutpostPosition,
+  NPC_OUTPOST_HAIL_RANGE,
+};
 
 export const NPC_CORE_RADIUS = 50;
 export const NPC_HOME_BUFFER_RADIUS = 5;
 export const NPC_SAMPLE_STRIDE = 3;
 export const NPC_TOP_CANDIDATES_LIMIT = 30;
 export const NPC_MACRO_REGION_SIZE = 64;
-export const NPC_OUTPOST_HAIL_RANGE = 320;
 export const NPC_OUTPOST_RADIUS = 44;
 export const NPC_RELAY_RADIUS = 26;
 export const NPC_BEACON_RADIUS = 18;
@@ -904,36 +914,6 @@ export function isSectorClaimedByNpc(
   r: number,
 ): boolean {
   return getNpcFactionClaimAt(factions, q, r) !== null;
-}
-
-export function getNpcCapitalFactionAt(
-  factions: readonly NpcFaction[] | undefined,
-  q: number,
-  r: number,
-): NpcFaction | null {
-  if (!factions || factions.length === 0) return null;
-  return factions.find((f) => f.capitalQ === q && f.capitalR === r) ?? null;
-}
-
-export function getNpcOutpostPosition(
-  faction: NpcFaction,
-  sector: SectorData,
-  worldTime: number,
-): Vec2 {
-  const { outpost } = faction;
-  if (
-    outpost.planetIndex !== null &&
-    sector.planets[outpost.planetIndex]
-  ) {
-    const planet = sector.planets[outpost.planetIndex];
-    const pPos = getPlanetPosition(planet, worldTime);
-    const angle = outpost.initialAngle + outpost.orbitSpeed * worldTime;
-    return {
-      x: pPos.x + Math.cos(angle) * outpost.orbitRadius,
-      y: pPos.y + Math.sin(angle) * outpost.orbitRadius,
-    };
-  }
-  return { x: outpost.anchorX, y: outpost.anchorY };
 }
 
 export function getNearestHailableNpcOutpost(

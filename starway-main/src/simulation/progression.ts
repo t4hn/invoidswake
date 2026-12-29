@@ -9,8 +9,8 @@ import type {
   SalvageCompletionEvent,
   UniverseState,
 } from '../types/universe';
-import { getInventoryItemDef } from './inventory';
 import { RESOURCE_REGISTRY } from './resources';
+import { SALVAGE_ITEM_REGISTRY } from './salvageCatalog';
 
 export const COMMANDER_SKILL_ORDER: readonly CommanderSkillId[] = [
   'MINING',
@@ -388,8 +388,9 @@ export function computeCommanderBonuses(
 export function computeMiningHarvestXp(evt: MiningHarvestEvent): number {
   const resDef =
     RESOURCE_REGISTRY[evt.itemId as keyof typeof RESOURCE_REGISTRY];
-  const itemDef = getInventoryItemDef(evt.itemId);
-  const rarity = resDef?.rarity ?? itemDef?.rarity ?? 'COMMON';
+  const salvageDef =
+    SALVAGE_ITEM_REGISTRY[evt.itemId as keyof typeof SALVAGE_ITEM_REGISTRY];
+  const rarity = resDef?.rarity ?? salvageDef?.rarity ?? 'COMMON';
   const basePerCycle =
     rarity === 'EXOTIC'
       ? 24

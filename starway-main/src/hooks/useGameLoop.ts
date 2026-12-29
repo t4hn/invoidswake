@@ -33,18 +33,22 @@ export interface TitleTransitionState {
   durationMs: number;
 }
 
-export interface OverlayOpenRefs {
-  drawerOpenRef: RefObject<boolean>;
-  shipyardOpenRef: RefObject<boolean>;
-  scannerOpenRef: RefObject<boolean>;
-  logbookOpenRef: RefObject<boolean>;
-  cargoOpenRef: RefObject<boolean>;
-  mapOpenRef: RefObject<boolean>;
-  systemMapOpenRef: RefObject<boolean>;
-  voidgateModalOpenRef?: RefObject<boolean>;
-  galaxyModalOpenRef: RefObject<boolean>;
-  adminConsoleOpenRef: RefObject<boolean>;
-  tradeModalOpenRef?: RefObject<boolean>;
+export type ActiveOverlay =
+  | 'NONE'
+  | 'DRAWER'
+  | 'SHIPYARD'
+  | 'SCANNER'
+  | 'LOGBOOK'
+  | 'CARGO'
+  | 'MAP'
+  | 'SYSTEM_MAP'
+  | 'VOIDGATE'
+  | 'ADMIN_CONSOLE';
+
+export interface OverlayLoopState {
+  activeOverlay: ActiveOverlay;
+  galaxyModalOpen: boolean;
+  tradeModalOpen: boolean;
 }
 
 export interface UseGameLoopParams {
@@ -57,7 +61,7 @@ export interface UseGameLoopParams {
   inputRef: MutableRefObject<FlightInputState>;
   screenRef: MutableRefObject<GameScreen>;
   titleTransitionRef: MutableRefObject<TitleTransitionState>;
-  overlayRefs: OverlayOpenRefs;
+  overlayStateRef: RefObject<OverlayLoopState>;
   setScreen: (screen: GameScreen) => void;
   setCockpit: Dispatch<SetStateAction<CockpitSnapshot>>;
   scheduleAutoSave: (stateOverride?: UniverseState) => void;
@@ -79,26 +83,12 @@ export function useGameLoop({
   inputRef,
   screenRef,
   titleTransitionRef,
-  overlayRefs,
+  overlayStateRef,
   setScreen,
   setCockpit,
   scheduleAutoSave,
   processFrameEvents,
 }: UseGameLoopParams): void {
-  const {
-    drawerOpenRef,
-    shipyardOpenRef,
-    scannerOpenRef,
-    logbookOpenRef,
-    cargoOpenRef,
-    mapOpenRef,
-    systemMapOpenRef,
-    voidgateModalOpenRef,
-    galaxyModalOpenRef,
-    adminConsoleOpenRef,
-    tradeModalOpenRef,
-  } = overlayRefs;
-
   useEffect(() => {
     let rafId = 0;
     let lastTimestamp = performance.now();
@@ -135,20 +125,12 @@ export function useGameLoop({
       }
 
       const isPlaying = screenRef.current === 'PLAYING';
-      const systemMapActive = systemMapOpenRef.current;
-      const scannerActive = scannerOpenRef.current;
+      const { activeOverlay, galaxyModalOpen, tradeModalOpen } =
+        overlayStateRef.current;
+      const systemMapActive = activeOverlay === 'SYSTEM_MAP';
+      const scannerActive = activeOverlay === 'SCANNER';
       const overlayActive =
-        mapOpenRef.current ||
-        drawerOpenRef.current ||
-        shipyardOpenRef.current ||
-        scannerActive ||
-        logbookOpenRef.current ||
-        cargoOpenRef.current ||
-        systemMapActive ||
-        Boolean(voidgateModalOpenRef?.current) ||
-        galaxyModalOpenRef.current ||
-        adminConsoleOpenRef.current ||
-        Boolean(tradeModalOpenRef?.current);
+        activeOverlay !== 'NONE' || galaxyModalOpen || tradeModalOpen;
       const controlsActive = isPlaying && !overlayActive;
 
       const inp = inputRef.current;
@@ -369,7 +351,7 @@ export function useGameLoop({
       processFrameEvents(nextState, {
         controlsActive,
         now,
-        shipyardOpen: shipyardOpenRef.current,
+        shipyardOpen: activeOverlay === 'SHIPYARD',
         screen: screenRef.current,
         overlayActive,
       });
@@ -378,11 +360,11 @@ export function useGameLoop({
       // or when a translucent modal pauses simulation and nothing visible has changed)
       const opaqueModalActive =
         isPlaying &&
-        (mapOpenRef.current ||
+        (activeOverlay === 'MAP' ||
           systemMapActive ||
           scannerActive ||
-          logbookOpenRef.current ||
-          cargoOpenRef.current);
+          activeOverlay === 'LOGBOOK' ||
+          activeOverlay === 'CARGO');
 
       const canvas = canvasRef.current;
       if (canvas && !opaqueModalActive) {
@@ -473,17 +455,7 @@ export function useGameLoop({
     inputRef,
     screenRef,
     titleTransitionRef,
-    drawerOpenRef,
-    shipyardOpenRef,
-    scannerOpenRef,
-    logbookOpenRef,
-    cargoOpenRef,
-    mapOpenRef,
-    systemMapOpenRef,
-    voidgateModalOpenRef,
-    galaxyModalOpenRef,
-    adminConsoleOpenRef,
-    tradeModalOpenRef,
+    overlayStateRef,
     setScreen,
     setCockpit,
     scheduleAutoSave,

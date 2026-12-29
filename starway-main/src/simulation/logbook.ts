@@ -13,8 +13,7 @@ import {
   ResourceId,
   StarData,
 } from '../types/universe';
-import { BIO_COLOR_VARIANTS } from './ecology';
-import { FAUNA_COLOR_VARIANTS } from './hostiles';
+import { BIO_COLOR_VARIANTS, FAUNA_COLOR_VARIANTS } from './colorVariants';
 import { getRichnessRank } from './resources';
 
 export interface LogbookArchetypeSpec {

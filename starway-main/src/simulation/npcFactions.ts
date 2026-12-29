@@ -140,6 +140,7 @@ const OUTPOST_SUPPLY_POOL = [
   'structural_plating',
   'conduit_coil',
   'cryo_coolant',
+  'cruise_fuel_cell',
   'reinforced_alloy',
   'avionics_core',
   'flux_cell',
@@ -158,7 +159,17 @@ function buildOutpostSupplies(
   const chosen = new Set<string>();
   const supplies: FreeTraderStockItem[] = [];
 
-  for (let attempt = 0; attempt < 20 && supplies.length < 4; attempt++) {
+  // Every NPC enclave outpost reliably stocks Cruise Fuel Cells for travelers
+  chosen.add('cruise_fuel_cell');
+  supplies.push({
+    itemId: 'cruise_fuel_cell',
+    quantity: rng.int(4, 9),
+    unitPrice: Math.round(
+      getItemBaseTradeValue('cruise_fuel_cell') * rng.range(1.1, 1.25),
+    ),
+  });
+
+  for (let attempt = 0; attempt < 20 && supplies.length < 5; attempt++) {
     const itemId = rng.pick(OUTPOST_SUPPLY_POOL);
     if (chosen.has(itemId)) continue;
     chosen.add(itemId);

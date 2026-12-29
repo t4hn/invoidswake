@@ -124,6 +124,7 @@ const STANDARD_FOR_SALE_POOL = [
   'structural_plating',
   'conduit_coil',
   'cryo_coolant',
+  'cruise_fuel_cell',
   'reinforced_alloy',
   'avionics_core',
   'flux_cell',
@@ -135,6 +136,7 @@ const STANDARD_FOR_SALE_POOL = [
 ] as const;
 
 const DEEP_FRONTIER_FOR_SALE_POOL = [
+  'cruise_fuel_cell',
   'reinforced_alloy',
   'avionics_core',
   'flux_cell',

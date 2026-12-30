@@ -130,7 +130,7 @@ import {
   sanitizeSalvagedVoidgateWrecks,
 } from './voidgates';
 
-export const CURRENT_SAVE_VERSION = 16;
+export const CURRENT_SAVE_VERSION = 17;
 export const SAVE_STORAGE_KEY = 'helios_drift_save_v3';
 
 const LEGACY_SAVE_STORAGE_KEY = 'helios_drift_save_v2';

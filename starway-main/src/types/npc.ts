@@ -102,12 +102,16 @@ export type NpcFactionPersonality =
   | 'MERCHANT_LEAGUE'
   | 'MILITANT_WARDEN';
 
+export type NpcStandingTier = 'HOSTILE' | 'NEUTRAL' | 'FRIENDLY' | 'ALLIED';
+
 export interface NpcFaction {
   id: string;
   name: string;
   shortCode: string;
   designation: string;
   personality: NpcFactionPersonality;
+  /** Diplomatic standing with the player (-100 to +100, default 0 Neutral). */
+  standing: number;
   greeting: string;
   colorHex: string;
   /** RGB triplet string e.g. "168, 85, 247" for Sector Chart border & fill tinting. */

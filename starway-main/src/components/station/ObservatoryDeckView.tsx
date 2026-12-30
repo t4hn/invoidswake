@@ -12,7 +12,10 @@ import {
 import { ObservatoryEnclaveContact, UniverseState } from '../../types/universe';
 import { formatCredits } from '../../simulation/contracts';
 import { hexDistance } from '../../simulation/hexMath';
-import { getNpcPersonalitySpec } from '../../simulation/npcFactions';
+import {
+  getNpcPersonalitySpec,
+  getNpcStandingTierSpec,
+} from '../../simulation/npcFactions';
 import { sectorKey } from '../../simulation/orbitalMath';
 import { formatRefineryDuration } from '../../simulation/refinery';
 import {
@@ -253,7 +256,7 @@ export const ObservatoryDeckView: React.FC<ObservatoryDeckViewProps> = ({
                         (x) => x.id === enclave.factionId,
                       );
                       const pTag = f
-                        ? `${getNpcPersonalitySpec(f.personality).shortTag} · `
+                        ? `${getNpcPersonalitySpec(f.personality).shortTag} · ${getNpcStandingTierSpec(f.standing ?? 0).label} · `
                         : '';
                       return `${pTag}(${enclave.capitalQ}, ${enclave.capitalR}) · ${enclave.distanceHexes} hexes · ${enclave.sectorCount} ${enclave.sectorCount === 1 ? 'sector' : 'sectors'}`;
                     })()}

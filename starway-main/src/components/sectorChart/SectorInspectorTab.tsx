@@ -27,6 +27,7 @@ import {
   getNpcFactionClaimAt,
   getNpcPersonalitySpec,
   getNpcSectorRoleAt,
+  getNpcStandingTierSpec,
 } from '../../simulation/npcFactions';
 import {
   formatArchetypeLabel,
@@ -210,6 +211,9 @@ export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
               const personalityLabel = getNpcPersonalitySpec(
                 npcOwner.personality,
               ).label;
+              const standingLabel = getNpcStandingTierSpec(
+                npcOwner.standing ?? 0,
+              ).label;
               return (
                 <span
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[10.5px] font-medium uppercase tracking-wider"
@@ -220,7 +224,7 @@ export const SectorInspectorTab: React.FC<SectorInspectorTabProps> = ({
                   }}
                 >
                   <Flag className="w-3 h-3 shrink-0" />
-                  {npcOwner.name} · {personalityLabel} · {roleLabel}
+                  {npcOwner.name} · {personalityLabel} · {standingLabel} · {roleLabel}
                   {role === 'CAPITAL' ? ` (${npcOwner.outpost.stationName})` : ''}
                 </span>
               );

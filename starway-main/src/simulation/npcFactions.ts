@@ -8,6 +8,7 @@ import {
   NpcFactionCoord,
   NpcFactionPersonality,
   NpcSectorRole,
+  NpcStandingTier,
   SectorData,
   UniverseState,
   Vec2,
@@ -301,13 +302,134 @@ export function isNpcOutpostWantedItem(
   return spec.wantedItemIds.includes(itemId);
 }
 
+export const NPC_STANDING_MIN = -100;
+export const NPC_STANDING_MAX = 100;
+
+export interface NpcStandingTierSpec {
+  tier: NpcStandingTier;
+  label: string;
+  minStanding: number;
+  colorHex: string;
+  repairMultiplier: number;
+  buyPriceMultiplier: number;
+  sellPriceMultiplier: number;
+  allowDockingServices: boolean;
+  allowMiningPermit: boolean;
+  perkSummary: string;
+}
+
+export const NPC_STANDING_TIER_SPECS: Readonly<
+  Record<NpcStandingTier, NpcStandingTierSpec>
+> = {
+  HOSTILE: {
+    tier: 'HOSTILE',
+    label: 'Hostile',
+    minStanding: -100,
+    colorHex: '#F43F5E',
+    repairMultiplier: 1.5,
+    buyPriceMultiplier: 1.5,
+    sellPriceMultiplier: 0.5,
+    allowDockingServices: false,
+    allowMiningPermit: false,
+    perkSummary: 'Docking services & trade revoked',
+  },
+  NEUTRAL: {
+    tier: 'NEUTRAL',
+    label: 'Neutral',
+    minStanding: -25,
+    colorHex: '#94A3B8',
+    repairMultiplier: 1.0,
+    buyPriceMultiplier: 1.0,
+    sellPriceMultiplier: 1.0,
+    allowDockingServices: true,
+    allowMiningPermit: false,
+    perkSummary: 'Standard rates · Mining restricted',
+  },
+  FRIENDLY: {
+    tier: 'FRIENDLY',
+    label: 'Friendly',
+    minStanding: 25,
+    colorHex: '#38BDF8',
+    repairMultiplier: 0.85,
+    buyPriceMultiplier: 0.92,
+    sellPriceMultiplier: 1.08,
+    allowDockingServices: true,
+    allowMiningPermit: false,
+    perkSummary: '-15% Repairs · -8% Supplies · +8% Cargo Sale',
+  },
+  ALLIED: {
+    tier: 'ALLIED',
+    label: 'Allied',
+    minStanding: 60,
+    colorHex: '#34D399',
+    repairMultiplier: 0.7,
+    buyPriceMultiplier: 0.85,
+    sellPriceMultiplier: 1.15,
+    allowDockingServices: true,
+    allowMiningPermit: true,
+    perkSummary: '-30% Repairs · -15% Supplies · +15% Sale · Mining Permit',
+  },
+};
+
+export function clampNpcStanding(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(
+    NPC_STANDING_MIN,
+    Math.min(NPC_STANDING_MAX, Math.round(value)),
+  );
+}
+
+export function getNpcStandingTier(standing: number): NpcStandingTier {
+  const s = clampNpcStanding(standing);
+  if (s < -25) return 'HOSTILE';
+  if (s < 25) return 'NEUTRAL';
+  if (s < 60) return 'FRIENDLY';
+  return 'ALLIED';
+}
+
+export function getNpcStandingTierSpec(standing: number): NpcStandingTierSpec {
+  return NPC_STANDING_TIER_SPECS[getNpcStandingTier(standing)];
+}
+
+export function adjustNpcFactionStanding(
+  factions: readonly NpcFaction[] | undefined,
+  factionId: string,
+  delta: number,
+): NpcFaction[] {
+  if (!factions || factions.length === 0 || delta === 0) {
+    return (factions ?? []) as NpcFaction[];
+  }
+  return factions.map((f) =>
+    f.id === factionId
+      ? { ...f, standing: clampNpcStanding((f.standing ?? 0) + delta) }
+      : f,
+  );
+}
+
+export function canPlayerMineInNpcSector(
+  faction: Pick<NpcFaction, 'standing'>,
+): boolean {
+  return getNpcStandingTierSpec(faction.standing ?? 0).allowMiningPermit;
+}
+
+export function getNpcOutpostBuyPrice(
+  faction: Pick<NpcFaction, 'standing'>,
+  baseUnitPrice: number,
+): number {
+  const tierSpec = getNpcStandingTierSpec(faction.standing ?? 0);
+  return Math.max(5, Math.round(baseUnitPrice * tierSpec.buyPriceMultiplier));
+}
+
 export function getNpcOutpostSellPrice(
-  faction: Pick<NpcFaction, 'personality'>,
+  faction: Pick<NpcFaction, 'personality' | 'standing'>,
   itemId: string,
 ): { unitPrice: number; isWanted: boolean } {
   const spec = getNpcPersonalitySpec(faction.personality);
+  const tierSpec = getNpcStandingTierSpec(faction.standing ?? 0);
   const isWanted = spec.wantedItemIds.includes(itemId);
-  const mult = isWanted ? spec.wantedSellMultiplier : spec.baseSellMultiplier;
+  const mult =
+    (isWanted ? spec.wantedSellMultiplier : spec.baseSellMultiplier) *
+    tierSpec.sellPriceMultiplier;
   const unitPrice = Math.max(10, Math.round(getItemBaseTradeValue(itemId) * mult));
   return { unitPrice, isWanted };
 }
@@ -541,6 +663,7 @@ function buildNpcFactionRecord(params: {
     shortCode,
     designation: rng.pick(ENCLAVE_DESIGNATIONS),
     personality,
+    standing: 0,
     greeting: rng.pick(personalitySpec.greetings),
     colorHex: palette.colorHex,
     colorRgb: palette.colorRgb,
@@ -976,6 +1099,9 @@ export function sanitizeNpcFactions(
           ? f.designation
           : 'Independent Polity',
       personality,
+      standing: clampNpcStanding(
+        typeof f.standing === 'number' ? f.standing : 0,
+      ),
       greeting:
         typeof f.greeting === 'string'
           ? f.greeting
@@ -1180,8 +1306,14 @@ export function formatNpcBorderHailMessage(
 ): { title: string; subtitle: string } {
   const roleLabel = formatNpcSectorRoleLabel(role);
   const spec = getNpcPersonalitySpec(faction.personality);
+  const tier = getNpcStandingTier(faction.standing ?? 0);
   const title = `[${faction.shortCode}] ${faction.name} — ${roleLabel}`;
-  const subtitle = spec.borderHailSubtitle(empireName, role);
+  const subtitle =
+    tier === 'HOSTILE'
+      ? `Hostile vessel ${empireName} detected — docking clearance revoked.`
+      : tier === 'ALLIED'
+        ? `Allied vessel ${empireName} recognized — mining permit & priority docks active.`
+        : spec.borderHailSubtitle(empireName, role);
   return { title, subtitle };
 }
 
@@ -1219,12 +1351,17 @@ export function getNearestHailableNpcOutpost(
 export function getNpcOutpostRepairQuote(
   hull: number,
   maxHull: number,
+  standing = 0,
 ): { missingHull: number; creditCost: number } {
   const missingHull = Math.max(0, Math.ceil(maxHull - hull));
   if (missingHull <= 0) return { missingHull: 0, creditCost: 0 };
+  const tierSpec = getNpcStandingTierSpec(standing);
   return {
     missingHull,
-    creditCost: Math.max(25, Math.ceil(missingHull * 1.25)),
+    creditCost: Math.max(
+      20,
+      Math.ceil(missingHull * 1.25 * tierSpec.repairMultiplier),
+    ),
   };
 }
 
@@ -1240,9 +1377,14 @@ export function repairShipAtNpcOutpost(
   ) {
     return { nextState: state, repaired: false, cost: 0 };
   }
+  const tierSpec = getNpcStandingTierSpec(faction.standing ?? 0);
+  if (!tierSpec.allowDockingServices) {
+    return { nextState: state, repaired: false, cost: 0 };
+  }
   const { missingHull, creditCost } = getNpcOutpostRepairQuote(
     state.ship.hull,
     state.ship.maxHull,
+    faction.standing ?? 0,
   );
   if (missingHull <= 0 || state.credits < creditCost) {
     return { nextState: state, repaired: false, cost: creditCost };
@@ -1298,6 +1440,18 @@ export function buyFromNpcOutpost(
       },
     };
   }
+  if (!getNpcStandingTierSpec(faction.standing ?? 0).allowDockingServices) {
+    return {
+      nextState: state,
+      result: {
+        success: false,
+        reason: 'OUT_OF_RANGE',
+        creditsDelta: 0,
+        itemId,
+        quantity: 0,
+      },
+    };
+  }
   const stock = faction.supplies.find((s) => s.itemId === itemId);
   if (!stock || stock.quantity < qty) {
     return {
@@ -1311,7 +1465,8 @@ export function buyFromNpcOutpost(
       },
     };
   }
-  const totalCost = stock.unitPrice * qty;
+  const effectiveUnitPrice = getNpcOutpostBuyPrice(faction, stock.unitPrice);
+  const totalCost = effectiveUnitPrice * qty;
   if (state.credits < totalCost) {
     return {
       nextState: state,
@@ -1361,6 +1516,7 @@ export function buyFromNpcOutpost(
       s.itemId === itemId ? { ...s, quantity: s.quantity - qty } : s,
     )
     .filter((s) => s.quantity > 0);
+  const standingGain = Math.min(3, qty);
 
   return {
     nextState: {
@@ -1370,7 +1526,13 @@ export function buyFromNpcOutpost(
         s.id === activeShip.id ? { ...s, cargo: nextCargo } : s,
       ),
       npcFactions: state.npcFactions.map((f, i) =>
-        i === idx ? { ...f, supplies: nextSupplies } : f,
+        i === idx
+          ? {
+              ...f,
+              supplies: nextSupplies,
+              standing: clampNpcStanding((f.standing ?? 0) + standingGain),
+            }
+          : f,
       ),
     },
     result: {
@@ -1389,12 +1551,25 @@ export function sellToNpcOutpost(
   quantity = 1,
 ): { nextState: UniverseState; result: FreeTraderTradeResult } {
   const qty = Math.max(1, Math.floor(quantity));
-  const faction = (state.npcFactions ?? []).find((f) => f.id === factionId);
+  const idx = (state.npcFactions ?? []).findIndex((f) => f.id === factionId);
+  const faction = idx >= 0 ? state.npcFactions[idx] : undefined;
   if (
     !faction ||
     faction.capitalQ !== state.currentGridX ||
     faction.capitalR !== state.currentGridY
   ) {
+    return {
+      nextState: state,
+      result: {
+        success: false,
+        reason: 'OUT_OF_RANGE',
+        creditsDelta: 0,
+        itemId,
+        quantity: 0,
+      },
+    };
+  }
+  if (!getNpcStandingTierSpec(faction.standing ?? 0).allowDockingServices) {
     return {
       nextState: state,
       result: {
@@ -1435,8 +1610,9 @@ export function sellToNpcOutpost(
       nextCargo.push(slot);
     }
   }
-  const { unitPrice } = getNpcOutpostSellPrice(faction, itemId);
+  const { unitPrice, isWanted } = getNpcOutpostSellPrice(faction, itemId);
   const payout = unitPrice * qty;
+  const standingGain = Math.min(4, isWanted ? Math.max(2, qty) : Math.max(1, Math.ceil(qty / 2)));
 
   return {
     nextState: {
@@ -1444,6 +1620,14 @@ export function sellToNpcOutpost(
       credits: state.credits + payout,
       hangarShips: state.hangarShips.map((s) =>
         s.id === activeShip.id ? { ...s, cargo: nextCargo } : s,
+      ),
+      npcFactions: state.npcFactions.map((f, i) =>
+        i === idx
+          ? {
+              ...f,
+              standing: clampNpcStanding((f.standing ?? 0) + standingGain),
+            }
+          : f,
       ),
     },
     result: {

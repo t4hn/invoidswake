@@ -5,8 +5,10 @@ import {
   getNpcOutpostRepairQuote,
 } from '../simulation/engine';
 import {
+  getNpcOutpostBuyPrice,
   getNpcOutpostSellPrice,
   getNpcPersonalitySpec,
+  getNpcStandingTierSpec,
 } from '../simulation/npcFactions';
 import {
   getInventoryItemDef,
@@ -85,10 +87,14 @@ export const NpcOutpostModal: React.FC<NpcOutpostModalProps> = ({
   if (!isOpen || !faction) return null;
 
   const personalitySpec = getNpcPersonalitySpec(faction.personality);
+  const standing = faction.standing ?? 0;
+  const standingSpec = getNpcStandingTierSpec(standing);
+  const standingPct = Math.max(0, Math.min(100, ((standing + 100) / 200) * 100));
   const cargoSlots = getShipCargoCapacity(activeShip);
   const repairQuote = getNpcOutpostRepairQuote(
     state.ship.hull,
     state.ship.maxHull,
+    standing,
   );
 
   return (
@@ -107,7 +113,7 @@ export const NpcOutpostModal: React.FC<NpcOutpostModalProps> = ({
             background: `linear-gradient(90deg, rgba(${faction.colorRgb}, 0.22), #0A1222 70%)`,
           }}
         >
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
               <ShieldCheck
                 className="w-4 h-4 shrink-0"
@@ -121,6 +127,16 @@ export const NpcOutpostModal: React.FC<NpcOutpostModalProps> = ({
                 {faction.claimedCoords.length === 1 ? 'Sector' : 'Sectors'}{' '}
                 Claimed
               </span>
+              <span
+                className="px-1.5 py-0.5 rounded border font-mono text-[9.5px] uppercase tracking-wider"
+                style={{
+                  borderColor: `${standingSpec.colorHex}66`,
+                  backgroundColor: `${standingSpec.colorHex}1F`,
+                  color: standingSpec.colorHex,
+                }}
+              >
+                {standingSpec.label} ({standing >= 0 ? `+${standing}` : standing})
+              </span>
             </div>
             <h2 className="mt-0.5 text-base sm:text-lg font-semibold tracking-tight text-slate-100 truncate">
               {faction.outpost.stationName}{' '}
@@ -131,9 +147,20 @@ export const NpcOutpostModal: React.FC<NpcOutpostModalProps> = ({
             <p className="text-xs text-slate-300/90 mt-1 italic">
               &ldquo;{formatNpcOutpostGreeting(faction.greeting, state.playerIdentity)}&rdquo;
             </p>
-            <p className="text-[11px] text-slate-400 mt-1">
-              {personalitySpec.summary}
-            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <div className="w-28 h-1.5 rounded-full bg-slate-800/90 overflow-hidden shrink-0">
+                <div
+                  className="h-full rounded-full transition-all"
+                  style={{
+                    width: `${standingPct}%`,
+                    backgroundColor: standingSpec.colorHex,
+                  }}
+                />
+              </div>
+              <span className="font-mono text-[10.5px] text-slate-400">
+                {standingSpec.perkSummary}
+              </span>
+            </div>
           </div>
           <button
             type="button"
@@ -209,7 +236,18 @@ export const NpcOutpostModal: React.FC<NpcOutpostModalProps> = ({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          {tab === 'SERVICES' ? (
+          {!standingSpec.allowDockingServices ? (
+            <div className="p-5 rounded-xl border border-rose-500/45 bg-rose-950/35 text-center space-y-2">
+              <div className="font-mono text-xs uppercase tracking-widest text-rose-300">
+                Docking Clearance Revoked · Hostile Standing ({standing})
+              </div>
+              <p className="text-xs text-slate-300 max-w-md mx-auto leading-relaxed">
+                {faction.name} refuses repair and trade services to hostile
+                vessels. Destroy raiders inside their claimed sectors to rebuild
+                standing.
+              </p>
+            </div>
+          ) : tab === 'SERVICES' ? (
             <>
               {/* Emergency Hull Repair */}
               <div className="p-3.5 rounded-lg border border-slate-800/90 bg-slate-900/70 flex flex-wrap items-center justify-between gap-3">
@@ -257,13 +295,17 @@ export const NpcOutpostModal: React.FC<NpcOutpostModalProps> = ({
                 ) : (
                   faction.supplies.map((stock) => {
                     const def = getInventoryItemDef(stock.itemId);
+                    const effectivePrice = getNpcOutpostBuyPrice(
+                      faction,
+                      stock.unitPrice,
+                    );
                     const freeCap = getShipFreeCapacityForItem(
                       activeShip.cargo,
                       cargoSlots,
                       stock.itemId,
                     );
                     const canBuy =
-                      state.credits >= stock.unitPrice &&
+                      state.credits >= effectivePrice &&
                       freeCap >= 1 &&
                       stock.quantity >= 1;
                     return (
@@ -287,7 +329,7 @@ export const NpcOutpostModal: React.FC<NpcOutpostModalProps> = ({
                               <span className="text-amber-200">
                                 {stock.quantity}
                               </span>{' '}
-                              · {formatCredits(stock.unitPrice)} / unit
+                              · {formatCredits(effectivePrice)} / unit
                             </div>
                           </div>
                         </div>

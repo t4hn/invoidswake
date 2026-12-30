@@ -156,6 +156,7 @@ import {
   tickFreeTraders,
 } from './freeTraders';
 import {
+  adjustNpcFactionStanding,
   buyFromNpcOutpost,
   createInitialNpcFactions,
   getNearestHailableNpcOutpost,
@@ -2276,6 +2277,18 @@ export function updateSimulation(
     lastHostileDestroyedEvent &&
     lastHostileDestroyedEvent !== state.lastHostileDestroyedEvent
   ) {
+    const sectorOwnerForBounty = getNpcFactionClaimAt(
+      npcFactions,
+      currentGridX,
+      currentGridY,
+    );
+    if (sectorOwnerForBounty) {
+      npcFactions = adjustNpcFactionStanding(
+        npcFactions,
+        sectorOwnerForBounty.id,
+        6,
+      );
+    }
     const faunaLogbookId = getFaunaArchetypeId(
       lastHostileDestroyedEvent.archetypeId,
     );

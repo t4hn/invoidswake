@@ -48,7 +48,10 @@ import {
   resolveMiningTargetInfo,
   rollRichnessWeightedDeposit,
 } from '../mining';
-import { getNpcFactionClaimAt } from '../npcFactions';
+import {
+  canPlayerMineInNpcSector,
+  getNpcFactionClaimAt,
+} from '../npcFactions';
 import { RESOURCE_REGISTRY } from '../resources';
 import { stepSalvageSimulation } from '../salvage';
 import {
@@ -282,7 +285,7 @@ export function stepHarvestingAndSalvage(
       currentGridX,
       currentGridY,
     );
-    if (npcTerritoryOwner) {
+    if (npcTerritoryOwner && !canPlayerMineInNpcSector(npcTerritoryOwner)) {
       nextMiningBeam = {
         ...rawMiningBeam,
         extractionProgress: 0,

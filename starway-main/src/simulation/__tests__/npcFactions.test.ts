@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
+  adjustNpcFactionStanding,
   assignNpcSectorRoles,
   buyFromNpcOutpost,
+  canPlayerMineInNpcSector,
   createInitialNpcFactions,
   getNearestHailableNpcOutpost,
   getNpcFactionClaimAt,
+  getNpcOutpostBuyPrice,
   getNpcOutpostPosition,
+  getNpcOutpostRepairQuote,
   getNpcOutpostSellPrice,
   getNpcPersonalitySpec,
   getNpcSecondaryInfrastructure,
   getNpcSectorRoleAt,
+  getNpcStandingTier,
   NPC_BEACON_RADIUS,
   NPC_CORE_RADIUS,
   NPC_HOME_BUFFER_RADIUS,
@@ -442,5 +447,53 @@ describe('Procedural NPC Enclaves, Claims & Outposts', () => {
     const wardenBorderShips = createAmbientNpcVesselsForSector(warden, borderSec, 0);
     expect(wardenBorderShips).toHaveLength(1);
     expect(wardenBorderShips[0].role).toBe('PATROL');
+  });
+
+  it('tracks standing tiers, applies discounts/bonuses, revokes hostile services, and grants Allied mining permit', () => {
+    expect(getNpcStandingTier(-30)).toBe('HOSTILE');
+    expect(getNpcStandingTier(0)).toBe('NEUTRAL');
+    expect(getNpcStandingTier(30)).toBe('FRIENDLY');
+    expect(getNpcStandingTier(65)).toBe('ALLIED');
+
+    let state = createUniverseState('NPC-STANDING-TEST');
+    const faction = state.npcFactions[0];
+    expect(faction.standing).toBe(0);
+    expect(canPlayerMineInNpcSector(faction)).toBe(false);
+
+    // Repair discount scales with standing
+    const neutralRepair = getNpcOutpostRepairQuote(50, 100, 0).creditCost;
+    const friendlyRepair = getNpcOutpostRepairQuote(50, 100, 30).creditCost;
+    const alliedRepair = getNpcOutpostRepairQuote(50, 100, 70).creditCost;
+    expect(friendlyRepair).toBeLessThan(neutralRepair);
+    expect(alliedRepair).toBeLessThan(friendlyRepair);
+
+    // Buy/sell price modifiers scale with standing
+    expect(getNpcOutpostBuyPrice({ standing: 65 }, 100)).toBeLessThan(
+      getNpcOutpostBuyPrice({ standing: 0 }, 100),
+    );
+    expect(
+      getNpcOutpostSellPrice({ personality: faction.personality, standing: 65 }, 'iron_ore').unitPrice,
+    ).toBeGreaterThan(
+      getNpcOutpostSellPrice({ personality: faction.personality, standing: 0 }, 'iron_ore').unitPrice,
+    );
+
+    // Allied grants mining permit
+    const alliedFactions = adjustNpcFactionStanding(state.npcFactions, faction.id, 65);
+    expect(canPlayerMineInNpcSector(alliedFactions[0])).toBe(true);
+
+    // Hostile revokes outpost repair & trade
+    const hostileFactions = adjustNpcFactionStanding(state.npcFactions, faction.id, -40);
+    state = {
+      ...state,
+      currentGridX: faction.capitalQ,
+      currentGridY: faction.capitalR,
+      credits: 5000,
+      npcFactions: hostileFactions,
+      ship: { ...state.ship, hull: 40, maxHull: 100 },
+    };
+    expect(repairShipAtNpcOutpost(state, faction.id).repaired).toBe(false);
+    expect(
+      buyFromNpcOutpost(state, faction.id, faction.supplies[0].itemId, 1).result.success,
+    ).toBe(false);
   });
 });

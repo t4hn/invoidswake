@@ -29,6 +29,10 @@ import {
   isHydroponicsBedReady,
   tickHydroponicsState,
 } from './hydroponics';
+import {
+  addItemToShipHold,
+  getInventoryItemDef,
+} from './inventory';
 import { LOGBOOK_CATALOG } from './logbook';
 import { createIdleMiningBeamState } from './mining';
 import {
@@ -143,6 +147,58 @@ export function adminStockWarehouse(
   return {
     ...state,
     outpostWarehouse: nextWarehouse,
+  };
+}
+
+export type AdminSpawnItemDestination = 'WAREHOUSE' | 'CARGO';
+
+/**
+ * Spawns a specific inventory item (raw resource, refined material, hydroponics crop,
+ * or salvage item) directly into the Station Warehouse or active Ship Cargo hold.
+ */
+export function adminSpawnInventoryItem(
+  state: UniverseState,
+  itemId: string,
+  quantity: number,
+  destination: AdminSpawnItemDestination = 'WAREHOUSE',
+): { nextState: UniverseState; added: number; itemName: string } {
+  const def = getInventoryItemDef(itemId);
+  const qty = Math.max(1, Math.floor(quantity));
+  if (!def || !Number.isFinite(qty)) {
+    return { nextState: state, added: 0, itemName: itemId };
+  }
+
+  if (destination === 'WAREHOUSE') {
+    const nextWarehouse: WarehouseInventory = {
+      ...state.outpostWarehouse,
+      [def.id]: (state.outpostWarehouse[def.id] ?? 0) + qty,
+    };
+    return {
+      nextState: {
+        ...state,
+        outpostWarehouse: nextWarehouse,
+      },
+      added: qty,
+      itemName: def.name,
+    };
+  }
+
+  const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
+  const spec = getEffectiveShipSpec(activeShip);
+  const res = addItemToShipHold(activeShip.cargo, spec.cargoSlots, def.id, qty);
+  if (res.added <= 0) {
+    return { nextState: state, added: 0, itemName: def.name };
+  }
+  const nextHangarShips = state.hangarShips.map((s) =>
+    s.id === activeShip.id ? { ...s, cargo: res.nextCargo } : s,
+  );
+  return {
+    nextState: {
+      ...state,
+      hangarShips: nextHangarShips,
+    },
+    added: res.added,
+    itemName: def.name,
   };
 }
 

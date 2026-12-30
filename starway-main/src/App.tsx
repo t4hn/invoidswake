@@ -944,6 +944,7 @@ export default function App() {
     handleOpenAdminConsole,
     handleAdminGrantCredits,
     handleAdminStockWarehouse,
+    handleAdminSpawnItem,
     handleAdminClearActiveCargo,
     handleAdminClearWarehouse,
     handleAdminCompleteAllJobs,
@@ -1644,6 +1645,7 @@ export default function App() {
                 onClose={handleCloseOverlay}
                 onGrantCredits={handleAdminGrantCredits}
                 onStockWarehouse={handleAdminStockWarehouse}
+                onSpawnItem={handleAdminSpawnItem}
                 onLoadSampleCargo={handleDebugLoadSampleCargo}
                 onClearActiveCargo={handleAdminClearActiveCargo}
                 onClearWarehouse={handleAdminClearWarehouse}

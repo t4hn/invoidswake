@@ -18,6 +18,7 @@ import {
   adminSetGodMode,
   adminSetTimeScale,
   adminSpawnFaunaNearShip,
+  adminSpawnInventoryItem,
   adminSpawnRaiderFleetNearShip,
   adminSpawnSalvageNearShip,
   adminSpawnSystemVessel,
@@ -29,6 +30,7 @@ import {
   type AdminArchetypeQuery,
   type AdminFaunaSpawnChoice,
   type AdminRaiderFleetChoice,
+  type AdminSpawnItemDestination,
 } from '../simulation/admin';
 import { spaceAudio } from '../simulation/audio';
 import { spawnDebugBioNearShip } from '../simulation/ecology';
@@ -538,6 +540,43 @@ export function useAdminActions({
     [universeRef, applyAdminState],
   );
 
+  const handleAdminSpawnItem = useCallback(
+    (
+      itemId: string,
+      quantity: number,
+      destination: AdminSpawnItemDestination,
+    ) => {
+      const res = adminSpawnInventoryItem(
+        universeRef.current,
+        itemId,
+        quantity,
+        destination,
+      );
+      if (res.added <= 0) {
+        showToast(
+          {
+            title: 'ADMIN · CANNOT SPAWN ITEM',
+            subtitle:
+              destination === 'CARGO'
+                ? 'Active ship cargo hold is full.'
+                : 'Invalid item or quantity.',
+            tone: 'warning',
+          },
+          2600,
+        );
+        return;
+      }
+      applyAdminState(
+        res.nextState,
+        `ADMIN · +${res.added} ${res.itemName.toUpperCase()}`,
+        destination === 'WAREHOUSE'
+          ? 'Added to Station Warehouse'
+          : 'Loaded into active ship cargo hold',
+      );
+    },
+    [universeRef, applyAdminState, showToast],
+  );
+
   return {
     handleDebugSpawnBioNearShip,
     handleDebugSpawnPhenomenaNearShip,
@@ -545,6 +584,7 @@ export function useAdminActions({
     handleOpenAdminConsole,
     handleAdminGrantCredits,
     handleAdminStockWarehouse,
+    handleAdminSpawnItem,
     handleAdminClearActiveCargo,
     handleAdminClearWarehouse,
     handleAdminCompleteAllJobs,

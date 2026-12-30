@@ -25,11 +25,18 @@ import {
   AdminArchetypeQuery,
   AdminFaunaSpawnChoice,
   AdminRaiderFleetChoice,
+  AdminSpawnItemDestination,
   getAdminDiagnostics,
 } from '../simulation/admin';
 import { formatCredits } from '../simulation/contracts';
-import { getFarmingLevelInfo } from '../simulation/hydroponics';
+import {
+  getFarmingLevelInfo,
+  HYDROPONICS_ITEM_REGISTRY,
+} from '../simulation/hydroponics';
 import { getCommanderLevelInfo } from '../simulation/progression';
+import { REFINED_MATERIAL_REGISTRY } from '../simulation/refinery';
+import { RESOURCE_LIST } from '../simulation/resources';
+import { SALVAGE_ITEM_REGISTRY } from '../simulation/salvageCatalog';
 import { SAVE_STORAGE_KEY } from '../simulation/storage';
 import {
   SalvageHazardKind,
@@ -46,6 +53,11 @@ export interface AdminConsoleModalProps {
   onClose: () => void;
   onGrantCredits: (delta: number) => void;
   onStockWarehouse: (qtyPerItem: number) => void;
+  onSpawnItem?: (
+    itemId: string,
+    quantity: number,
+    destination: AdminSpawnItemDestination,
+  ) => void;
   onLoadSampleCargo: () => void;
   onClearActiveCargo: () => void;
   onClearWarehouse: () => void;
@@ -98,6 +110,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({
   onClose,
   onGrantCredits,
   onStockWarehouse,
+  onSpawnItem,
   onLoadSampleCargo,
   onClearActiveCargo,
   onClearWarehouse,
@@ -131,6 +144,9 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({
   const [activeTab, setActiveTab] = useState<AdminTab>('WORLD');
   const [targetQ, setTargetQ] = useState<string>(String(state.currentGridX));
   const [targetR, setTargetR] = useState<string>(String(state.currentGridY));
+  const [spawnItemId, setSpawnItemId] = useState<string>('verdant_spores');
+  const [spawnDest, setSpawnDest] =
+    useState<AdminSpawnItemDestination>('WAREHOUSE');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -460,6 +476,89 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({
                   </button>
                 </div>
               </div>
+
+              {onSpawnItem && (
+                <div className="pt-3 border-t border-slate-800/80 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="font-display text-xs uppercase tracking-wider text-slate-400">
+                      Spawn Specific Item
+                    </div>
+                    <div className="flex items-center gap-1 font-mono text-[10px]">
+                      <button
+                        type="button"
+                        onClick={() => setSpawnDest('WAREHOUSE')}
+                        className={`px-2 py-0.5 rounded border cursor-pointer transition-colors ${
+                          spawnDest === 'WAREHOUSE'
+                            ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-200'
+                            : 'border-slate-700 bg-slate-900/70 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        Warehouse
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSpawnDest('CARGO')}
+                        className={`px-2 py-0.5 rounded border cursor-pointer transition-colors ${
+                          spawnDest === 'CARGO'
+                            ? 'border-cyan-400/70 bg-cyan-500/20 text-cyan-200'
+                            : 'border-slate-700 bg-slate-900/70 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        Ship Cargo
+                      </button>
+                    </div>
+                  </div>
+
+                  <select
+                    value={spawnItemId}
+                    onChange={(e) => setSpawnItemId(e.target.value)}
+                    aria-label="Select item to spawn"
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-700 bg-slate-950 text-slate-100 font-mono text-xs focus:outline-none focus:border-emerald-400/70"
+                  >
+                    <optgroup label="Raw Resources">
+                      {RESOURCE_LIST.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Refined Materials">
+                      {Object.values(REFINED_MATERIAL_REGISTRY).map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Hydroponics Crops">
+                      {Object.values(HYDROPONICS_ITEM_REGISTRY).map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Salvage & Relics">
+                      {Object.values(SALVAGE_ITEM_REGISTRY).map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+
+                  <div className="grid grid-cols-4 gap-2">
+                    {[1, 5, 10, 50].map((qty) => (
+                      <button
+                        key={qty}
+                        type="button"
+                        onClick={() => onSpawnItem(spawnItemId, qty, spawnDest)}
+                        className="h-9 px-2 rounded-lg border border-emerald-500/45 bg-emerald-950/35 hover:bg-emerald-900/50 text-emerald-200 font-mono text-xs font-semibold cursor-pointer transition-colors"
+                      >
+                        +{qty}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </>
           )}
 

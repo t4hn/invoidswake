@@ -13,6 +13,7 @@ import {
 } from '../simulation/freeTraders';
 import {
   buyFromNpcOutpost,
+  fulfillNpcEnclaveContract,
   repairShipAtNpcOutpost,
   sellToNpcOutpost,
 } from '../simulation/npcFactions';
@@ -306,6 +307,35 @@ export function useNpcTradeActions({
     [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave],
   );
 
+  const handleFulfillNpcContract = useCallback(
+    (factionId: string, contractId: string) => {
+      const { nextState, result } = fulfillNpcEnclaveContract(
+        universeRef.current,
+        factionId,
+        contractId,
+      );
+      if (!result.success) {
+        setNpcOutpostFeedback(
+          result.reason === 'INSUFFICIENT_CARGO'
+            ? 'Insufficient cargo in active ship hold.'
+            : result.reason === 'HOSTILE'
+              ? 'Docking services revoked due to Hostile standing.'
+              : 'Unable to fulfill requisition.',
+        );
+        return;
+      }
+      universeRef.current = nextState;
+      setOverlaySnapshot(nextState);
+      setCockpit(buildCockpitSnapshot(nextState));
+      spaceAudio.playUiTick();
+      setNpcOutpostFeedback(
+        `Delivered! +${formatCredits(result.creditsDelta)} · +${result.standingDelta} Standing.`,
+      );
+      scheduleAutoSave(nextState);
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave],
+  );
+
   return {
     hailedTraderId,
     freeTraderFeedback,
@@ -326,5 +356,6 @@ export function useNpcTradeActions({
     handleNpcOutpostRepair,
     handleBuyFromNpcOutpost,
     handleSellToNpcOutpost,
+    handleFulfillNpcContract,
   };
 }

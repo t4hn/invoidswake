@@ -4,6 +4,7 @@ import {
   FreeTraderTradeResult,
   GalaxyConfig,
   HexDirection,
+  NpcEnclaveContract,
   NpcFaction,
   NpcFactionCoord,
   NpcFactionPersonality,
@@ -673,7 +674,56 @@ function buildNpcFactionRecord(params: {
     claimedCoords,
     outpost,
     supplies: buildOutpostSupplies(globalSeed, id, personality),
+    contracts: buildNpcEnclaveContracts(globalSeed, id, personality, 0),
+    contractsCompletedCount: 0,
   };
+}
+
+const CONTRACT_TITLE_PREFIXES: readonly string[] = [
+  'Priority Requisition',
+  'Envoy Supply Order',
+  'Reserve Transfer',
+  'Frontier Manifest',
+];
+
+export function buildNpcEnclaveContracts(
+  globalSeed: string,
+  factionId: string,
+  personality: NpcFactionPersonality,
+  revision = 0,
+): NpcEnclaveContract[] {
+  const spec = getNpcPersonalitySpec(personality);
+  const rng = new SeededRng(
+    hashStringToSeed(`${globalSeed}::NPC_CONTRACTS::${factionId}::${revision}`),
+  );
+  const pool = Array.from(new Set([...spec.wantedItemIds, ...spec.supplyPool]));
+  const chosen = new Set<string>();
+  const contracts: NpcEnclaveContract[] = [];
+
+  for (let i = 0; i < 16 && contracts.length < 2; i++) {
+    const itemId = rng.pick(pool);
+    if (chosen.has(itemId)) continue;
+    chosen.add(itemId);
+    const qty = rng.int(2, 5);
+    const baseVal = getItemBaseTradeValue(itemId);
+    const rewardCredits = Math.max(
+      120,
+      Math.round(baseVal * qty * rng.range(1.35, 1.55)),
+    );
+    const rewardStanding = spec.wantedItemIds.includes(itemId)
+      ? rng.int(12, 18)
+      : rng.int(8, 12);
+    const label = itemId.replace(/_/g, ' ');
+    contracts.push({
+      id: `enc-c-${factionId}-${revision}-${contracts.length + 1}`,
+      title: `${rng.pick(CONTRACT_TITLE_PREFIXES)}: ${label}`,
+      itemId,
+      quantity: qty,
+      rewardCredits,
+      rewardStanding,
+    });
+  }
+  return contracts;
 }
 
 function seedEnclavesFromCandidates(params: {
@@ -1168,6 +1218,31 @@ export function sanitizeNpcFactions(
               s.unitPrice > 0,
           )
         : [],
+      contracts:
+        Array.isArray(f.contracts) && f.contracts.length > 0
+          ? f.contracts.filter(
+              (c): c is NpcEnclaveContract =>
+                Boolean(c) &&
+                typeof c.id === 'string' &&
+                typeof c.itemId === 'string' &&
+                typeof c.quantity === 'number' &&
+                c.quantity > 0 &&
+                typeof c.rewardCredits === 'number' &&
+                typeof c.rewardStanding === 'number',
+            )
+          : buildNpcEnclaveContracts(
+              globalSeed,
+              f.id,
+              personality,
+              typeof f.contractsCompletedCount === 'number'
+                ? Math.max(0, Math.round(f.contractsCompletedCount))
+                : 0,
+            ),
+      contractsCompletedCount:
+        typeof f.contractsCompletedCount === 'number' &&
+        Number.isFinite(f.contractsCompletedCount)
+          ? Math.max(0, Math.round(f.contractsCompletedCount))
+          : 0,
     });
   }
   return valid.length > 0
@@ -1635,6 +1710,131 @@ export function sellToNpcOutpost(
       creditsDelta: payout,
       itemId,
       quantity: qty,
+    },
+  };
+}
+
+export interface FulfillNpcContractResult {
+  success: boolean;
+  reason?: 'OUT_OF_RANGE' | 'HOSTILE' | 'NOT_FOUND' | 'INSUFFICIENT_CARGO';
+  creditsDelta: number;
+  standingDelta: number;
+  contractTitle?: string;
+}
+
+export function fulfillNpcEnclaveContract(
+  state: UniverseState,
+  factionId: string,
+  contractId: string,
+): { nextState: UniverseState; result: FulfillNpcContractResult } {
+  const idx = (state.npcFactions ?? []).findIndex((f) => f.id === factionId);
+  const faction = idx >= 0 ? state.npcFactions[idx] : undefined;
+  if (
+    !faction ||
+    faction.capitalQ !== state.currentGridX ||
+    faction.capitalR !== state.currentGridY
+  ) {
+    return {
+      nextState: state,
+      result: {
+        success: false,
+        reason: 'OUT_OF_RANGE',
+        creditsDelta: 0,
+        standingDelta: 0,
+      },
+    };
+  }
+  if (!getNpcStandingTierSpec(faction.standing ?? 0).allowDockingServices) {
+    return {
+      nextState: state,
+      result: {
+        success: false,
+        reason: 'HOSTILE',
+        creditsDelta: 0,
+        standingDelta: 0,
+      },
+    };
+  }
+  const contracts = faction.contracts ?? [];
+  const contract = contracts.find((c) => c.id === contractId);
+  if (!contract) {
+    return {
+      nextState: state,
+      result: {
+        success: false,
+        reason: 'NOT_FOUND',
+        creditsDelta: 0,
+        standingDelta: 0,
+      },
+    };
+  }
+  const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
+  const owned = activeShip.cargo.reduce(
+    (sum, s) => (s.itemId === contract.itemId ? sum + s.quantity : sum),
+    0,
+  );
+  if (owned < contract.quantity) {
+    return {
+      nextState: state,
+      result: {
+        success: false,
+        reason: 'INSUFFICIENT_CARGO',
+        creditsDelta: 0,
+        standingDelta: 0,
+      },
+    };
+  }
+
+  let remaining = contract.quantity;
+  const nextCargo: CargoSlotStack[] = [];
+  for (const slot of activeShip.cargo) {
+    if (slot.itemId === contract.itemId && remaining > 0) {
+      const take = Math.min(slot.quantity, remaining);
+      remaining -= take;
+      const left = slot.quantity - take;
+      if (left > 0) nextCargo.push({ ...slot, quantity: left });
+    } else {
+      nextCargo.push(slot);
+    }
+  }
+
+  const nextCompletedCount = (faction.contractsCompletedCount ?? 0) + 1;
+  const filteredContracts = contracts.filter((c) => c.id !== contractId);
+  const nextContracts =
+    filteredContracts.length > 0
+      ? filteredContracts
+      : buildNpcEnclaveContracts(
+          state.globalSeed,
+          faction.id,
+          faction.personality,
+          nextCompletedCount,
+        );
+
+  return {
+    nextState: {
+      ...state,
+      credits: state.credits + contract.rewardCredits,
+      hangarShips: state.hangarShips.map((s) =>
+        s.id === activeShip.id ? { ...s, cargo: nextCargo } : s,
+      ),
+      npcFactions: state.npcFactions.map((f, i) =>
+        i === idx
+          ? {
+              ...f,
+              standing: clampNpcStanding(
+                (f.standing ?? 0) + contract.rewardStanding,
+              ),
+              contracts: nextContracts,
+              contractsCompletedCount: nextCompletedCount,
+            }
+          : f,
+      ),
+    },
+    result: {
+      success: true,
+      creditsDelta: contract.rewardCredits,
+      standingDelta: contract.rewardStanding,
+      contractTitle: contract.title,
     },
   };
 }

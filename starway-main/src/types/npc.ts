@@ -104,6 +104,15 @@ export type NpcFactionPersonality =
 
 export type NpcStandingTier = 'HOSTILE' | 'NEUTRAL' | 'FRIENDLY' | 'ALLIED';
 
+export interface NpcEnclaveContract {
+  id: string;
+  title: string;
+  itemId: string;
+  quantity: number;
+  rewardCredits: number;
+  rewardStanding: number;
+}
+
 export interface NpcFaction {
   id: string;
   name: string;
@@ -125,6 +134,10 @@ export interface NpcFaction {
   outpost: NpcFactionOutpost;
   /** Rudimentary local supplies available for purchase at the outpost. */
   supplies: FreeTraderStockItem[];
+  /** Rotating Envoy Desk delivery requests at the capital outpost. */
+  contracts?: NpcEnclaveContract[];
+  /** Total enclave contracts completed for this faction (drives rotation seed). */
+  contractsCompletedCount?: number;
 }
 
 export type SystemVesselRole = 'MINER' | 'SURVEYOR' | 'PATROL';

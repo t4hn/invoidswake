@@ -1022,6 +1022,7 @@ export default function App() {
     handleNpcOutpostRepair,
     handleBuyFromNpcOutpost,
     handleSellToNpcOutpost,
+    handleFulfillNpcContract,
     closeNpcTradeModals,
   } = useNpcTradeActions({
     universeRef,
@@ -1521,6 +1522,7 @@ export default function App() {
                 onRepairHull={handleNpcOutpostRepair}
                 onBuySupply={handleBuyFromNpcOutpost}
                 onSellCargo={handleSellToNpcOutpost}
+                onFulfillContract={handleFulfillNpcContract}
               />
             )}
 

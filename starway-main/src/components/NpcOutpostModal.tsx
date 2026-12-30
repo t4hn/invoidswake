@@ -1,5 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { Coins, Package, ShieldCheck, ShoppingBag, TrendingUp, Wrench, X } from 'lucide-react';
+import {
+  Coins,
+  FileText,
+  Package,
+  ShieldCheck,
+  ShoppingBag,
+  TrendingUp,
+  Wrench,
+  X,
+} from 'lucide-react';
 import {
   formatCredits,
   getNpcOutpostRepairQuote,
@@ -34,6 +43,7 @@ export interface NpcOutpostModalProps {
   onRepairHull: (factionId: string) => void;
   onBuySupply: (factionId: string, itemId: string, quantity: number) => void;
   onSellCargo: (factionId: string, itemId: string, quantity: number) => void;
+  onFulfillContract: (factionId: string, contractId: string) => void;
 }
 
 export const NpcOutpostModal: React.FC<NpcOutpostModalProps> = ({
@@ -45,8 +55,9 @@ export const NpcOutpostModal: React.FC<NpcOutpostModalProps> = ({
   onRepairHull,
   onBuySupply,
   onSellCargo,
+  onFulfillContract,
 }) => {
-  const [tab, setTab] = useState<'SERVICES' | 'SELL'>('SERVICES');
+  const [tab, setTab] = useState<'SERVICES' | 'SELL' | 'CONTRACTS'>('SERVICES');
   useEscapeKey(isOpen && factionId !== null, onClose);
 
   const faction = useMemo(
@@ -225,6 +236,20 @@ export const NpcOutpostModal: React.FC<NpcOutpostModalProps> = ({
                 Sell Cargo ({playerSellableItems.length})
               </span>
             </button>
+            <button
+              type="button"
+              onClick={() => setTab('CONTRACTS')}
+              className={`px-2.5 py-1 rounded-md border text-[11px] uppercase tracking-wider transition-colors cursor-pointer ${
+                tab === 'CONTRACTS'
+                  ? 'border-purple-400/70 bg-purple-500/20 text-purple-200'
+                  : 'border-slate-700/70 bg-slate-900/60 text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1">
+                <FileText className="w-3 h-3" />
+                Envoy Desk ({(faction.contracts ?? []).length})
+              </span>
+            </button>
           </div>
         </div>
 
@@ -246,6 +271,71 @@ export const NpcOutpostModal: React.FC<NpcOutpostModalProps> = ({
                 vessels. Destroy raiders inside their claimed sectors to rebuild
                 standing.
               </p>
+            </div>
+          ) : tab === 'CONTRACTS' ? (
+            <div className="space-y-2.5">
+              <div className="font-mono text-[11px] uppercase tracking-wider text-slate-400">
+                Active Requisitions · Complete all to rotate new orders
+              </div>
+              {(faction.contracts ?? []).length === 0 ? (
+                <div className="py-8 text-center text-sm text-slate-400">
+                  No active envoy requisitions available right now.
+                </div>
+              ) : (
+                (faction.contracts ?? []).map((contract) => {
+                  const def = getInventoryItemDef(contract.itemId);
+                  const owned = activeShip.cargo.reduce(
+                    (sum, s) =>
+                      s.itemId === contract.itemId ? sum + s.quantity : sum,
+                    0,
+                  );
+                  const canDeliver = owned >= contract.quantity;
+                  return (
+                    <div
+                      key={contract.id}
+                      className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-lg border border-slate-800/90 bg-slate-900/65"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <InventoryCategoryIcon
+                          category={def?.category ?? 'RAW_ORE'}
+                          color={def?.accentColor ?? '#A855F7'}
+                          itemId={contract.itemId}
+                          className="w-5 h-5"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium text-slate-100 truncate">
+                            {contract.title}
+                          </div>
+                          <div className="font-mono text-[11px] text-slate-400 mt-0.5">
+                            Deliver{' '}
+                            <span
+                              className={
+                                canDeliver ? 'text-emerald-300' : 'text-amber-200'
+                              }
+                            >
+                              {owned}/{contract.quantity}× {def?.name ?? contract.itemId}
+                            </span>{' '}
+                            · +{formatCredits(contract.rewardCredits)} ·{' '}
+                            <span className="text-purple-300">
+                              +{contract.rewardStanding} Standing
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!canDeliver}
+                        onClick={() =>
+                          onFulfillContract(faction.id, contract.id)
+                        }
+                        className="px-3.5 py-1.5 rounded-md border border-purple-400/60 bg-purple-500/20 hover:bg-purple-500/30 disabled:opacity-40 disabled:cursor-not-allowed font-mono text-xs text-purple-100 transition-colors cursor-pointer shrink-0"
+                      >
+                        Deliver
+                      </button>
+                    </div>
+                  );
+                })
+              )}
             </div>
           ) : tab === 'SERVICES' ? (
             <>

@@ -5,6 +5,7 @@ import {
   buyFromNpcOutpost,
   canPlayerMineInNpcSector,
   createInitialNpcFactions,
+  fulfillNpcEnclaveContract,
   getNearestHailableNpcOutpost,
   getNpcFactionClaimAt,
   getNpcOutpostBuyPrice,
@@ -495,5 +496,38 @@ describe('Procedural NPC Enclaves, Claims & Outposts', () => {
     expect(
       buyFromNpcOutpost(state, faction.id, faction.supplies[0].itemId, 1).result.success,
     ).toBe(false);
+  });
+
+  it('fulfills Envoy Desk contracts for Credits + Standing and rotates a fresh batch', () => {
+    let state = createUniverseState('NPC-CONTRACT-TEST');
+    const faction = state.npcFactions[0];
+    expect(faction.contracts?.length).toBe(2);
+
+    const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
+    const [first, second] = faction.contracts!;
+    const withFirst = addItemToShipHold(activeShip.cargo, 20, first.itemId, first.quantity).nextCargo;
+    const withBoth = addItemToShipHold(withFirst, 20, second.itemId, second.quantity).nextCargo;
+
+    state = {
+      ...state,
+      currentGridX: faction.capitalQ,
+      currentGridY: faction.capitalR,
+      hangarShips: state.hangarShips.map((s) =>
+        s.id === activeShip.id ? { ...s, cargo: withBoth } : s,
+      ),
+    };
+
+    const creditsBefore = state.credits;
+    const r1 = fulfillNpcEnclaveContract(state, faction.id, first.id);
+    expect(r1.result.success).toBe(true);
+    expect(r1.nextState.credits).toBe(creditsBefore + first.rewardCredits);
+    expect(r1.nextState.npcFactions[0].standing).toBe(first.rewardStanding);
+    expect(r1.nextState.npcFactions[0].contracts).toHaveLength(1);
+
+    const r2 = fulfillNpcEnclaveContract(r1.nextState, faction.id, second.id);
+    expect(r2.result.success).toBe(true);
+    expect(r2.nextState.npcFactions[0].contractsCompletedCount).toBe(2);
+    // Completing the last contract rotates in a fresh batch of 2 requisitions
+    expect(r2.nextState.npcFactions[0].contracts).toHaveLength(2);
   });
 });

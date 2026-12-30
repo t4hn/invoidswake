@@ -1412,6 +1412,12 @@ export function serializeSaveData(
       claimedCoords: f.claimedCoords.map((c) => ({ ...c })),
       outpost: { ...f.outpost },
       supplies: f.supplies.map((s) => ({ ...s })),
+      ...(f.contracts
+        ? { contracts: f.contracts.map((c) => ({ ...c })) }
+        : {}),
+      ...(typeof f.contractsCompletedCount === 'number'
+        ? { contractsCompletedCount: f.contractsCompletedCount }
+        : {}),
     })),
     ...(state.initializedNpcMacroRegions &&
     state.initializedNpcMacroRegions.length > 0

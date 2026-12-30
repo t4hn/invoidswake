@@ -84,10 +84,12 @@ export interface CargoSlotStack {
 
 export type WarehouseInventory = Record<string, number>;
 
+export type RefineryOutputItemId = RefinedMaterialId | 'hull_scrap';
+
 export interface RefineryJob {
   id: string;
   recipeId: string;
-  outputItemId: RefinedMaterialId;
+  outputItemId: RefineryOutputItemId;
   /** Units produced per completed batch. */
   outputPerBatch: number;
   /** Total batches queued in this processing job. */

@@ -26,7 +26,7 @@ import {
   formatCredits,
   formatRefineryDuration,
   getCurrentSector,
-  getRefinedMaterialDef,
+  getRefineryOutputDef,
   getStationSkinSpec,
   harvestAllReadyHydroponicsBeds,
   harvestHydroponicsBed,
@@ -493,7 +493,7 @@ export function useStationActions({
       setCockpit(buildCockpitSnapshot(result.nextState));
       scheduleAutoSave(result.nextState);
 
-      const outDef = getRefinedMaterialDef(result.outputItemId);
+      const outDef = getRefineryOutputDef(result.outputItemId);
       refineryFeedbackIdRef.current += 1;
       setRefineryFeedback({
         id: refineryFeedbackIdRef.current,
@@ -516,7 +516,7 @@ export function useStationActions({
       scheduleAutoSave(result.nextState);
 
       const outName = result.outputItemId
-        ? getRefinedMaterialDef(result.outputItemId).name
+        ? getRefineryOutputDef(result.outputItemId).name
         : 'Processing Job';
       refineryFeedbackIdRef.current += 1;
       setRefineryFeedback({

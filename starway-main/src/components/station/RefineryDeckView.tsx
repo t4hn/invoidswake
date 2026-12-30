@@ -19,7 +19,7 @@ import {
   formatRefineryDuration,
   getAvailableStationItemCount,
   getMaxRefinableBatches,
-  getRefinedMaterialDef,
+  getRefineryOutputDef,
   getRefineryJobBatchRemainingSeconds,
   getRefineryJobTotalRemainingSeconds,
   isRefineryRecipeUnlocked,
@@ -145,7 +145,7 @@ export const RefineryDeckView: React.FC<RefineryDeckViewProps> = ({
 
           <div className="space-y-1.5">
             {activeJobs.map((job) => {
-              const outDef = getRefinedMaterialDef(job.outputItemId);
+              const outDef = getRefineryOutputDef(job.outputItemId);
               const batchPct = Math.max(
                 0,
                 Math.min(
@@ -262,7 +262,7 @@ export const RefineryDeckView: React.FC<RefineryDeckViewProps> = ({
       {/* Expandable Recipe Rows */}
       <div className="space-y-2">
         {visibleRecipes.map((recipe) => {
-          const outDef = getRefinedMaterialDef(recipe.outputItemId);
+          const outDef = getRefineryOutputDef(recipe.outputItemId);
           const unlocked = isRefineryRecipeUnlocked(state, recipe);
           const reqMilestone = recipe.requiredMilestoneId
             ? getSurveyMilestoneById(recipe.requiredMilestoneId)

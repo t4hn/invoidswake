@@ -2,6 +2,7 @@ import {
   CargoSlotStack,
   RefinedMaterialId,
   RefineryJob,
+  RefineryOutputItemId,
   ResourceId,
   ResourceRarity,
   SalvageItemId,
@@ -9,6 +10,7 @@ import {
   WarehouseInventory,
 } from '../types/universe';
 import { getLogbookMilestoneBonuses } from './logbook';
+import { getSalvageItemDef, SalvageItemDefinition } from './salvageCatalog';
 import { getActiveOwnedShip } from './ships';
 import { getStationModifiers } from './stationModifiers';
 
@@ -40,7 +42,7 @@ export interface RefineryRecipe {
   id: string;
   name: string;
   group: RefineryRecipeGroup;
-  outputItemId: RefinedMaterialId;
+  outputItemId: RefineryOutputItemId;
   outputQuantity: number;
   /** Processing duration in seconds per batch. */
   processDurationSeconds: number;
@@ -56,7 +58,7 @@ export interface QueueRefineryJobResult {
   nextState: UniverseState;
   queued: boolean;
   batchesQueued: number;
-  outputItemId: RefinedMaterialId;
+  outputItemId: RefineryOutputItemId;
   outputQuantity: number;
   totalDurationSeconds: number;
 }
@@ -65,7 +67,7 @@ export interface CancelRefineryJobResult {
   nextState: UniverseState;
   cancelled: boolean;
   refundedBatches: number;
-  outputItemId: RefinedMaterialId | null;
+  outputItemId: RefineryOutputItemId | null;
 }
 
 export interface TickRefineryResult {
@@ -73,7 +75,7 @@ export interface TickRefineryResult {
   nextWarehouse: WarehouseInventory;
   completedBatchesCount: number;
   completedOutputs: Array<{
-    outputItemId: RefinedMaterialId;
+    outputItemId: RefineryOutputItemId;
     quantity: number;
   }>;
 }
@@ -217,6 +219,20 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
       { itemId: 'aluminium_ore', quantity: 2 },
     ],
     summary: 'Foundational hull armor and cargo bay framing.',
+  },
+  {
+    id: 'refine-hull-scrap',
+    name: 'Hull Scrap',
+    group: 'INDUSTRIAL',
+    outputItemId: 'hull_scrap',
+    outputQuantity: 2,
+    processDurationSeconds: 4,
+    inputs: [
+      { itemId: 'iron_ore', quantity: 3 },
+      { itemId: 'aluminium_ore', quantity: 2 },
+    ],
+    summary:
+      'Fabricate stamped salvage-grade bulkhead scrap for station deck repairs and structural upgrades.',
   },
   {
     id: 'refine-conduit-coil',
@@ -534,6 +550,15 @@ export function getRefinedMaterialDef(
   id: RefinedMaterialId,
 ): RefinedMaterialDefinition {
   return REFINED_MATERIAL_REGISTRY[id];
+}
+
+export function getRefineryOutputDef(
+  id: RefineryOutputItemId,
+): RefinedMaterialDefinition | SalvageItemDefinition {
+  if (isValidRefinedMaterialId(id)) {
+    return REFINED_MATERIAL_REGISTRY[id];
+  }
+  return getSalvageItemDef(id);
 }
 
 export function getRefineryRecipeById(recipeId: string): RefineryRecipe | null {
@@ -918,7 +943,7 @@ export function tickRefineryJobs(
   const nextJobs: RefineryJob[] = [];
   let completedBatchesCount = 0;
   const completedOutputs: Array<{
-    outputItemId: RefinedMaterialId;
+    outputItemId: RefineryOutputItemId;
     quantity: number;
   }> = [];
 

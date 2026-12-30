@@ -460,6 +460,7 @@ export {
   getAvailableStationItemCount,
   getMaxRefinableBatches,
   getRefinedMaterialDef,
+  getRefineryOutputDef,
   getRefineryJobBatchRemainingSeconds,
   getRefineryJobTotalRemainingSeconds,
   getRefineryRecipeById,

@@ -1256,8 +1256,12 @@ export function tickColoniesAndShuttles(
             outpostPos.y,
             dt,
           );
+          const nextDist = Math.hypot(
+            outpostPos.x - next.x,
+            outpostPos.y - next.y,
+          );
           shuttle = next;
-          if (dist <= 62) {
+          if (Math.min(dist, nextDist) <= 96) {
             // Docked back at orbital outpost: deposit any carried return cargo
             if (
               shuttle.carriedReturnResourceId &&

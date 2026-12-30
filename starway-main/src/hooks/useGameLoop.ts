@@ -8,6 +8,10 @@ import {
   tickStationVitals,
 } from '../simulation/defence';
 import {
+  getHydroponicsOdds,
+  tickHydroponicsState,
+} from '../simulation/hydroponics';
+import {
   advanceWorldTimeOnly,
   getCurrentSector,
   getLogbookMilestoneBonuses,
@@ -268,6 +272,18 @@ export function useGameLoop({
               stationTick.completedCount * (25 + tier * 15),
             );
           }
+        }
+        if (nextState.hydroponicsState.beds.length > 0) {
+          const hydroOdds = getHydroponicsOdds(nextState);
+          const hydroTick = tickHydroponicsState(
+            nextState.hydroponicsState,
+            dt,
+            hydroOdds.effectiveSpeedMultiplier,
+          );
+          nextState = {
+            ...nextState,
+            hydroponicsState: hydroTick.nextState,
+          };
         }
         if (
           nextState.playerSystemVessels &&

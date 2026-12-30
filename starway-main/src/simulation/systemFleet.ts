@@ -388,26 +388,51 @@ export function createAmbientNpcVesselsForSector(
         : getSectorSystemCenter(sector);
 
   const vesselRoles: SystemVesselRole[] = [];
+  const personality = faction.personality;
   if (role === 'CAPITAL') {
     vesselRoles.push('PATROL', 'SURVEYOR');
+    if (personality === 'MILITANT_WARDEN') {
+      vesselRoles.push('PATROL');
+    } else if (personality === 'RESEARCH_CONCLAVE') {
+      vesselRoles.push('SURVEYOR');
+    }
     if (sector.asteroidBelts.length > 0) {
       vesselRoles.push('MINER');
-      if (sector.asteroidBelts.length > 1) vesselRoles.push('MINER');
+      if (
+        sector.asteroidBelts.length > 1 ||
+        personality === 'MINING_SYNDICATE'
+      ) {
+        vesselRoles.push('MINER');
+      }
     }
   } else if (role === 'CORE') {
     if (sector.asteroidBelts.length > 0) {
       vesselRoles.push('MINER');
-      if (sector.asteroidBelts[0].asteroids.length >= 6) {
+      if (
+        sector.asteroidBelts[0].asteroids.length >= 6 ||
+        personality === 'MINING_SYNDICATE'
+      ) {
         vesselRoles.push('MINER');
       }
     }
     vesselRoles.push('SURVEYOR');
+    if (personality === 'RESEARCH_CONCLAVE') {
+      vesselRoles.push('SURVEYOR');
+    } else if (personality === 'MILITANT_WARDEN') {
+      vesselRoles.push('PATROL');
+    }
   } else {
     // BORDER: single frontier patrol cutter or recon surveyor near the claim beacon
-    const borderRng = new SeededRng(
-      hashStringToSeed(`${sector.seed}::BORDER_SHIP::${faction.id}`),
-    );
-    vesselRoles.push(borderRng.chance(0.55) ? 'PATROL' : 'SURVEYOR');
+    if (personality === 'MILITANT_WARDEN') {
+      vesselRoles.push('PATROL');
+    } else if (personality === 'RESEARCH_CONCLAVE') {
+      vesselRoles.push('SURVEYOR');
+    } else {
+      const borderRng = new SeededRng(
+        hashStringToSeed(`${sector.seed}::BORDER_SHIP::${faction.id}`),
+      );
+      vesselRoles.push(borderRng.chance(0.55) ? 'PATROL' : 'SURVEYOR');
+    }
   }
 
   return vesselRoles.map((vRole, idx) => {

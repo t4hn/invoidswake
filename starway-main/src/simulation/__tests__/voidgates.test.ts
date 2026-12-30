@@ -520,8 +520,8 @@ describe('Voidgates & Fallen Voidgate Wrecks', () => {
     );
   });
 
-  it('persists discovered Voidgates, salvaged wrecks, and Gate Core progress in save schema v15 and hydrates legacy saves', () => {
-    expect(CURRENT_SAVE_VERSION).toBe(15);
+  it('persists discovered Voidgates, salvaged wrecks, and Gate Core progress in save schema v15+ and hydrates legacy saves', () => {
+    expect(CURRENT_SAVE_VERSION).toBeGreaterThanOrEqual(15);
 
     const base = createUniverseState('VOIDGATE-SAVE-4');
     const modified = {
@@ -555,7 +555,7 @@ describe('Voidgates & Fallen Voidgate Wrecks', () => {
     expect(imported.ok).toBe(true);
     if (!imported.ok) return;
 
-    expect(imported.data.saveVersion).toBe(15);
+    expect(imported.data.saveVersion).toBe(CURRENT_SAVE_VERSION);
     expect(imported.data.state.discoveredVoidgates['16,16']?.isPlayerBuilt).toBe(
       true,
     );

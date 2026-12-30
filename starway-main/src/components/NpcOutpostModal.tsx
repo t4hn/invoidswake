@@ -4,7 +4,10 @@ import {
   formatCredits,
   getNpcOutpostRepairQuote,
 } from '../simulation/engine';
-import { getItemBaseTradeValue } from '../simulation/freeTraders';
+import {
+  getNpcOutpostSellPrice,
+  getNpcPersonalitySpec,
+} from '../simulation/npcFactions';
 import {
   getInventoryItemDef,
   getShipCargoCapacity,
@@ -63,23 +66,25 @@ export const NpcOutpostModal: React.FC<NpcOutpostModalProps> = ({
     return Array.from(counts.entries())
       .map(([itemId, quantity]) => {
         const def = getInventoryItemDef(itemId);
-        const unitPrice = Math.max(
-          10,
-          Math.round(getItemBaseTradeValue(itemId) * 0.9),
-        );
+        const { unitPrice, isWanted } = getNpcOutpostSellPrice(faction, itemId);
         return {
           itemId,
           name: def?.name ?? itemId,
           category: def?.category ?? 'RAW_ORE',
           quantity,
           unitPrice,
+          isWanted,
         };
       })
-      .sort((a, b) => b.unitPrice - a.unitPrice);
+      .sort((a, b) => {
+        if (a.isWanted !== b.isWanted) return a.isWanted ? -1 : 1;
+        return b.unitPrice - a.unitPrice;
+      });
   }, [activeShip.cargo, faction]);
 
   if (!isOpen || !faction) return null;
 
+  const personalitySpec = getNpcPersonalitySpec(faction.personality);
   const cargoSlots = getShipCargoCapacity(activeShip);
   const repairQuote = getNpcOutpostRepairQuote(
     state.ship.hull,
@@ -103,7 +108,7 @@ export const NpcOutpostModal: React.FC<NpcOutpostModalProps> = ({
           }}
         >
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <ShieldCheck
                 className="w-4 h-4 shrink-0"
                 style={{ color: faction.colorHex }}
@@ -112,7 +117,7 @@ export const NpcOutpostModal: React.FC<NpcOutpostModalProps> = ({
                 className="font-mono text-[10.5px] uppercase tracking-widest"
                 style={{ color: faction.colorHex }}
               >
-                {faction.designation} · {faction.claimedCoords.length}{' '}
+                {personalitySpec.label} · {faction.claimedCoords.length}{' '}
                 {faction.claimedCoords.length === 1 ? 'Sector' : 'Sectors'}{' '}
                 Claimed
               </span>
@@ -125,6 +130,9 @@ export const NpcOutpostModal: React.FC<NpcOutpostModalProps> = ({
             </h2>
             <p className="text-xs text-slate-300/90 mt-1 italic">
               &ldquo;{formatNpcOutpostGreeting(faction.greeting, state.playerIdentity)}&rdquo;
+            </p>
+            <p className="text-[11px] text-slate-400 mt-1">
+              {personalitySpec.summary}
             </p>
           </div>
           <button
@@ -317,8 +325,15 @@ export const NpcOutpostModal: React.FC<NpcOutpostModalProps> = ({
                     className="w-5 h-5"
                   />
                   <div className="min-w-0">
-                    <div className="text-sm font-medium text-slate-100 truncate">
-                      {item.name}
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-medium text-slate-100 truncate">
+                        {item.name}
+                      </span>
+                      {item.isWanted && (
+                        <span className="px-1.5 py-0.5 rounded border border-emerald-400/50 bg-emerald-500/15 font-mono text-[9.5px] uppercase tracking-wider text-emerald-200">
+                          Wanted +25%
+                        </span>
+                      )}
                     </div>
                     <div className="font-mono text-[11px] text-slate-400">
                       In Hold:{' '}

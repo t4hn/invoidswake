@@ -6,6 +6,7 @@ import {
   HexDirection,
   NpcFaction,
   NpcFactionCoord,
+  NpcFactionPersonality,
   NpcSectorRole,
   SectorData,
   UniverseState,
@@ -120,12 +121,196 @@ const ENCLAVE_DESIGNATIONS = [
   'Free Star Assembly',
 ] as const;
 
-const ENCLAVE_GREETINGS = [
-  'Transponder [{shortCode}] verified, Cmdr. {commanderName}. Respect our territorial mining laws and our docks remain open to {empireName}.',
-  'Welcome to sovereign space, {empireName}. Extraction beams are restricted within our borders, but our trade desk is open to [{shortCode}] vessels.',
-  'Docking vector cleared for Cmdr. {commanderName} ("{commanderCallsign}"). We maintain peace along this reach—repairs and exchange are available.',
-  'Subspace handshake complete, {empireName}. Keep your mining lasers cold in our sectors, {commanderCallsign}, and we will get along fine.',
-] as const;
+export interface NpcPersonalitySpec {
+  id: NpcFactionPersonality;
+  label: string;
+  shortTag: string;
+  summary: string;
+  supplyPool: readonly string[];
+  supplyCount: number;
+  buyMarkupRange: readonly [number, number];
+  wantedItemIds: readonly string[];
+  baseSellMultiplier: number;
+  wantedSellMultiplier: number;
+  greetings: readonly string[];
+  borderHailSubtitle: (empireName: string, role: NpcSectorRole) => string;
+}
+
+export const NPC_PERSONALITY_ORDER: readonly NpcFactionPersonality[] = [
+  'MINING_SYNDICATE',
+  'RESEARCH_CONCLAVE',
+  'MERCHANT_LEAGUE',
+  'MILITANT_WARDEN',
+];
+
+export const NPC_PERSONALITY_SPECS: Readonly<
+  Record<NpcFactionPersonality, NpcPersonalitySpec>
+> = {
+  MINING_SYNDICATE: {
+    id: 'MINING_SYNDICATE',
+    label: 'Mining Syndicate',
+    shortTag: 'Syndicate',
+    summary:
+      'Heavy belt extractors trading raw ores & alloys; pays top rates for avionics and coolant.',
+    supplyPool: [
+      'titanium_ore',
+      'iron_ore',
+      'copper_ore',
+      'structural_plating',
+      'reinforced_alloy',
+      'conduit_coil',
+    ],
+    supplyCount: 4,
+    buyMarkupRange: [1.08, 1.2],
+    wantedItemIds: ['avionics_core', 'cryo_coolant', 'flux_cell', 'conduit_coil'],
+    baseSellMultiplier: 0.9,
+    wantedSellMultiplier: 1.25,
+    greetings: [
+      'Transponder [{shortCode}] logged, Cmdr. {commanderName}. Keep your lasers off our seams and our smelters will buy your tech.',
+      'Welcome to the foundry docks, {empireName}. Belt claims are strictly syndicate-only, {commanderCallsign}, but our exchange is open.',
+    ],
+    borderHailSubtitle: (empireName, role) =>
+      role === 'CAPITAL'
+        ? `${empireName} cleared for foundry docking. Belt claims strictly enforced.`
+        : `Syndicate extraction quota active. Unauthorized mining beams prohibited.`,
+  },
+  RESEARCH_CONCLAVE: {
+    id: 'RESEARCH_CONCLAVE',
+    label: 'Research Conclave',
+    shortTag: 'Conclave',
+    summary:
+      'Scientific enclave supplying precision cores; pays premium rates for volatiles and rare ores.',
+    supplyPool: [
+      'avionics_core',
+      'flux_cell',
+      'cryo_coolant',
+      'conduit_coil',
+      'water_ice',
+      'helium',
+    ],
+    supplyCount: 4,
+    buyMarkupRange: [1.1, 1.24],
+    wantedItemIds: [
+      'helium',
+      'water_ice',
+      'platinum_ore',
+      'cobalt_ore',
+      'verdant_spores',
+    ],
+    baseSellMultiplier: 0.9,
+    wantedSellMultiplier: 1.25,
+    greetings: [
+      'Subspace handshake verified, Cmdr. {commanderName}. Our telemetry arrays are active—refrain from disturbing local bodies.',
+      'Greetings, {empireName}. We welcome rare volatiles and survey specimens at our orbital labs, {commanderCallsign}.',
+    ],
+    borderHailSubtitle: (empireName, role) =>
+      role === 'CAPITAL'
+        ? `${empireName} telemetry logged. Research bay open; local bodies protected.`
+        : `Conclave observation zone. Automated extraction restrictions active.`,
+  },
+  MERCHANT_LEAGUE: {
+    id: 'MERCHANT_LEAGUE',
+    label: 'Merchant League',
+    shortTag: 'Merchants',
+    summary:
+      'Cosmopolitan trade hub with wider stock, sharper prices, and higher payouts on refined cargo.',
+    supplyPool: [
+      'structural_plating',
+      'conduit_coil',
+      'cryo_coolant',
+      'reinforced_alloy',
+      'avionics_core',
+      'flux_cell',
+      'titanium_ore',
+      'water_ice',
+      'helium',
+    ],
+    supplyCount: 5,
+    buyMarkupRange: [1.05, 1.16],
+    wantedItemIds: [
+      'structural_plating',
+      'reinforced_alloy',
+      'conduit_coil',
+      'avionics_core',
+    ],
+    baseSellMultiplier: 0.95,
+    wantedSellMultiplier: 1.25,
+    greetings: [
+      'Docking vector cleared for Cmdr. {commanderName} ("{commanderCallsign}"). Best exchange rates in this arm—welcome, {empireName}!',
+      'Transponder [{shortCode}] recognized! Our trade floor is open for {empireName}—just keep extraction beams stowed in our lanes.',
+    ],
+    borderHailSubtitle: (empireName, role) =>
+      role === 'CAPITAL'
+        ? `Welcome ${empireName}! Free-port trade floor open; local mining restricted.`
+        : `Merchant League trade corridor. Extraction restricted; capital exchange open.`,
+  },
+  MILITANT_WARDEN: {
+    id: 'MILITANT_WARDEN',
+    label: 'Militant Warden',
+    shortTag: 'Wardens',
+    summary:
+      'Heavily patrolled sovereign reach trading armor & power cells; pays premiums for raw metals and fuel.',
+    supplyPool: [
+      'reinforced_alloy',
+      'structural_plating',
+      'flux_cell',
+      'cryo_coolant',
+      'conduit_coil',
+    ],
+    supplyCount: 4,
+    buyMarkupRange: [1.12, 1.26],
+    wantedItemIds: ['titanium_ore', 'iron_ore', 'helium', 'cobalt_ore'],
+    baseSellMultiplier: 0.88,
+    wantedSellMultiplier: 1.25,
+    greetings: [
+      'Identify confirmed, [{shortCode}]. Weapons cold and mining beams offline inside our perimeter, Cmdr. {commanderName}.',
+      'You are entering Warden jurisdiction, {empireName}. Maintain passive posture, {commanderCallsign}, and our repair bays remain open.',
+    ],
+    borderHailSubtitle: (empireName, role) =>
+      role === 'CAPITAL'
+        ? `${empireName} transponder cleared. Patrols active; strict extraction ban.`
+        : `Warden security perimeter. Patrols on station; mining strictly prohibited.`,
+  },
+};
+
+export function isValidNpcPersonality(
+  value: unknown,
+): value is NpcFactionPersonality {
+  return (
+    value === 'MINING_SYNDICATE' ||
+    value === 'RESEARCH_CONCLAVE' ||
+    value === 'MERCHANT_LEAGUE' ||
+    value === 'MILITANT_WARDEN'
+  );
+}
+
+export function getNpcPersonalitySpec(
+  personality?: NpcFactionPersonality,
+): NpcPersonalitySpec {
+  return (
+    (personality ? NPC_PERSONALITY_SPECS[personality] : undefined) ??
+    NPC_PERSONALITY_SPECS.MERCHANT_LEAGUE
+  );
+}
+
+export function isNpcOutpostWantedItem(
+  faction: Pick<NpcFaction, 'personality'>,
+  itemId: string,
+): boolean {
+  const spec = getNpcPersonalitySpec(faction.personality);
+  return spec.wantedItemIds.includes(itemId);
+}
+
+export function getNpcOutpostSellPrice(
+  faction: Pick<NpcFaction, 'personality'>,
+  itemId: string,
+): { unitPrice: number; isWanted: boolean } {
+  const spec = getNpcPersonalitySpec(faction.personality);
+  const isWanted = spec.wantedItemIds.includes(itemId);
+  const mult = isWanted ? spec.wantedSellMultiplier : spec.baseSellMultiplier;
+  const unitPrice = Math.max(10, Math.round(getItemBaseTradeValue(itemId) * mult));
+  return { unitPrice, isWanted };
+}
 
 const FACTION_PALETTES = [
   { colorHex: '#A855F7', colorRgb: '168, 85, 247', liveryId: 'CARTOGRAPHER_INDIGO' as const }, // Violet
@@ -138,23 +323,12 @@ const FACTION_PALETTES = [
   { colorHex: '#EAB308', colorRgb: '234, 179, 8', liveryId: 'SOLAR_VANGUARD' as const }, // Gold
 ] as const;
 
-const OUTPOST_SUPPLY_POOL = [
-  'structural_plating',
-  'conduit_coil',
-  'cryo_coolant',
-  'cruise_fuel_cell',
-  'reinforced_alloy',
-  'avionics_core',
-  'flux_cell',
-  'titanium_ore',
-  'water_ice',
-  'helium',
-] as const;
-
 function buildOutpostSupplies(
   globalSeed: string,
   factionId: string,
+  personality: NpcFactionPersonality,
 ): FreeTraderStockItem[] {
+  const spec = getNpcPersonalitySpec(personality);
   const rng = new SeededRng(
     hashStringToSeed(`${globalSeed}::NPC_SUPPLIES::${factionId}`),
   );
@@ -167,19 +341,26 @@ function buildOutpostSupplies(
     itemId: 'cruise_fuel_cell',
     quantity: rng.int(4, 9),
     unitPrice: Math.round(
-      getItemBaseTradeValue('cruise_fuel_cell') * rng.range(1.1, 1.25),
+      getItemBaseTradeValue('cruise_fuel_cell') *
+        rng.range(spec.buyMarkupRange[0], spec.buyMarkupRange[1]),
     ),
   });
 
-  for (let attempt = 0; attempt < 20 && supplies.length < 5; attempt++) {
-    const itemId = rng.pick(OUTPOST_SUPPLY_POOL);
+  for (
+    let attempt = 0;
+    attempt < 24 && supplies.length < spec.supplyCount;
+    attempt++
+  ) {
+    const itemId = rng.pick(spec.supplyPool);
     if (chosen.has(itemId)) continue;
     chosen.add(itemId);
     const base = getItemBaseTradeValue(itemId);
     supplies.push({
       itemId,
       quantity: rng.int(4, 9),
-      unitPrice: Math.round(base * rng.range(1.1, 1.25)),
+      unitPrice: Math.round(
+        base * rng.range(spec.buyMarkupRange[0], spec.buyMarkupRange[1]),
+      ),
     });
   }
   return supplies;
@@ -347,12 +528,20 @@ function buildNpcFactionRecord(params: {
     stationRadius: NPC_OUTPOST_RADIUS,
   };
 
+  const personality =
+    NPC_PERSONALITY_ORDER[
+      (paletteIndex + rng.int(0, NPC_PERSONALITY_ORDER.length - 1)) %
+        NPC_PERSONALITY_ORDER.length
+    ];
+  const personalitySpec = getNpcPersonalitySpec(personality);
+
   return {
     id,
     name,
     shortCode,
     designation: rng.pick(ENCLAVE_DESIGNATIONS),
-    greeting: rng.pick(ENCLAVE_GREETINGS),
+    personality,
+    greeting: rng.pick(personalitySpec.greetings),
     colorHex: palette.colorHex,
     colorRgb: palette.colorRgb,
     liveryId: palette.liveryId,
@@ -360,7 +549,7 @@ function buildNpcFactionRecord(params: {
     capitalR: capR,
     claimedCoords,
     outpost,
-    supplies: buildOutpostSupplies(globalSeed, id),
+    supplies: buildOutpostSupplies(globalSeed, id, personality),
   };
 }
 
@@ -772,6 +961,12 @@ export function sanitizeNpcFactions(
     ) {
       continue;
     }
+    const personality: NpcFactionPersonality = isValidNpcPersonality(f.personality)
+      ? f.personality
+      : NPC_PERSONALITY_ORDER[
+          Math.abs(hashStringToSeed(f.id)) % NPC_PERSONALITY_ORDER.length
+        ];
+    const pSpec = getNpcPersonalitySpec(personality);
     valid.push({
       id: f.id,
       name: f.name,
@@ -780,10 +975,11 @@ export function sanitizeNpcFactions(
         typeof f.designation === 'string'
           ? f.designation
           : 'Independent Polity',
+      personality,
       greeting:
         typeof f.greeting === 'string'
           ? f.greeting
-          : ENCLAVE_GREETINGS[0],
+          : pSpec.greetings[0],
       colorHex: typeof f.colorHex === 'string' ? f.colorHex : '#A855F7',
       colorRgb: typeof f.colorRgb === 'string' ? f.colorRgb : '168, 85, 247',
       liveryId:
@@ -983,13 +1179,9 @@ export function formatNpcBorderHailMessage(
   empireName: string,
 ): { title: string; subtitle: string } {
   const roleLabel = formatNpcSectorRoleLabel(role);
+  const spec = getNpcPersonalitySpec(faction.personality);
   const title = `[${faction.shortCode}] ${faction.name} — ${roleLabel}`;
-  const subtitle =
-    role === 'CAPITAL'
-      ? `${empireName} recognized. Docks open; extraction laws enforced.`
-      : role === 'CORE'
-        ? `Automated extraction restrictions active for ${empireName} vessels.`
-        : `Automated extraction restrictions active. Border monitored.`;
+  const subtitle = spec.borderHailSubtitle(empireName, role);
   return { title, subtitle };
 }
 
@@ -1243,7 +1435,7 @@ export function sellToNpcOutpost(
       nextCargo.push(slot);
     }
   }
-  const unitPrice = Math.max(10, Math.round(getItemBaseTradeValue(itemId) * 0.9));
+  const { unitPrice } = getNpcOutpostSellPrice(faction, itemId);
   const payout = unitPrice * qty;
 
   return {

@@ -12,6 +12,7 @@ import {
 import { ObservatoryEnclaveContact, UniverseState } from '../../types/universe';
 import { formatCredits } from '../../simulation/contracts';
 import { hexDistance } from '../../simulation/hexMath';
+import { getNpcPersonalitySpec } from '../../simulation/npcFactions';
 import { sectorKey } from '../../simulation/orbitalMath';
 import { formatRefineryDuration } from '../../simulation/refinery';
 import {
@@ -247,8 +248,15 @@ export const ObservatoryDeckView: React.FC<ObservatoryDeckViewProps> = ({
                     )}
                   </div>
                   <div className="font-mono text-[10.5px] text-slate-400 mt-0.5 tabular-nums truncate">
-                    ({enclave.capitalQ}, {enclave.capitalR}) · {enclave.distanceHexes} hexes · {enclave.sectorCount}{' '}
-                    {enclave.sectorCount === 1 ? 'sector' : 'sectors'}
+                    {(() => {
+                      const f = (state.npcFactions ?? []).find(
+                        (x) => x.id === enclave.factionId,
+                      );
+                      const pTag = f
+                        ? `${getNpcPersonalitySpec(f.personality).shortTag} · `
+                        : '';
+                      return `${pTag}(${enclave.capitalQ}, ${enclave.capitalR}) · ${enclave.distanceHexes} hexes · ${enclave.sectorCount} ${enclave.sectorCount === 1 ? 'sector' : 'sectors'}`;
+                    })()}
                   </div>
                 </div>
                 <button

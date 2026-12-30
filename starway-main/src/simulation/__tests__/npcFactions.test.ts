@@ -6,6 +6,8 @@ import {
   getNearestHailableNpcOutpost,
   getNpcFactionClaimAt,
   getNpcOutpostPosition,
+  getNpcOutpostSellPrice,
+  getNpcPersonalitySpec,
   getNpcSecondaryInfrastructure,
   getNpcSectorRoleAt,
   NPC_BEACON_RADIUS,
@@ -409,5 +411,36 @@ describe('Procedural NPC Enclaves, Claims & Outposts', () => {
     const borderShips = createAmbientNpcVesselsForSector(assigned, borderSector, 0);
     expect(borderShips).toHaveLength(1);
     expect(borderShips[0].role === 'PATROL' || borderShips[0].role === 'SURVEYOR').toBe(true);
+  });
+
+  it('assigns faction personalities with wanted-item sell premiums and tailored traffic', () => {
+    const seed = 'NPC-PERSONALITY-TEST';
+    const cfg = createDefaultGalaxyConfig(seed);
+    const factions = createInitialNpcFactions(seed, cfg);
+
+    for (const f of factions) {
+      const spec = getNpcPersonalitySpec(f.personality);
+      expect(spec.id).toBe(f.personality);
+      const wantedId = spec.wantedItemIds[0];
+      const wantedPrice = getNpcOutpostSellPrice(f, wantedId);
+      const regularPrice = getNpcOutpostSellPrice(f, 'copper_ore');
+      expect(wantedPrice.isWanted).toBe(true);
+      expect(wantedPrice.unitPrice).toBeGreaterThan(0);
+      expect(regularPrice.isWanted).toBe(false);
+    }
+
+    // Militant Wardens always deploy a PATROL vessel on BORDER sectors
+    const warden = {
+      ...factions[0],
+      personality: 'MILITANT_WARDEN' as const,
+      claimedCoords: [
+        ...factions[0].claimedCoords,
+        { q: 35, r: 35, role: 'BORDER' as const },
+      ],
+    };
+    const borderSec = generateSector(seed, 35, 35, cfg);
+    const wardenBorderShips = createAmbientNpcVesselsForSector(warden, borderSec, 0);
+    expect(wardenBorderShips).toHaveLength(1);
+    expect(wardenBorderShips[0].role).toBe('PATROL');
   });
 });

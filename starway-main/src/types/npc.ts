@@ -96,11 +96,18 @@ export interface NpcFactionOutpost {
   stationRadius: number;
 }
 
+export type NpcFactionPersonality =
+  | 'MINING_SYNDICATE'
+  | 'RESEARCH_CONCLAVE'
+  | 'MERCHANT_LEAGUE'
+  | 'MILITANT_WARDEN';
+
 export interface NpcFaction {
   id: string;
   name: string;
   shortCode: string;
   designation: string;
+  personality: NpcFactionPersonality;
   greeting: string;
   colorHex: string;
   /** RGB triplet string e.g. "168, 85, 247" for Sector Chart border & fill tinting. */
@@ -109,7 +116,7 @@ export interface NpcFaction {
   liveryId: ShipLiveryId;
   capitalQ: number;
   capitalR: number;
-  /** 1–3 hexes claimed by this enclave (always includes capital). */
+  /** Connected hexes claimed by this enclave (always includes capital). */
   claimedCoords: NpcFactionCoord[];
   outpost: NpcFactionOutpost;
   /** Rudimentary local supplies available for purchase at the outpost. */

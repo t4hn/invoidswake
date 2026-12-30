@@ -38,6 +38,8 @@ export type StellarObjectKind =
   | 'NEUTRON_STAR'
   | 'BLACK_HOLE';
 
+export type SingularityClass = 'STELLAR' | 'MASSIVE' | 'SUPERMASSIVE';
+
 export type PlanetCategory =
   | 'MAGMA_OCEAN'
   | 'VOLCANIC'

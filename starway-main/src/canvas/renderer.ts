@@ -775,7 +775,12 @@ export function renderUniverse(
         state.activeWaypoint.targetId === primaryStar.id;
       if (!isWaypointTarget) {
         let label = 'STAR';
-        if (primaryStar.objectKind === 'BLACK_HOLE') label = 'BLACK HOLE';
+        if (primaryStar.objectKind === 'BLACK_HOLE') {
+          label =
+            primaryStar.singularityClass === 'SUPERMASSIVE'
+              ? 'SUPERMASSIVE'
+              : 'BLACK HOLE';
+        }
         else if (primaryStar.objectKind === 'NEUTRON_STAR') label = 'NEUTRON';
         else if (primaryStar.objectKind === 'WHITE_DWARF') label = 'W. DWARF';
         else if (sector.stars.length === 2) label = 'BINARY';

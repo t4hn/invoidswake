@@ -91,4 +91,42 @@ describe('Main-Sequence Star Visual Profiles & Pre-Flare Telegraphing', () => {
 
     expect(foundPrecursorAndOnset).toBe(true);
   });
+
+  it('generates black hole singularities with wide variation across STELLAR, MASSIVE, and SUPERMASSIVE tiers', () => {
+    const seen = new Map<
+      string,
+      { radius: number; gravityRadius: number; gravityStrength: number; tidalDamageScale: number }
+    >();
+
+    for (let x = -25; x <= 25 && seen.size < 3; x++) {
+      for (let y = -15; y <= 15 && seen.size < 3; y++) {
+        if (Math.abs(x) <= 1 && Math.abs(y) <= 1) continue;
+        const sec = generateSector('BH-VARIATION-TEST', x, y);
+        const bh = sec.stars.find((s) => s.objectKind === 'BLACK_HOLE');
+        if (bh && bh.singularityClass && !seen.has(bh.singularityClass)) {
+          seen.set(bh.singularityClass, {
+            radius: bh.radius,
+            gravityRadius: bh.gravityRadius,
+            gravityStrength: bh.gravityStrength,
+            tidalDamageScale: bh.tidalDamageScale ?? 1,
+          });
+        }
+      }
+    }
+
+    expect(seen.has('STELLAR')).toBe(true);
+    expect(seen.has('MASSIVE')).toBe(true);
+    expect(seen.has('SUPERMASSIVE')).toBe(true);
+
+    const stellar = seen.get('STELLAR')!;
+    const massive = seen.get('MASSIVE')!;
+    const supermassive = seen.get('SUPERMASSIVE')!;
+
+    expect(supermassive.radius).toBeGreaterThan(massive.radius);
+    expect(massive.radius).toBeGreaterThan(stellar.radius);
+    expect(supermassive.gravityStrength).toBeGreaterThan(massive.gravityStrength);
+    expect(massive.gravityStrength).toBeGreaterThan(stellar.gravityStrength);
+    expect(supermassive.tidalDamageScale).toBeGreaterThan(massive.tidalDamageScale);
+    expect(massive.tidalDamageScale).toBeGreaterThan(stellar.tidalDamageScale);
+  });
 });

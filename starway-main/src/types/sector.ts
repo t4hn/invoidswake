@@ -8,6 +8,7 @@ import type {
   RoguePlanetCategory,
   SalvageHazardKind,
   SectorKind,
+  SingularityClass,
   SpectralClass,
   StellarObjectKind,
   SystemArchetype,
@@ -42,6 +43,9 @@ export interface StarData {
   /** Gravitational influence radius and strength for inverse-square stellar/exotic pull. */
   gravityRadius: number;
   gravityStrength: number;
+  /** Optional singularity size/danger tier and tidal crushing DPS multiplier for Black Holes. */
+  singularityClass?: SingularityClass;
+  tidalDamageScale?: number;
   /** Optional relativistic beam parameters for Neutron Stars. */
   beamRotationSpeed?: number;
   beamInitialAngle?: number;

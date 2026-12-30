@@ -101,6 +101,12 @@ export function formatStarClassification(star: StarData): string {
     case 'NEUTRON_STAR':
       return 'Neutron Star';
     case 'BLACK_HOLE':
+      if (star.singularityClass === 'SUPERMASSIVE') {
+        return 'Supermassive Black Hole';
+      }
+      if (star.singularityClass === 'MASSIVE') {
+        return 'Massive Black Hole';
+      }
       return 'Black Hole';
     case 'MAIN_SEQUENCE':
       return `Class ${star.spectralClass ?? 'G'}`;

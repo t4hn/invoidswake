@@ -1536,15 +1536,26 @@ export function updateSimulation(
             vx -= nx * 95 * dt;
             vy -= ny * 95 * dt;
             if (isBlackHole) {
-              blackHoleTidalStress = 1;
+              const tidalMult = star.tidalDamageScale ?? 1;
+              blackHoleTidalStress = Math.max(blackHoleTidalStress, tidalMult);
             }
           }
-          if (isBlackHole && dist <= safeInnerRadius * 1.25) {
+          const tidalZoneFactor =
+            star.singularityClass === 'SUPERMASSIVE'
+              ? 1.55
+              : star.singularityClass === 'MASSIVE'
+                ? 1.38
+                : 1.25;
+          if (isBlackHole && dist <= safeInnerRadius * tidalZoneFactor) {
             const tidalProximity =
               1 -
               Math.max(0, dist - safeInnerRadius) /
-                Math.max(1, safeInnerRadius * 0.25);
-            blackHoleTidalStress = Math.max(blackHoleTidalStress, tidalProximity);
+                Math.max(1, safeInnerRadius * (tidalZoneFactor - 1));
+            const tidalMult = star.tidalDamageScale ?? 1;
+            blackHoleTidalStress = Math.max(
+              blackHoleTidalStress,
+              tidalProximity * tidalMult,
+            );
           }
         }
 

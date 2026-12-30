@@ -217,6 +217,14 @@ export function computeSectorHazard(
     }
   }
 
+  const hasSupermassiveBlackHole = stars.some(
+    (s) =>
+      s.objectKind === 'BLACK_HOLE' && s.singularityClass === 'SUPERMASSIVE',
+  );
+  if (hasSupermassiveBlackHole && hazardClass > 0 && hazardClass < 3) {
+    hazardClass = (hazardClass + 1) as SectorHazardClass;
+  }
+
   if (hazardClass === 0) {
     return { hazardClass: 0, hazardProfile: 'NONE' };
   }

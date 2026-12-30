@@ -1153,21 +1153,58 @@ function buildExoticStar(
     };
   }
 
+  const tierRoll = rng.next();
+  let singularityClass: 'STELLAR' | 'MASSIVE' | 'SUPERMASSIVE';
+  let radius: number;
+  let gravityRadius: number;
+  let gravityStrength: number;
+  let tidalDamageScale: number;
+  let color: string;
+  let glowColor: string;
+
+  if (tierRoll < 0.45) {
+    singularityClass = 'STELLAR';
+    radius = rng.range(95, 145);
+    gravityRadius = Math.round(radius * rng.range(18, 22));
+    gravityStrength = Math.round(rng.range(190, 270));
+    tidalDamageScale = Number(rng.range(0.8, 1.05).toFixed(2));
+    color = '#F59E0B';
+    glowColor = 'rgba(245, 158, 11, 0.56)';
+  } else if (tierRoll < 0.8) {
+    singularityClass = 'MASSIVE';
+    radius = rng.range(170, 260);
+    gravityRadius = Math.round(radius * rng.range(17, 21));
+    gravityStrength = Math.round(rng.range(290, 410));
+    tidalDamageScale = Number(rng.range(1.25, 1.7).toFixed(2));
+    color = '#F97316';
+    glowColor = 'rgba(249, 115, 22, 0.62)';
+  } else {
+    singularityClass = 'SUPERMASSIVE';
+    radius = rng.range(300, 440);
+    gravityRadius = Math.round(radius * rng.range(15, 18.5));
+    gravityStrength = Math.round(rng.range(430, 590));
+    tidalDamageScale = Number(rng.range(1.85, 2.5).toFixed(2));
+    color = '#FB923C';
+    glowColor = 'rgba(234, 88, 12, 0.72)';
+  }
+
   return {
     id: `${key}-star-0`,
     name: `${name} Singularity`,
     objectKind: 'BLACK_HOLE',
     spectralClass: null,
     luminosity: 0.32,
-    radius: rng.range(130, 170),
-    color: '#F59E0B',
+    radius,
+    color,
     coreColor: '#02040A',
-    glowColor: 'rgba(245, 158, 11, 0.58)',
+    glowColor,
     orbitRadius: 0,
     orbitSpeed: 0,
     initialAngle: 0,
-    gravityRadius: rng.range(3000, 3700),
-    gravityStrength: rng.range(220, 285),
+    gravityRadius,
+    gravityStrength,
+    singularityClass,
+    tidalDamageScale,
   };
 }
 

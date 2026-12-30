@@ -75,6 +75,10 @@ import {
   drawSolarFlares,
 } from './phenomena';
 import { drawExhaustAndShip } from './ship';
+import {
+  drawColonyCityLightsLayer,
+  drawColonyShuttlesLayer,
+} from './colonies';
 import { drawStationTrafficLayer } from './stationTraffic';
 import { drawHostilesLayer } from './hostiles';
 import { drawWeaponsLayer } from './weapons';
@@ -433,6 +437,17 @@ export function renderUniverse(
     outpostHostPlanet?.id ?? null,
   );
 
+  drawColonyCityLightsLayer(
+    ctx,
+    state,
+    primaryStarPos,
+    zoom,
+    camX,
+    camY,
+    cssWidth,
+    cssHeight,
+  );
+
   if (resolvedOutpost && resolvedOutpost.kind === 'CAPITAL' && outpostHostPlanet) {
     drawOrbitalOutpost(
       ctx,
@@ -552,6 +567,17 @@ export function renderUniverse(
       showFlightLabels,
     );
     drawStationTrafficLayer(
+      ctx,
+      state,
+      primaryStarPos,
+      zoom,
+      camX,
+      camY,
+      cssWidth,
+      cssHeight,
+      showFlightLabels,
+    );
+    drawColonyShuttlesLayer(
       ctx,
       state,
       primaryStarPos,

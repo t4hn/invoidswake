@@ -26,6 +26,7 @@ import {
   getPlanetPosition,
   getStarPosition,
 } from '../simulation/worldGen';
+import { ColonyInspectorSection } from './ColonyInspectorSection';
 
 export interface InspectedCelestialTarget {
   kind: 'STAR' | 'PLANET' | 'MOON';
@@ -91,6 +92,19 @@ export interface CelestialInspectorCardProps {
   onTriggerScan?: () => void;
   onRenameBody: (bodyId: string, newName: string) => void;
   onSelectBody?: (target: InspectedCelestialTarget) => void;
+  onEstablishColony?: (
+    q: number,
+    r: number,
+    planetId: string,
+    customName?: string,
+  ) => void;
+  onUpgradeColony?: (colonyKey: string) => void;
+  onRenameColony?: (colonyKey: string, newName: string) => void;
+  onSetColonySupplySettings?: (
+    colonyKey: string,
+    settings: { autoSupply?: boolean; allowPremiumCrops?: boolean },
+  ) => void;
+  onDeliverManualColonySupply?: (colonyKey?: string) => void;
   onClose: () => void;
   embedded?: boolean;
   className?: string;
@@ -126,6 +140,11 @@ export const CelestialInspectorCard: React.FC<CelestialInspectorCardProps> = ({
   onTriggerScan,
   onRenameBody,
   onSelectBody,
+  onEstablishColony,
+  onUpgradeColony,
+  onRenameColony,
+  onSetColonySupplySettings,
+  onDeliverManualColonySupply,
   onClose,
   embedded = false,
   className = '',
@@ -511,6 +530,20 @@ export const CelestialInspectorCard: React.FC<CelestialInspectorCardProps> = ({
             Surface composition, mineral deposits, and detailed survey telemetry
             require a Sensor Pulse scan.
           </div>
+        )}
+
+        {planet && (
+          <ColonyInspectorSection
+            planet={planet}
+            sectorQ={sector.gridX}
+            sectorR={sector.gridY}
+            state={state}
+            onEstablishColony={onEstablishColony}
+            onUpgradeColony={onUpgradeColony}
+            onRenameColony={onRenameColony}
+            onSetColonySupplySettings={onSetColonySupplySettings}
+            onDeliverManualColonySupply={onDeliverManualColonySupply}
+          />
         )}
       </div>
 

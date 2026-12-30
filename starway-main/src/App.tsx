@@ -402,6 +402,11 @@ export default function App() {
     handleUprootHydroponicsBed,
     handleHarvestHydroponicsBed,
     handleHarvestAllHydroponics,
+    handleEstablishColony,
+    handleUpgradeColony,
+    handleRenameColony,
+    handleSetColonySupplySettings,
+    handleDeliverManualColonySupply,
     handleHireCrewSpecialist,
     handleAssignCrewSpecialist,
     handleDismissCrewSpecialist,
@@ -1336,6 +1341,7 @@ export default function App() {
             onHailNpcOutpost={handleHailNpcOutpost}
             onEngageVoidgate={handleOpenVoidgateModal}
             onSalvageFallenVoidgate={handleSalvageFallenVoidgate}
+            onDeliverColonySupply={handleDeliverManualColonySupply}
           />
 
           {/* Mobile-First Cockpit Touch Controls & Keyboard Bridge */}
@@ -1393,6 +1399,11 @@ export default function App() {
                 onTriggerScan={handleTriggerScan}
                 onRenameBody={handleRenameInspectedBody}
                 onSelectBody={setInspectedBody}
+                onEstablishColony={handleEstablishColony}
+                onUpgradeColony={handleUpgradeColony}
+                onRenameColony={handleRenameColony}
+                onSetColonySupplySettings={handleSetColonySupplySettings}
+                onDeliverManualColonySupply={handleDeliverManualColonySupply}
                 onClose={() => {
                   spaceAudio.playUiTick();
                   setInspectedBody(null);
@@ -1590,6 +1601,11 @@ export default function App() {
                 onTriggerScan={handleTriggerScan}
                 onRenameHomeBase={handleRenameHomeBase}
                 onEngageVoidgate={handleOpenVoidgateModal}
+                onEstablishColony={handleEstablishColony}
+                onUpgradeColony={handleUpgradeColony}
+                onRenameColony={handleRenameColony}
+                onSetColonySupplySettings={handleSetColonySupplySettings}
+                onDeliverManualColonySupply={handleDeliverManualColonySupply}
               />
             )}
 

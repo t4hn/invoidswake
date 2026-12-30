@@ -56,6 +56,7 @@ export interface FlightHudCockpitSlice {
   hailableNpcOutpost: HailableNpcOutpostHud | null;
   engageableVoidgate: EngageableVoidgateHud | null;
   salvageableFallenVoidgate: SalvageableFallenVoidgateHud | null;
+  manualColonyDelivery?: import('../simulation/colonies').ManualColonyDeliveryOffer | null;
 }
 
 export interface FlightHudOverlaysProps {
@@ -76,6 +77,7 @@ export interface FlightHudOverlaysProps {
   onHailNpcOutpost: (factionId: string) => void;
   onEngageVoidgate: () => void;
   onSalvageFallenVoidgate: () => void;
+  onDeliverColonySupply?: () => void;
 }
 
 export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
@@ -97,6 +99,7 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
     onHailNpcOutpost,
     onEngageVoidgate,
     onSalvageFallenVoidgate,
+    onDeliverColonySupply,
   }) => {
     const showFallbackHealth =
       !radarEnabled &&
@@ -189,6 +192,22 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
           >
             <Radio className="w-3.5 h-3.5 shrink-0 animate-pulse" />
             HAIL OUTPOST · {op.stationName.toUpperCase()}
+          </button>
+        );
+      }
+
+      if (cockpit.manualColonyDelivery && onDeliverColonySupply) {
+        const offer = cockpit.manualColonyDelivery;
+        return (
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onDeliverColonySupply}
+            aria-label={`Deliver ${offer.cropName} to ${offer.colonyName}`}
+            className="pointer-events-auto px-3 py-1 rounded-md border border-emerald-400/80 bg-[#05231B]/92 hover:bg-[#08382A]/95 font-mono text-[10px] sm:text-[11px] text-emerald-200 tracking-wide flex items-center gap-1.5 whitespace-nowrap shadow-md transition-colors cursor-pointer"
+          >
+            <Package className="w-3.5 h-3.5 text-emerald-300 shrink-0 animate-pulse" />
+            DELIVER {offer.cropName.toUpperCase()} → {offer.colonyName.toUpperCase()} (+{offer.bonusCredits} CR)
           </button>
         );
       }
@@ -613,7 +632,8 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
       a.hailableTrader === b.hailableTrader &&
       a.hailableNpcOutpost === b.hailableNpcOutpost &&
       a.engageableVoidgate === b.engageableVoidgate &&
-      a.salvageableFallenVoidgate === b.salvageableFallenVoidgate
+      a.salvageableFallenVoidgate === b.salvageableFallenVoidgate &&
+      a.manualColonyDelivery === b.manualColonyDelivery
     );
   },
 );

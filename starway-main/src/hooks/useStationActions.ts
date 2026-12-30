@@ -18,11 +18,14 @@ import {
   cancelStationBuildJob,
   claimSurveyContract,
   claimTerritorySystem,
+  deliverManualColonySupply,
   dismissCrewSpecialist,
   dismissSalvageLead,
   equipStationSkin,
+  establishColony,
   formatCredits,
   formatRefineryDuration,
+  getCurrentSector,
   getRefinedMaterialDef,
   getStationSkinSpec,
   harvestAllReadyHydroponicsBeds,
@@ -39,6 +42,7 @@ import {
   renameClaimedCelestialBody,
   renameClaimedSector,
   renameClaimedTerritoryOutpost,
+  renameColony,
   renameHangarShip,
   renameHomeBaseStation,
   repairHangarShip,
@@ -46,6 +50,7 @@ import {
   resetStationPowerAllocation,
   runObservatorySweep,
   setAdminTestCruiserEnabled,
+  setColonySupplySettings,
   setHangarShipLivery,
   setHomeBaseSystem,
   setStationDeckColor,
@@ -55,6 +60,7 @@ import {
   STATION_DECK_CATALOG,
   togglePinSurveyContract,
   undockShip,
+  upgradeColony,
   uprootHydroponicsBed,
 } from '../simulation/engine';
 import { HYDROPONICS_CROP_MAP } from '../simulation/hydroponics';
@@ -1314,6 +1320,128 @@ export function useStationActions({
     applyHarvestFeedback(res);
   }, [universeRef, applyHarvestFeedback]);
 
+  const handleEstablishColony = useCallback(
+    (gridX: number, gridY: number, planetId: string, customName?: string) => {
+      const current = universeRef.current;
+      const sector =
+        current.sectors[sectorKey(gridX, gridY)] ?? getCurrentSector(current);
+      const planet = sector.planets.find((p) => p.id === planetId);
+      if (!planet) return;
+      const res = establishColony(current, gridX, gridY, planet, customName);
+      if (!res.established || !res.colony) {
+        showToast(
+          {
+            title: 'Cannot Establish Colony',
+            subtitle:
+              res.reason === 'HYDROPONICS_REQUIRED'
+                ? 'Unlock the Hydroponics Deck first.'
+                : res.reason === 'INSUFFICIENT_CROPS'
+                  ? 'Store a Tier 1 Hydroponics crop in the Station Warehouse.'
+                  : 'Check sector claim, scan, Credits, and material requirements.',
+            tone: 'warning',
+          },
+          3200,
+        );
+        return;
+      }
+      universeRef.current = res.nextState;
+      setOverlaySnapshot(res.nextState);
+      setCockpit(buildCockpitSnapshot(res.nextState));
+      spaceAudio.playDocking(true);
+      showToast(
+        {
+          title: `Colony Established · ${res.colony.name}`,
+          subtitle: `Supply shuttle ${res.colony.shuttleCallsign} assigned. Keep crops stocked in Warehouse!`,
+          tone: 'info',
+        },
+        4200,
+      );
+      scheduleAutoSave(res.nextState);
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast],
+  );
+
+  const handleUpgradeColony = useCallback(
+    (colonyKey: string) => {
+      const res = upgradeColony(universeRef.current, colonyKey);
+      if (!res.upgraded || !res.colony) {
+        showToast(
+          {
+            title: 'Cannot Upgrade Colony',
+            subtitle: 'Check Credits, refined materials, and required crop tier in Warehouse.',
+            tone: 'warning',
+          },
+          3000,
+        );
+        return;
+      }
+      universeRef.current = res.nextState;
+      setOverlaySnapshot(res.nextState);
+      setCockpit(buildCockpitSnapshot(res.nextState));
+      spaceAudio.playDocking(true);
+      showToast(
+        {
+          title: `${res.colony.name} Upgraded · Tier ${res.colony.tier}`,
+          subtitle: 'Colony output and surface settlement footprint expanded.',
+          tone: 'info',
+        },
+        3800,
+      );
+      scheduleAutoSave(res.nextState);
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast],
+  );
+
+  const handleRenameColony = useCallback(
+    (colonyKey: string, newName: string) => {
+      const next = renameColony(universeRef.current, colonyKey, newName);
+      if (next === universeRef.current) return;
+      universeRef.current = next;
+      setOverlaySnapshot(next);
+      scheduleAutoSave(next);
+    },
+    [universeRef, setOverlaySnapshot, scheduleAutoSave],
+  );
+
+  const handleSetColonySupplySettings = useCallback(
+    (
+      colonyKey: string,
+      settings: { autoSupply?: boolean; allowPremiumCrops?: boolean },
+    ) => {
+      const next = setColonySupplySettings(
+        universeRef.current,
+        colonyKey,
+        settings,
+      );
+      if (next === universeRef.current) return;
+      universeRef.current = next;
+      setOverlaySnapshot(next);
+      scheduleAutoSave(next);
+    },
+    [universeRef, setOverlaySnapshot, scheduleAutoSave],
+  );
+
+  const handleDeliverManualColonySupply = useCallback(
+    (colonyKey?: string) => {
+      const res = deliverManualColonySupply(universeRef.current, colonyKey);
+      if (!res.delivered || !res.offer) return;
+      universeRef.current = res.nextState;
+      setOverlaySnapshot(res.nextState);
+      setCockpit(buildCockpitSnapshot(res.nextState));
+      spaceAudio.playUiTick();
+      showToast(
+        {
+          title: `Delivered ${res.offer.cropName} → ${res.offer.colonyName}`,
+          subtitle: `Colony Thriving (2×) · +${formatCredits(res.offer.bonusCredits)} delivery bonus`,
+          tone: 'info',
+        },
+        3600,
+      );
+      scheduleAutoSave(res.nextState);
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast],
+  );
+
   return {
     bridgeFeedback,
     hydroponicsFeedback,
@@ -1343,6 +1471,11 @@ export function useStationActions({
     handleUprootHydroponicsBed,
     handleHarvestHydroponicsBed,
     handleHarvestAllHydroponics,
+    handleEstablishColony,
+    handleUpgradeColony,
+    handleRenameColony,
+    handleSetColonySupplySettings,
+    handleDeliverManualColonySupply,
     handleHireCrewSpecialist,
     handleAssignCrewSpecialist,
     handleDismissCrewSpecialist,

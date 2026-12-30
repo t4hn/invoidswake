@@ -17,6 +17,7 @@ import {
   SectorData,
   UniverseState,
 } from '../types/universe';
+import { sanitizePlanetaryColonies } from './colonies';
 import {
   sanitizeDefencePlatforms,
   sanitizeStationVitals,
@@ -1152,6 +1153,14 @@ export function migrateSaveData(
     ...(Object.keys(sanitizeStationVitals(working.stationVitals)).length > 0
       ? { stationVitals: sanitizeStationVitals(working.stationVitals) }
       : {}),
+    ...(Object.keys(sanitizePlanetaryColonies(working.planetaryColonies))
+      .length > 0
+      ? {
+          planetaryColonies: sanitizePlanetaryColonies(
+            working.planetaryColonies,
+          ),
+        }
+      : {}),
     visitedAndScannedSectors,
     logbook: sanitizeLogbook(working.logbook),
     ...(Object.keys(sanitizeDiscoveredVoidgates(working.discoveredVoidgates)).length > 0
@@ -1286,6 +1295,17 @@ export function serializeSaveData(
     homeBase: state.homeBase ? { ...state.homeBase } : null,
     ...(Object.keys(state.claimedTerritories).length > 0
       ? { claimedTerritories: { ...state.claimedTerritories } }
+      : {}),
+    ...(state.planetaryColonies &&
+    Object.keys(state.planetaryColonies).length > 0
+      ? {
+          planetaryColonies: Object.fromEntries(
+            Object.entries(state.planetaryColonies).map(([k, v]) => [
+              k,
+              { ...v },
+            ]),
+          ),
+        }
       : {}),
     ...(state.customSectorNames &&
     Object.keys(state.customSectorNames).length > 0
@@ -1708,6 +1728,8 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     hangarShips: fleet.hangarShips,
     homeBase: restoredHomeBase,
     claimedTerritories: restoredClaimedTerritories,
+    planetaryColonies: sanitizePlanetaryColonies(save.planetaryColonies),
+    colonyShuttles: [],
     customSectorNames: save.customSectorNames
       ? { ...save.customSectorNames }
       : {},

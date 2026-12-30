@@ -859,6 +859,8 @@ export function createUniverseState(
     lastRouteArrivalEvent: null,
     homeBase: initialHomeBase,
     claimedTerritories: {},
+    planetaryColonies: {},
+    colonyShuttles: [],
     customSectorNames: {},
     customBodyNames: {},
     lastDockingEvent: null,
@@ -2264,6 +2266,8 @@ export function updateSimulation(
     stationBuildCompletedCounter,
     lastStationBuildCompletedEvent,
     hydroponicsState,
+    planetaryColonies,
+    colonyShuttles,
   } = stationFleetResult;
 
   let nextLogbook = state.logbook;
@@ -2441,6 +2445,8 @@ export function updateSimulation(
     stationVitals,
     ambientNpcVessels,
     stationTraffic,
+    planetaryColonies,
+    colonyShuttles,
     lastNpcHailEvent,
     lastNpcHailTime,
     hostiles: combatResult.hostiles,
@@ -2604,5 +2610,8 @@ export {
   upgradeDefencePlatform,
   uprootHydroponicsBed,
 };
+
+export * from './colonies';
+
 
 

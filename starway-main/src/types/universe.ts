@@ -183,6 +183,10 @@ export interface UniverseState {
   homeBase: HomeBaseConfig | null;
   /** Player-claimed frontier territory sectors keyed by "q,r", each hosting a small Frontier Outpost. */
   claimedTerritories: Record<string, ClaimedTerritory>;
+  /** Established surface settlements on habitable planets, keyed by `"q,r:planetId"`. */
+  planetaryColonies?: Record<string, import('./station').PlanetaryColony>;
+  /** Live active-sector supply shuttles ferrying crops from station to colonized planets. */
+  colonyShuttles?: import('./station').ColonySupplyShuttle[];
   /** Custom player-assigned system names for Capital or claimed sectors, keyed by "q,r". */
   customSectorNames?: Record<string, string>;
   /** Custom player-assigned names for planets and stars in claimed/capital systems, keyed by `"q,r:bodyId"`. */

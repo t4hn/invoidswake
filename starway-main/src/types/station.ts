@@ -225,3 +225,71 @@ export interface StationVitals {
   isCritical: boolean;
 }
 
+export type ColonyTier = 1 | 2 | 3;
+
+export type ColonyBiomeRole =
+  | 'CIVIC_TRADE'
+  | 'AGRARIAN'
+  | 'XENOBIOLOGY'
+  | 'CRYO_FUEL'
+  | 'INDUSTRIAL';
+
+export type ColonyShuttlePhase =
+  | 'IDLE'
+  | 'TO_PLANET'
+  | 'AT_PLANET'
+  | 'TO_STATION';
+
+export interface PlanetaryColony {
+  /** Composite key `"q,r:planetId"`. */
+  id: string;
+  sectorKey: string;
+  q: number;
+  r: number;
+  planetId: string;
+  planetCategory: import('./common').PlanetCategory;
+  biomeRole: ColonyBiomeRole;
+  name: string;
+  tier: ColonyTier;
+  establishedAt: number;
+  /** When true, local shuttle automatically pulls matching crops from the Station Warehouse. */
+  autoSupply: boolean;
+  /** When false (default), shuttles only pull STANDARD crops so Rare/Golden harvests stay protected. */
+  allowPremiumCrops: boolean;
+  /** Elapsed seconds within the current passive output cycle. */
+  cycleElapsedSeconds: number;
+  /** Remaining seconds of Thriving (2× output) status from crop deliveries. */
+  thrivingRemainingSeconds: number;
+  /** Most recently delivered crop item ID (for HUD/inspector flavor). */
+  lastSuppliedCropId: string | null;
+  /** Free Tier I cargo hull deterministically assigned to this colony's supply shuttle. */
+  shuttleHullType: import('./ship').ShipHullType;
+  shuttleLiveryId: import('./ship').ShipLiveryId;
+  shuttleCallsign: string;
+  totalDeliveries: number;
+  totalCreditsEarned: number;
+}
+
+export interface ColonySupplyShuttle {
+  colonyKey: string;
+  sectorKey: string;
+  planetId: string;
+  hullType: import('./ship').ShipHullType;
+  liveryId: import('./ship').ShipLiveryId;
+  callsign: string;
+  phase: ColonyShuttlePhase;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  thrustLevel: number;
+  phaseTimer: number;
+  navLightPhase: number;
+  carriedCropItemId: string | null;
+  carriedCropQuality: HydroponicsQualityTier | null;
+  carriedReturnResourceId: import('./inventory').ResourceId | null;
+  carriedReturnQuantity: number;
+}
+
+

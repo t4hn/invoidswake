@@ -95,6 +95,19 @@ export interface SystemMapModalProps {
   onTriggerScan?: () => void;
   onRenameHomeBase: (stationName: string) => void;
   onEngageVoidgate?: () => void;
+  onEstablishColony?: (
+    q: number,
+    r: number,
+    planetId: string,
+    customName?: string,
+  ) => void;
+  onUpgradeColony?: (colonyKey: string) => void;
+  onRenameColony?: (colonyKey: string, newName: string) => void;
+  onSetColonySupplySettings?: (
+    colonyKey: string,
+    settings: { autoSupply?: boolean; allowPremiumCrops?: boolean },
+  ) => void;
+  onDeliverManualColonySupply?: (colonyKey?: string) => void;
 }
 
 interface TargetEntry {
@@ -131,6 +144,11 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
   onTriggerScan,
   onRenameHomeBase,
   onEngageVoidgate,
+  onEstablishColony,
+  onUpgradeColony,
+  onRenameColony,
+  onSetColonySupplySettings,
+  onDeliverManualColonySupply,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const canvasWrapRef = useRef<HTMLDivElement | null>(null);
@@ -1194,6 +1212,11 @@ export const SystemMapModal: React.FC<SystemMapModalProps> = ({
                       setInspectedBody(next);
                       setSheetSnap((prev) => (prev === 'FULL' ? 'FULL' : 'HALF'));
                     }}
+                    onEstablishColony={onEstablishColony}
+                    onUpgradeColony={onUpgradeColony}
+                    onRenameColony={onRenameColony}
+                    onSetColonySupplySettings={onSetColonySupplySettings}
+                    onDeliverManualColonySupply={onDeliverManualColonySupply}
                     onClose={() => {
                       setInspectedBody(null);
                       setSheetSnap('PEEK');

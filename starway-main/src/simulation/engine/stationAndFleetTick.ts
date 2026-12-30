@@ -1,10 +1,12 @@
 import type {
+  ColonySupplyShuttle,
   DefencePlatform,
   FreeTraderVessel,
   HydroponicsState,
   LocalSystemVessel,
   NpcHailEvent,
   OwnedShip,
+  PlanetaryColony,
   RefineryJob,
   SectorData,
   ShipyardCompletedEvent,
@@ -17,6 +19,7 @@ import type {
   UniverseState,
   WarehouseInventory,
 } from '../../types/universe';
+import { tickColoniesAndShuttles } from '../colonies';
 import { tickDefencePlatforms, tickStationVitals } from '../defence';
 import { tickFreeTraders } from '../freeTraders';
 import { getHydroponicsOdds, tickHydroponicsState } from '../hydroponics';
@@ -90,6 +93,8 @@ export interface StationAndFleetResult {
   hydroponicsState: HydroponicsState;
   defencePlatforms: DefencePlatform[];
   stationVitals: Record<string, StationVitals>;
+  planetaryColonies: Record<string, PlanetaryColony>;
+  colonyShuttles: ColonySupplyShuttle[];
 }
 
 export function stepStationAndFleet(
@@ -337,6 +342,21 @@ export function stepStationAndFleet(
   );
   const stationVitals = tickStationVitals(sourceStationVitals, dt);
 
+  // Advance established planetary colonies & live crop-driven supply shuttles
+  const colonyTick = tickColoniesAndShuttles({
+    colonies: state.planetaryColonies ?? {},
+    shuttles: state.colonyShuttles ?? [],
+    warehouse: refineryTick.nextWarehouse,
+    credits,
+    currentSector: currentBeamSector,
+    homeBase: state.homeBase,
+    claimedTerritories: state.claimedTerritories,
+    worldTime,
+    dt,
+    didWarp,
+  });
+  credits = colonyTick.credits;
+
   return {
     freeTraders,
     playerSystemVessels: playerFleetTick.vessels,
@@ -344,7 +364,7 @@ export function stepStationAndFleet(
     stationTraffic,
     lastNpcHailEvent,
     lastNpcHailTime,
-    outpostWarehouse: refineryTick.nextWarehouse,
+    outpostWarehouse: colonyTick.warehouse,
     credits,
     hull,
     hangarShips,
@@ -361,5 +381,7 @@ export function stepStationAndFleet(
     hydroponicsState: hydroTick.nextState,
     defencePlatforms,
     stationVitals,
+    planetaryColonies: colonyTick.colonies,
+    colonyShuttles: colonyTick.shuttles,
   };
 }

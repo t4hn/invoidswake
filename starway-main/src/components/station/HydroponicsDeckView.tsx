@@ -23,6 +23,10 @@ import {
 } from '../../simulation/hydroponics';
 import { getInventoryItemDef } from '../../simulation/inventory';
 import { getAvailableStationItemCount } from '../../simulation/refinery';
+import {
+  COLONY_TIER_SPECS,
+  getColonyCycleYieldPreview,
+} from '../../simulation/colonies';
 import { getStationDeckLevel, getStationModifiers } from '../../simulation/stationDecks';
 import { InventoryCategoryIcon } from '../shared/InventoryCategoryIcon';
 
@@ -474,6 +478,57 @@ export const HydroponicsDeckView: React.FC<HydroponicsDeckViewProps> = ({
           );
         })}
       </div>
+
+      {/* Active Planetary Colonies Supply Ledger */}
+      {state.planetaryColonies &&
+        Object.keys(state.planetaryColonies).length > 0 && (
+          <div className="rounded-xl border border-emerald-500/30 bg-ui-card/85 px-3 py-2.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-emerald-300/90">
+                Colony Supply Network ({Object.keys(state.planetaryColonies).length})
+              </span>
+              <span className="font-mono text-[9.5px] text-slate-400">
+                Shuttles pull from Station Warehouse
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              {Object.values(state.planetaryColonies).map((col) => {
+                const y = getColonyCycleYieldPreview(col);
+                const tSpec = COLONY_TIER_SPECS[col.tier];
+                return (
+                  <div
+                    key={col.id}
+                    className="rounded-lg border border-slate-800/90 bg-slate-950/60 px-2.5 py-1.5 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-mono text-[11px] font-semibold text-slate-100 truncate">
+                        {col.name}
+                      </div>
+                      <div className="font-mono text-[9.5px] text-slate-400">
+                        T{col.tier} · Needs Tier {tSpec.requiredCropTier}+ Crop · +{formatCredits(y.creditsPerCycle)}/{y.cycleDurationSeconds}s
+                      </div>
+                    </div>
+                    <span
+                      className={`px-1.5 py-0.5 rounded font-mono text-[9px] font-semibold border shrink-0 ${
+                        y.isThriving
+                          ? 'border-emerald-400/55 bg-emerald-500/20 text-emerald-200'
+                          : col.autoSupply
+                            ? 'border-amber-400/50 bg-amber-500/15 text-amber-200'
+                            : 'border-slate-700 bg-slate-900 text-slate-400'
+                      }`}
+                    >
+                      {y.isThriving
+                        ? 'THRIVING'
+                        : col.autoSupply
+                          ? 'NEEDS CROPS'
+                          : 'PAUSED'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
     </div>
   );
 };

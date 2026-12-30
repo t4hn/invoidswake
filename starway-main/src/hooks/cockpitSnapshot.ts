@@ -1,11 +1,13 @@
 import {
   getCargoItemCount,
   getEngageableVoidgate,
+  getManualColonyDeliveryOffer,
   getNearestHailableFreeTrader,
   getNearestHailableNpcOutpost,
   getPinnedOrFirstActiveContract,
   getRouteGuidance,
   getSalvageableFallenVoidgate,
+  type ManualColonyDeliveryOffer,
 } from '../simulation/engine';
 import type { RouteGuidance } from '../simulation/routing';
 import {
@@ -134,6 +136,7 @@ export interface CockpitSnapshot {
   hailableNpcOutpost: HailableNpcOutpostHud | null;
   engageableVoidgate: EngageableVoidgateHud | null;
   salvageableFallenVoidgate: SalvageableFallenVoidgateHud | null;
+  manualColonyDelivery: ManualColonyDeliveryOffer | null;
 }
 
 export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
@@ -272,6 +275,7 @@ export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
           coresRecovered: salvageableWreck.coresRecovered,
         }
       : null,
+    manualColonyDelivery: getManualColonyDeliveryOffer(state),
   };
 }
 
@@ -428,6 +432,20 @@ export function reconcileCockpitSnapshot(
       ) < 10)
       ? prev.salvageableFallenVoidgate
       : next.salvageableFallenVoidgate;
+  const manualColonyDelivery =
+    prev.manualColonyDelivery === next.manualColonyDelivery ||
+    (prev.manualColonyDelivery !== null &&
+      next.manualColonyDelivery !== null &&
+      prev.manualColonyDelivery.colonyKey ===
+        next.manualColonyDelivery.colonyKey &&
+      prev.manualColonyDelivery.cropItemId ===
+        next.manualColonyDelivery.cropItemId &&
+      prev.manualColonyDelivery.colonyName ===
+        next.manualColonyDelivery.colonyName &&
+      prev.manualColonyDelivery.colonyTier ===
+        next.manualColonyDelivery.colonyTier)
+      ? prev.manualColonyDelivery
+      : next.manualColonyDelivery;
 
   if (
     prev.cruiseActive === next.cruiseActive &&
@@ -488,7 +506,8 @@ export function reconcileCockpitSnapshot(
     hailableTrader === prev.hailableTrader &&
     hailableNpcOutpost === prev.hailableNpcOutpost &&
     engageableVoidgate === prev.engageableVoidgate &&
-    salvageableFallenVoidgate === prev.salvageableFallenVoidgate
+    salvageableFallenVoidgate === prev.salvageableFallenVoidgate &&
+    manualColonyDelivery === prev.manualColonyDelivery
   ) {
     return prev;
   }
@@ -503,5 +522,6 @@ export function reconcileCockpitSnapshot(
     hailableNpcOutpost,
     engageableVoidgate,
     salvageableFallenVoidgate,
+    manualColonyDelivery,
   };
 }

@@ -95,6 +95,7 @@ export interface HeliosSaveData {
   stationVitals?: Record<string, StationVitals>;
   homeBase: HomeBaseConfig | null;
   claimedTerritories?: Record<string, ClaimedTerritory>;
+  planetaryColonies?: Record<string, import('./station').PlanetaryColony>;
   customSectorNames?: Record<string, string>;
   /** Custom player-assigned planet/star names keyed by `"q,r:bodyId"`. */
   customBodyNames?: Record<string, string>;

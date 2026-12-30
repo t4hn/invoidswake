@@ -170,6 +170,12 @@ describe('Station Deck Construction, Upgrades, Power Grid & Observatory', () => 
     expect(sweep.result).not.toBeNull();
     expect(sweep.result!.radiusHexes).toBe(3);
     expect(sweep.result!.newlyChartedCount).toBeGreaterThan(0);
+    expect(sweep.result!.detectedEnclaves?.length).toBeGreaterThanOrEqual(1);
+    const firstLock = sweep.result!.detectedEnclaves![0];
+    expect(firstLock.newlyRevealed).toBe(true);
+    expect(
+      sweep.nextState.discovery[`${firstLock.capitalQ},${firstLock.capitalR}`],
+    ).toBe('SCANNED');
     expect(sweep.nextState.credits).toBe(
       1000 - getStationModifiers(state).observatorySweepCreditCost,
     );

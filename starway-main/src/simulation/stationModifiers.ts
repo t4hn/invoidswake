@@ -49,6 +49,7 @@ export interface StationModifiers {
   // Observatory
   observatoryUnlocked: boolean;
   observatoryScanRadiusHexes: number;
+  observatoryEnclaveRangeHexes: number;
   observatoryCooldownSeconds: number;
   observatorySweepCreditCost: number;
   observatoryLeadDecodeChance: number;
@@ -228,6 +229,14 @@ export function getStationModifiers(
   // Observatory (+ Power Core Observatory pips + Crew)
   const observatoryScanRadiusHexes =
     obsLvl >= 3 ? 4 : obsLvl === 2 ? 3 : obsLvl === 1 ? 2 : 0;
+  const observatoryEnclaveRangeHexes =
+    obsLvl >= 3
+      ? 55 + power.OBSERVATORY * 6
+      : obsLvl === 2
+        ? 36 + power.OBSERVATORY * 4
+        : obsLvl === 1
+          ? 20 + power.OBSERVATORY * 4
+          : 0;
   const baseObsCooldown = obsLvl >= 3 ? 20 : obsLvl === 2 ? 30 : 45;
   const observatoryCooldownSeconds = Math.max(
     6,
@@ -274,6 +283,7 @@ export function getStationModifiers(
     maxConcurrentShipyardJobs,
     observatoryUnlocked: obsLvl >= 1,
     observatoryScanRadiusHexes,
+    observatoryEnclaveRangeHexes,
     observatoryCooldownSeconds,
     observatorySweepCreditCost,
     observatoryLeadDecodeChance,

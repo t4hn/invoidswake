@@ -63,6 +63,25 @@ export interface ObservatorySweepFinding {
   highlight: string;
 }
 
+export interface ObservatoryEnclaveContact {
+  factionId: string;
+  factionName: string;
+  shortCode: string;
+  colorHex: string;
+  capitalQ: number;
+  capitalR: number;
+  outpostName: string;
+  distanceHexes: number;
+  sectorCount: number;
+  newlyRevealed: boolean;
+}
+
+export interface ObservatoryFaintBearing {
+  directionLabel: string;
+  approxDistanceHexes: number;
+  remainingUnchartedCount: number;
+}
+
 export interface ObservatorySweepResult {
   id: number;
   timestamp: number;
@@ -74,6 +93,10 @@ export interface ObservatorySweepResult {
   findings: ObservatorySweepFinding[];
   decodedLeadId: string | null;
   decodedLeadTitle: string | null;
+  /** Rival NPC enclave transponders locked within the Observatory's long-range array. */
+  detectedEnclaves?: ObservatoryEnclaveContact[];
+  /** Faint directional bearing toward the closest unrevealed NPC enclave still outside lock. */
+  faintBearing?: ObservatoryFaintBearing | null;
 }
 
 export interface ObservatoryState {

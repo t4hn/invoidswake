@@ -46,6 +46,8 @@ export {
 
 export const NPC_CORE_RADIUS = 50;
 export const NPC_HOME_BUFFER_RADIUS = 5;
+export const NPC_NEAR_NEIGHBOR_MIN_RING = 7;
+export const NPC_NEAR_NEIGHBOR_MAX_RING = 13;
 export const NPC_SAMPLE_STRIDE = 3;
 export const NPC_TOP_CANDIDATES_LIMIT = 30;
 export const NPC_MACRO_REGION_SIZE = 64;
@@ -503,15 +505,32 @@ export function createInitialNpcFactions(
   );
 
   const rng = new SeededRng(hashStringToSeed(`${globalSeed}::NPC_FACTIONS_V2`));
-  const rawCandidates: Array<{ q: number; r: number; fieldScore: number }> = [];
+  const claimedSet = new Set<string>();
+  const usedRoots = new Set<string>();
+  const existingCapitals: NpcFactionCoord[] = [];
 
-  for (let dq = -NPC_CORE_RADIUS; dq <= NPC_CORE_RADIUS; dq += NPC_SAMPLE_STRIDE) {
-    for (let dr = -NPC_CORE_RADIUS; dr <= NPC_CORE_RADIUS; dr += NPC_SAMPLE_STRIDE) {
+  // 1. Guarantee one near-neighbor enclave within 7–13 hexes of home so early exploration finds a polity
+  const nearCandidates: Array<{ q: number; r: number; fieldScore: number }> = [];
+  for (
+    let dq = -NPC_NEAR_NEIGHBOR_MAX_RING;
+    dq <= NPC_NEAR_NEIGHBOR_MAX_RING;
+    dq += 2
+  ) {
+    for (
+      let dr = -NPC_NEAR_NEIGHBOR_MAX_RING;
+      dr <= NPC_NEAR_NEIGHBOR_MAX_RING;
+      dr += 2
+    ) {
       const q = START_GRID_X + dq;
       const r = START_GRID_Y + dr;
       const dist = hexDistance(START_GRID_X, START_GRID_Y, q, r);
-      if (dist <= NPC_HOME_BUFFER_RADIUS || dist > NPC_CORE_RADIUS) continue;
-      rawCandidates.push({
+      if (
+        dist < NPC_NEAR_NEIGHBOR_MIN_RING ||
+        dist > NPC_NEAR_NEIGHBOR_MAX_RING
+      ) {
+        continue;
+      }
+      nearCandidates.push({
         q,
         r,
         fieldScore: scoreCapitalCandidateFields(globalSeed, q, r, galaxyConfig),
@@ -519,23 +538,78 @@ export function createInitialNpcFactions(
     }
   }
 
-  return assignNpcSectorRoles(
-    seedEnclavesFromCandidates({
+  const nearFactions = seedEnclavesFromCandidates({
+    globalSeed,
+    galaxyConfig,
+    rng,
+    rawCandidates: nearCandidates,
+    targetCount: 1,
+    topLimit: 12,
+    minSeparation: topoSpec.minCapitalSeparation,
+    targetHexRange: topoSpec.targetHexRange,
+    existingCapitals,
+    claimedSet,
+    usedRoots,
+    idPrefix: 'npc-neighbor',
+    paletteOffset: 0,
+  });
+
+  for (const f of nearFactions) {
+    existingCapitals.push({ q: f.capitalQ, r: f.capitalR, role: 'CAPITAL' });
+  }
+
+  // 2. Seed remaining enclaves across the wide 50-hex core
+  const remainingCount = Math.max(0, targetCount - nearFactions.length);
+  let coreFactions: NpcFaction[] = [];
+  if (remainingCount > 0) {
+    const rawCandidates: Array<{ q: number; r: number; fieldScore: number }> =
+      [];
+
+    for (
+      let dq = -NPC_CORE_RADIUS;
+      dq <= NPC_CORE_RADIUS;
+      dq += NPC_SAMPLE_STRIDE
+    ) {
+      for (
+        let dr = -NPC_CORE_RADIUS;
+        dr <= NPC_CORE_RADIUS;
+        dr += NPC_SAMPLE_STRIDE
+      ) {
+        const q = START_GRID_X + dq;
+        const r = START_GRID_Y + dr;
+        const dist = hexDistance(START_GRID_X, START_GRID_Y, q, r);
+        if (dist <= NPC_HOME_BUFFER_RADIUS || dist > NPC_CORE_RADIUS) continue;
+        rawCandidates.push({
+          q,
+          r,
+          fieldScore: scoreCapitalCandidateFields(
+            globalSeed,
+            q,
+            r,
+            galaxyConfig,
+          ),
+        });
+      }
+    }
+
+    coreFactions = seedEnclavesFromCandidates({
       globalSeed,
       galaxyConfig,
       rng,
       rawCandidates,
-      targetCount,
+      targetCount: remainingCount,
       topLimit: NPC_TOP_CANDIDATES_LIMIT,
       minSeparation: topoSpec.minCapitalSeparation,
       targetHexRange: topoSpec.targetHexRange,
-      existingCapitals: [],
-      claimedSet: new Set<string>(),
-      usedRoots: new Set<string>(),
+      existingCapitals,
+      claimedSet,
+      usedRoots,
       idPrefix: 'npc-enclave',
-      paletteOffset: 0,
-    }),
-  );
+      paletteOffset: nearFactions.length,
+    });
+  }
+
+  return assignNpcSectorRoles([...nearFactions, ...coreFactions]);
 }
 
 /**

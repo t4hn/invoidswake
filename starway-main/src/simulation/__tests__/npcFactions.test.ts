@@ -11,6 +11,8 @@ import {
   NPC_BEACON_RADIUS,
   NPC_CORE_RADIUS,
   NPC_HOME_BUFFER_RADIUS,
+  NPC_NEAR_NEIGHBOR_MAX_RING,
+  NPC_NEAR_NEIGHBOR_MIN_RING,
   NPC_RELAY_RADIUS,
   repairShipAtNpcOutpost,
   sanitizeNpcFactions,
@@ -83,6 +85,13 @@ describe('Procedural NPC Enclaves, Claims & Outposts', () => {
         expect(getNpcFactionClaimAt(factionsA, c.q, c.r)?.id).toBe(f.id);
       }
     }
+
+    // At least one near-neighbor enclave is guaranteed within 7–13 hexes of home
+    const hasNearNeighbor = factionsA.some((f) => {
+      const d = hexDistance(START_GRID_X, START_GRID_Y, f.capitalQ, f.capitalR);
+      return d >= NPC_NEAR_NEIGHBOR_MIN_RING && d <= NPC_NEAR_NEIGHBOR_MAX_RING;
+    });
+    expect(hasNearNeighbor).toBe(true);
   });
 
   it('prevents the player from claiming a sector already claimed by an NPC enclave', () => {

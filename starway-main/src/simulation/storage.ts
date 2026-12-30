@@ -1349,6 +1349,21 @@ export function serializeSaveData(
             findings: state.observatoryState.lastSweepResult.findings.map(
               (f) => ({ ...f }),
             ),
+            ...(state.observatoryState.lastSweepResult.detectedEnclaves
+              ? {
+                  detectedEnclaves:
+                    state.observatoryState.lastSweepResult.detectedEnclaves.map(
+                      (e) => ({ ...e }),
+                    ),
+                }
+              : {}),
+            ...(state.observatoryState.lastSweepResult.faintBearing
+              ? {
+                  faintBearing: {
+                    ...state.observatoryState.lastSweepResult.faintBearing,
+                  },
+                }
+              : { faintBearing: null }),
           }
         : null,
     },

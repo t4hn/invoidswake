@@ -1,5 +1,7 @@
 import {
   DiscoveryState,
+  ObservatoryEnclaveContact,
+  ObservatoryFaintBearing,
   ObservatoryState,
   ObservatorySweepFinding,
   ObservatorySweepResult,
@@ -17,6 +19,7 @@ import {
   UniverseState,
   WarehouseInventory,
 } from '../types/universe';
+import { axialToHexPlane, hexDistance } from './hexMath';
 import {
   findNearbySalvageLeadTarget,
   MAX_STORED_SALVAGE_LEADS,
@@ -284,9 +287,9 @@ export const STATION_DECK_CATALOG: Readonly<
     id: 'OBSERVATORY',
     name: 'Subspace Observatory',
     shortName: 'Observatory',
-    subtitle: 'Deep-Space Array & Long-Range Telemetry',
+    subtitle: 'Deep-Space Array & Enclave Transponder Telemetry',
     description:
-      'Run active subspace sweeps to chart unexplored surrounding hexes, detect cosmic phenomena, and triangulate distant salvage leads.',
+      'Run active subspace sweeps to triangulate distant Rival Enclave capitals onto your Star Chart, chart surrounding unexplored hexes, and decode salvage leads.',
     category: 'SCIENCE',
     startsUnlocked: false,
     tiers: [
@@ -300,7 +303,7 @@ export const STATION_DECK_CATALOG: Readonly<
           { itemId: 'damaged_avionics', quantity: 1 },
         ],
         buildDurationSeconds: 150,
-        effectSummary: '2-hex deep-space sweep · 45s cooldown · 40% lead decode chance',
+        effectSummary: '20-hex enclave transponder lock · 2-hex local chart · 45s cooldown',
       },
       {
         level: 2,
@@ -312,7 +315,7 @@ export const STATION_DECK_CATALOG: Readonly<
           { itemId: 'avionics_core', quantity: 2 },
         ],
         buildDurationSeconds: 270,
-        effectSummary: '3-hex sweep · 30s cooldown · 70% lead decode chance',
+        effectSummary: '36-hex enclave lock (up to 2/sweep) · 3-hex chart · 30s cooldown',
       },
       {
         level: 3,
@@ -324,7 +327,7 @@ export const STATION_DECK_CATALOG: Readonly<
           { itemId: 'encrypted_black_box', quantity: 1 },
         ],
         buildDurationSeconds: 390,
-        effectSummary: '4-hex sweep · 20s cooldown · Guaranteed salvage lead decode',
+        effectSummary: '55-hex full-territory enclave lock · 4-hex chart · Guaranteed lead',
       },
     ],
   },
@@ -1087,10 +1090,26 @@ function summarizeSectorHighlight(sector: SectorData): string | null {
   return null;
 }
 
+const COMPASS_8 = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'] as const;
+
+function computeCompassBearing(
+  fromQ: number,
+  fromR: number,
+  toQ: number,
+  toR: number,
+): string {
+  const p0 = axialToHexPlane(fromQ, fromR);
+  const p1 = axialToHexPlane(toQ, toR);
+  const angle = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+  const idx = ((Math.round(angle / (Math.PI / 4)) % 8) + 8) % 8;
+  return COMPASS_8[idx];
+}
+
 /**
  * Executes an active Subspace Observatory deep-space sweep centered on the Home Base
  * (or current sector if no Home Base is set), marking surrounding hexes SCANNED,
- * caching sector metadata, surfacing notable highlights, and optionally decoding a Salvage Lead.
+ * triangulating Rival NPC Enclave transponders across long range, surfacing notable
+ * highlights, and optionally decoding a Salvage Lead.
  */
 export function runObservatorySweep(
   state: UniverseState,
@@ -1135,6 +1154,7 @@ export function runObservatorySweep(
   const centerQ = state.homeBase?.q ?? state.currentGridX;
   const centerR = state.homeBase?.r ?? state.currentGridY;
   const radius = mods.observatoryScanRadiusHexes;
+  const obsLevel = getStationDeckLevel(state, 'OBSERVATORY');
   const coords = getHexDiskCoords(centerQ, centerR, radius);
 
   const nextDiscovery: Record<string, DiscoveryState> = { ...state.discovery };
@@ -1164,6 +1184,96 @@ export function runObservatorySweep(
         highlight,
       });
     }
+  }
+
+  // Long-range Rival Enclave transponder triangulation
+  const enclaveRange = mods.observatoryEnclaveRangeHexes;
+  const maxNewLocksPerSweep = obsLevel >= 3 ? 3 : obsLevel === 2 ? 2 : 1;
+  const rankedEnclaves = (state.npcFactions ?? [])
+    .map((faction) => ({
+      faction,
+      dist: hexDistance(centerQ, centerR, faction.capitalQ, faction.capitalR),
+      capKey: sectorKey(faction.capitalQ, faction.capitalR),
+    }))
+    .sort((a, b) => a.dist - b.dist);
+
+  const detectedEnclaves: ObservatoryEnclaveContact[] = [];
+  let newEnclaveLocks = 0;
+  let newlyRevealedEnclavesCount = 0;
+
+  for (const entry of rankedEnclaves) {
+    if (entry.dist > enclaveRange) continue;
+    const { faction, dist, capKey } = entry;
+    const wasUnexplored = (nextDiscovery[capKey] ?? 'UNEXPLORED') === 'UNEXPLORED';
+
+    if (wasUnexplored) {
+      if (newEnclaveLocks >= maxNewLocksPerSweep) continue;
+      newEnclaveLocks += 1;
+      newlyRevealedEnclavesCount += 1;
+
+      // Mk I reveals capital; Mk II reveals capital + up to 2 territory hexes; Mk III reveals entire territory
+      const coordsToReveal =
+        obsLevel >= 3
+          ? faction.claimedCoords
+          : obsLevel === 2
+            ? [
+                { q: faction.capitalQ, r: faction.capitalR },
+                ...faction.claimedCoords
+                  .filter(
+                    (c) => c.q !== faction.capitalQ || c.r !== faction.capitalR,
+                  )
+                  .slice(0, 2),
+              ]
+            : [{ q: faction.capitalQ, r: faction.capitalR }];
+
+      for (const c of coordsToReveal) {
+        const cKey = sectorKey(c.q, c.r);
+        if ((nextDiscovery[cKey] ?? 'UNEXPLORED') === 'UNEXPLORED') {
+          nextDiscovery[cKey] = 'SCANNED';
+          newlyChartedCount += 1;
+        }
+        if (!nextSectors[cKey]) {
+          nextSectors[cKey] = generateSector(
+            state.globalSeed,
+            c.q,
+            c.r,
+            state.galaxyConfig,
+          );
+        }
+      }
+    }
+
+    detectedEnclaves.push({
+      factionId: faction.id,
+      factionName: faction.name,
+      shortCode: faction.shortCode,
+      colorHex: faction.colorHex,
+      capitalQ: faction.capitalQ,
+      capitalR: faction.capitalR,
+      outpostName: faction.outpost.stationName,
+      distanceHexes: dist,
+      sectorCount: faction.claimedCoords.length,
+      newlyRevealed: wasUnexplored,
+    });
+  }
+
+  // Faint directional bearing for the closest still-unrevealed enclave (outside lock or cap)
+  const remainingUncharted = rankedEnclaves.filter(
+    (entry) => (nextDiscovery[entry.capKey] ?? 'UNEXPLORED') === 'UNEXPLORED',
+  );
+  let faintBearing: ObservatoryFaintBearing | null = null;
+  if (remainingUncharted.length > 0) {
+    const closest = remainingUncharted[0];
+    faintBearing = {
+      directionLabel: computeCompassBearing(
+        centerQ,
+        centerR,
+        closest.faction.capitalQ,
+        closest.faction.capitalR,
+      ),
+      approxDistanceHexes: Math.max(5, Math.round(closest.dist / 2) * 2),
+      remainingUnchartedCount: remainingUncharted.length,
+    };
   }
 
   const nextSweepCounter = state.observatoryState.sweepCounter + 1;
@@ -1240,6 +1350,8 @@ export function runObservatorySweep(
     findings,
     decodedLeadId,
     decodedLeadTitle,
+    detectedEnclaves,
+    faintBearing,
   };
 
   const prunedSectors = pruneSectorCache(nextSectors, {
@@ -1252,7 +1364,10 @@ export function runObservatorySweep(
     phenomenonSightings: state.phenomenonSightings,
   });
 
-  const sweepXp = 12 + Math.min(48, newlyChartedCount * 4);
+  const sweepXp =
+    12 +
+    Math.min(48, newlyChartedCount * 4) +
+    newlyRevealedEnclavesCount * 15;
   const xpProg = awardProgressionXp({
     progression: state.progression,
     skillId: 'EXPLORATION',

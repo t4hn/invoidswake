@@ -1350,8 +1350,8 @@ export function useStationActions({
       spaceAudio.playDocking(true);
       showToast(
         {
-          title: `Colony Established · ${res.colony.name}`,
-          subtitle: `Supply shuttle ${res.colony.shuttleCallsign} assigned. Keep crops stocked in Warehouse!`,
+          title: `Founding Colony · ${res.colony.name}`,
+          subtitle: `Landing Hub establishing (${Math.ceil(res.colony.foundingRemainingSeconds ?? 75)}s). Shuttle ${res.colony.shuttleCallsign} standing by.`,
           tone: 'info',
         },
         4200,

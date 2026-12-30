@@ -13,6 +13,7 @@ import type { PlanetData, UniverseState } from '../types/universe';
 import {
   canEstablishColony,
   canUpgradeColony,
+  COLONY_FOUNDING_DURATION_SECONDS,
   COLONY_TIER_SPECS,
   countEligibleCropsInWarehouse,
   formatCredits,
@@ -21,6 +22,7 @@ import {
   getColonyCycleYieldPreview,
   getColonyKey,
   getManualColonyDeliveryOffer,
+  isColonyEstablishing,
   isHabitablePlanetCategory,
 } from '../simulation/engine';
 import { getInventoryItemDef } from '../simulation/inventory';
@@ -191,6 +193,45 @@ export const ColonyInspectorSection: React.FC<ColonyInspectorSectionProps> = ({
   }
 
   // --- EXISTING COLONY ---
+  const isEstablishing = isColonyEstablishing(colony);
+  if (isEstablishing) {
+    const rem = Math.max(0, colony.foundingRemainingSeconds ?? 0);
+    const total = Math.max(
+      1,
+      colony.foundingTotalSeconds ?? COLONY_FOUNDING_DURATION_SECONDS,
+    );
+    const pct = Math.max(0, Math.min(100, ((total - rem) / total) * 100));
+
+    return (
+      <div className="rounded-lg border border-cyan-400/45 bg-cyan-950/25 p-2.5 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Sprout className="w-3.5 h-3.5 text-cyan-300 shrink-0 animate-pulse" />
+            <span className="font-mono text-[11.5px] font-semibold text-cyan-100 truncate">
+              {colony.name}
+            </span>
+          </div>
+          <span className="px-1.5 py-0.5 rounded font-mono text-[9.5px] font-semibold border border-cyan-400/60 bg-cyan-500/20 text-cyan-200 shrink-0 tabular-nums">
+            FOUNDING · {formatDurationShort(rem)}
+          </span>
+        </div>
+
+        <div className="h-1.5 w-full rounded-full bg-slate-900/90 overflow-hidden border border-slate-800">
+          <div
+            className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-300"
+            style={{ width: `${pct.toFixed(1)}%` }}
+          />
+        </div>
+
+        <div className="text-[10.5px] text-slate-300 leading-snug">
+          Deploying Tier I Landing Hub ({biome.label}). Supply shuttle{' '}
+          <span className="font-mono text-cyan-200">{colony.shuttleCallsign}</span>{' '}
+          and passive yields will activate once founding completes.
+        </div>
+      </div>
+    );
+  }
+
   const tierSpec = COLONY_TIER_SPECS[colony.tier];
   const yieldPreview = getColonyCycleYieldPreview(colony);
   const returnDef = getInventoryItemDef(yieldPreview.returnResourceId);

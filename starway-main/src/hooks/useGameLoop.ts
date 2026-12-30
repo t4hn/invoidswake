@@ -3,6 +3,7 @@ import {
   getDockedOutpostScreenBounds,
   renderUniverse,
 } from '../canvas/renderer';
+import { tickColonyFoundingTimers } from '../simulation/colonies';
 import {
   tickDefencePlatforms,
   tickStationVitals,
@@ -284,6 +285,18 @@ export function useGameLoop({
             ...nextState,
             hydroponicsState: hydroTick.nextState,
           };
+        }
+        if (nextState.planetaryColonies) {
+          const nextColonies = tickColonyFoundingTimers(
+            nextState.planetaryColonies,
+            dt,
+          );
+          if (nextColonies && nextColonies !== nextState.planetaryColonies) {
+            nextState = {
+              ...nextState,
+              planetaryColonies: nextColonies,
+            };
+          }
         }
         if (
           nextState.playerSystemVessels &&

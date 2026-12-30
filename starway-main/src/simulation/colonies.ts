@@ -54,6 +54,18 @@ export function getColonyKey(q: number, r: number, planetId: string): string {
   return `${sectorKey(q, r)}:${planetId}`;
 }
 
+/** Founding timegate (seconds) before a newly established Tier I colony becomes operational. */
+export const COLONY_FOUNDING_DURATION_SECONDS = 75;
+
+export function isColonyEstablishing(
+  colony: Pick<
+    import('../types/station').PlanetaryColony,
+    'foundingRemainingSeconds'
+  >,
+): boolean {
+  return (colony.foundingRemainingSeconds ?? 0) > 0;
+}
+
 export interface ColonyBiomeSpec {
   role: ColonyBiomeRole;
   label: string;
@@ -538,11 +550,6 @@ export function establishColony(
   const cKey = getColonyKey(q, r, planet.id);
   const shuttleSpec = pickColonyShuttleSpec(cKey);
   const firstCrop = cropDeduct.consumed[0];
-  const initialThriving = getColonyThrivingDurationSeconds(
-    1,
-    firstCrop?.quality ?? 'STANDARD',
-    false,
-  );
 
   const colony: import('../types/station').PlanetaryColony = {
     id: cKey,
@@ -555,10 +562,12 @@ export function establishColony(
     name: sanitizeColonyName(customName, planet.name),
     tier: 1,
     establishedAt: state.worldTime,
+    foundingRemainingSeconds: COLONY_FOUNDING_DURATION_SECONDS,
+    foundingTotalSeconds: COLONY_FOUNDING_DURATION_SECONDS,
     autoSupply: true,
     allowPremiumCrops: false,
     cycleElapsedSeconds: 0,
-    thrivingRemainingSeconds: initialThriving,
+    thrivingRemainingSeconds: 0,
     lastSuppliedCropId: firstCrop?.itemId ?? null,
     shuttleHullType: shuttleSpec.hullType,
     shuttleLiveryId: shuttleSpec.liveryId,
@@ -598,6 +607,7 @@ export function establishColony(
 
 export type ColonyUpgradeBlockReason =
   | 'NOT_FOUND'
+  | 'ESTABLISHING'
   | 'MAX_TIER'
   | 'INSUFFICIENT_CREDITS'
   | 'INSUFFICIENT_MATERIALS'
@@ -614,6 +624,9 @@ export function canUpgradeColony(
   const colony = state.planetaryColonies?.[colonyKey];
   if (!colony) {
     return { ok: false, reason: 'NOT_FOUND', quote: null };
+  }
+  if (isColonyEstablishing(colony)) {
+    return { ok: false, reason: 'ESTABLISHING', quote: null };
   }
   if (colony.tier >= 3) {
     return { ok: false, reason: 'MAX_TIER', quote: null };
@@ -791,7 +804,7 @@ export function getManualColonyDeliveryOffer(
     orbitPlanetId,
   );
   const colony = state.planetaryColonies?.[cKey];
-  if (!colony) return null;
+  if (!colony || isColonyEstablishing(colony)) return null;
 
   const tierSpec = COLONY_TIER_SPECS[colony.tier];
   const cropMatch = findAvailableCropInShipCargo(
@@ -1077,6 +1090,22 @@ export function tickColoniesAndShuttles(
       colony.sectorKey === currentSector.key &&
       outpostPos !== null &&
       planetById.has(colony.planetId);
+
+    // 0. Advance founding timegate if colony is still being established
+    if (isColonyEstablishing(colony)) {
+      const nextRem = Math.max(0, (colony.foundingRemainingSeconds ?? 0) - dt);
+      colony.foundingRemainingSeconds = nextRem;
+      if (nextRem <= 0) {
+        // Founding complete: activate initial Thriving window from starter supplies
+        colony.thrivingRemainingSeconds = getColonyThrivingDurationSeconds(
+          colony.tier,
+          'STANDARD',
+          false,
+        );
+      }
+      nextColonies[cKey] = colony;
+      continue;
+    }
 
     // 1. Decay Thriving timer
     colony.thrivingRemainingSeconds = Math.max(
@@ -1371,6 +1400,19 @@ export function sanitizePlanetaryColonies(
         typeof c.establishedAt === 'number' && Number.isFinite(c.establishedAt)
           ? c.establishedAt
           : 0,
+      ...(typeof c.foundingRemainingSeconds === 'number' &&
+      Number.isFinite(c.foundingRemainingSeconds) &&
+      c.foundingRemainingSeconds > 0
+        ? {
+            foundingRemainingSeconds: Math.max(0, c.foundingRemainingSeconds),
+            foundingTotalSeconds:
+              typeof c.foundingTotalSeconds === 'number' &&
+              Number.isFinite(c.foundingTotalSeconds) &&
+              c.foundingTotalSeconds > 0
+                ? c.foundingTotalSeconds
+                : COLONY_FOUNDING_DURATION_SECONDS,
+          }
+        : {}),
       autoSupply: typeof c.autoSupply === 'boolean' ? c.autoSupply : true,
       allowPremiumCrops:
         typeof c.allowPremiumCrops === 'boolean' ? c.allowPremiumCrops : false,
@@ -1412,3 +1454,38 @@ export function sanitizePlanetaryColonies(
   }
   return out;
 }
+
+/**
+ * Advances only the founding timegate timers for establishing colonies
+ * (used while menus/overlays are open so founding progress never freezes).
+ */
+export function tickColonyFoundingTimers(
+  colonies: Record<string, import('../types/station').PlanetaryColony> | undefined,
+  dt: number,
+): Record<string, import('../types/station').PlanetaryColony> | undefined {
+  if (!colonies || dt <= 0) return colonies;
+  let changed = false;
+  const next: Record<string, import('../types/station').PlanetaryColony> = {};
+  for (const [k, col] of Object.entries(colonies)) {
+    if (!isColonyEstablishing(col)) {
+      next[k] = col;
+      continue;
+    }
+    changed = true;
+    const rem = Math.max(0, (col.foundingRemainingSeconds ?? 0) - dt);
+    next[k] = {
+      ...col,
+      foundingRemainingSeconds: rem,
+      ...(rem <= 0
+        ? {
+            thrivingRemainingSeconds: Math.max(
+              col.thrivingRemainingSeconds,
+              getColonyThrivingDurationSeconds(col.tier, 'STANDARD', false),
+            ),
+          }
+        : {}),
+    };
+  }
+  return changed ? next : colonies;
+}
+

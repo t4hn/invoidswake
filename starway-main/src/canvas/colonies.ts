@@ -4,7 +4,7 @@ import type {
   UniverseState,
   Vec2,
 } from '../types/universe';
-import { getColonyKey } from '../simulation/colonies';
+import { getColonyKey, isColonyEstablishing } from '../simulation/colonies';
 import { getCurrentSector } from '../simulation/engine';
 import { getInventoryItemDef } from '../simulation/inventory';
 import { getPlanetPosition } from '../simulation/orbitalMath';
@@ -109,6 +109,28 @@ export function drawColonyCityLightsLayer(
     // Unit vector pointing toward the star (day side)
     const sunX = starDx / starDist;
     const sunY = starDy / starDist;
+
+    const isEstablishing = isColonyEstablishing(colony);
+    if (isEstablishing) {
+      const pulse = 0.45 + 0.55 * Math.sin(state.worldTime * 3.2);
+      const bx = pos.x - sunX * planet.radius * 0.35;
+      const by = pos.y - sunY * planet.radius * 0.35;
+      const beaconR = Math.max(3, planet.radius * 0.12) * (0.85 + pulse * 0.35);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, Math.max(1, planet.radius - 1), 0, Math.PI * 2);
+      ctx.clip();
+      const g = ctx.createRadialGradient(bx, by, 0, bx, by, beaconR * 2.4);
+      g.addColorStop(0, `rgba(110, 231, 183, ${(0.95 * pulse).toFixed(3)})`);
+      g.addColorStop(0.5, `rgba(56, 189, 248, ${(0.45 * pulse).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(bx, by, beaconR * 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      continue;
+    }
 
     const isThriving = colony.thrivingRemainingSeconds > 0;
     const baseBrightness = isThriving ? 0.92 : 0.48;

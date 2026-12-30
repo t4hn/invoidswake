@@ -252,6 +252,10 @@ export interface PlanetaryColony {
   name: string;
   tier: ColonyTier;
   establishedAt: number;
+  /** Remaining seconds while the Tier I landing hub is being established (0 or undefined = operational). */
+  foundingRemainingSeconds?: number;
+  /** Total founding duration in seconds for progress bar display. */
+  foundingTotalSeconds?: number;
   /** When true, local shuttle automatically pulls matching crops from the Station Warehouse. */
   autoSupply: boolean;
   /** When false (default), shuttles only pull STANDARD crops so Rare/Golden harvests stay protected. */

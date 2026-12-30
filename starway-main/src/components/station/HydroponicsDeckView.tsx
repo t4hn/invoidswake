@@ -26,6 +26,7 @@ import { getAvailableStationItemCount } from '../../simulation/refinery';
 import {
   COLONY_TIER_SPECS,
   getColonyCycleYieldPreview,
+  isColonyEstablishing,
 } from '../../simulation/colonies';
 import { getStationDeckLevel, getStationModifiers } from '../../simulation/stationDecks';
 import { InventoryCategoryIcon } from '../shared/InventoryCategoryIcon';
@@ -493,6 +494,7 @@ export const HydroponicsDeckView: React.FC<HydroponicsDeckViewProps> = ({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
               {Object.values(state.planetaryColonies).map((col) => {
+                const establishing = isColonyEstablishing(col);
                 const y = getColonyCycleYieldPreview(col);
                 const tSpec = COLONY_TIER_SPECS[col.tier];
                 return (
@@ -505,23 +507,29 @@ export const HydroponicsDeckView: React.FC<HydroponicsDeckViewProps> = ({
                         {col.name}
                       </div>
                       <div className="font-mono text-[9.5px] text-slate-400">
-                        T{col.tier} · Needs Tier {tSpec.requiredCropTier}+ Crop · +{formatCredits(y.creditsPerCycle)}/{y.cycleDurationSeconds}s
+                        {establishing
+                          ? `Establishing Tier I Landing Hub…`
+                          : `T${col.tier} · Needs Tier ${tSpec.requiredCropTier}+ Crop · +${formatCredits(y.creditsPerCycle)}/${y.cycleDurationSeconds}s`}
                       </div>
                     </div>
                     <span
-                      className={`px-1.5 py-0.5 rounded font-mono text-[9px] font-semibold border shrink-0 ${
-                        y.isThriving
-                          ? 'border-emerald-400/55 bg-emerald-500/20 text-emerald-200'
-                          : col.autoSupply
-                            ? 'border-amber-400/50 bg-amber-500/15 text-amber-200'
-                            : 'border-slate-700 bg-slate-900 text-slate-400'
+                      className={`px-1.5 py-0.5 rounded font-mono text-[9px] font-semibold border shrink-0 tabular-nums ${
+                        establishing
+                          ? 'border-cyan-400/55 bg-cyan-500/20 text-cyan-200'
+                          : y.isThriving
+                            ? 'border-emerald-400/55 bg-emerald-500/20 text-emerald-200'
+                            : col.autoSupply
+                              ? 'border-amber-400/50 bg-amber-500/15 text-amber-200'
+                              : 'border-slate-700 bg-slate-900 text-slate-400'
                       }`}
                     >
-                      {y.isThriving
-                        ? 'THRIVING'
-                        : col.autoSupply
-                          ? 'NEEDS CROPS'
-                          : 'PAUSED'}
+                      {establishing
+                        ? `FOUNDING · ${Math.ceil(col.foundingRemainingSeconds ?? 0)}s`
+                        : y.isThriving
+                          ? 'THRIVING'
+                          : col.autoSupply
+                            ? 'NEEDS CROPS'
+                            : 'PAUSED'}
                     </span>
                   </div>
                 );

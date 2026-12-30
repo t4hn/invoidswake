@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
   canEstablishColony,
+  canUpgradeColony,
+  COLONY_FOUNDING_DURATION_SECONDS,
   COLONY_SHUTTLE_TIER1_HULLS,
   deliverManualColonySupply,
   establishColony,
   getColonyKey,
   getManualColonyDeliveryOffer,
+  isColonyEstablishing,
   renameColony,
   setColonySupplySettings,
   tickColoniesAndShuttles,
+  tickColonyFoundingTimers,
   upgradeColony,
 } from '../colonies';
 import { createUniverseState, getCurrentSector } from '../engine';
@@ -138,21 +142,37 @@ describe('Planetary Colonies & Crop-Driven Supply Shuttles', () => {
     expect(canEstablishColony(state, q, r, planet).ok).toBe(true);
   });
 
-  it('establishes a Tier I colony with a free Tier I cargo shuttle and deducts resources', () => {
+  it('establishes a Tier I colony with a founding timegate and free Tier I cargo shuttle', () => {
     const { state, planet, q, r } = makeColonizableState();
     const res = establishColony(state, q, r, planet, 'Greenhaven');
+    const cKey = getColonyKey(q, r, planet.id);
 
     expect(res.established).toBe(true);
     expect(res.colony).not.toBeNull();
     expect(res.colony!.name).toBe('Greenhaven');
     expect(res.colony!.tier).toBe(1);
     expect(res.colony!.biomeRole).toBe('AGRARIAN');
-    expect(res.colony!.thrivingRemainingSeconds).toBeGreaterThan(0);
+    expect(isColonyEstablishing(res.colony!)).toBe(true);
+    expect(res.colony!.foundingRemainingSeconds).toBe(
+      COLONY_FOUNDING_DURATION_SECONDS,
+    );
+    expect(res.colony!.thrivingRemainingSeconds).toBe(0);
     expect(COLONY_SHUTTLE_TIER1_HULLS).toContain(res.colony!.shuttleHullType);
+
+    // Upgrades are blocked while establishing
+    expect(canUpgradeColony(res.nextState, cKey).reason).toBe('ESTABLISHING');
 
     // Deducted 1 standard lumen_kelp and credits
     expect(res.nextState.outpostWarehouse.lumen_kelp).toBe(4);
     expect(res.nextState.credits).toBe(state.credits - 350);
+
+    // Completing the founding timer activates Thriving
+    const completedColonies = tickColonyFoundingTimers(
+      res.nextState.planetaryColonies,
+      COLONY_FOUNDING_DURATION_SECONDS,
+    )!;
+    expect(isColonyEstablishing(completedColonies[cKey])).toBe(false);
+    expect(completedColonies[cKey].thrivingRemainingSeconds).toBeGreaterThan(0);
   });
 
   it('does NOT launch supply shuttles when Station Warehouse has no crops, and launches when crops are stocked', () => {
@@ -161,9 +181,10 @@ describe('Planetary Colonies & Crop-Driven Supply Shuttles', () => {
     const cKey = getColonyKey(q, r, planet.id);
     const sector = getCurrentSector(est.nextState);
 
-    // Drain colony Thriving timer and empty all crops from Warehouse
+    // Mark founding complete, drain Thriving timer, and empty all crops from Warehouse
     const hungryColony = {
       ...est.nextState.planetaryColonies![cKey],
+      foundingRemainingSeconds: 0,
       thrivingRemainingSeconds: 0,
     };
 
@@ -242,7 +263,7 @@ describe('Planetary Colonies & Crop-Driven Supply Shuttles', () => {
     expect(tickRes.colonies[cKey].totalDeliveries).toBeGreaterThanOrEqual(2);
   });
 
-  it('supports manual crop deliveries from ship cargo while orbit-synced', () => {
+  it('supports manual crop deliveries from ship cargo while orbit-synced (only after founding completes)', () => {
     const { state, planet, q, r } = makeColonizableState();
     const est = establishColony(state, q, r, planet);
     const cKey = getColonyKey(q, r, planet.id);
@@ -251,7 +272,7 @@ describe('Planetary Colonies & Crop-Driven Supply Shuttles', () => {
     const activeShip = est.nextState.hangarShips.find(
       (s) => s.id === est.nextState.activeShipId,
     )!;
-    const inOrbitState: UniverseState = {
+    const establishingOrbitState: UniverseState = {
       ...est.nextState,
       ship: {
         ...est.nextState.ship,
@@ -264,10 +285,19 @@ describe('Planetary Colonies & Crop-Driven Supply Shuttles', () => {
           ? { ...s, cargo: [{ itemId: 'lumen_kelp', quantity: 2 }] }
           : s,
       ),
+    };
+
+    // Blocked while establishing (no speed-ups)
+    expect(getManualColonyDeliveryOffer(establishingOrbitState)).toBeNull();
+
+    // Once established, manual delivery offer appears
+    const inOrbitState: UniverseState = {
+      ...establishingOrbitState,
       planetaryColonies: {
-        ...est.nextState.planetaryColonies,
+        ...establishingOrbitState.planetaryColonies,
         [cKey]: {
-          ...est.nextState.planetaryColonies![cKey],
+          ...establishingOrbitState.planetaryColonies![cKey],
+          foundingRemainingSeconds: 0,
           thrivingRemainingSeconds: 0,
         },
       },
@@ -297,7 +327,16 @@ describe('Planetary Colonies & Crop-Driven Supply Shuttles', () => {
     const est = establishColony(state, q, r, planet);
     const cKey = getColonyKey(q, r, planet.id);
 
-    const up2 = upgradeColony(est.nextState, cKey);
+    // Finish founding before upgrading
+    const establishedState: UniverseState = {
+      ...est.nextState,
+      planetaryColonies: tickColonyFoundingTimers(
+        est.nextState.planetaryColonies,
+        COLONY_FOUNDING_DURATION_SECONDS,
+      ),
+    };
+
+    const up2 = upgradeColony(establishedState, cKey);
     expect(up2.upgraded).toBe(true);
     expect(up2.colony!.tier).toBe(2);
 

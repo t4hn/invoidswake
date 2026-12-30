@@ -225,11 +225,11 @@ export const REFINERY_RECIPES: readonly RefineryRecipe[] = [
     name: 'Hull Scrap',
     group: 'INDUSTRIAL',
     outputItemId: 'hull_scrap',
-    outputQuantity: 2,
-    processDurationSeconds: 4,
+    outputQuantity: 1,
+    processDurationSeconds: 6,
     inputs: [
-      { itemId: 'iron_ore', quantity: 3 },
-      { itemId: 'aluminium_ore', quantity: 2 },
+      { itemId: 'iron_ore', quantity: 5 },
+      { itemId: 'aluminium_ore', quantity: 3 },
     ],
     summary:
       'Fabricate stamped salvage-grade bulkhead scrap for station deck repairs and structural upgrades.',

@@ -132,6 +132,7 @@ export interface StationModalProps {
     expectedItemId?: string,
   ) => void;
   onOffloadAllToWarehouse: () => void;
+  onToggleLockItem?: (itemId: string) => void;
   onTransferWarehouseToShip: (
     itemId: string,
     quantity: number | 'ALL',
@@ -245,6 +246,7 @@ export const StationModal: React.FC<StationModalProps> = ({
   onCancelRefineryJob,
   onTransferShipToWarehouse,
   onOffloadAllToWarehouse,
+  onToggleLockItem,
   onTransferWarehouseToShip,
   onFabricateVoidgate,
 }) => {
@@ -688,6 +690,7 @@ export const StationModal: React.FC<StationModalProps> = ({
               lastTransferFeedback={lastTransferFeedback}
               onTransferShipToWarehouse={onTransferShipToWarehouse}
               onOffloadAllToWarehouse={onOffloadAllToWarehouse}
+              onToggleLockItem={onToggleLockItem}
               onTransferWarehouseToShip={onTransferWarehouseToShip}
             />
           )}

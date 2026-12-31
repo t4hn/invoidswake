@@ -163,6 +163,8 @@ export interface UniverseState {
   hydroponicsState: HydroponicsState;
   /** Custom primary & per-deck hex accent colors for the Orbital Outpost and Tower UI. */
   stationColors: StationColorPalette;
+  /** Item IDs locked by the player so "Dump Unlocked" and jettison skip them. */
+  lockedInventoryItemIds?: string[];
   /** Currently equipped Home Capital Station exterior architecture skin. */
   activeStationSkinId: StationSkinId;
   /** Permanently unlocked Home Capital Station architecture skins (always includes ORBITAL_RING). */

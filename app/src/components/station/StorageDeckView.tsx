@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Lock,
   Package,
+  Unlock,
   Warehouse,
 } from 'lucide-react';
 import {
@@ -46,6 +47,7 @@ export interface StorageDeckViewProps {
     expectedItemId?: string,
   ) => void;
   onOffloadAllToWarehouse: () => void;
+  onToggleLockItem?: (itemId: string) => void;
   onTransferWarehouseToShip: (
     itemId: string,
     quantity: number | 'ALL',
@@ -64,6 +66,7 @@ export const StorageDeckView: React.FC<StorageDeckViewProps> = ({
   lastTransferFeedback = null,
   onTransferShipToWarehouse,
   onOffloadAllToWarehouse,
+  onToggleLockItem,
   onTransferWarehouseToShip,
 }) => {
   const [mobilePane, setMobilePane] = useState<MobileStoragePane>('SHIP');
@@ -73,6 +76,7 @@ export const StorageDeckView: React.FC<StorageDeckViewProps> = ({
   >('ALL');
 
   const isDocked = state.ship.isDocked;
+  const lockedSet = new Set(state.lockedInventoryItemIds ?? []);
   const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
   const maxSlots = getShipCargoCapacity(activeShip, state);
   const usedSlots = activeShip.cargo.length;
@@ -229,16 +233,20 @@ export const StorageDeckView: React.FC<StorageDeckViewProps> = ({
 
             <button
               type="button"
-              disabled={!isDocked || usedSlots === 0}
+              disabled={
+                !isDocked ||
+                activeShip.cargo.every((s) => lockedSet.has(s.itemId))
+              }
               onClick={onOffloadAllToWarehouse}
               className={`px-3 py-1.5 rounded-lg border font-mono text-[10.5px] uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors ${
-                isDocked && usedSlots > 0
+                isDocked &&
+                activeShip.cargo.some((s) => !lockedSet.has(s.itemId))
                   ? 'border-emerald-400/55 bg-emerald-950/60 text-emerald-100 hover:bg-emerald-900/75 cursor-pointer'
                   : 'border-slate-800 bg-ui-inset text-slate-500 cursor-not-allowed'
               }`}
             >
               <ArrowDownToLine className="w-3.5 h-3.5" />
-              Offload All
+              Dump Unlocked
             </button>
           </div>
 
@@ -258,13 +266,43 @@ export const StorageDeckView: React.FC<StorageDeckViewProps> = ({
                 const def = getInventoryItemDef(slot.itemId);
                 if (!def) return null;
                 const halfQty = Math.max(1, Math.floor(slot.quantity / 2));
+                const isLocked = lockedSet.has(slot.itemId);
 
                 return (
                   <div
                     key={`${slot.itemId}-${slotIdx}`}
-                    className="rounded-xl border border-slate-800/90 bg-ui-inset px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                    className={`rounded-xl border px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                      isLocked
+                        ? 'border-amber-500/40 bg-amber-950/15'
+                        : 'border-slate-800/90 bg-ui-inset'
+                    }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
+                      {onToggleLockItem && (
+                        <button
+                          type="button"
+                          onClick={() => onToggleLockItem(slot.itemId)}
+                          aria-label={
+                            isLocked ? `Unlock ${def.name}` : `Lock ${def.name}`
+                          }
+                          title={
+                            isLocked
+                              ? 'Locked: skipped by Dump Unlocked'
+                              : 'Lock item type to keep in ship hold'
+                          }
+                          className={`h-7 w-7 rounded-md border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                            isLocked
+                              ? 'border-amber-400/60 bg-amber-500/20 text-amber-300 hover:bg-amber-500/30'
+                              : 'border-slate-800 bg-ui-base/70 text-slate-500 hover:text-slate-200'
+                          }`}
+                        >
+                          {isLocked ? (
+                            <Lock className="w-3.5 h-3.5" />
+                          ) : (
+                            <Unlock className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      )}
                       <InventoryCategoryIcon
                         itemId={slot.itemId}
                         category={def.category}
@@ -281,7 +319,13 @@ export const StorageDeckView: React.FC<StorageDeckViewProps> = ({
                           </span>
                         </div>
                         <div className="font-mono text-[10px] text-slate-400 tabular-nums">
-                          {slot.quantity}/{def.maxStackSize} ·{' '}
+                          {slot.quantity}/{def.maxStackSize}
+                          {isLocked && (
+                            <span className="ml-1.5 text-amber-300">
+                              · Locked
+                            </span>
+                          )}{' '}
+                          ·{' '}
                           <span
                             className={getResourceRarityTextClass(def.rarity)}
                           >

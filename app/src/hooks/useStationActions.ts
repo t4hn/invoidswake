@@ -68,6 +68,7 @@ import {
   getInventoryItemDef,
   jettisonShipCargoSlot,
   offloadAllShipCargoToWarehouse,
+  toggleLockedInventoryItem,
   transferShipSlotToWarehouse,
   transferWarehouseToShip,
 } from '../simulation/inventory';
@@ -645,8 +646,34 @@ export function useStationActions({
     );
   }, [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast]);
 
+  const handleToggleLockedInventoryItem = useCallback(
+    (itemId: string) => {
+      spaceAudio.playUiTick();
+      const nextState = toggleLockedInventoryItem(universeRef.current, itemId);
+      universeRef.current = nextState;
+      setOverlaySnapshot(nextState);
+      scheduleAutoSave(nextState);
+    },
+    [universeRef, setOverlaySnapshot, scheduleAutoSave],
+  );
+
   const handleJettisonCargoSlot = useCallback(
     (slotIndex: number) => {
+      const activeShip = getActiveOwnedShip(
+        universeRef.current.hangarShips,
+        universeRef.current.activeShipId,
+      );
+      const targetSlot = activeShip.cargo[slotIndex];
+      if (
+        targetSlot &&
+        (universeRef.current.lockedInventoryItemIds ?? []).includes(
+          targetSlot.itemId,
+        )
+      ) {
+        spaceAudio.playUiTick();
+        return;
+      }
+
       const { nextState, droppedItemId, droppedQuantity } =
         jettisonShipCargoSlot(universeRef.current, slotIndex);
       if (!droppedItemId || droppedQuantity <= 0) return;
@@ -1498,6 +1525,7 @@ export function useStationActions({
     handleCancelShipyardJob,
     handleToggleAdminTestCruiser,
     handleJettisonCargoSlot,
+    handleToggleLockedInventoryItem,
     handleTransferShipToWarehouse,
     handleOffloadAllToWarehouse,
     handleTransferWarehouseToShip,

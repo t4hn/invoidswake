@@ -353,6 +353,21 @@ export function transferShipSlotToWarehouse(
 /**
  * Atomically offloads every occupied slot from the active ship's hold into the Outpost Warehouse in 1 tap.
  */
+export function toggleLockedInventoryItem(
+  state: UniverseState,
+  itemId: string,
+): UniverseState {
+  const current = state.lockedInventoryItemIds ?? [];
+  const exists = current.includes(itemId);
+  const next = exists
+    ? current.filter((id) => id !== itemId)
+    : [...current, itemId];
+  return {
+    ...state,
+    lockedInventoryItemIds: next,
+  };
+}
+
 export function offloadAllShipCargoToWarehouse(state: UniverseState): {
   nextState: UniverseState;
   totalMovedUnits: number;
@@ -378,15 +393,23 @@ export function offloadAllShipCargoToWarehouse(state: UniverseState): {
     };
   }
 
+  const lockedSet = new Set(state.lockedInventoryItemIds ?? []);
   const nextWarehouse = cloneWarehouseInventory(state.outpostWarehouse);
+  const remainingCargo: typeof activeShip.cargo = [];
   let totalMovedUnits = 0;
+
   for (const slot of activeShip.cargo) {
+    if (lockedSet.has(slot.itemId)) {
+      remainingCargo.push({ ...slot });
+      continue;
+    }
     const qty = Math.max(0, Math.floor(slot.quantity));
     if (qty <= 0) continue;
     nextWarehouse[slot.itemId] = (nextWarehouse[slot.itemId] ?? 0) + qty;
     totalMovedUnits += qty;
   }
 
+  const slotsCleared = activeShip.cargo.length - remainingCargo.length;
   const totalWarehouseUnits = Object.values(nextWarehouse).reduce(
     (sum, n) => sum + n,
     0,
@@ -398,12 +421,12 @@ export function offloadAllShipCargoToWarehouse(state: UniverseState): {
       hangarShips: cloneHangarShipsWithActiveCargo(
         state.hangarShips,
         activeShip.id,
-        [],
+        remainingCargo,
       ),
       outpostWarehouse: nextWarehouse,
     },
     totalMovedUnits,
-    slotsCleared: activeShip.cargo.length,
+    slotsCleared,
     totalWarehouseUnits,
   };
 }

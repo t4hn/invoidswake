@@ -429,6 +429,7 @@ export default function App() {
     handleCancelShipyardJob,
     handleToggleAdminTestCruiser,
     handleJettisonCargoSlot,
+    handleToggleLockedInventoryItem,
     handleTransferShipToWarehouse,
     handleOffloadAllToWarehouse,
     handleTransferWarehouseToShip,
@@ -1496,6 +1497,8 @@ export default function App() {
                 state={overlaySnapshot}
                 onClose={handleCloseOverlay}
                 onJettisonSlot={handleJettisonCargoSlot}
+                onToggleLockItem={handleToggleLockedInventoryItem}
+                onOffloadAllUnlocked={handleOffloadAllToWarehouse}
                 onOpenStationStorage={handleOpenStationStorageFromCargo}
                 onDeployVoidgateKit={handleDeployVoidgateKit}
                 onRefuelFromCargo={handleRefuelFromCargo}
@@ -1586,6 +1589,7 @@ export default function App() {
                 onCancelRefineryJob={handleCancelRefineryJob}
                 onTransferShipToWarehouse={handleTransferShipToWarehouse}
                 onOffloadAllToWarehouse={handleOffloadAllToWarehouse}
+                onToggleLockItem={handleToggleLockedInventoryItem}
                 onTransferWarehouseToShip={handleTransferWarehouseToShip}
                 onFabricateVoidgate={handleFabricateVoidgate}
               />

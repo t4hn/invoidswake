@@ -1,5 +1,18 @@
-import React, { useEffect, useState } from 'react';
-import { Flame, Fuel, Orbit, Package, Trash2, Warehouse, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowUpRight,
+  ChevronDown,
+  Flame,
+  Fuel,
+  Lock,
+  Orbit,
+  Package,
+  Search,
+  Trash2,
+  Unlock,
+  Warehouse,
+  X,
+} from 'lucide-react';
 import { UniverseState } from '../types/universe';
 import {
   CRUISE_FUEL_CELL_GAIN,
@@ -28,6 +41,8 @@ export interface CargoModalProps {
   state: UniverseState;
   onClose: () => void;
   onJettisonSlot: (slotIndex: number) => void;
+  onToggleLockItem?: (itemId: string) => void;
+  onOffloadAllUnlocked?: () => void;
   onOpenStationStorage?: () => void;
   onDeployVoidgateKit?: (customName?: string) => void;
   onRefuelFromCargo?: (itemId: RefuelItemId) => void;
@@ -37,11 +52,15 @@ import { InventoryCategoryIcon } from './shared/InventoryCategoryIcon';
 
 export { InventoryCategoryIcon };
 
+type CargoFilter = 'ALL' | 'LOCKED' | 'RAW' | 'REFINED' | 'CROP' | 'SALVAGE';
+
 export const CargoModal: React.FC<CargoModalProps> = ({
   isOpen,
   state,
   onClose,
   onJettisonSlot,
+  onToggleLockItem,
+  onOffloadAllUnlocked,
   onOpenStationStorage,
   onDeployVoidgateKit,
   onRefuelFromCargo,
@@ -53,6 +72,9 @@ export const CargoModal: React.FC<CargoModalProps> = ({
     null,
   );
   const [deployGateName, setDeployGateName] = useState<string>('');
+  const [expandedSlotIndex, setExpandedSlotIndex] = useState<number | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [categoryFilter, setCategoryFilter] = useState<CargoFilter>('ALL');
 
   const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
   const activeSpec = getEffectiveShipSpec(activeShip);
@@ -60,6 +82,18 @@ export const CargoModal: React.FC<CargoModalProps> = ({
   const usedSlots = activeShip.cargo.length;
   const totalUnits = getShipTotalUnits(activeShip);
   const fillPct = maxSlots > 0 ? Math.round((usedSlots / maxSlots) * 100) : 0;
+  const lockedSet = useMemo(
+    () => new Set(state.lockedInventoryItemIds ?? []),
+    [state.lockedInventoryItemIds],
+  );
+  const unlockedUnits = useMemo(
+    () =>
+      activeShip.cargo.reduce(
+        (sum, s) => (lockedSet.has(s.itemId) ? sum : sum + s.quantity),
+        0,
+      ),
+    [activeShip.cargo, lockedSet],
+  );
   const maxFuel = activeSpec.maxCruiseFuel;
   const currentFuel = Math.max(
     0,
@@ -77,6 +111,7 @@ export const CargoModal: React.FC<CargoModalProps> = ({
   useEffect(() => {
     if (!isOpen) {
       setConfirmingSlotIndex(null);
+      setExpandedSlotIndex(null);
       return;
     }
 
@@ -96,11 +131,13 @@ export const CargoModal: React.FC<CargoModalProps> = ({
 
   useEffect(() => {
     setConfirmingSlotIndex(null);
+    setExpandedSlotIndex(null);
   }, [activeShip.id, usedSlots]);
 
   if (!isOpen) return null;
 
   const emptySlotCount = Math.max(0, maxSlots - usedSlots);
+  const q = searchQuery.trim().toLowerCase();
 
   return (
     <div
@@ -131,6 +168,27 @@ export const CargoModal: React.FC<CargoModalProps> = ({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              {state.ship.isDocked && onOffloadAllUnlocked && (
+                <button
+                  type="button"
+                  disabled={unlockedUnits <= 0}
+                  onClick={onOffloadAllUnlocked}
+                  className={`h-9 px-3 rounded-lg border font-display text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                    unlockedUnits > 0
+                      ? 'border-sky-400/55 bg-sky-500/20 hover:bg-sky-500/35 text-sky-100 cursor-pointer'
+                      : 'border-slate-800 bg-ui-base/50 text-slate-500 cursor-not-allowed'
+                  }`}
+                >
+                  <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">Dump Unlocked</span>
+                  <span className="sm:hidden">Dump</span>
+                  {unlockedUnits > 0 && (
+                    <span className="font-mono text-[10px] opacity-85">
+                      ({unlockedUnits})
+                    </span>
+                  )}
+                </button>
+              )}
               {state.ship.isDocked && onOpenStationStorage && (
                 <button
                   type="button"
@@ -138,7 +196,7 @@ export const CargoModal: React.FC<CargoModalProps> = ({
                   className="h-9 px-3 rounded-lg border border-emerald-500/45 bg-emerald-950/35 hover:bg-emerald-900/45 text-emerald-200 font-display text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Warehouse className="w-3.5 h-3.5 shrink-0" />
-                  Station Storage
+                  <span className="hidden sm:inline">Station Storage</span>
                 </button>
               )}
               <button
@@ -316,6 +374,48 @@ export const CargoModal: React.FC<CargoModalProps> = ({
           {/* Occupied Slots */}
           {usedSlots > 0 && (
             <div className="space-y-2.5">
+              {/* Search & Category Filter Bar */}
+              <div className="space-y-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Filter cargo by name or code..."
+                    className="w-full h-9 pl-8 pr-3 rounded-lg border border-slate-800/90 bg-ui-card/90 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500/60"
+                  />
+                </div>
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  {(
+                    [
+                      { id: 'ALL', label: 'All' },
+                      { id: 'LOCKED', label: 'Locked' },
+                      { id: 'RAW', label: 'Raw' },
+                      { id: 'REFINED', label: 'Refined' },
+                      { id: 'CROP', label: 'Crops' },
+                      { id: 'SALVAGE', label: 'Salvage' },
+                    ] as const
+                  ).map((chip) => {
+                    const active = categoryFilter === chip.id;
+                    return (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        onClick={() => setCategoryFilter(chip.id)}
+                        className={`h-7 px-2.5 rounded-md border font-mono text-[10.5px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                          active
+                            ? 'border-sky-400/70 bg-sky-500/20 text-sky-100'
+                            : 'border-slate-800/90 bg-ui-base/70 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {chip.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="flex items-center justify-between font-mono text-[11px] text-slate-400">
                 <span>OCCUPIED CARGO BAYS</span>
                 <span className="tabular-nums">
@@ -323,10 +423,46 @@ export const CargoModal: React.FC<CargoModalProps> = ({
                 </span>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 {activeShip.cargo.map((slot, index) => {
                   const def = getInventoryItemDef(slot.itemId);
                   if (!def) return null;
+                  const isLocked = lockedSet.has(slot.itemId);
+
+                  if (
+                    q &&
+                    !def.name.toLowerCase().includes(q) &&
+                    !def.shortCode.toLowerCase().includes(q)
+                  ) {
+                    return null;
+                  }
+                  if (categoryFilter === 'LOCKED' && !isLocked) return null;
+                  if (
+                    categoryFilter === 'RAW' &&
+                    !['ORE', 'ICE', 'GAS', 'EXOTIC'].includes(def.category)
+                  ) {
+                    return null;
+                  }
+                  if (
+                    categoryFilter === 'REFINED' &&
+                    def.category !== 'REFINED_MATERIAL'
+                  ) {
+                    return null;
+                  }
+                  if (
+                    categoryFilter === 'CROP' &&
+                    def.category !== 'HYDROPONICS'
+                  ) {
+                    return null;
+                  }
+                  if (
+                    categoryFilter === 'SALVAGE' &&
+                    def.category !== 'SALVAGE'
+                  ) {
+                    return null;
+                  }
+
+                  const isExpanded = expandedSlotIndex === index;
                   const isConfirming = confirmingSlotIndex === index;
                   const stackPct = Math.min(
                     100,
@@ -336,196 +472,268 @@ export const CargoModal: React.FC<CargoModalProps> = ({
                   return (
                     <div
                       key={`${slot.itemId}-${index}`}
-                      className="rounded-xl border border-slate-800/90 bg-ui-card/90 p-3.5 space-y-2.5"
+                      className={`rounded-xl border transition-colors ${
+                        isLocked
+                          ? 'border-amber-500/40 bg-amber-950/15'
+                          : 'border-slate-800/90 bg-ui-card/90'
+                      }`}
                     >
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
+                      {/* Compact Row Header */}
+                      <div className="flex items-center gap-2.5 p-2.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedSlotIndex(isExpanded ? null : index)
+                          }
+                          className="flex-1 min-w-0 flex items-center gap-2.5 text-left cursor-pointer"
+                        >
                           <div
-                            className="w-10 h-10 rounded-lg border border-slate-800 bg-ui-base flex items-center justify-center shrink-0"
+                            className="w-9 h-9 rounded-lg border border-slate-800 bg-ui-base flex items-center justify-center shrink-0"
                             style={{
-                              boxShadow: `inset 0 0 14px ${def.accentColor}1F`,
+                              boxShadow: `inset 0 0 12px ${def.accentColor}1F`,
                             }}
                           >
                             <InventoryCategoryIcon
                               itemId={slot.itemId}
                               category={def.category}
                               color={def.accentColor}
-                              className="w-4.5 h-4.5"
+                              className="w-4 h-4"
                             />
                           </div>
 
-                          <div className="min-w-0">
-                            <div className="flex items-baseline gap-2 min-w-0">
-                              <span className="font-display text-sm font-semibold text-slate-50 truncate">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="font-display text-xs sm:text-sm font-semibold text-slate-50 truncate">
                                 {def.name}
                               </span>
-                              <span className="font-mono text-[10.5px] text-slate-500 shrink-0">
+                              <span className="font-mono text-[10px] text-slate-500 shrink-0">
                                 {def.shortCode}
                               </span>
                             </div>
-                            <div className="font-mono text-[11px] text-slate-400 tabular-nums truncate mt-0.5">
+                            <div className="font-mono text-[10.5px] text-slate-400 tabular-nums truncate">
                               Bay {String(index + 1).padStart(2, '0')} ·{' '}
-                              {formatInventoryCategory(def.category)} ·{' '}
-                              <span
-                                className={getResourceRarityTextClass(
-                                  def.rarity,
-                                )}
-                              >
-                                {formatResourceRarity(def.rarity)}
-                              </span>{' '}
-                              ·{' '}
                               <span className="text-slate-200 font-medium">
-                                {slot.quantity} / {def.maxStackSize}
+                                {slot.quantity}/{def.maxStackSize}
                               </span>
+                              {isLocked && (
+                                <span className="ml-1.5 text-amber-300">
+                                  · Locked
+                                </span>
+                              )}
                             </div>
                           </div>
-                        </div>
+                        </button>
 
-                        <div className="shrink-0 flex items-center gap-1.5">
-                          {slot.itemId === 'cruise_fuel_cell' &&
-                            onRefuelFromCargo &&
-                            !isConfirming && (
-                              <button
-                                type="button"
-                                disabled={tankFull}
-                                onClick={() =>
-                                  onRefuelFromCargo('cruise_fuel_cell')
-                                }
-                                className={`min-h-[36px] px-3 rounded-lg border font-display text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                                  tankFull
-                                    ? 'border-slate-800 bg-ui-base/50 text-slate-500 cursor-not-allowed'
-                                    : 'border-cyan-400/65 bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-100 cursor-pointer'
-                                }`}
-                              >
-                                <Fuel className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-                                {tankFull
-                                  ? 'Tank Full'
-                                  : `Use Cell (+${CRUISE_FUEL_CELL_GAIN}u)`}
-                              </button>
+                        {onToggleLockItem && (
+                          <button
+                            type="button"
+                            onClick={() => onToggleLockItem(slot.itemId)}
+                            aria-label={
+                              isLocked
+                                ? `Unlock ${def.name}`
+                                : `Lock ${def.name}`
+                            }
+                            title={
+                              isLocked
+                                ? 'Locked: skipped by Dump Unlocked & Jettison'
+                                : 'Lock item type to keep in cargo'
+                            }
+                            className={`h-8 w-8 rounded-lg border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                              isLocked
+                                ? 'border-amber-400/60 bg-amber-500/20 text-amber-300 hover:bg-amber-500/30'
+                                : 'border-slate-800 bg-ui-base/70 text-slate-500 hover:text-slate-200 hover:border-slate-700'
+                            }`}
+                          >
+                            {isLocked ? (
+                              <Lock className="w-3.5 h-3.5" />
+                            ) : (
+                              <Unlock className="w-3.5 h-3.5" />
                             )}
-                          {slot.itemId === 'helium' &&
-                            onRefuelFromCargo &&
-                            !isConfirming && (
-                              <button
-                                type="button"
-                                disabled={tankFull}
-                                onClick={() => onRefuelFromCargo('helium')}
-                                className={`min-h-[36px] px-3 rounded-lg border font-display text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                                  tankFull
-                                    ? 'border-slate-800 bg-ui-base/50 text-slate-500 cursor-not-allowed'
-                                    : 'border-yellow-400/60 bg-yellow-500/15 hover:bg-yellow-500/30 text-yellow-100 cursor-pointer'
-                                }`}
-                              >
-                                <Flame className="w-3.5 h-3.5 text-yellow-300 shrink-0" />
-                                {tankFull
-                                  ? 'Tank Full'
-                                  : `Burn He (+${RAW_HELIUM_FUEL_GAIN}u)`}
-                              </button>
-                            )}
-                          {slot.itemId === 'hydrogen' &&
-                            onRefuelFromCargo &&
-                            !isConfirming && (
-                              <button
-                                type="button"
-                                disabled={tankFull}
-                                onClick={() => onRefuelFromCargo('hydrogen')}
-                                className={`min-h-[36px] px-3 rounded-lg border font-display text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                                  tankFull
-                                    ? 'border-slate-800 bg-ui-base/50 text-slate-500 cursor-not-allowed'
-                                    : 'border-amber-400/60 bg-amber-500/15 hover:bg-amber-500/30 text-amber-100 cursor-pointer'
-                                }`}
-                              >
-                                <Flame className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                                {tankFull
-                                  ? 'Tank Full'
-                                  : `Burn H2 (+${RAW_HYDROGEN_FUEL_GAIN}u)`}
-                              </button>
-                            )}
-                          {slot.itemId === 'voidgate_kit' &&
-                            onDeployVoidgateKit &&
-                            !isConfirming && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setDeployingSlotIndex(
-                                    deployingSlotIndex === index ? null : index,
-                                  );
-                                  setDeployGateName('');
-                                }}
-                                className="min-h-[36px] px-3 rounded-lg border border-sky-400/65 bg-sky-500/20 hover:bg-sky-500/35 text-sky-100 font-display text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                              >
-                                <Orbit className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-                                Deploy Gate
-                              </button>
-                            )}
-                          {isConfirming ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onJettisonSlot(index);
-                                  setConfirmingSlotIndex(null);
-                                }}
-                                className="min-h-[36px] px-3 rounded-lg bg-rose-500 hover:bg-rose-400 active:scale-[0.98] text-[#0A0508] font-display text-xs font-semibold transition-all cursor-pointer whitespace-nowrap"
-                              >
-                                Confirm Drop
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmingSlotIndex(null)}
-                                className="min-h-[36px] px-2.5 rounded-lg border border-slate-700/90 bg-ui-control hover:bg-ui-hover text-slate-300 font-display text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
-                              >
-                                Cancel
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmingSlotIndex(index)}
-                              className="min-h-[36px] px-3 rounded-lg border border-slate-700/85 bg-ui-control hover:border-rose-500/50 hover:bg-rose-950/30 hover:text-rose-200 text-slate-300 font-display text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                            >
-                              <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                              Jettison
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      {slot.itemId === 'voidgate_kit' &&
-                        deployingSlotIndex === index &&
-                        onDeployVoidgateKit && (
-                          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
-                            <input
-                              type="text"
-                              maxLength={48}
-                              value={deployGateName}
-                              onChange={(e) => setDeployGateName(e.target.value)}
-                              placeholder="Custom Voidgate designation (optional)"
-                              className="flex-1 h-9 px-3 rounded-lg border border-sky-500/40 bg-slate-950/85 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onDeployVoidgateKit(deployGateName);
-                                setDeployingSlotIndex(null);
-                                setDeployGateName('');
-                              }}
-                              className="h-9 px-3.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-display text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                            >
-                              Confirm Deploy
-                            </button>
-                          </div>
+                          </button>
                         )}
 
-                      <div className="h-1 w-full rounded-full bg-slate-900 overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-all duration-200"
-                          style={{
-                            width: `${stackPct}%`,
-                            backgroundColor: def.accentColor,
-                          }}
-                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedSlotIndex(isExpanded ? null : index)
+                          }
+                          aria-label="Toggle bay details"
+                          className="h-8 w-7 rounded-lg text-slate-400 hover:text-slate-200 flex items-center justify-center shrink-0 cursor-pointer"
+                        >
+                          <ChevronDown
+                            className={`w-4 h-4 transition-transform duration-150 ${
+                              isExpanded ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
                       </div>
+
+                      {/* Expanded Bay Details & Actions */}
+                      {isExpanded && (
+                        <div className="px-3 pb-3 pt-1 border-t border-slate-800/70 space-y-2.5">
+                          <div className="flex items-center justify-between font-mono text-[11px] text-slate-400">
+                            <span>{formatInventoryCategory(def.category)}</span>
+                            <span
+                              className={getResourceRarityTextClass(def.rarity)}
+                            >
+                              {formatResourceRarity(def.rarity)}
+                            </span>
+                          </div>
+
+                          <div className="h-1 w-full rounded-full bg-slate-900 overflow-hidden">
+                            <div
+                              className="h-full rounded-full transition-all duration-200"
+                              style={{
+                                width: `${stackPct}%`,
+                                backgroundColor: def.accentColor,
+                              }}
+                            />
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {slot.itemId === 'cruise_fuel_cell' &&
+                              onRefuelFromCargo &&
+                              !isConfirming && (
+                                <button
+                                  type="button"
+                                  disabled={tankFull}
+                                  onClick={() =>
+                                    onRefuelFromCargo('cruise_fuel_cell')
+                                  }
+                                  className={`h-8 px-2.5 rounded-lg border font-display text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                                    tankFull
+                                      ? 'border-slate-800 bg-ui-base/50 text-slate-500 cursor-not-allowed'
+                                      : 'border-cyan-400/65 bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-100 cursor-pointer'
+                                  }`}
+                                >
+                                  <Fuel className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                                  {tankFull
+                                    ? 'Tank Full'
+                                    : `Use Cell (+${CRUISE_FUEL_CELL_GAIN}u)`}
+                                </button>
+                              )}
+                            {slot.itemId === 'helium' &&
+                              onRefuelFromCargo &&
+                              !isConfirming && (
+                                <button
+                                  type="button"
+                                  disabled={tankFull}
+                                  onClick={() => onRefuelFromCargo('helium')}
+                                  className={`h-8 px-2.5 rounded-lg border font-display text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                                    tankFull
+                                      ? 'border-slate-800 bg-ui-base/50 text-slate-500 cursor-not-allowed'
+                                      : 'border-yellow-400/60 bg-yellow-500/15 hover:bg-yellow-500/30 text-yellow-100 cursor-pointer'
+                                  }`}
+                                >
+                                  <Flame className="w-3.5 h-3.5 text-yellow-300 shrink-0" />
+                                  {tankFull
+                                    ? 'Tank Full'
+                                    : `Burn He (+${RAW_HELIUM_FUEL_GAIN}u)`}
+                                </button>
+                              )}
+                            {slot.itemId === 'hydrogen' &&
+                              onRefuelFromCargo &&
+                              !isConfirming && (
+                                <button
+                                  type="button"
+                                  disabled={tankFull}
+                                  onClick={() => onRefuelFromCargo('hydrogen')}
+                                  className={`h-8 px-2.5 rounded-lg border font-display text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                                    tankFull
+                                      ? 'border-slate-800 bg-ui-base/50 text-slate-500 cursor-not-allowed'
+                                      : 'border-amber-400/60 bg-amber-500/15 hover:bg-amber-500/30 text-amber-100 cursor-pointer'
+                                  }`}
+                                >
+                                  <Flame className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                                  {tankFull
+                                    ? 'Tank Full'
+                                    : `Burn H2 (+${RAW_HYDROGEN_FUEL_GAIN}u)`}
+                                </button>
+                              )}
+                            {slot.itemId === 'voidgate_kit' &&
+                              onDeployVoidgateKit &&
+                              !isConfirming && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDeployingSlotIndex(
+                                      deployingSlotIndex === index ? null : index,
+                                    );
+                                    setDeployGateName('');
+                                  }}
+                                  className="h-8 px-2.5 rounded-lg border border-sky-400/65 bg-sky-500/20 hover:bg-sky-500/35 text-sky-100 font-display text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                                >
+                                  <Orbit className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                                  Deploy Gate
+                                </button>
+                              )}
+
+                            {isLocked ? (
+                              <span className="h-8 px-2.5 rounded-lg border border-amber-500/35 bg-amber-950/25 text-amber-200/80 font-mono text-[11px] inline-flex items-center gap-1.5">
+                                <Lock className="w-3 h-3 shrink-0" />
+                                Protected
+                              </span>
+                            ) : isConfirming ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onJettisonSlot(index);
+                                    setConfirmingSlotIndex(null);
+                                  }}
+                                  className="h-8 px-3 rounded-lg bg-rose-500 hover:bg-rose-400 text-[#0A0508] font-display text-xs font-semibold transition-all cursor-pointer whitespace-nowrap"
+                                >
+                                  Confirm Drop
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmingSlotIndex(null)}
+                                  className="h-8 px-2.5 rounded-lg border border-slate-700/90 bg-ui-control hover:bg-ui-hover text-slate-300 font-display text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+                                >
+                                  Cancel
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmingSlotIndex(index)}
+                                className="h-8 px-2.5 rounded-lg border border-slate-700/85 bg-ui-control hover:border-rose-500/50 hover:bg-rose-950/30 hover:text-rose-200 text-slate-300 font-display text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                Jettison
+                              </button>
+                            )}
+                          </div>
+
+                          {slot.itemId === 'voidgate_kit' &&
+                            deployingSlotIndex === index &&
+                            onDeployVoidgateKit && (
+                              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
+                                <input
+                                  type="text"
+                                  maxLength={48}
+                                  value={deployGateName}
+                                  onChange={(e) =>
+                                    setDeployGateName(e.target.value)
+                                  }
+                                  placeholder="Custom Voidgate designation (optional)"
+                                  className="flex-1 h-9 px-3 rounded-lg border border-sky-500/40 bg-slate-950/85 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onDeployVoidgateKit(deployGateName);
+                                    setDeployingSlotIndex(null);
+                                    setDeployGateName('');
+                                  }}
+                                  className="h-9 px-3.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-display text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                                >
+                                  Confirm Deploy
+                                </button>
+                              </div>
+                            )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}

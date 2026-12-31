@@ -26,6 +26,7 @@ export const STARTER_UNLOCKED_DECKS: ReadonlySet<StationDeckLevelId> = new Set([
   'BRIDGE',
   'STORAGE',
   'REPAIR_UPGRADE',
+  'TREASURY',
 ]);
 
 export interface StationModifiers {

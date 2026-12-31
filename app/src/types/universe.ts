@@ -119,6 +119,8 @@ export interface UniverseState {
   outpostWarehouse: WarehouseInventory;
   /** Persistent galactic currency wallet earned from Survey Contracts, Leads & Logbook Milestones. */
   credits: number;
+  /** Homestation Treasury Deck vault, daily interest state, and transaction ledger. */
+  treasury: import('./station').TreasuryState;
   /** Procedural Survey Contracts currently available to accept at the Outpost Command Bridge. */
   offeredContracts: SurveyContract[];
   /** Accepted & completed Survey Contracts awaiting progress or payout at the Command Bridge. */

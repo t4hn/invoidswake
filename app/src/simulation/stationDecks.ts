@@ -191,6 +191,48 @@ export const STATION_DECK_CATALOG: Readonly<
       },
     ],
   },
+  TREASURY: {
+    id: 'TREASURY',
+    name: 'Treasury Deck',
+    shortName: 'Treasury',
+    subtitle: 'Credit Vault, Daily Interest & Ledger',
+    description:
+      'Manage your galactic credit reserves, earn daily compound interest on vault deposits, audit your transaction ledger, and access the upcoming Markets terminal.',
+    category: 'CORE',
+    startsUnlocked: true,
+    tiers: [
+      {
+        level: 1,
+        label: 'Mk I',
+        credits: 0,
+        materials: [],
+        buildDurationSeconds: 0,
+        effectSummary: '2.0% daily vault interest · Full transaction ledger',
+      },
+      {
+        level: 2,
+        label: 'Mk II',
+        credits: 950,
+        materials: [
+          { itemId: 'refined_titanium', quantity: 6 },
+          { itemId: 'micro_circuitry', quantity: 4 },
+        ],
+        buildDurationSeconds: 120,
+        effectSummary: '3.5% daily vault interest · Enhanced reserve yield',
+      },
+      {
+        level: 3,
+        label: 'Mk III',
+        credits: 2400,
+        materials: [
+          { itemId: 'reinforced_alloy', quantity: 6 },
+          { itemId: 'quantum_capacitor', quantity: 2 },
+        ],
+        buildDurationSeconds: 240,
+        effectSummary: '5.0% daily vault interest · Maximum reserve yield',
+      },
+    ],
+  },
   REPAIR_UPGRADE: {
     id: 'REPAIR_UPGRADE',
     name: 'Repair & Upgrade Bay',
@@ -1415,6 +1457,7 @@ export const DEFAULT_STATION_DECK_COLORS: Readonly<
   CREW_QUARTERS: '#C084FC',
   DEFENCE: '#FB7185',
   STORAGE: '#2DD4BF',
+  TREASURY: '#FBBF24',
 };
 
 export interface StationColorSwatch {

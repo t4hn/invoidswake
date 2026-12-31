@@ -160,7 +160,8 @@ export type StationDeckLevelId =
   | 'POWER_CORE'
   | 'CREW_QUARTERS'
   | 'DEFENCE'
-  | 'STORAGE';
+  | 'STORAGE'
+  | 'TREASURY';
 
 export interface SavedOptions {
   joystickSide: JoystickSide;

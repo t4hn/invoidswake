@@ -13,6 +13,7 @@ export const DEFAULT_STATION_DECK_ORDER: readonly StationDeckLevelId[] = [
   'CREW_QUARTERS',
   'DEFENCE',
   'STORAGE',
+  'TREASURY',
 ];
 
 const VALID_DECK_IDS = new Set<string>(DEFAULT_STATION_DECK_ORDER);

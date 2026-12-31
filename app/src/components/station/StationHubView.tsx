@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowUpCircle,
+  Landmark,
   Check,
   ChevronDown,
   ChevronRight,
@@ -629,6 +630,27 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
               },
             ]
           : []),
+      ],
+    },
+    TREASURY: {
+      id: 'TREASURY',
+      title: STATION_DECK_CATALOG.TREASURY.name,
+      subtitle: STATION_DECK_CATALOG.TREASURY.subtitle,
+      description: STATION_DECK_CATALOG.TREASURY.description,
+      accentBorder: 'border-amber-500/35 hover:border-amber-400/70',
+      accentBg: 'bg-ui-card/85 hover:bg-ui-band/90',
+      accentText: 'text-amber-300',
+      iconBg: 'border-amber-500/40 bg-amber-950/50 text-amber-300',
+      icon: Landmark,
+      badges: [
+        {
+          label: `Vault ${formatCredits(state.treasury?.depositedCredits ?? 0)}`,
+          tone: 'amber',
+        },
+        {
+          label: `Ledger ${(state.treasury?.ledger.length ?? 0)} tx`,
+          tone: 'neutral',
+        },
       ],
     },
   };

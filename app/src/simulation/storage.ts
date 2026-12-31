@@ -1,3 +1,4 @@
+import { sanitizeTreasuryState } from './treasury';
 import {
   BioSpeciesKind,
   CosmicPhenomenonKind,
@@ -1100,6 +1101,7 @@ export function migrateSaveData(
     ...(sanitizedRoute ? { galacticRoute: sanitizedRoute } : {}),
     outpostWarehouse: sanitizeWarehouseInventory(working.outpostWarehouse),
     credits: sanitizedCredits,
+    treasury: sanitizeTreasuryState(working.treasury),
     ...(sanitizedOfferedContracts.length > 0
       ? { offeredContracts: sanitizedOfferedContracts }
       : {}),
@@ -1753,6 +1755,7 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     lastRouteArrivalEvent: null,
     outpostWarehouse: sanitizeWarehouseInventory(save.outpostWarehouse),
     credits: milestoneSync.nextCredits,
+    treasury: sanitizeTreasuryState(save.treasury),
     offeredContracts: restoredOfferedContracts,
     activeContracts: restoredActiveContracts,
     completedContractsCount: restoredCompletedContractsCount,

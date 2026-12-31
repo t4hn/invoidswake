@@ -1,3 +1,4 @@
+import { createInitialTreasuryState } from './treasury';
 import {
   AsteroidNodeRuntimeState,
   BioSightingEvent,

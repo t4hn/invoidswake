@@ -397,6 +397,8 @@ export default function App() {
     handleSetStationPrimaryColor,
     handleSetStationDeckColor,
     handleResetStationColors,
+    handleDepositTreasury,
+    handleWithdrawTreasury,
     handlePurchaseStationSkin,
     handleEquipStationSkin,
     handleRunObservatorySweep,
@@ -1562,6 +1564,8 @@ export default function App() {
                 onSetStationPrimaryColor={handleSetStationPrimaryColor}
                 onSetStationDeckColor={handleSetStationDeckColor}
                 onResetStationColors={handleResetStationColors}
+                onDepositTreasury={handleDepositTreasury}
+                onWithdrawTreasury={handleWithdrawTreasury}
                 onPurchaseStationSkin={handlePurchaseStationSkin}
                 onEquipStationSkin={handleEquipStationSkin}
                 onRunObservatorySweep={handleRunObservatorySweep}

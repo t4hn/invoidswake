@@ -1,3 +1,4 @@
+import { recordTreasuryTransaction } from './treasury';
 import {
   BioSpeciesKind,
   CommanderSkillId,
@@ -953,8 +954,8 @@ export function claimSurveyContract(
     lastLevelUpEvent: state.lastLevelUpEvent,
   });
 
-  return {
-    nextState: {
+  const nextState = recordTreasuryTransaction(
+    {
       ...state,
       progression: xpProg.progression,
       lastLevelUpEvent: xpProg.lastLevelUpEvent,
@@ -972,6 +973,15 @@ export function claimSurveyContract(
         creditsAwarded,
       },
     },
+    {
+      category: 'MISSION_REWARD',
+      amount: creditsAwarded,
+      description: `Contract payout: ${target.title}`,
+    },
+  );
+
+  return {
+    nextState,
     claimed: true,
     creditsAwarded,
     title: target.title,

@@ -59,6 +59,7 @@ import {
   StorageDeckView,
   StorageTransferFeedback,
 } from './StorageDeckView';
+import { TreasuryDeckView } from './TreasuryDeckView';
 import { VoidgateAssemblyCard } from './VoidgateAssemblyCard';
 
 export type OutpostTab = StationDeckId;
@@ -98,6 +99,8 @@ export interface StationModalProps {
   onSetStationPrimaryColor?: (hex: string | null) => void;
   onSetStationDeckColor?: (deckId: StationDeckLevelId, hex: string | null) => void;
   onResetStationColors?: () => void;
+  onDepositTreasury?: (amount: number) => void;
+  onWithdrawTreasury?: (amount: number) => void;
   onPurchaseStationSkin?: (skinId: StationSkinId) => void;
   onEquipStationSkin?: (skinId: StationSkinId) => void;
   onRunObservatorySweep?: () => void;
@@ -219,6 +222,8 @@ export const StationModal: React.FC<StationModalProps> = ({
   onSetStationPrimaryColor,
   onSetStationDeckColor,
   onResetStationColors,
+  onDepositTreasury,
+  onWithdrawTreasury,
   onPurchaseStationSkin,
   onEquipStationSkin,
   onRunObservatorySweep,
@@ -692,6 +697,14 @@ export const StationModal: React.FC<StationModalProps> = ({
               onOffloadAllToWarehouse={onOffloadAllToWarehouse}
               onToggleLockItem={onToggleLockItem}
               onTransferWarehouseToShip={onTransferWarehouseToShip}
+            />
+          )}
+
+          {effectiveActiveDeck === 'TREASURY' && (
+            <TreasuryDeckView
+              state={state}
+              onDepositTreasury={onDepositTreasury ?? (() => {})}
+              onWithdrawTreasury={onWithdrawTreasury ?? (() => {})}
             />
           )}
         </div>

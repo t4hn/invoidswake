@@ -1,4 +1,8 @@
 import { MutableRefObject, useCallback, useRef, useState } from 'react';
+import {
+  depositToTreasury,
+  withdrawFromTreasury,
+} from '../simulation/treasury';
 import type {
   BridgeFeedback,
   HydroponicsFeedback,
@@ -1491,6 +1495,8 @@ export function useStationActions({
     handleSetStationPrimaryColor,
     handleSetStationDeckColor,
     handleResetStationColors,
+    handleDepositTreasury,
+    handleWithdrawTreasury,
     handlePurchaseStationSkin,
     handleEquipStationSkin,
     handleRunObservatorySweep,

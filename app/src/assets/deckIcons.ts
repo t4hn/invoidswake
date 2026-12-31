@@ -21,4 +21,5 @@ export const STATION_DECK_ICONS: Readonly<Record<StationDeckLevelId, string | nu
   CREW_QUARTERS: crewQuartersIconSrc,
   DEFENCE: defenceIconSrc,
   STORAGE: storageIconSrc,
+  TREASURY: null,
 };

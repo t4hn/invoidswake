@@ -296,4 +296,41 @@ export interface ColonySupplyShuttle {
   carriedReturnQuantity: number;
 }
 
+export type TreasuryTransactionCategory =
+  | 'PURCHASE'
+  | 'DEPOSIT'
+  | 'WITHDRAWAL'
+  | 'INTEREST'
+  | 'MISSION_REWARD'
+  | 'UPKEEP'
+  | 'OTHER';
+
+export interface TreasuryTransaction {
+  id: string;
+  /** Real-world epoch ms when the transaction was recorded. */
+  timestampMs: number;
+  category: TreasuryTransactionCategory;
+  /** Positive for inflows to wallet/vault, negative for outflows. */
+  amount: number;
+  /** Wallet credits balance after this transaction. */
+  balanceAfter: number;
+  /** Vault deposited balance after this transaction. */
+  vaultBalanceAfter: number;
+  description: string;
+}
+
+export interface TreasuryState {
+  /** Credits currently deposited in the Treasury interest-bearing vault. */
+  depositedCredits: number;
+  /** Local calendar date key (YYYY-MM-DD) when daily interest was last applied. */
+  lastInterestDateKey: string | null;
+  /** Cumulative interest earned across all daily payouts. */
+  totalInterestEarned: number;
+  /** Most recent daily interest payout amount (for UI banner). */
+  lastInterestPayout: number;
+  /** Chronological transaction ledger (newest first, capped at MAX_TREASURY_LEDGER_ENTRIES). */
+  ledger: TreasuryTransaction[];
+}
+
+
 

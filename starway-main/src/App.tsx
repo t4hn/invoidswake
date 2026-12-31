@@ -226,6 +226,7 @@ export default function App() {
     radarSettings,
     showGridGuides,
     showOrbitalPaths,
+    showAsteroidBeltBands,
     showEdgeIndicators,
     showOrbitSyncIndicator,
     uiTheme,
@@ -238,6 +239,7 @@ export default function App() {
     handleToggleRadarFilter,
     handleToggleGridGuides,
     handleToggleOrbitalPaths,
+    handleToggleAsteroidBeltBands,
     handleToggleEdgeIndicators,
     handleToggleOrbitSyncIndicator,
     handleChangeJoystickSide,
@@ -1426,6 +1428,7 @@ export default function App() {
                 radarSettings={radarSettings}
                 showGridGuides={showGridGuides}
                 showOrbitalPaths={showOrbitalPaths}
+                showAsteroidBeltBands={showAsteroidBeltBands}
                 showEdgeIndicators={showEdgeIndicators}
                 showOrbitSyncIndicator={showOrbitSyncIndicator}
                 uiTheme={uiTheme}
@@ -1449,6 +1452,7 @@ export default function App() {
                 onToggleRadarFilter={handleToggleRadarFilter}
                 onToggleGridGuides={handleToggleGridGuides}
                 onToggleOrbitalPaths={handleToggleOrbitalPaths}
+                onToggleAsteroidBeltBands={handleToggleAsteroidBeltBands}
                 onToggleEdgeIndicators={handleToggleEdgeIndicators}
                 onToggleOrbitSyncIndicator={handleToggleOrbitSyncIndicator}
                 onToggleMute={handleToggleMute}

@@ -28,6 +28,7 @@ export interface AppDrawerProps {
   radarSettings: RadarSettings;
   showGridGuides: boolean;
   showOrbitalPaths: boolean;
+  showAsteroidBeltBands: boolean;
   showEdgeIndicators: boolean;
   showOrbitSyncIndicator: boolean;
   uiTheme: UiThemeId;
@@ -49,6 +50,7 @@ export interface AppDrawerProps {
   onToggleRadarFilter: (key: RadarFilterKey) => void;
   onToggleGridGuides: () => void;
   onToggleOrbitalPaths: () => void;
+  onToggleAsteroidBeltBands: () => void;
   onToggleEdgeIndicators: () => void;
   onToggleOrbitSyncIndicator: () => void;
   onToggleMute: () => void;
@@ -71,6 +73,7 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
   radarSettings,
   showGridGuides,
   showOrbitalPaths,
+  showAsteroidBeltBands,
   showEdgeIndicators,
   showOrbitSyncIndicator,
   uiTheme,
@@ -92,6 +95,7 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
   onToggleRadarFilter,
   onToggleGridGuides,
   onToggleOrbitalPaths,
+  onToggleAsteroidBeltBands,
   onToggleEdgeIndicators,
   onToggleOrbitSyncIndicator,
   onToggleMute,
@@ -333,6 +337,7 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
                 radarSettings={radarSettings}
                 showGridGuides={showGridGuides}
                 showOrbitalPaths={showOrbitalPaths}
+                showAsteroidBeltBands={showAsteroidBeltBands}
                 showEdgeIndicators={showEdgeIndicators}
                 showOrbitSyncIndicator={showOrbitSyncIndicator}
                 uiTheme={uiTheme}
@@ -345,6 +350,7 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
                 onToggleRadarFilter={onToggleRadarFilter}
                 onToggleGridGuides={onToggleGridGuides}
                 onToggleOrbitalPaths={onToggleOrbitalPaths}
+                onToggleAsteroidBeltBands={onToggleAsteroidBeltBands}
                 onToggleEdgeIndicators={onToggleEdgeIndicators}
                 onToggleOrbitSyncIndicator={onToggleOrbitSyncIndicator}
                 onToggleMute={onToggleMute}

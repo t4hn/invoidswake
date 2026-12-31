@@ -427,7 +427,7 @@ export function useGameLoop({
       if (canvas && !opaqueModalActive) {
         const { width, height } = viewportSizeRef.current;
         const opts = optionsRef.current;
-        const optionsKey = `${opts.showGridGuides ? 1 : 0}${opts.showOrbitalPaths ? 1 : 0}${opts.showEdgeIndicators ? 1 : 0}:${opts.uiTheme}`;
+        const optionsKey = `${opts.showGridGuides ? 1 : 0}${opts.showOrbitalPaths ? 1 : 0}${opts.showAsteroidBeltBands ? 1 : 0}${opts.showEdgeIndicators ? 1 : 0}:${opts.uiTheme}`;
         const shouldRenderCanvas =
           !isPlaying ||
           !overlayActive ||
@@ -445,6 +445,7 @@ export function useGameLoop({
               topHudHeight: 10,
               showGridGuides: opts.showGridGuides,
               showOrbitalPaths: opts.showOrbitalPaths,
+              showAsteroidBeltBands: opts.showAsteroidBeltBands,
               showEdgeIndicators: opts.showEdgeIndicators,
             });
             lastRenderedState = nextState;

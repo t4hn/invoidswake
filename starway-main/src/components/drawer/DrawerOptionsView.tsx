@@ -36,6 +36,7 @@ export interface DrawerOptionsViewProps {
   radarSettings: RadarSettings;
   showGridGuides: boolean;
   showOrbitalPaths: boolean;
+  showAsteroidBeltBands: boolean;
   showEdgeIndicators: boolean;
   showOrbitSyncIndicator: boolean;
   uiTheme: UiThemeId;
@@ -48,6 +49,7 @@ export interface DrawerOptionsViewProps {
   onToggleRadarFilter: (key: RadarFilterKey) => void;
   onToggleGridGuides: () => void;
   onToggleOrbitalPaths: () => void;
+  onToggleAsteroidBeltBands: () => void;
   onToggleEdgeIndicators: () => void;
   onToggleOrbitSyncIndicator: () => void;
   onToggleMute: () => void;
@@ -102,6 +104,7 @@ export const DrawerOptionsView: React.FC<DrawerOptionsViewProps> = ({
   radarSettings,
   showGridGuides,
   showOrbitalPaths,
+  showAsteroidBeltBands,
   showEdgeIndicators,
   showOrbitSyncIndicator,
   uiTheme,
@@ -114,6 +117,7 @@ export const DrawerOptionsView: React.FC<DrawerOptionsViewProps> = ({
   onToggleRadarFilter,
   onToggleGridGuides,
   onToggleOrbitalPaths,
+  onToggleAsteroidBeltBands,
   onToggleEdgeIndicators,
   onToggleOrbitSyncIndicator,
   onToggleMute,
@@ -370,6 +374,25 @@ export const DrawerOptionsView: React.FC<DrawerOptionsViewProps> = ({
                   label="Show Orbital Paths"
                   accent="teal"
                   onToggle={onToggleOrbitalPaths}
+                />
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-slate-800/80">
+              <div className="ml-1.5 pl-3.5 border-l border-slate-700/80 flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="font-display text-xs sm:text-sm font-medium text-slate-200">
+                    Show Asteroid Belt Bands
+                  </div>
+                  <div className="text-[11px] sm:text-xs text-slate-400 mt-0.5">
+                    Faint orbital dust band shading behind asteroid belts in flight
+                  </div>
+                </div>
+                <ToggleSwitch
+                  checked={showAsteroidBeltBands}
+                  label="Show Asteroid Belt Bands"
+                  accent="teal"
+                  onToggle={onToggleAsteroidBeltBands}
                 />
               </div>
             </div>

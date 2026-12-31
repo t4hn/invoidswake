@@ -204,6 +204,7 @@ export function renderUniverse(
   const topHudHeight = options.topHudHeight ?? 10;
   const showGridGuides = options.showGridGuides ?? true;
   const showOrbitalPaths = options.showOrbitalPaths ?? true;
+  const showAsteroidBeltBands = options.showAsteroidBeltBands ?? false;
   const showEdgeIndicators = options.showEdgeIndicators ?? true;
   const topEdgeSafeY = topHudHeight + 76;
   const sector = getCurrentSector(state);
@@ -389,6 +390,7 @@ export function renderUniverse(
     cssWidth,
     cssHeight,
     getSectorSystemCenter(sector),
+    showAsteroidBeltBands && guideFade > 0.01,
   );
 
   const effectiveOrbitalPaths = showOrbitalPaths && guideFade > 0.01;

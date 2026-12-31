@@ -166,6 +166,7 @@ export const DEFAULT_SAVED_OPTIONS: SavedOptions = {
   muted: false,
   showGridGuides: true,
   showOrbitalPaths: true,
+  showAsteroidBeltBands: false,
   showEdgeIndicators: true,
   showOrbitSyncIndicator: false,
   uiTheme: DEFAULT_UI_THEME,
@@ -200,6 +201,7 @@ function sanitizeOptions(raw: unknown, fallback?: SavedOptions): SavedOptions {
       muted: base.muted,
       showGridGuides: base.showGridGuides,
       showOrbitalPaths: base.showOrbitalPaths,
+      showAsteroidBeltBands: base.showAsteroidBeltBands,
       showEdgeIndicators: base.showEdgeIndicators,
       showOrbitSyncIndicator: base.showOrbitSyncIndicator,
       uiTheme: base.uiTheme,
@@ -242,6 +244,10 @@ function sanitizeOptions(raw: unknown, fallback?: SavedOptions): SavedOptions {
       typeof raw.showOrbitalPaths === 'boolean'
         ? raw.showOrbitalPaths
         : base.showOrbitalPaths,
+    showAsteroidBeltBands:
+      typeof raw.showAsteroidBeltBands === 'boolean'
+        ? raw.showAsteroidBeltBands
+        : base.showAsteroidBeltBands,
     showEdgeIndicators:
       typeof raw.showEdgeIndicators === 'boolean'
         ? raw.showEdgeIndicators
@@ -264,6 +270,7 @@ function readLegacyOptionsFromStorage(): SavedOptions {
     muted: DEFAULT_SAVED_OPTIONS.muted,
     showGridGuides: DEFAULT_SAVED_OPTIONS.showGridGuides,
     showOrbitalPaths: DEFAULT_SAVED_OPTIONS.showOrbitalPaths,
+    showAsteroidBeltBands: DEFAULT_SAVED_OPTIONS.showAsteroidBeltBands,
     showEdgeIndicators: DEFAULT_SAVED_OPTIONS.showEdgeIndicators,
     showOrbitSyncIndicator: DEFAULT_SAVED_OPTIONS.showOrbitSyncIndicator,
     uiTheme: readStoredUiTheme(),

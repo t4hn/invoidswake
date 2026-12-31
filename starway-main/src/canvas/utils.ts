@@ -14,6 +14,8 @@ export interface RenderOptions {
   showGridGuides?: boolean;
   /** When false, omits circular/elliptical orbital path rings around stars, planets, moons, outposts, and comets. */
   showOrbitalPaths?: boolean;
+  /** When true, draws the faint grey circular band shading behind asteroid belts in flight view. */
+  showAsteroidBeltBands?: boolean;
   /** When false, omits the 6 directional hex-sector perimeter chevrons and neighbor distance/signature labels. */
   showEdgeIndicators?: boolean;
 }

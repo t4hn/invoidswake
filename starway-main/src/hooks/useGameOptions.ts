@@ -32,6 +32,9 @@ export function useGameOptions(
   const [showOrbitalPaths, setShowOrbitalPaths] = useState<boolean>(
     initialOptions.showOrbitalPaths,
   );
+  const [showAsteroidBeltBands, setShowAsteroidBeltBands] = useState<boolean>(
+    initialOptions.showAsteroidBeltBands,
+  );
   const [showEdgeIndicators, setShowEdgeIndicators] = useState<boolean>(
     initialOptions.showEdgeIndicators,
   );
@@ -51,6 +54,7 @@ export function useGameOptions(
     muted,
     showGridGuides,
     showOrbitalPaths,
+    showAsteroidBeltBands,
     showEdgeIndicators,
     showOrbitSyncIndicator,
     uiTheme,
@@ -72,6 +76,7 @@ export function useGameOptions(
     setMuted(nextOpts.muted);
     setShowGridGuides(nextOpts.showGridGuides);
     setShowOrbitalPaths(nextOpts.showOrbitalPaths);
+    setShowAsteroidBeltBands(nextOpts.showAsteroidBeltBands);
     setShowEdgeIndicators(nextOpts.showEdgeIndicators);
     setShowOrbitSyncIndicator(nextOpts.showOrbitSyncIndicator);
     setUiTheme(nextOpts.uiTheme);
@@ -144,6 +149,20 @@ export function useGameOptions(
       const nextOpts: SavedOptions = {
         ...optionsRef.current,
         showOrbitalPaths: next,
+      };
+      optionsRef.current = nextOpts;
+      scheduleAutoSave(getUniverse(), nextOpts);
+      return next;
+    });
+  }, [getUniverse, scheduleAutoSave]);
+
+  const handleToggleAsteroidBeltBands = useCallback(() => {
+    spaceAudio.playUiTick();
+    setShowAsteroidBeltBands((prev) => {
+      const next = !prev;
+      const nextOpts: SavedOptions = {
+        ...optionsRef.current,
+        showAsteroidBeltBands: next,
       };
       optionsRef.current = nextOpts;
       scheduleAutoSave(getUniverse(), nextOpts);
@@ -228,6 +247,7 @@ export function useGameOptions(
     radarSettings,
     showGridGuides,
     showOrbitalPaths,
+    showAsteroidBeltBands,
     showEdgeIndicators,
     showOrbitSyncIndicator,
     uiTheme,
@@ -240,6 +260,7 @@ export function useGameOptions(
     handleToggleRadarFilter,
     handleToggleGridGuides,
     handleToggleOrbitalPaths,
+    handleToggleAsteroidBeltBands,
     handleToggleEdgeIndicators,
     handleToggleOrbitSyncIndicator,
     handleChangeJoystickSide,

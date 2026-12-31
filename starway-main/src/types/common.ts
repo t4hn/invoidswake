@@ -168,6 +168,7 @@ export interface SavedOptions {
   muted: boolean;
   showGridGuides: boolean;
   showOrbitalPaths: boolean;
+  showAsteroidBeltBands: boolean;
   showEdgeIndicators: boolean;
   showOrbitSyncIndicator: boolean;
   uiTheme: UiThemeId;

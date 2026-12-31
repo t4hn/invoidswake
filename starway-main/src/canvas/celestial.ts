@@ -1148,6 +1148,7 @@ export function drawAsteroidBelts(
   cssWidth: number,
   cssHeight: number,
   systemCenter: Vec2 = { x: 0, y: 0 },
+  showBeltBands: boolean = false,
 ): void {
   const cullHalfW = cssWidth / (2 * zoom) + 120;
   const cullHalfH = cssHeight / (2 * zoom) + 120;
@@ -1158,14 +1159,16 @@ export function drawAsteroidBelts(
 
   for (const belt of belts) {
     const beltScanned = scannedBodyIds.includes(belt.id);
-    const midR = (belt.innerRadius + belt.outerRadius) * 0.5;
-    ctx.save();
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.065)';
-    ctx.lineWidth = belt.outerRadius - belt.innerRadius;
-    ctx.beginPath();
-    ctx.arc(systemCenter.x, systemCenter.y, midR, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
+    if (showBeltBands) {
+      const midR = (belt.innerRadius + belt.outerRadius) * 0.5;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.065)';
+      ctx.lineWidth = belt.outerRadius - belt.innerRadius;
+      ctx.beginPath();
+      ctx.arc(systemCenter.x, systemCenter.y, midR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Fine background belt dust pebbles (tumbling asteroid sprite stamps with vector fallback)
     const rocks = getBeltRocks(belt);

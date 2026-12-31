@@ -193,6 +193,10 @@ const DECK_META: Record<
     label: 'Storage Bays',
     shortLabel: 'Storage',
   },
+  TREASURY: {
+    label: 'Treasury Deck',
+    shortLabel: 'Treasury',
+  },
 };
 
 export const StationModal: React.FC<StationModalProps> = ({

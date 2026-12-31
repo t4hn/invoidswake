@@ -27,4 +27,5 @@ export const DECK_BACKDROP_IMAGES: Readonly<
   POWER_CORE: powerCoreDeckSrc,
   CREW_QUARTERS: crewQuartersDeckSrc,
   DEFENCE: defenceDeckSrc,
+  TREASURY: null,
 };

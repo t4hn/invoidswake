@@ -121,6 +121,7 @@ describe('Station Deck Construction, Upgrades, Power Grid & Observatory', () => 
         CREW_QUARTERS: 0,
         DEFENCE: 0,
         SHIPYARD: 3,
+        TREASURY: 1,
       },
     };
 

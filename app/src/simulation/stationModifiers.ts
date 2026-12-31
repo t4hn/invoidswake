@@ -88,6 +88,7 @@ export function createInitialStationDecks(): StationDeckState {
     CREW_QUARTERS: 0,
     SHIPYARD: 0,
     DEFENCE: 0,
+    TREASURY: 1,
   };
 }
 

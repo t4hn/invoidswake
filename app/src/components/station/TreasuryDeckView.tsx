@@ -59,7 +59,7 @@ export const TreasuryDeckView: React.FC<TreasuryDeckViewProps> = ({
   >('ALL');
 
   const treasury = state.treasury ?? createInitialTreasuryState();
-  const deckLevel = getStationDeckLevel(state.stationDecks, 'TREASURY');
+  const deckLevel = getStationDeckLevel(state, 'TREASURY');
   const dailyRate = getDailyInterestRateForDeckLevel(deckLevel);
   const netWorth = state.credits + treasury.depositedCredits;
   const projectedNextInterest = Math.floor(treasury.depositedCredits * dailyRate);

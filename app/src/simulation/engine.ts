@@ -826,6 +826,7 @@ export function createUniverseState(
     hangarShips: starterHangarShips,
     outpostWarehouse: starterWarehouse,
     credits: originLoadout.startingCredits,
+    treasury: createInitialTreasuryState(),
     offeredContracts: generateContractBoard({
       globalSeed,
       revision: 0,

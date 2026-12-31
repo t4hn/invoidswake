@@ -70,6 +70,7 @@ export interface HeliosSaveData {
   hangarShips: OwnedShip[];
   outpostWarehouse?: WarehouseInventory;
   credits?: number;
+  treasury?: import('./station').TreasuryState;
   offeredContracts?: SurveyContract[];
   activeContracts?: SurveyContract[];
   completedContractsCount?: number;

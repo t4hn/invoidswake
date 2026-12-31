@@ -217,7 +217,7 @@ export function applyDailyTreasuryInterest(
 ): { state: UniverseState; interestEarned: number; daysApplied: number } {
   const treasury = state.treasury ?? createInitialTreasuryState();
   const todayKey = getLocalCalendarDateKey(nowMs);
-  const deckLevel = getStationDeckLevel(state.stationDecks, 'TREASURY');
+  const deckLevel = getStationDeckLevel(state, 'TREASURY');
   const rate = getDailyInterestRateForDeckLevel(deckLevel);
 
   if (treasury.lastInterestDateKey === todayKey) {

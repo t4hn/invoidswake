@@ -1041,6 +1041,70 @@ export function useStationActions({
     scheduleAutoSave(next);
   }, [universeRef, setOverlaySnapshot, scheduleAutoSave]);
 
+  const handleDepositTreasury = useCallback(
+    (amount: number) => {
+      const prev = universeRef.current;
+      const res = depositToTreasury(prev, amount);
+      if (!res.ok) {
+        spaceAudio.playCargoHoldFull();
+        showToast(
+          {
+            title: 'DEPOSIT FAILED',
+            subtitle: res.reason ?? 'Unable to deposit credits',
+            tone: 'warning',
+          },
+          2200,
+        );
+        return;
+      }
+      spaceAudio.playUiTick();
+      universeRef.current = res.state;
+      setOverlaySnapshot(res.state);
+      scheduleAutoSave(res.state);
+      showToast(
+        {
+          title: 'VAULT DEPOSIT',
+          subtitle: `${formatCredits(res.amount)} transferred to Treasury Vault`,
+          tone: 'info',
+        },
+        2200,
+      );
+    },
+    [universeRef, setOverlaySnapshot, scheduleAutoSave, showToast],
+  );
+
+  const handleWithdrawTreasury = useCallback(
+    (amount: number) => {
+      const prev = universeRef.current;
+      const res = withdrawFromTreasury(prev, amount);
+      if (!res.ok) {
+        spaceAudio.playCargoHoldFull();
+        showToast(
+          {
+            title: 'WITHDRAWAL FAILED',
+            subtitle: res.reason ?? 'Unable to withdraw credits',
+            tone: 'warning',
+          },
+          2200,
+        );
+        return;
+      }
+      spaceAudio.playUiTick();
+      universeRef.current = res.state;
+      setOverlaySnapshot(res.state);
+      scheduleAutoSave(res.state);
+      showToast(
+        {
+          title: 'VAULT WITHDRAWAL',
+          subtitle: `${formatCredits(res.amount)} transferred to Wallet`,
+          tone: 'info',
+        },
+        2200,
+      );
+    },
+    [universeRef, setOverlaySnapshot, scheduleAutoSave, showToast],
+  );
+
   const handlePurchaseStationSkin = useCallback(
     (skinId: StationSkinId) => {
       const prev = universeRef.current;

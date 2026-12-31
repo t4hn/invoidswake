@@ -214,8 +214,8 @@ export const STATION_DECK_CATALOG: Readonly<
         label: 'Mk II',
         credits: 950,
         materials: [
-          { itemId: 'refined_titanium', quantity: 6 },
-          { itemId: 'micro_circuitry', quantity: 4 },
+          { itemId: 'structural_plating', quantity: 6 },
+          { itemId: 'conduit_coil', quantity: 4 },
         ],
         buildDurationSeconds: 120,
         effectSummary: '3.5% daily vault interest · Enhanced reserve yield',
@@ -226,7 +226,7 @@ export const STATION_DECK_CATALOG: Readonly<
         credits: 2400,
         materials: [
           { itemId: 'reinforced_alloy', quantity: 6 },
-          { itemId: 'quantum_capacitor', quantity: 2 },
+          { itemId: 'quantum_matrix', quantity: 2 },
         ],
         buildDurationSeconds: 240,
         effectSummary: '5.0% daily vault interest · Maximum reserve yield',

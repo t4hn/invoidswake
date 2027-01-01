@@ -4,6 +4,7 @@ import {
   UniverseState,
 } from "../../types/universe";
 import {
+  drawLeisureStationGlyph,
   drawShipHullMiniSilhouette,
   drawVoidgateGlyph,
 } from "../../canvas/renderer";
@@ -16,6 +17,10 @@ import {
   isVoidgateAwakened,
   resolveActiveSectorOutpost,
 } from "../../simulation/engine";
+import {
+  getLeisureStationPosition,
+  resolveActiveSectorLeisureStation,
+} from "../../simulation/leisure";
 import {
   getNpcCapitalFactionAt,
   getNpcFactionClaimAt,
@@ -806,6 +811,33 @@ export function renderSystemMapFrame({
 
             ctx.fillStyle = isOutpostWp || state.ship.isDocked ? '#6EE7B7' : '#FDE68A';
             ctx.fillText(curOutpost.stationName, ox, oy + 9);
+          }
+
+          // Uncommon NPC Leisure Station on System Map
+          const activeLeisure = resolveActiveSectorLeisureStation(
+            curSector,
+            state.homeBase,
+            state.npcFactions,
+          );
+          if (activeLeisure) {
+            const leisurePos = getLeisureStationPosition(
+              activeLeisure,
+              curSector,
+              state.worldTime,
+            );
+            const lx = toScreenX(leisurePos.x);
+            const ly = toScreenY(leisurePos.y);
+            drawLeisureStationGlyph(
+              ctx,
+              lx,
+              ly,
+              6.2,
+              activeLeisure.accentColor,
+              activeLeisure.secondaryColor,
+              true,
+            );
+            ctx.fillStyle = activeLeisure.secondaryColor;
+            ctx.fillText(activeLeisure.name, lx, ly + 11);
           }
 
           // NPC Enclave Capital Outpost, Mining Relay, or Frontier Claim Beacon

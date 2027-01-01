@@ -130,6 +130,13 @@ import {
   getResolvedOutpostRelativeVelocity,
   resolveActiveSectorOutpost,
 } from './territory';
+import {
+  createInitialLeisureState,
+  getLeisureStationPosition,
+  getLeisureStationRelativeVelocity,
+  recordLeisureStationDiscovery,
+  resolveActiveSectorLeisureStation,
+} from './leisure';
 import { stepSalvageSimulation } from './salvage';
 import {
   advanceContractsOnHarvest,
@@ -804,6 +811,7 @@ export function createUniverseState(
       orbitSyncPlanetName: null,
       isDocked: false,
       dockedStationName: null,
+      dockedStationKind: null,
       dockingCooldown: 0,
       hull: starterSpec.maxHull,
       maxHull: starterSpec.maxHull,
@@ -889,6 +897,7 @@ export function createUniverseState(
     discoveredVoidgates: {},
     salvagedVoidgateWrecks: {},
     gateCoresRecovered: 0,
+    leisureState: createInitialLeisureState(),
     lastVoidgateAwakenedEvent: null,
     lastGateCoreRecoveredEvent: null,
     lastVoidgateTransitEvent: null,
@@ -1236,17 +1245,67 @@ export function updateSimulation(
   const activeOutpost = resolvedOutpost?.outpost ?? null;
   const outpostPlanet = resolvedOutpost?.hostPlanet ?? undefined;
 
+  const activeLeisureStation = resolveActiveSectorLeisureStation(
+    activeSector,
+    state.homeBase,
+    state.npcFactions,
+  );
+  const leisurePlanet =
+    activeLeisureStation && activeLeisureStation.planetIndex !== null
+      ? activeSector.planets[activeLeisureStation.planetIndex]
+      : undefined;
+
+  let leisureState = state.leisureState ?? createInitialLeisureState();
+  if (activeLeisureStation) {
+    leisureState = recordLeisureStationDiscovery(
+      leisureState,
+      activeLeisureStation,
+      worldTime,
+      false,
+    );
+  }
+
   let isDocked = state.ship.isDocked;
   let dockedStationName = state.ship.dockedStationName;
+  let dockedStationKind: 'PLAYER_OUTPOST' | 'LEISURE_STATION' | null = isDocked
+    ? (state.ship.dockedStationKind ?? 'PLAYER_OUTPOST')
+    : null;
   let dockingCooldown = Math.max(0, state.ship.dockingCooldown - dt);
   let lastDockingEvent: DockingEvent | null = state.lastDockingEvent;
   let eventCounter = state.eventCounter;
 
-  // Release docking cleanly if outpost no longer exists in this sector, or if thrust / CRUISE engaged
+  // Release docking cleanly if station no longer exists in this sector, or if thrust / CRUISE engaged
   if (isDocked) {
-    if (!resolvedOutpost || !activeOutpost) {
+    if (dockedStationKind === 'LEISURE_STATION') {
+      if (!activeLeisureStation) {
+        isDocked = false;
+        dockedStationName = null;
+        dockedStationKind = null;
+        dockingCooldown = DOCKING_RECAPTURE_COOLDOWN;
+      } else if (cruiseActive || inputMag > DOCKING_INPUT_THRESHOLD) {
+        const releaseVel = getLeisureStationRelativeVelocity(
+          activeLeisureStation,
+          activeSector,
+          prevWorldTime,
+        );
+        vx = releaseVel.x;
+        vy = releaseVel.y;
+        isDocked = false;
+        dockedStationName = null;
+        dockedStationKind = null;
+        dockingCooldown = DOCKING_RECAPTURE_COOLDOWN;
+        eventCounter += 1;
+        lastDockingEvent = {
+          id: eventCounter,
+          docked: false,
+          stationName: activeLeisureStation.name,
+          stationKind: 'LEISURE_STATION',
+        };
+      }
+    } else if (!resolvedOutpost || !activeOutpost) {
       isDocked = false;
       dockedStationName = null;
+      dockedStationKind = null;
       dockingCooldown = DOCKING_RECAPTURE_COOLDOWN;
     } else if (cruiseActive || inputMag > DOCKING_INPUT_THRESHOLD) {
       const releaseVel = getResolvedOutpostRelativeVelocity(
@@ -1257,12 +1316,14 @@ export function updateSimulation(
       vy = releaseVel.y;
       isDocked = false;
       dockedStationName = null;
+      dockedStationKind = null;
       dockingCooldown = DOCKING_RECAPTURE_COOLDOWN;
       eventCounter += 1;
       lastDockingEvent = {
         id: eventCounter,
         docked: false,
         stationName: activeOutpost.stationName,
+        stationKind: 'PLAYER_OUTPOST',
       };
     }
   }
@@ -1279,7 +1340,45 @@ export function updateSimulation(
   let speed = Math.hypot(vx, vy);
   let asteroidBumpCounter = state.asteroidBumpCounter;
 
-  if (isDocked && resolvedOutpost && activeOutpost) {
+  if (
+    isDocked &&
+    dockedStationKind === 'LEISURE_STATION' &&
+    activeLeisureStation
+  ) {
+    // Station-Keeping / Docked orbital lock: carry ship deterministically with Leisure Station
+    const prevLeisurePos = getLeisureStationPosition(
+      activeLeisureStation,
+      activeSector,
+      prevWorldTime,
+    );
+    const nextLeisurePos = getLeisureStationPosition(
+      activeLeisureStation,
+      activeSector,
+      worldTime,
+    );
+    if (dt > 0) {
+      x += nextLeisurePos.x - prevLeisurePos.x;
+      y += nextLeisurePos.y - prevLeisurePos.y;
+
+      const dx = x - nextLeisurePos.x;
+      const dy = y - nextLeisurePos.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < DOCKED_BERTH_MIN_DIST || dist > DOCKED_BERTH_MAX_DIST) {
+        const bearing = dist > 0.5 ? Math.atan2(dy, dx) : angle + Math.PI;
+        const settleT = 1 - Math.exp(-3.4 * dt);
+        const nextDist = dist + (DOCKED_BERTH_TARGET_DIST - dist) * settleT;
+        x = nextLeisurePos.x + Math.cos(bearing) * nextDist;
+        y = nextLeisurePos.y + Math.sin(bearing) * nextDist;
+      }
+    }
+
+    vx = 0;
+    vy = 0;
+    speed = 0;
+    orbitSyncPlanetId = leisurePlanet?.id ?? null;
+    orbitSyncPlanetName = leisurePlanet?.name ?? null;
+    dockedStationName = activeLeisureStation.name;
+  } else if (isDocked && resolvedOutpost && activeOutpost) {
     // Station-Keeping / Docked orbital lock: carry ship deterministically with Capital or Frontier Outpost
     const prevOutpostPos = getResolvedOutpostPosition(
       resolvedOutpost,
@@ -1313,7 +1412,7 @@ export function updateSimulation(
     orbitSyncPlanetName = outpostPlanet?.name ?? null;
     dockedStationName = activeOutpost.stationName;
   } else {
-    // Co-Moving Planetary Frame: when within a planet's local gravity sphere (or its outpost docking vicinity)
+    // Co-Moving Planetary Frame: when within a planet's local gravity sphere (or its outpost/leisure docking vicinity)
     // and Cruise is OFF, carry the ship smoothly with the planet's orbital displacement while preserving local flight.
     if (!cruiseActive && activeSector.planets.length > 0) {
       let bestDistSq = Infinity;
@@ -1339,6 +1438,26 @@ export function updateSimulation(
         const captureR = activeOutpost.dockingRingRadius + 90;
         if (odx * odx + ody * ody <= captureR * captureR) {
           bestIndex = activeOutpost.planetIndex;
+        }
+      }
+
+      // Ensure smooth co-moving frame across the 220 u docking ring around a planet-orbiting Leisure Station
+      if (
+        bestIndex < 0 &&
+        activeLeisureStation &&
+        activeLeisureStation.planetIndex !== null &&
+        leisurePlanet
+      ) {
+        const lPos = getLeisureStationPosition(
+          activeLeisureStation,
+          activeSector,
+          prevWorldTime,
+        );
+        const ldx = x - lPos.x;
+        const ldy = y - lPos.y;
+        const captureR = activeLeisureStation.dockingRingRadius + 90;
+        if (ldx * ldx + ldy * ldy <= captureR * captureR) {
+          bestIndex = activeLeisureStation.planetIndex;
         }
       }
 
@@ -1723,34 +1842,76 @@ export function updateSimulation(
     // with CRUISE OFF, low relative speed (< 45 u/s), and thrust idle
     if (
       dt > 0 &&
-      resolvedOutpost &&
-      activeOutpost &&
       !cruiseActive &&
       dockingCooldown <= 0 &&
       inputMag <= DOCKING_INPUT_THRESHOLD
     ) {
-      const outpostPos = getResolvedOutpostPosition(resolvedOutpost, worldTime);
-      const distToOutpost = Math.hypot(x - outpostPos.x, y - outpostPos.y);
-      if (distToOutpost <= activeOutpost.dockingRingRadius) {
-        const outpostRelVel = getResolvedOutpostRelativeVelocity(
-          resolvedOutpost,
+      if (resolvedOutpost && activeOutpost) {
+        const outpostPos = getResolvedOutpostPosition(resolvedOutpost, worldTime);
+        const distToOutpost = Math.hypot(x - outpostPos.x, y - outpostPos.y);
+        if (distToOutpost <= activeOutpost.dockingRingRadius) {
+          const outpostRelVel = getResolvedOutpostRelativeVelocity(
+            resolvedOutpost,
+            worldTime,
+          );
+          const relSpeed = Math.hypot(vx - outpostRelVel.x, vy - outpostRelVel.y);
+          if (relSpeed < DOCKING_MAX_REL_SPEED) {
+            isDocked = true;
+            dockedStationName = activeOutpost.stationName;
+            dockedStationKind = 'PLAYER_OUTPOST';
+            vx = 0;
+            vy = 0;
+            speed = 0;
+            orbitSyncPlanetId = outpostPlanet?.id ?? null;
+            orbitSyncPlanetName = outpostPlanet?.name ?? null;
+            eventCounter += 1;
+            lastDockingEvent = {
+              id: eventCounter,
+              docked: true,
+              stationName: activeOutpost.stationName,
+              stationKind: 'PLAYER_OUTPOST',
+            };
+          }
+        }
+      }
+
+      if (!isDocked && activeLeisureStation) {
+        const leisurePos = getLeisureStationPosition(
+          activeLeisureStation,
+          activeSector,
           worldTime,
         );
-        const relSpeed = Math.hypot(vx - outpostRelVel.x, vy - outpostRelVel.y);
-        if (relSpeed < DOCKING_MAX_REL_SPEED) {
-          isDocked = true;
-          dockedStationName = activeOutpost.stationName;
-          vx = 0;
-          vy = 0;
-          speed = 0;
-          orbitSyncPlanetId = outpostPlanet?.id ?? null;
-          orbitSyncPlanetName = outpostPlanet?.name ?? null;
-          eventCounter += 1;
-          lastDockingEvent = {
-            id: eventCounter,
-            docked: true,
-            stationName: activeOutpost.stationName,
-          };
+        const distToLeisure = Math.hypot(x - leisurePos.x, y - leisurePos.y);
+        if (distToLeisure <= activeLeisureStation.dockingRingRadius) {
+          const leisureRelVel = getLeisureStationRelativeVelocity(
+            activeLeisureStation,
+            activeSector,
+            worldTime,
+          );
+          const relSpeed = Math.hypot(vx - leisureRelVel.x, vy - leisureRelVel.y);
+          if (relSpeed < DOCKING_MAX_REL_SPEED) {
+            isDocked = true;
+            dockedStationName = activeLeisureStation.name;
+            dockedStationKind = 'LEISURE_STATION';
+            vx = 0;
+            vy = 0;
+            speed = 0;
+            orbitSyncPlanetId = leisurePlanet?.id ?? null;
+            orbitSyncPlanetName = leisurePlanet?.name ?? null;
+            leisureState = recordLeisureStationDiscovery(
+              leisureState,
+              activeLeisureStation,
+              worldTime,
+              true,
+            );
+            eventCounter += 1;
+            lastDockingEvent = {
+              id: eventCounter,
+              docked: true,
+              stationName: activeLeisureStation.name,
+              stationKind: 'LEISURE_STATION',
+            };
+          }
         }
       }
     }
@@ -2036,6 +2197,9 @@ export function updateSimulation(
   orbitSyncPlanetName = warpResult.orbitSyncPlanetName;
   isDocked = warpResult.isDocked;
   dockedStationName = warpResult.dockedStationName;
+  if (!isDocked) {
+    dockedStationKind = null;
+  }
   dockingCooldown = warpResult.dockingCooldown;
   sectors = warpResult.sectors;
   ecology = warpResult.ecology;
@@ -2450,6 +2614,7 @@ export function updateSimulation(
     salvageFuseAlarmCounter,
     salvagedVoidgateWrecks,
     gateCoresRecovered,
+    leisureState,
     lastGateCoreRecoveredEvent,
     scanner: nextScannerState,
     ecology,
@@ -2547,6 +2712,7 @@ export function updateSimulation(
       orbitSyncPlanetName,
       isDocked,
       dockedStationName,
+      dockedStationKind,
       dockingCooldown,
       hull,
       maxHull,

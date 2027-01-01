@@ -10,6 +10,8 @@ import { hashStringToSeed, SeededRng } from "../../simulation/prng";
 import { getHomeStationSprite } from "../../assets/stationSprite";
 import { drawShipHullMiniSilhouette } from "../../canvas/ship";
 import { drawVoidgateGlyph } from "../../canvas/voidgates";
+import { drawLeisureStationGlyph } from "../../canvas/leisureStation";
+import { resolveActiveSectorLeisureStation } from "../../simulation/leisure";
 import {
   getArchetypeAccentColor,
   getBioSpeciesAccentColor,
@@ -1412,6 +1414,32 @@ export function renderSectorChartCanvas({
           badgeY,
           glyphR,
           gate.isPlayerBuilt ? '#C084FC' : '#38BDF8',
+          true,
+        );
+      }
+    }
+
+    // Uncommon NPC Leisure Station icons on Scanned or Visited sectors
+    if (hexR >= 9) {
+      const leisureGlyphR = Math.max(3.6, Math.min(7.5, hexR * 0.24));
+      for (let i = 0; i < visibleCells.length; i++) {
+        const cell = visibleCells[i];
+        if (cell.disc !== 'SCANNED' && cell.disc !== 'VISITED') continue;
+        const leisure = resolveActiveSectorLeisureStation(
+          cell.sector,
+          state.homeBase,
+          state.npcFactions,
+        );
+        if (!leisure) continue;
+        const badgeX = cell.midX + drawR * 0.42;
+        const badgeY = cell.midY + drawR * 0.34;
+        drawLeisureStationGlyph(
+          ctx,
+          badgeX,
+          badgeY,
+          leisureGlyphR,
+          leisure.accentColor,
+          leisure.secondaryColor,
           true,
         );
       }

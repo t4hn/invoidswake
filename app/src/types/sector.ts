@@ -17,6 +17,7 @@ import type {
 } from './common';
 import type { SectorBioSpawn } from './ecology';
 import type { ResourceDeposit } from './inventory';
+import type { LeisureStationData } from './leisure';
 import type { EccentricCometData, SectorPhenomenonData } from './phenomena';
 import type { FallenVoidgateWreckData, VoidgateData } from './voidgates';
 
@@ -226,4 +227,6 @@ export interface SectorData {
   voidgate?: VoidgateData | null;
   /** Deterministic rare Fallen / Shattered Voidgate Wreck in this sector (~3.5% of sectors). */
   fallenVoidgateWreck?: FallenVoidgateWreckData | null;
+  /** Deterministic uncommon NPC Leisure Station in this sector (~2-4% of star systems). */
+  leisureStation?: LeisureStationData | null;
 }

@@ -52,6 +52,7 @@ export type ActiveOverlay =
   | 'MAP'
   | 'SYSTEM_MAP'
   | 'VOIDGATE'
+  | 'LEISURE_STATION'
   | 'ADMIN_CONSOLE';
 
 export interface OverlayLoopState {

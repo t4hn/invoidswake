@@ -10,6 +10,7 @@ import type {
 import type { SalvageLead, SurveyContract } from './contracts';
 import type { PlayerIdentity } from './identity';
 import type { RefineryJob, WarehouseInventory } from './inventory';
+import type { LeisureState } from './leisure';
 import type {
   FreeTraderVessel,
   LocalSystemVessel,
@@ -17,7 +18,12 @@ import type {
 } from './npc';
 import type { CommanderProgressionState } from './progression';
 import type { LogbookEntry } from './scanner';
-import type { HomeBaseConfig, OwnedShip, ShipyardJob } from './ship';
+import type {
+  DockedStationKind,
+  HomeBaseConfig,
+  OwnedShip,
+  ShipyardJob,
+} from './ship';
 import type {
   ClaimedTerritory,
   CrewRosterState,
@@ -64,6 +70,7 @@ export interface HeliosSaveData {
     angle: number;
     cruiseToggled: boolean;
     isDocked: boolean;
+    dockedStationKind?: DockedStationKind | null;
     passiveMiningEnabled?: boolean;
   };
   activeShipId: string;
@@ -106,5 +113,6 @@ export interface HeliosSaveData {
   discoveredVoidgates?: Record<string, DiscoveredVoidgateRecord>;
   salvagedVoidgateWrecks?: Record<string, boolean>;
   gateCoresRecovered?: number;
+  leisureState?: LeisureState;
   options: SavedOptions;
 }

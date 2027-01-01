@@ -24,6 +24,10 @@ import {
   resolveActiveSectorOutpost,
 } from './territory';
 import {
+  getLeisureStationRelativeVelocity,
+  resolveActiveSectorLeisureStation,
+} from './leisure';
+import {
   ensureSectorCached,
   getCurrentSector,
   getDiscoveryState,
@@ -160,17 +164,36 @@ export function renameHomeBaseStation(
 export function undockShip(state: UniverseState): UniverseState {
   if (!state.ship.isDocked) return state;
   const activeSector = getCurrentSector(state);
-  const resolvedOutpost = resolveActiveSectorOutpost(
-    activeSector,
-    state.homeBase,
-    state.claimedTerritories,
-  );
+  const dockedKind = state.ship.dockedStationKind ?? 'PLAYER_OUTPOST';
+  const resolvedOutpost =
+    dockedKind === 'PLAYER_OUTPOST'
+      ? resolveActiveSectorOutpost(
+          activeSector,
+          state.homeBase,
+          state.claimedTerritories,
+        )
+      : null;
+  const activeLeisure =
+    dockedKind === 'LEISURE_STATION'
+      ? resolveActiveSectorLeisureStation(
+          activeSector,
+          state.homeBase,
+          state.npcFactions,
+        )
+      : null;
   const relVel = resolvedOutpost
     ? getResolvedOutpostRelativeVelocity(resolvedOutpost, state.worldTime)
-    : { x: 0, y: 0 };
+    : activeLeisure
+      ? getLeisureStationRelativeVelocity(
+          activeLeisure,
+          activeSector,
+          state.worldTime,
+        )
+      : { x: 0, y: 0 };
   const nextEventId = state.eventCounter + 1;
   const stationName =
     state.ship.dockedStationName ??
+    activeLeisure?.name ??
     resolvedOutpost?.outpost.stationName ??
     DEFAULT_STATION_NAME;
 
@@ -181,6 +204,7 @@ export function undockShip(state: UniverseState): UniverseState {
       id: nextEventId,
       docked: false,
       stationName,
+      stationKind: dockedKind,
     },
     ship: {
       ...state.ship,
@@ -189,6 +213,7 @@ export function undockShip(state: UniverseState): UniverseState {
       speed: Math.hypot(relVel.x, relVel.y),
       isDocked: false,
       dockedStationName: null,
+      dockedStationKind: null,
       dockingCooldown: DOCKING_RECAPTURE_COOLDOWN,
     },
   };

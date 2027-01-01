@@ -48,6 +48,7 @@ export interface UseAudioSyncParams {
   setOverlaySnapshot: (state: UniverseState) => void;
   setActiveWaypoint: (wp: NavigationWaypoint | null) => void;
   setShipyardOpen: (open: boolean) => void;
+  setLeisureStationOpen?: (open: boolean) => void;
   onShipyardCompletedWhileOpen: (completedName: string) => void;
 }
 
@@ -150,6 +151,7 @@ export function useAudioSync({
   setOverlaySnapshot,
   setActiveWaypoint,
   setShipyardOpen,
+  setLeisureStationOpen,
   onShipyardCompletedWhileOpen,
 }: UseAudioSyncParams) {
   const cursorsRef = useRef<EventCursors | null>(null);
@@ -683,13 +685,16 @@ export function useAudioSync({
         setOverlaySnapshot(nextState);
         if (!dockEvt.docked) {
           setShipyardOpen(false);
+          setLeisureStationOpen?.(false);
         }
+        const isLeisureDock = dockEvt.stationKind === 'LEISURE_STATION';
         showToast(
           dockEvt.docked
             ? {
                 title: `DOCKED · ${dockEvt.stationName.toUpperCase()}`,
-                subtitle:
-                  'Station-keeping engaged · Tap Outpost for Shipyard & Storage',
+                subtitle: isLeisureDock
+                  ? 'Station-keeping engaged · Tap Open Leisure Hub to enter decks'
+                  : 'Station-keeping engaged · Tap Outpost for Shipyard & Storage',
                 tone: 'info',
               }
             : {
@@ -867,6 +872,7 @@ export function useAudioSync({
       setOverlaySnapshot,
       setActiveWaypoint,
       setShipyardOpen,
+      setLeisureStationOpen,
       onShipyardCompletedWhileOpen,
     ],
   );

@@ -108,6 +108,7 @@ export interface CockpitSnapshot {
   orbitSyncPlanetName: string | null;
   isDocked: boolean;
   dockedStationName: string | null;
+  dockedStationKind: 'PLAYER_OUTPOST' | 'LEISURE_STATION' | null;
   thermalHeat: number;
   emInterferenceActive: boolean;
   flareShimmerIntensity: number;
@@ -194,6 +195,9 @@ export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
     orbitSyncPlanetName: state.ship.orbitSyncPlanetName,
     isDocked: state.ship.isDocked,
     dockedStationName: state.ship.dockedStationName,
+    dockedStationKind: state.ship.isDocked
+      ? (state.ship.dockedStationKind ?? 'PLAYER_OUTPOST')
+      : null,
     thermalHeat: Math.round(state.ship.thermalHeat * 100) / 100,
     emInterferenceActive: state.phenomenaState.emInterferenceActive,
     flareShimmerIntensity:
@@ -479,6 +483,7 @@ export function reconcileCockpitSnapshot(
     prev.orbitSyncPlanetName === next.orbitSyncPlanetName &&
     prev.isDocked === next.isDocked &&
     prev.dockedStationName === next.dockedStationName &&
+    prev.dockedStationKind === next.dockedStationKind &&
     prev.thermalHeat === next.thermalHeat &&
     prev.emInterferenceActive === next.emInterferenceActive &&
     prev.flareShimmerIntensity === next.flareShimmerIntensity &&

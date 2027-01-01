@@ -97,6 +97,11 @@ const NpcOutpostModal = lazy(() =>
     default: m.NpcOutpostModal,
   })),
 );
+const LeisureStationModal = lazy(() =>
+  import('./components/leisure/LeisureStationModal').then((m) => ({
+    default: m.LeisureStationModal,
+  })),
+);
 const LogbookModal = lazy(() =>
   import('./components/LogbookModal').then((m) => ({
     default: m.LogbookModal,
@@ -183,6 +188,7 @@ export default function App() {
   const mapOpen = activeOverlay === 'MAP';
   const systemMapOpen = activeOverlay === 'SYSTEM_MAP';
   const voidgateModalOpen = activeOverlay === 'VOIDGATE';
+  const leisureStationOpen = activeOverlay === 'LEISURE_STATION';
   const adminConsoleOpen = activeOverlay === 'ADMIN_CONSOLE';
   const [activeWaypoint, setActiveWaypoint] =
     useState<NavigationWaypoint | null>(universeRef.current.activeWaypoint);
@@ -290,6 +296,32 @@ export default function App() {
     [],
   );
 
+  const setLeisureStationOpen = useCallback(
+    (update: boolean | ((prev: boolean) => boolean)) => {
+      setActiveOverlay((prev) => {
+        const next =
+          typeof update === 'function'
+            ? update(prev === 'LEISURE_STATION')
+            : update;
+        return next
+          ? 'LEISURE_STATION'
+          : prev === 'LEISURE_STATION'
+            ? 'NONE'
+            : prev;
+      });
+    },
+    [],
+  );
+
+  const handleOpenLeisureStation = useCallback(() => {
+    setOverlaySnapshot(universeRef.current);
+    setActiveOverlay('LEISURE_STATION');
+  }, []);
+
+  const handleCloseLeisureStation = useCallback(() => {
+    setActiveOverlay((prev) => (prev === 'LEISURE_STATION' ? 'NONE' : prev));
+  }, []);
+
   const setAdminConsoleOpen = useCallback(
     (update: boolean | ((prev: boolean) => boolean)) => {
       setActiveOverlay((prev) => {
@@ -372,6 +404,7 @@ export default function App() {
       setOverlaySnapshot,
       setActiveWaypoint,
       setShipyardOpen,
+      setLeisureStationOpen,
       onShipyardCompletedWhileOpen: handleShipyardCompletedWhileOpen,
     });
 
@@ -436,6 +469,7 @@ export default function App() {
     handleTransferShipToWarehouse,
     handleOffloadAllToWarehouse,
     handleTransferWarehouseToShip,
+    handleUndock,
   } = useStationActions({
     universeRef,
     scheduleAutoSave,
@@ -1340,6 +1374,7 @@ export default function App() {
             toast={toast}
             toastVisible={toastVisible}
             onOpenShipyard={handleOpenShipyard}
+            onOpenLeisureStation={handleOpenLeisureStation}
             onClearRoute={handleClearRoute}
             onOpenStarChart={handleOpenStarChartFromDrawer}
             onClickTrackedContract={handleClickTrackedContract}
@@ -1533,6 +1568,16 @@ export default function App() {
                 onBuySupply={handleBuyFromNpcOutpost}
                 onSellCargo={handleSellToNpcOutpost}
                 onFulfillContract={handleFulfillNpcContract}
+              />
+            )}
+
+            {/* Uncommon NPC Leisure Station Hub */}
+            {leisureStationOpen && (
+              <LeisureStationModal
+                isOpen={leisureStationOpen}
+                state={overlaySnapshot}
+                onClose={handleCloseLeisureStation}
+                onUndock={handleUndock}
               />
             )}
 

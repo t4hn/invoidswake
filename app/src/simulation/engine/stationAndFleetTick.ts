@@ -244,8 +244,11 @@ export function stepStationAndFleet(
   const stationMods = getStationModifiers(state);
 
   // Passive docked hull regeneration from Repair & Upgrade Bay Mk II–III / Power Core
+  // (only applies when docked at a player-owned outpost, not NPC Leisure Stations)
+  const isDockedAtPlayerOutpost =
+    isDocked && (state.ship.dockedStationKind ?? 'PLAYER_OUTPOST') === 'PLAYER_OUTPOST';
   if (
-    isDocked &&
+    isDockedAtPlayerOutpost &&
     stationMods.dockedHullRegenPerSec > 0 &&
     hull > 0 &&
     hull < maxHull &&

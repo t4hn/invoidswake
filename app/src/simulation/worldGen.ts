@@ -71,6 +71,7 @@ import {
 } from './worldGen/galacticFields';
 import { rollSalvagePois, stemCode } from './worldGen/salvageGen';
 import { rollSectorVoidgateRelics } from './worldGen/voidgateGen';
+import { rollSectorLeisureStation } from './leisure/leisureStationGen';
 
 export * from './galaxyConfig';
 export * from './orbitalMath';
@@ -2648,6 +2649,20 @@ export function generateSector(
     systemCenter,
   );
 
+  const leisureStation = rollSectorLeisureStation({
+    sectorSeed: seed,
+    sectorKey: key,
+    gridX,
+    gridY,
+    kind,
+    regionKind,
+    hazardClass,
+    stars,
+    planets,
+    systemCenter,
+    voidgate,
+  });
+
   return {
     key,
     gridX,
@@ -2673,5 +2688,6 @@ export function generateSector(
     sightedPhenomena: [],
     voidgate,
     fallenVoidgateWreck,
+    leisureStation,
   };
 }

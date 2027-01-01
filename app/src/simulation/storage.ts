@@ -130,8 +130,13 @@ import {
   sanitizeGateCoresRecovered,
   sanitizeSalvagedVoidgateWrecks,
 } from './voidgates';
+import {
+  getLeisureStationPosition,
+  resolveActiveSectorLeisureStation,
+  sanitizeLeisureState,
+} from './leisure';
 
-export const CURRENT_SAVE_VERSION = 17;
+export const CURRENT_SAVE_VERSION = 18;
 export const SAVE_STORAGE_KEY = 'helios_drift_save_v3';
 
 const LEGACY_SAVE_STORAGE_KEY = 'helios_drift_save_v2';
@@ -1044,6 +1049,10 @@ export function migrateSaveData(
       angle: finiteNumber(rawShip.angle, -Math.PI / 2),
       cruiseToggled: Boolean(rawShip.cruiseToggled),
       isDocked: Boolean(rawShip.isDocked),
+      ...(rawShip.dockedStationKind === 'LEISURE_STATION' ||
+      rawShip.dockedStationKind === 'PLAYER_OUTPOST'
+        ? { dockedStationKind: rawShip.dockedStationKind }
+        : {}),
       ...(rawShip.passiveMiningEnabled === false
         ? { passiveMiningEnabled: false }
         : {}),
@@ -1181,6 +1190,16 @@ export function migrateSaveData(
     ...(sanitizeGateCoresRecovered(working.gateCoresRecovered) > 0
       ? { gateCoresRecovered: sanitizeGateCoresRecovered(working.gateCoresRecovered) }
       : {}),
+    ...(() => {
+      const sanitizedLeisure = sanitizeLeisureState(working.leisureState);
+      const hasData =
+        Object.keys(sanitizedLeisure.discoveredStations).length > 0 ||
+        sanitizedLeisure.lotteryTickets.length > 0 ||
+        Object.keys(sanitizedLeisure.voidRaceRacerStats).length > 0 ||
+        sanitizedLeisure.totalCreditsWagered > 0 ||
+        sanitizedLeisure.totalCreditsWon > 0;
+      return hasData ? { leisureState: sanitizedLeisure } : {};
+    })(),
     options: sanitizeOptions(working.options, fallbackOptions),
   };
 }
@@ -1271,6 +1290,9 @@ export function serializeSaveData(
       angle: Math.round(state.ship.angle * 10000) / 10000,
       cruiseToggled: state.ship.cruiseToggled,
       isDocked: state.ship.isDocked,
+      ...(state.ship.isDocked && state.ship.dockedStationKind
+        ? { dockedStationKind: state.ship.dockedStationKind }
+        : {}),
       ...(state.ship.passiveMiningEnabled === false
         ? { passiveMiningEnabled: false }
         : {}),
@@ -1466,6 +1488,33 @@ export function serializeSaveData(
     ...(state.gateCoresRecovered > 0
       ? { gateCoresRecovered: state.gateCoresRecovered }
       : {}),
+    ...(() => {
+      if (!state.leisureState) return {};
+      const ls = state.leisureState;
+      const hasData =
+        Object.keys(ls.discoveredStations).length > 0 ||
+        ls.lotteryTickets.length > 0 ||
+        Object.keys(ls.voidRaceRacerStats).length > 0 ||
+        ls.totalCreditsWagered > 0 ||
+        ls.totalCreditsWon > 0;
+      if (!hasData) return {};
+      return {
+        leisureState: {
+          discoveredStations: Object.fromEntries(
+            Object.entries(ls.discoveredStations).map(([k, v]) => [k, { ...v }]),
+          ),
+          lotteryTickets: ls.lotteryTickets.map((t) => ({
+            ...t,
+            numbers: [...t.numbers],
+          })),
+          voidRaceRacerStats: Object.fromEntries(
+            Object.entries(ls.voidRaceRacerStats).map(([k, v]) => [k, { ...v }]),
+          ),
+          totalCreditsWagered: ls.totalCreditsWagered,
+          totalCreditsWon: ls.totalCreditsWon,
+        },
+      };
+    })(),
     options: sanitizeOptions(options),
   };
 }
@@ -1637,6 +1686,7 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
   let shipVy = save.playerShip.vy;
   let isDocked = false;
   let dockedStationName: string | null = null;
+  let dockedStationKind: 'PLAYER_OUTPOST' | 'LEISURE_STATION' | null = null;
   let orbitSyncPlanetId: string | null = null;
   let orbitSyncPlanetName: string | null = null;
 
@@ -1644,27 +1694,65 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     save.claimedTerritories,
     restoredHomeBase,
   );
+  const restoredNpcFactions = sanitizeNpcFactions(
+    save.npcFactions,
+    globalSeed,
+    save.galaxyConfig,
+  );
 
-  // Restore Docked / Station-Keeping state cleanly if the player saved while docked at their Capital or Frontier Outpost
+  // Restore Docked / Station-Keeping state cleanly if the player saved while docked at an Outpost or Leisure Station
   if (save.playerShip.isDocked && !save.playerShip.cruiseToggled) {
-    const resolvedOutpost = resolveActiveSectorOutpost(
-      currentSec,
-      restoredHomeBase,
-      restoredClaimedTerritories,
-    );
-    if (resolvedOutpost) {
-      const oPos = getResolvedOutpostPosition(resolvedOutpost, restoredWorldTime);
-      const dist = Math.hypot(shipX - oPos.x, shipY - oPos.y);
-      if (dist > resolvedOutpost.outpost.dockingRingRadius) {
-        shipX = oPos.x + 96;
-        shipY = oPos.y;
+    const savedKind = save.playerShip.dockedStationKind;
+    if (savedKind === 'LEISURE_STATION') {
+      const activeLeisure = resolveActiveSectorLeisureStation(
+        currentSec,
+        restoredHomeBase,
+        restoredNpcFactions,
+      );
+      if (activeLeisure) {
+        const lPos = getLeisureStationPosition(
+          activeLeisure,
+          currentSec,
+          restoredWorldTime,
+        );
+        const dist = Math.hypot(shipX - lPos.x, shipY - lPos.y);
+        if (dist > activeLeisure.dockingRingRadius) {
+          shipX = lPos.x + 96;
+          shipY = lPos.y;
+        }
+        shipVx = 0;
+        shipVy = 0;
+        isDocked = true;
+        dockedStationName = activeLeisure.name;
+        dockedStationKind = 'LEISURE_STATION';
+        const hostPlanet =
+          activeLeisure.planetIndex !== null
+            ? currentSec.planets[activeLeisure.planetIndex]
+            : undefined;
+        orbitSyncPlanetId = hostPlanet?.id ?? null;
+        orbitSyncPlanetName = hostPlanet?.name ?? null;
       }
-      shipVx = 0;
-      shipVy = 0;
-      isDocked = true;
-      dockedStationName = resolvedOutpost.outpost.stationName;
-      orbitSyncPlanetId = resolvedOutpost.hostPlanet?.id ?? null;
-      orbitSyncPlanetName = resolvedOutpost.hostPlanet?.name ?? null;
+    } else {
+      const resolvedOutpost = resolveActiveSectorOutpost(
+        currentSec,
+        restoredHomeBase,
+        restoredClaimedTerritories,
+      );
+      if (resolvedOutpost) {
+        const oPos = getResolvedOutpostPosition(resolvedOutpost, restoredWorldTime);
+        const dist = Math.hypot(shipX - oPos.x, shipY - oPos.y);
+        if (dist > resolvedOutpost.outpost.dockingRingRadius) {
+          shipX = oPos.x + 96;
+          shipY = oPos.y;
+        }
+        shipVx = 0;
+        shipVy = 0;
+        isDocked = true;
+        dockedStationName = resolvedOutpost.outpost.stationName;
+        dockedStationKind = 'PLAYER_OUTPOST';
+        orbitSyncPlanetId = resolvedOutpost.hostPlanet?.id ?? null;
+        orbitSyncPlanetName = resolvedOutpost.hostPlanet?.name ?? null;
+      }
     }
   }
 
@@ -1814,13 +1902,14 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     })(),
     salvagedVoidgateWrecks: sanitizeSalvagedVoidgateWrecks(save.salvagedVoidgateWrecks),
     gateCoresRecovered: sanitizeGateCoresRecovered(save.gateCoresRecovered),
+    leisureState: sanitizeLeisureState(save.leisureState),
     lastVoidgateAwakenedEvent: null,
     lastGateCoreRecoveredEvent: null,
     lastVoidgateTransitEvent: null,
     scanner: createInitialScannerState(),
     ecology: restoredEcology,
     freeTraders: sanitizeFreeTraders(save.freeTraders, globalSeed, save.galaxyConfig),
-    npcFactions: sanitizeNpcFactions(save.npcFactions, globalSeed, save.galaxyConfig),
+    npcFactions: restoredNpcFactions,
     initializedNpcMacroRegions: Array.isArray(save.initializedNpcMacroRegions)
       ? save.initializedNpcMacroRegions.filter(
           (k): k is string => typeof k === 'string' && k.length > 0,
@@ -1848,6 +1937,7 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
       passiveMiningEnabled: save.playerShip.passiveMiningEnabled !== false,
       isDocked,
       dockedStationName,
+      dockedStationKind,
       dockingCooldown: 0,
       orbitSyncPlanetId,
       orbitSyncPlanetName,

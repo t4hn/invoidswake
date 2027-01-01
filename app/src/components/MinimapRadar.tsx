@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Fuel, Zap } from 'lucide-react';
 import { UiThemeId, UniverseState } from '../types/universe';
 import {
+  drawLeisureStationGlyph,
   drawShipHullMiniSilhouette,
   drawVoidgateGlyph,
 } from '../canvas/renderer';
@@ -13,6 +14,10 @@ import {
   isVoidgateAwakened,
   resolveActiveSectorOutpost,
 } from '../simulation/engine';
+import {
+  getLeisureStationPosition,
+  resolveActiveSectorLeisureStation,
+} from '../simulation/leisure';
 import {
   CRUISE_FUEL_CELL_GAIN,
   LOW_CRUISE_FUEL_RATIO,
@@ -361,6 +366,39 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = React.memo(({
           if (dx * dx + dy * dy <= maxR * maxR) {
             drawVoidgateGlyph(ctx, half + dx, half + dy, 3.6, '#A78BFA', false);
           }
+        }
+
+        // Uncommon NPC Leisure Station blip in current sector
+        const activeLeisure = resolveActiveSectorLeisureStation(
+          sector,
+          state.homeBase,
+          state.npcFactions,
+        );
+        if (activeLeisure) {
+          const lPos = getLeisureStationPosition(
+            activeLeisure,
+            sector,
+            state.worldTime,
+          );
+          const dx = (lPos.x - sx0) * scale;
+          const dy = (lPos.y - sy0) * scale;
+          const distSq = dx * dx + dy * dy;
+          let px = dx;
+          let py = dy;
+          if (distSq > maxR * maxR) {
+            const d = Math.sqrt(distSq);
+            px = (dx / d) * (maxR - 2);
+            py = (dy / d) * (maxR - 2);
+          }
+          drawLeisureStationGlyph(
+            ctx,
+            half + px,
+            half + py,
+            4.2,
+            activeLeisure.accentColor,
+            activeLeisure.secondaryColor,
+            true,
+          );
         }
 
         // NPC Enclave Capital Outpost blip in current sector

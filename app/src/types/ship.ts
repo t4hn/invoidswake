@@ -75,10 +75,13 @@ export interface ShipDeathEvent {
   respawnStationName: string;
 }
 
+export type DockedStationKind = 'PLAYER_OUTPOST' | 'LEISURE_STATION';
+
 export interface DockingEvent {
   id: number;
   docked: boolean;
   stationName: string;
+  stationKind?: DockedStationKind;
 }
 
 export type ShipHullType =
@@ -367,10 +370,12 @@ export interface ShipState {
   orbitSyncPlanetId: string | null;
   /** Active planet name for the subtle ORBIT SYNC HUD indicator. */
   orbitSyncPlanetName: string | null;
-  /** True when smoothly station-keeping / docked inside the Home Outpost's Docking Ring. */
+  /** True when smoothly station-keeping / docked inside a station's Docking Ring. */
   isDocked: boolean;
   /** Station name when docked for the DOCKED HUD badge & Ship OS banner. */
   dockedStationName: string | null;
+  /** Distinguishes player outposts from NPC Leisure Stations when docked. */
+  dockedStationKind?: DockedStationKind | null;
   /** Short cooldown in seconds after undocking to prevent instant re-capture. */
   dockingCooldown: number;
   /** Current live hull integrity (mirrors active OwnedShip.currentHull). */

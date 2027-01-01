@@ -83,6 +83,14 @@ import { drawStationTrafficLayer } from './stationTraffic';
 import { drawHostilesLayer } from './hostiles';
 import { drawWeaponsLayer } from './weapons';
 import { drawSectorVoidgates } from './voidgates';
+import {
+  drawLeisureStation,
+  drawLeisureStationGlyph,
+} from './leisureStation';
+import {
+  getLeisureStationPosition,
+  resolveActiveSectorLeisureStation,
+} from '../simulation/leisure';
 import type { RenderOptions } from './utils';
 
 export type { RenderOptions } from './utils';
@@ -90,6 +98,7 @@ export type { DockedOutpostScreenBounds } from './outpost';
 export { getDockedOutpostScreenBounds } from './outpost';
 export { drawShipHullMiniSilhouette } from './ship';
 export { drawVoidgateGlyph } from './voidgates';
+export { drawLeisureStationGlyph };
 
 /**
  * Selects the focal planet (or fallback star/POI) and frames it gently in the lower third
@@ -651,6 +660,33 @@ export function renderUniverse(
     }
   }
 
+  // Uncommon NPC Leisure Station promenade ring
+  const activeLeisureStation = resolveActiveSectorLeisureStation(
+    sector,
+    state.homeBase,
+    state.npcFactions,
+  );
+  if (activeLeisureStation) {
+    const isDockedAtLeisure =
+      state.ship.isDocked &&
+      state.ship.dockedStationKind === 'LEISURE_STATION';
+    drawLeisureStation(
+      ctx,
+      activeLeisureStation,
+      sector,
+      state.ship.x,
+      state.ship.y,
+      isDockedAtLeisure,
+      state.worldTime,
+      zoom,
+      camX,
+      camY,
+      cssWidth,
+      cssHeight,
+      showFlightLabels,
+    );
+  }
+
   const combinedLocalVessels = [
     ...(state.playerSystemVessels ?? []),
     ...(state.ambientNpcVessels ?? []),
@@ -794,6 +830,31 @@ export function renderUniverse(
           placedIndicatorBoxes,
         );
       }
+    }
+
+    // Uncommon NPC Leisure Station off-screen indicator
+    if (activeLeisureStation) {
+      const leisurePos = getLeisureStationPosition(
+        activeLeisureStation,
+        sector,
+        state.worldTime,
+      );
+      drawOffscreenTargetIndicator(
+        ctx,
+        cssWidth,
+        cssHeight,
+        camX,
+        camY,
+        zoom,
+        leisurePos.x,
+        leisurePos.y,
+        'LEISURE',
+        activeLeisureStation.accentColor,
+        indicatorTopMargin,
+        indicatorBottomMargin,
+        indicatorSideMargin,
+        placedIndicatorBoxes,
+      );
     }
 
     if (sector.stars.length > 0) {

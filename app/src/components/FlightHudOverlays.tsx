@@ -22,6 +22,7 @@ import {
 export interface FlightHudCockpitSlice {
   isDocked: boolean;
   dockedStationName: string | null;
+  dockedStationKind?: 'PLAYER_OUTPOST' | 'LEISURE_STATION' | null;
   isDestroyed: boolean;
   respawnTimer: number;
   activeHazardCause: ShipDamageCause | null;
@@ -68,6 +69,7 @@ export interface FlightHudOverlaysProps {
   toast: ToastMessage | null;
   toastVisible: boolean;
   onOpenShipyard: () => void;
+  onOpenLeisureStation?: () => void;
   onClearRoute: () => void;
   onOpenStarChart: () => void;
   onClickTrackedContract: () => void;
@@ -90,6 +92,7 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
     toast,
     toastVisible,
     onOpenShipyard,
+    onOpenLeisureStation,
     onClearRoute,
     onOpenStarChart,
     onClickTrackedContract,
@@ -157,6 +160,26 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
             <Zap className="w-3.5 h-3.5 text-rose-400 shrink-0" />
             MINING RESTRICTED · SOVEREIGN TERRITORY
           </div>
+        );
+      }
+
+      if (
+        cockpit.isDocked &&
+        cockpit.dockedStationName &&
+        cockpit.dockedStationKind === 'LEISURE_STATION' &&
+        onOpenLeisureStation
+      ) {
+        return (
+          <button
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onOpenLeisureStation}
+            aria-label={`Open Leisure Hub at ${cockpit.dockedStationName}`}
+            className="pointer-events-auto px-3 py-1 rounded-md border border-pink-400/80 bg-[#230B22]/94 hover:bg-[#351133]/95 font-mono text-[10px] sm:text-[11px] font-semibold text-amber-100 tracking-wide flex items-center gap-1.5 whitespace-nowrap shadow-md transition-colors cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-pink-300 shrink-0 animate-pulse" />
+            OPEN LEISURE HUB · {cockpit.dockedStationName.toUpperCase()}
+          </button>
         );
       }
 
@@ -347,7 +370,10 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
     return (
       <>
         {/* Direct In-World Tappable Frontier Outpost Target When Docked */}
-        {cockpit.isDocked && cockpit.dockedStationName && !anyOverlayOpen && (
+        {cockpit.isDocked &&
+          cockpit.dockedStationName &&
+          cockpit.dockedStationKind !== 'LEISURE_STATION' &&
+          !anyOverlayOpen && (
           <button
             ref={outpostHitBtnRef}
             type="button"
@@ -581,6 +607,7 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
       prev.toast !== next.toast ||
       prev.toastVisible !== next.toastVisible ||
       prev.onOpenShipyard !== next.onOpenShipyard ||
+      prev.onOpenLeisureStation !== next.onOpenLeisureStation ||
       prev.onClearRoute !== next.onClearRoute ||
       prev.onOpenStarChart !== next.onOpenStarChart ||
       prev.onClickTrackedContract !== next.onClickTrackedContract ||
@@ -599,6 +626,7 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
     return (
       a.isDocked === b.isDocked &&
       a.dockedStationName === b.dockedStationName &&
+      a.dockedStationKind === b.dockedStationKind &&
       a.isDestroyed === b.isDestroyed &&
       a.respawnTimer === b.respawnTimer &&
       a.activeHazardCause === b.activeHazardCause &&

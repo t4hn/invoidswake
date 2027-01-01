@@ -101,6 +101,7 @@ export interface StationModalProps {
   onResetStationColors?: () => void;
   onDepositTreasury?: (amount: number) => void;
   onWithdrawTreasury?: (amount: number) => void;
+  onClaimTreasuryInterest?: () => void;
   onPurchaseStationSkin?: (skinId: StationSkinId) => void;
   onEquipStationSkin?: (skinId: StationSkinId) => void;
   onRunObservatorySweep?: () => void;
@@ -228,6 +229,7 @@ export const StationModal: React.FC<StationModalProps> = ({
   onResetStationColors,
   onDepositTreasury,
   onWithdrawTreasury,
+  onClaimTreasuryInterest,
   onPurchaseStationSkin,
   onEquipStationSkin,
   onRunObservatorySweep,
@@ -709,6 +711,7 @@ export const StationModal: React.FC<StationModalProps> = ({
               state={state}
               onDepositTreasury={onDepositTreasury ?? (() => {})}
               onWithdrawTreasury={onWithdrawTreasury ?? (() => {})}
+              onClaimTreasuryInterest={onClaimTreasuryInterest ?? (() => {})}
             />
           )}
         </div>

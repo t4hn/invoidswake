@@ -399,6 +399,7 @@ export default function App() {
     handleResetStationColors,
     handleDepositTreasury,
     handleWithdrawTreasury,
+    handleClaimTreasuryInterest,
     handlePurchaseStationSkin,
     handleEquipStationSkin,
     handleRunObservatorySweep,
@@ -1566,6 +1567,7 @@ export default function App() {
                 onResetStationColors={handleResetStationColors}
                 onDepositTreasury={handleDepositTreasury}
                 onWithdrawTreasury={handleWithdrawTreasury}
+                onClaimTreasuryInterest={handleClaimTreasuryInterest}
                 onPurchaseStationSkin={handlePurchaseStationSkin}
                 onEquipStationSkin={handleEquipStationSkin}
                 onRunObservatorySweep={handleRunObservatorySweep}

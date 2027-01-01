@@ -1,3 +1,4 @@
+import { recordTreasuryTransaction } from './treasury';
 import { StationSkinId, UniverseState } from '../types/universe';
 
 export interface StationSkinStrobeAnchor {
@@ -204,15 +205,24 @@ export function purchaseStationSkin(
   }
 
   const nextUnlocked = sanitizeUnlockedStationSkins([...unlocked, skinId], skinId);
-  return {
-    purchased: true,
-    creditsSpent: spec.costCredits,
-    nextState: {
+  const nextState = recordTreasuryTransaction(
+    {
       ...state,
       credits: Math.max(0, state.credits - spec.costCredits),
       unlockedStationSkins: nextUnlocked,
       activeStationSkinId: skinId,
     },
+    {
+      category: 'PURCHASE',
+      amount: -spec.costCredits,
+      description: `Station hull livery: ${spec.name}`,
+    },
+  );
+
+  return {
+    purchased: true,
+    creditsSpent: spec.costCredits,
+    nextState,
   };
 }
 

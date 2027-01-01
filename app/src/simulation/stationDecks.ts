@@ -1,3 +1,4 @@
+import { recordTreasuryTransaction } from './treasury';
 import {
   DiscoveryState,
   ObservatoryEnclaveContact,
@@ -907,7 +908,7 @@ export function queueStationBuildJob(
     materialsSpent: tier.materials.map((m) => ({ ...m })),
   };
 
-  const nextState: UniverseState = {
+  let nextState: UniverseState = {
     ...state,
     outpostWarehouse: nextWarehouse,
     hangarShips: nextHangarShips,
@@ -915,6 +916,15 @@ export function queueStationBuildJob(
     stationBuildJobs: [...state.stationBuildJobs, job],
     eventCounter: nextEventCounter,
   };
+
+  if (tier.credits > 0) {
+    const def = STATION_DECK_CATALOG[deckId];
+    nextState = recordTreasuryTransaction(nextState, {
+      category: 'PURCHASE',
+      amount: -tier.credits,
+      description: `Station ${tier.level === 1 ? 'construction' : 'upgrade'}: ${def.name} ${tier.label}`,
+    });
+  }
 
   return {
     nextState,

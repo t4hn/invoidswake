@@ -1,5 +1,6 @@
 import { MutableRefObject, useCallback, useRef, useState } from 'react';
 import {
+  claimDailyTreasuryInterest,
   depositToTreasury,
   withdrawFromTreasury,
 } from '../simulation/treasury';
@@ -1105,6 +1106,36 @@ export function useStationActions({
     [universeRef, setOverlaySnapshot, scheduleAutoSave, showToast],
   );
 
+  const handleClaimTreasuryInterest = useCallback(() => {
+    const prev = universeRef.current;
+    const res = claimDailyTreasuryInterest(prev);
+    if (res.interestEarned <= 0) {
+      spaceAudio.playCargoHoldFull();
+      showToast(
+        {
+          title: 'NO INTEREST READY',
+          subtitle: 'Daily interest has already been collected or vault is empty',
+          tone: 'warning',
+        },
+        2200,
+      );
+      return;
+    }
+    spaceAudio.playRepairComplete();
+    universeRef.current = res.state;
+    setOverlaySnapshot(res.state);
+    scheduleAutoSave(res.state);
+    const dayLabel = res.daysApplied === 1 ? '1 day' : `${res.daysApplied} days`;
+    showToast(
+      {
+        title: 'INTEREST COLLECTED',
+        subtitle: `+${formatCredits(res.interestEarned)} compounded into Vault (${dayLabel})`,
+        tone: 'info',
+      },
+      2600,
+    );
+  }, [universeRef, setOverlaySnapshot, scheduleAutoSave, showToast]);
+
   const handlePurchaseStationSkin = useCallback(
     (skinId: StationSkinId) => {
       const prev = universeRef.current;
@@ -1561,6 +1592,7 @@ export function useStationActions({
     handleResetStationColors,
     handleDepositTreasury,
     handleWithdrawTreasury,
+    handleClaimTreasuryInterest,
     handlePurchaseStationSkin,
     handleEquipStationSkin,
     handleRunObservatorySweep,

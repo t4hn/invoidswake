@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { getPendingTreasuryInterest } from '../../simulation/treasury';
 import {
   ArrowUpCircle,
   Landmark,
@@ -647,8 +648,19 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
           label: `Vault ${formatCredits(state.treasury?.depositedCredits ?? 0)}`,
           tone: 'amber',
         },
+        ...(() => {
+          const pending = getPendingTreasuryInterest(state);
+          return pending.canClaim
+            ? [
+                {
+                  label: `Interest Ready +${formatCredits(pending.pendingInterest)}`,
+                  tone: 'emerald' as const,
+                },
+              ]
+            : [];
+        })(),
         {
-          label: `Ledger ${(state.treasury?.ledger.length ?? 0)} tx`,
+          label: `Ledger ${state.treasury?.ledger.length ?? 0} tx`,
           tone: 'neutral',
         },
       ],

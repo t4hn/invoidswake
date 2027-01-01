@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sprout } from 'lucide-react';
+import { Landmark, Sprout } from 'lucide-react';
 import { STATION_DECK_ICONS } from '../../assets/deckIcons';
 import { StationDeckLevelId } from '../../types/universe';
 
@@ -14,6 +14,16 @@ export const StationDeckIcon: React.FC<StationDeckIconProps> = ({
 }) => {
   const src = STATION_DECK_ICONS[deckId];
   if (!src) {
+    if (deckId === 'TREASURY') {
+      return (
+        <span
+          aria-hidden="true"
+          className={`${className} inline-flex items-center justify-center bg-amber-950/80 text-amber-300`}
+        >
+          <Landmark className="w-[65%] h-[65%]" />
+        </span>
+      );
+    }
     return (
       <span
         aria-hidden="true"

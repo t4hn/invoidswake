@@ -211,86 +211,128 @@ export function withdrawFromTreasury(
   };
 }
 
-export function applyDailyTreasuryInterest(
+export interface PendingTreasuryInterest {
+  canClaim: boolean;
+  daysPending: number;
+  pendingInterest: number;
+  dailyRate: number;
+  alreadyClaimedToday: boolean;
+  todayKey: string;
+}
+
+export function getPendingTreasuryInterest(
   state: UniverseState,
   nowMs: number = Date.now(),
-): { state: UniverseState; interestEarned: number; daysApplied: number } {
+): PendingTreasuryInterest {
   const treasury = state.treasury ?? createInitialTreasuryState();
   const todayKey = getLocalCalendarDateKey(nowMs);
   const deckLevel = getStationDeckLevel(state, 'TREASURY');
-  const rate = getDailyInterestRateForDeckLevel(deckLevel);
+  const dailyRate = getDailyInterestRateForDeckLevel(deckLevel);
 
   if (treasury.lastInterestDateKey === todayKey) {
-    return { state, interestEarned: 0, daysApplied: 0 };
+    return {
+      canClaim: false,
+      daysPending: 0,
+      pendingInterest: 0,
+      dailyRate,
+      alreadyClaimedToday: true,
+      todayKey,
+    };
   }
 
-  if (!treasury.lastInterestDateKey || treasury.depositedCredits <= 0 || rate <= 0) {
+  if (!treasury.lastInterestDateKey || treasury.depositedCredits <= 0 || dailyRate <= 0) {
     return {
-      state: {
-        ...state,
-        treasury: {
-          ...treasury,
-          lastInterestDateKey: todayKey,
-        },
-      },
-      interestEarned: 0,
-      daysApplied: 0,
+      canClaim: false,
+      daysPending: 0,
+      pendingInterest: 0,
+      dailyRate,
+      alreadyClaimedToday: false,
+      todayKey,
     };
   }
 
   const prevMs = parseCalendarDateKeyUtcMs(treasury.lastInterestDateKey);
   const todayMs = parseCalendarDateKeyUtcMs(todayKey);
   if (prevMs === null || todayMs === null || todayMs <= prevMs) {
-    return { state, interestEarned: 0, daysApplied: 0 };
-  }
-
-  const rawDays = Math.floor((todayMs - prevMs) / 86_400_000);
-  const daysApplied = Math.min(MAX_CATCHUP_INTEREST_DAYS, Math.max(0, rawDays));
-  if (daysApplied <= 0) {
-    return { state, interestEarned: 0, daysApplied: 0 };
-  }
-
-  let runningBalance = treasury.depositedCredits;
-  for (let i = 0; i < daysApplied; i++) {
-    const dailyGain = Math.floor(runningBalance * rate);
-    runningBalance += dailyGain;
-  }
-  const interestEarned = runningBalance - treasury.depositedCredits;
-
-  if (interestEarned <= 0) {
     return {
-      state: {
-        ...state,
-        treasury: {
-          ...treasury,
-          lastInterestDateKey: todayKey,
-        },
-      },
-      interestEarned: 0,
-      daysApplied,
+      canClaim: false,
+      daysPending: 0,
+      pendingInterest: 0,
+      dailyRate,
+      alreadyClaimedToday: false,
+      todayKey,
     };
   }
 
+  const rawDays = Math.floor((todayMs - prevMs) / 86_400_000);
+  const daysPending = Math.min(MAX_CATCHUP_INTEREST_DAYS, Math.max(0, rawDays));
+  if (daysPending <= 0) {
+    return {
+      canClaim: false,
+      daysPending: 0,
+      pendingInterest: 0,
+      dailyRate,
+      alreadyClaimedToday: false,
+      todayKey,
+    };
+  }
+
+  let runningBalance = treasury.depositedCredits;
+  for (let i = 0; i < daysPending; i++) {
+    const dailyGain = Math.max(1, Math.floor(runningBalance * dailyRate));
+    runningBalance += dailyGain;
+  }
+  const pendingInterest = runningBalance - treasury.depositedCredits;
+
+  return {
+    canClaim: pendingInterest > 0,
+    daysPending,
+    pendingInterest,
+    dailyRate,
+    alreadyClaimedToday: false,
+    todayKey,
+  };
+}
+
+export function claimDailyTreasuryInterest(
+  state: UniverseState,
+  nowMs: number = Date.now(),
+): { state: UniverseState; interestEarned: number; daysApplied: number } {
+  const treasury = state.treasury ?? createInitialTreasuryState();
+  const pending = getPendingTreasuryInterest(state, nowMs);
+
+  if (!pending.canClaim || pending.pendingInterest <= 0) {
+    return { state, interestEarned: 0, daysApplied: 0 };
+  }
+
+  const nextVault = treasury.depositedCredits + pending.pendingInterest;
   const updated: UniverseState = {
     ...state,
     treasury: {
       ...treasury,
-      depositedCredits: runningBalance,
-      lastInterestDateKey: todayKey,
-      totalInterestEarned: treasury.totalInterestEarned + interestEarned,
-      lastInterestPayout: interestEarned,
+      depositedCredits: nextVault,
+      lastInterestDateKey: pending.todayKey,
+      totalInterestEarned: treasury.totalInterestEarned + pending.pendingInterest,
+      lastInterestPayout: pending.pendingInterest,
     },
   };
 
-  const dayLabel = daysApplied === 1 ? '1 day' : `${daysApplied} days`;
+  const dayLabel = pending.daysPending === 1 ? '1 day' : `${pending.daysPending} days`;
   return {
-    interestEarned,
-    daysApplied,
+    interestEarned: pending.pendingInterest,
+    daysApplied: pending.daysPending,
     state: recordTreasuryTransaction(updated, {
       category: 'INTEREST',
-      amount: interestEarned,
-      description: `Daily vault interest (${dayLabel} @ ${(rate * 100).toFixed(1)}%/day)`,
+      amount: pending.pendingInterest,
+      description: `Daily vault interest (${dayLabel} @ ${(pending.dailyRate * 100).toFixed(1)}%/day)`,
       timestampMs: nowMs,
     }),
   };
+}
+
+export function applyDailyTreasuryInterest(
+  state: UniverseState,
+  nowMs: number = Date.now(),
+): { state: UniverseState; interestEarned: number; daysApplied: number } {
+  return claimDailyTreasuryInterest(state, nowMs);
 }

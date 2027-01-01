@@ -1195,6 +1195,10 @@ export function migrateSaveData(
       const hasData =
         Object.keys(sanitizedLeisure.discoveredStations).length > 0 ||
         sanitizedLeisure.lotteryTickets.length > 0 ||
+        (sanitizedLeisure.recentLotteryDraws?.length ?? 0) > 0 ||
+        (sanitizedLeisure.lastResolvedDrawNumber ?? 0) > 0 ||
+        (sanitizedLeisure.slotsSpinCount ?? 0) > 0 ||
+        (sanitizedLeisure.quickDrawCount ?? 0) > 0 ||
         Object.keys(sanitizedLeisure.voidRaceRacerStats).length > 0 ||
         sanitizedLeisure.totalCreditsWagered > 0 ||
         sanitizedLeisure.totalCreditsWon > 0;
@@ -1494,6 +1498,10 @@ export function serializeSaveData(
       const hasData =
         Object.keys(ls.discoveredStations).length > 0 ||
         ls.lotteryTickets.length > 0 ||
+        (ls.recentLotteryDraws?.length ?? 0) > 0 ||
+        (ls.lastResolvedDrawNumber ?? 0) > 0 ||
+        (ls.slotsSpinCount ?? 0) > 0 ||
+        (ls.quickDrawCount ?? 0) > 0 ||
         Object.keys(ls.voidRaceRacerStats).length > 0 ||
         ls.totalCreditsWagered > 0 ||
         ls.totalCreditsWon > 0;
@@ -1506,7 +1514,28 @@ export function serializeSaveData(
           lotteryTickets: ls.lotteryTickets.map((t) => ({
             ...t,
             numbers: [...t.numbers],
+            ...(t.symbols ? { symbols: [...t.symbols] as typeof t.symbols } : {}),
+            ...(t.matchedIndices ? { matchedIndices: [...t.matchedIndices] } : {}),
           })),
+          ...(ls.recentLotteryDraws && ls.recentLotteryDraws.length > 0
+            ? {
+                recentLotteryDraws: ls.recentLotteryDraws.map((d) => ({
+                  ...d,
+                  winningSymbols: [...d.winningSymbols] as typeof d.winningSymbols,
+                })),
+              }
+            : {}),
+          ...(ls.lastResolvedDrawNumber
+            ? { lastResolvedDrawNumber: ls.lastResolvedDrawNumber }
+            : {}),
+          ...(typeof ls.lotteryJackpotPool === 'number'
+            ? { lotteryJackpotPool: ls.lotteryJackpotPool }
+            : {}),
+          ...(typeof ls.slotsJackpotPool === 'number'
+            ? { slotsJackpotPool: ls.slotsJackpotPool }
+            : {}),
+          ...(ls.slotsSpinCount ? { slotsSpinCount: ls.slotsSpinCount } : {}),
+          ...(ls.quickDrawCount ? { quickDrawCount: ls.quickDrawCount } : {}),
           voidRaceRacerStats: Object.fromEntries(
             Object.entries(ls.voidRaceRacerStats).map(([k, v]) => [k, { ...v }]),
           ),
@@ -1903,6 +1932,7 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     salvagedVoidgateWrecks: sanitizeSalvagedVoidgateWrecks(save.salvagedVoidgateWrecks),
     gateCoresRecovered: sanitizeGateCoresRecovered(save.gateCoresRecovered),
     leisureState: sanitizeLeisureState(save.leisureState),
+    lastLotteryDrawEvent: null,
     lastVoidgateAwakenedEvent: null,
     lastGateCoreRecoveredEvent: null,
     lastVoidgateTransitEvent: null,

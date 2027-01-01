@@ -1,3 +1,4 @@
+import { getLeisureCasinoStationSprite } from '../assets/leisureSprites';
 import {
   getLeisureStationPosition,
   getLeisureStationThemeSpec,
@@ -64,9 +65,10 @@ export function drawLeisureStationGlyph(
 }
 
 /**
- * Renders an uncommon NPC Leisure Station on the main flight canvas with an
- * illuminated promenade/ring silhouette, warm magenta/gold accent lighting,
- * animated marquee chase lights, and a 220 u docking ring indicator.
+ * Renders an uncommon NPC Leisure Station on the main flight canvas using the
+ * bespoke golden-obsidian octagonal space casino sprite layered with dynamic
+ * electric magenta, cyan, and warm gold holographic marquee chase lighting
+ * and a 220 u docking ring perimeter.
  */
 export function drawLeisureStation(
   ctx: CanvasRenderingContext2D,
@@ -90,7 +92,7 @@ export function drawLeisureStation(
   const sy = (pos.y - camY) * zoom + halfH;
 
   const dockRScreen = station.dockingRingRadius * zoom;
-  const margin = Math.max(160, dockRScreen + 80);
+  const margin = Math.max(180, dockRScreen + 90);
   if (
     sx < -margin ||
     sx > cssWidth + margin ||
@@ -105,16 +107,18 @@ export function drawLeisureStation(
   const inApproachRange = distToPlayer <= station.dockingRingRadius * 2.1;
   const inDockingRing = distToPlayer <= station.dockingRingRadius;
   const pulse = 0.5 + 0.5 * Math.sin(worldTime * 2.6);
-  const r = Math.max(14, station.stationRadius * zoom);
+  const r = Math.max(16, station.stationRadius * zoom);
+  const stationSprite = getLeisureCasinoStationSprite();
 
   ctx.save();
   ctx.translate(sx, sy);
 
-  // 1. Warm magenta/gold ambient promenade aura
-  const auraR = r * 2.45;
+  // 1. Warm magenta / electric cyan / gold ambient promenade aura
+  const auraR = r * 2.65;
   const auraGrad = ctx.createRadialGradient(0, 0, r * 0.25, 0, 0, auraR);
-  auraGrad.addColorStop(0, `rgba(${theme.secondaryRgb}, 0.22)`);
-  auraGrad.addColorStop(0.45, `rgba(${theme.accentRgb}, 0.14)`);
+  auraGrad.addColorStop(0, `rgba(${theme.secondaryRgb}, 0.24)`);
+  auraGrad.addColorStop(0.42, `rgba(${theme.accentRgb}, 0.16)`);
+  auraGrad.addColorStop(0.72, 'rgba(34, 211, 238, 0.08)');
   auraGrad.addColorStop(1, `rgba(${theme.accentRgb}, 0)`);
   ctx.fillStyle = auraGrad;
   ctx.beginPath();
@@ -125,13 +129,13 @@ export function drawLeisureStation(
   if (dockRScreen >= 18) {
     ctx.save();
     ctx.strokeStyle = isDockedHere
-      ? `rgba(${theme.secondaryRgb}, ${0.72 + pulse * 0.22})`
+      ? `rgba(${theme.secondaryRgb}, ${0.78 + pulse * 0.2})`
       : inDockingRing
-        ? `rgba(${theme.accentRgb}, ${0.62 + pulse * 0.28})`
+        ? `rgba(${theme.accentRgb}, ${0.65 + pulse * 0.28})`
         : inApproachRange
-          ? `rgba(${theme.accentRgb}, 0.34)`
-          : `rgba(${theme.accentRgb}, 0.16)`;
-    ctx.lineWidth = isDockedHere ? 2.0 : inDockingRing ? 1.6 : 1.1;
+          ? `rgba(${theme.accentRgb}, 0.36)`
+          : `rgba(${theme.accentRgb}, 0.18)`;
+    ctx.lineWidth = isDockedHere ? 2.1 : inDockingRing ? 1.65 : 1.1;
     if (!isDockedHere) {
       ctx.setLineDash([7, 7]);
     }
@@ -142,119 +146,108 @@ export function drawLeisureStation(
     ctx.restore();
   }
 
-  // 3. Rotating outer illuminated promenade ring silhouette
-  const outerSpin = worldTime * 0.14;
+  // 3. Rotating station body (bespoke casino sprite with crisp procedural fallback)
+  const outerSpin = worldTime * 0.1;
   ctx.save();
   ctx.rotate(outerSpin);
 
-  // Structural dark hull ring
-  ctx.strokeStyle = '#1E1630';
-  ctx.lineWidth = Math.max(3, r * 0.26);
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 0.88, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Outer gilded rim
-  ctx.strokeStyle = theme.secondaryHex;
-  ctx.lineWidth = Math.max(1.2, r * 0.055);
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 1.0, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Inner magenta neon promenade rim
-  ctx.strokeStyle = theme.accentHex;
-  ctx.lineWidth = Math.max(1.2, r * 0.055);
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 0.76, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Illuminated promenade bay segments & marquee chase lights
-  const segmentCount = 12;
-  for (let i = 0; i < segmentCount; i++) {
-    const a0 = (i / segmentCount) * Math.PI * 2 + 0.06;
-    const a1 = ((i + 1) / segmentCount) * Math.PI * 2 - 0.06;
-    const chase = 0.5 + 0.5 * Math.sin(worldTime * 3.8 - i * 0.65);
-    ctx.strokeStyle =
-      i % 2 === 0
-        ? `rgba(${theme.accentRgb}, ${0.42 + chase * 0.45})`
-        : `rgba(${theme.secondaryRgb}, ${0.42 + chase * 0.45})`;
-    ctx.lineWidth = Math.max(1.8, r * 0.11);
+  if (stationSprite) {
+    const spriteSpan = r * 2.55;
+    ctx.drawImage(
+      stationSprite,
+      -spriteSpan * 0.5,
+      -spriteSpan * 0.5,
+      spriteSpan,
+      spriteSpan,
+    );
+  } else {
+    // Structural dark hull ring fallback while sprite loads
+    ctx.strokeStyle = '#1E1630';
+    ctx.lineWidth = Math.max(3, r * 0.26);
     ctx.beginPath();
-    ctx.arc(0, 0, r * 0.88, a0, a1);
+    ctx.arc(0, 0, r * 0.88, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Rim promenade beacon dot
-    const midA = (a0 + a1) * 0.5;
-    const lx = Math.cos(midA) * r * 1.04;
-    const ly = Math.sin(midA) * r * 1.04;
-    ctx.fillStyle = i % 2 === 0 ? theme.secondaryHex : theme.accentHex;
-    ctx.globalAlpha = 0.55 + chase * 0.45;
+    ctx.strokeStyle = theme.secondaryHex;
+    ctx.lineWidth = Math.max(1.2, r * 0.055);
     ctx.beginPath();
-    ctx.arc(lx, ly, Math.max(1.2, r * 0.045), 0, Math.PI * 2);
+    ctx.arc(0, 0, r * 1.0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = theme.accentHex;
+    ctx.lineWidth = Math.max(1.2, r * 0.055);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.76, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // 4. Dynamic holographic marquee chase lights layered cleanly over the promenade ring
+  const chaseCount = 16;
+  const ringR = r * 0.94;
+  for (let i = 0; i < chaseCount; i++) {
+    const a0 = (i / chaseCount) * Math.PI * 2 + 0.04;
+    const a1 = ((i + 1) / chaseCount) * Math.PI * 2 - 0.04;
+    const chase = 0.5 + 0.5 * Math.sin(worldTime * 4.4 - i * 0.55);
+    const paletteIndex = i % 3;
+    const arcColor =
+      paletteIndex === 0
+        ? `rgba(${theme.accentRgb}, ${0.3 + chase * 0.55})`
+        : paletteIndex === 1
+          ? `rgba(34, 211, 238, ${0.26 + chase * 0.5})`
+          : `rgba(${theme.secondaryRgb}, ${0.32 + chase * 0.55})`;
+    ctx.strokeStyle = arcColor;
+    ctx.lineWidth = Math.max(1.2, r * 0.045);
+    ctx.beginPath();
+    ctx.arc(0, 0, ringR, a0, a1);
+    ctx.stroke();
+
+    // Animated rim promenade beacon dot
+    const midA = (a0 + a1) * 0.5;
+    const lx = Math.cos(midA) * (ringR + r * 0.09);
+    const ly = Math.sin(midA) * (ringR + r * 0.09);
+    ctx.fillStyle =
+      paletteIndex === 0
+        ? theme.accentHex
+        : paletteIndex === 1
+          ? '#22D3EE'
+          : theme.secondaryHex;
+    ctx.globalAlpha = 0.45 + chase * 0.55;
+    ctx.beginPath();
+    ctx.arc(lx, ly, Math.max(1.1, r * 0.036), 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
 
-  // 4 radial concourse spokes with illuminated docking piers
+  // 4 cardinal docking pier strobes matching the 4 golden landing pads
   for (let i = 0; i < 4; i++) {
-    const spokeA = (i * Math.PI) / 2;
-    ctx.save();
-    ctx.rotate(spokeA);
-    ctx.fillStyle = '#261B3D';
-    ctx.strokeStyle = `rgba(${theme.secondaryRgb}, 0.65)`;
-    ctx.lineWidth = Math.max(0.8, r * 0.025);
+    const padA = (i * Math.PI) / 2;
+    const strobe = 0.5 + 0.5 * Math.sin(worldTime * 5.2 + i * 1.57);
+    const px = Math.cos(padA) * r * 1.15;
+    const py = Math.sin(padA) * r * 1.15;
+    ctx.fillStyle = strobe > 0.55 ? '#22D3EE' : theme.secondaryHex;
+    ctx.globalAlpha = 0.5 + strobe * 0.5;
     ctx.beginPath();
-    ctx.rect(r * 0.28, -r * 0.065, r * 0.48, r * 0.13);
+    ctx.arc(px, py, Math.max(1.4, r * 0.048), 0, Math.PI * 2);
     ctx.fill();
-    ctx.stroke();
-
-    // Warm promenade strip down the center of each concourse spoke
-    ctx.fillStyle = `rgba(${theme.accentRgb}, 0.82)`;
-    ctx.fillRect(r * 0.34, -r * 0.02, r * 0.36, r * 0.04);
-
-    // Outer docking berth pad
-    ctx.fillStyle = theme.secondaryHex;
-    ctx.fillRect(r * 0.99, -r * 0.08, r * 0.11, r * 0.16);
-    ctx.restore();
   }
+  ctx.globalAlpha = 1;
   ctx.restore();
 
-  // 4. Counter-rotating inner atrium ring & central starlight spire
+  // 5. Counter-rotating inner holographic halo
   ctx.save();
-  ctx.rotate(-worldTime * 0.22);
-  ctx.fillStyle = '#140D24';
-  ctx.strokeStyle = theme.secondaryHex;
-  ctx.lineWidth = Math.max(1.2, r * 0.05);
+  ctx.rotate(-worldTime * 0.28);
+  ctx.strokeStyle = `rgba(34, 211, 238, ${0.28 + pulse * 0.25})`;
+  ctx.lineWidth = Math.max(1.0, r * 0.03);
+  ctx.setLineDash([Math.max(4, r * 0.14), Math.max(4, r * 0.12)]);
   ctx.beginPath();
-  ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.arc(0, 0, r * 0.52, 0, Math.PI * 2);
   ctx.stroke();
-
-  // Central faceted starlight pavilion
-  const coreTip = r * 0.24;
-  const coreWaist = r * 0.095;
-  ctx.fillStyle = theme.secondaryHex;
-  ctx.beginPath();
-  ctx.moveTo(0, -coreTip);
-  ctx.lineTo(coreWaist, -coreWaist);
-  ctx.lineTo(coreTip, 0);
-  ctx.lineTo(coreWaist, coreWaist);
-  ctx.lineTo(0, coreTip);
-  ctx.lineTo(-coreWaist, coreWaist);
-  ctx.lineTo(-coreTip, 0);
-  ctx.lineTo(-coreWaist, -coreWaist);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = '#FFF7ED';
-  ctx.beginPath();
-  ctx.arc(0, 0, Math.max(1.8, r * 0.075), 0, Math.PI * 2);
-  ctx.fill();
+  ctx.setLineDash([]);
   ctx.restore();
 
-  // 5. Flight label
+  // 6. Flight label
   if (showFlightLabels && zoom >= 0.22) {
-    const labelY = Math.max(r * 1.32, dockRScreen * 0.55) + 14;
+    const labelY = Math.max(r * 1.4, dockRScreen * 0.58) + 14;
     ctx.textAlign = 'center';
     ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.fillStyle = theme.secondaryHex;
@@ -264,10 +257,10 @@ export function drawLeisureStation(
     ctx.fillStyle = isDockedHere
       ? '#FDE047'
       : inDockingRing
-        ? theme.accentHex
-        : 'rgba(244, 114, 182, 0.82)';
+        ? '#22D3EE'
+        : 'rgba(244, 114, 182, 0.88)';
     const subLabel = isDockedHere
-      ? 'DOCKED · LEISURE HUB'
+      ? 'DOCKED · GALACTIC CASINO HUB'
       : inDockingRing
         ? 'DOCKING RING · IDLE THRUST TO DOCK'
         : `LEISURE PROMENADE · ${Math.round(distToPlayer)} u`;

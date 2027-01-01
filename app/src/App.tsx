@@ -33,6 +33,7 @@ import {
   useGameLoop,
 } from './hooks/useGameLoop';
 import { useGameOptions } from './hooks/useGameOptions';
+import { useLeisureActions } from './hooks/useLeisureActions';
 import { useNpcTradeActions } from './hooks/useNpcTradeActions';
 import { useStationActions } from './hooks/useStationActions';
 import { useToast } from './hooks/useToast';
@@ -482,6 +483,17 @@ export default function App() {
     markDockingEventHandled,
   });
   shipyardCompletedRef.current = pushShipyardCompletionFeedback;
+
+  const {
+    handleSpinSlots,
+    handleBuyLotteryTicket,
+    handlePlayQuickDraw,
+  } = useLeisureActions({
+    universeRef,
+    scheduleAutoSave,
+    setOverlaySnapshot,
+    setCockpit,
+  });
 
   // Navigation, Route & Bookmark callbacks
   const handleSetWaypoint = useCallback((wp: NavigationWaypoint | null) => {
@@ -1578,6 +1590,9 @@ export default function App() {
                 state={overlaySnapshot}
                 onClose={handleCloseLeisureStation}
                 onUndock={handleUndock}
+                onSpinSlots={handleSpinSlots}
+                onBuyLotteryTicket={handleBuyLotteryTicket}
+                onPlayQuickDraw={handlePlayQuickDraw}
               />
             )}
 

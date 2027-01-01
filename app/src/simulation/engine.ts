@@ -136,6 +136,7 @@ import {
   getLeisureStationRelativeVelocity,
   recordLeisureStationDiscovery,
   resolveActiveSectorLeisureStation,
+  tickLotteryDraws,
 } from './leisure';
 import { stepSalvageSimulation } from './salvage';
 import {
@@ -898,6 +899,7 @@ export function createUniverseState(
     salvagedVoidgateWrecks: {},
     gateCoresRecovered: 0,
     leisureState: createInitialLeisureState(),
+    lastLotteryDrawEvent: null,
     lastVoidgateAwakenedEvent: null,
     lastGateCoreRecoveredEvent: null,
     lastVoidgateTransitEvent: null,
@@ -2414,6 +2416,20 @@ export function updateSimulation(
   credits = stationFleetResult.credits;
   hull = stationFleetResult.hull;
   eventCounter = stationFleetResult.eventCounter;
+
+  const lotteryTick = tickLotteryDraws({
+    globalSeed: state.globalSeed,
+    leisureState,
+    worldTime,
+    eventCounter,
+    lastLotteryDrawEvent: state.lastLotteryDrawEvent ?? null,
+  });
+  leisureState = lotteryTick.leisureState;
+  if (lotteryTick.creditsEarned > 0) {
+    credits += lotteryTick.creditsEarned;
+  }
+  eventCounter = lotteryTick.eventCounter;
+  const lastLotteryDrawEvent = lotteryTick.lastLotteryDrawEvent;
   const {
     freeTraders,
     playerSystemVessels,
@@ -2615,6 +2631,7 @@ export function updateSimulation(
     salvagedVoidgateWrecks,
     gateCoresRecovered,
     leisureState,
+    lastLotteryDrawEvent,
     lastGateCoreRecoveredEvent,
     scanner: nextScannerState,
     ecology,

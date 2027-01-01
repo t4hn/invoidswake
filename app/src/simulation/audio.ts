@@ -2466,6 +2466,141 @@ export class SpaceAudioEngine {
       peakGain: 0.038,
     });
   }
+
+  playCasinoReelTick(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (this.shouldThrottle('casinoReelTick', 0.045, ctx.currentTime)) return;
+    const bus = this.ensureSfxBus(ctx);
+
+    this.playNoiseBurst(ctx, bus.dry, {
+      attack: 0.001,
+      duration: 0.01,
+      peakGain: 0.018,
+      filterType: 'bandpass',
+      filterStartHz: this.jitter(2600, 0.1),
+      filterQ: 3.0,
+    });
+    this.playTone(ctx, bus.dry, {
+      type: 'triangle',
+      freqStart: this.jitter(520, 0.06),
+      freqEnd: 410,
+      attack: 0.002,
+      duration: 0.024,
+      peakGain: 0.022,
+    });
+  }
+
+  playCasinoReelStop(reelIndex: number): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const bus = this.ensureSfxBus(ctx);
+    const pitches = [440, 554.37, 659.25];
+    const base = pitches[Math.max(0, Math.min(2, reelIndex))] ?? 523.25;
+
+    this.playNoiseBurst(ctx, bus.dry, {
+      attack: 0.002,
+      duration: 0.018,
+      peakGain: 0.03,
+      filterType: 'bandpass',
+      filterStartHz: 1800,
+      filterQ: 2.2,
+    });
+    this.playTone(ctx, bus.space, {
+      type: 'triangle',
+      freqStart: base,
+      freqEnd: base * 0.96,
+      attack: 0.003,
+      duration: 0.09,
+      peakGain: 0.055,
+    });
+  }
+
+  playCasinoTicketPrint(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (this.shouldThrottle('casinoTicketPrint', 0.06, ctx.currentTime)) return;
+    const bus = this.ensureSfxBus(ctx);
+
+    this.playNoiseBurst(ctx, bus.dry, {
+      attack: 0.003,
+      duration: 0.055,
+      peakGain: 0.028,
+      filterType: 'highpass',
+      filterStartHz: 2400,
+    });
+    [587.33, 880].forEach((freq, idx) => {
+      this.playTone(ctx, bus.space, {
+        type: 'sine',
+        freqStart: freq,
+        freqEnd: freq * 1.01,
+        startOffset: idx * 0.05,
+        attack: 0.004,
+        duration: 0.09,
+        peakGain: 0.045,
+      });
+    });
+  }
+
+  playCasinoWin(tier: 'PAIR' | 'TRIPLE' | 'JACKPOT'): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const bus = this.ensureSfxBus(ctx);
+
+    if (tier === 'PAIR') {
+      const notes = [523.25, 659.25, 783.99];
+      notes.forEach((freq, idx) => {
+        this.playTone(ctx, bus.space, {
+          type: 'triangle',
+          freqStart: freq,
+          freqEnd: freq,
+          startOffset: idx * 0.065,
+          attack: 0.006,
+          duration: 0.16,
+          peakGain: 0.055,
+        });
+      });
+      return;
+    }
+
+    if (tier === 'TRIPLE') {
+      const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+      notes.forEach((freq, idx) => {
+        this.playTone(ctx, bus.space, {
+          type: 'triangle',
+          freqStart: freq,
+          freqEnd: freq * 1.005,
+          startOffset: idx * 0.07,
+          attack: 0.006,
+          duration: 0.24,
+          peakGain: 0.07,
+        });
+      });
+      return;
+    }
+
+    // GRAND JACKPOT celestial neon fanfare
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98, 2093.0];
+    notes.forEach((freq, idx) => {
+      this.playTone(ctx, bus.space, {
+        type: idx % 2 === 0 ? 'triangle' : 'sine',
+        freqStart: freq,
+        freqEnd: freq * 1.008,
+        startOffset: idx * 0.075,
+        attack: 0.008,
+        duration: 0.42,
+        peakGain: 0.085,
+      });
+    });
+    this.playTone(ctx, bus.heavy, {
+      type: 'sine',
+      freqStart: 130.81,
+      freqEnd: 261.63,
+      attack: 0.02,
+      duration: 0.65,
+      peakGain: 0.075,
+    });
+  }
 }
 
 export const spaceAudio = new SpaceAudioEngine();

@@ -5,12 +5,26 @@ import {
   updateSimulation,
 } from '../engine';
 import {
+  buyLotteryTicket,
   createInitialLeisureState,
+  drawLotteryWinningSymbols,
   getLeisureStationPosition,
   LEISURE_STATION_DOCKING_RING_RADIUS,
+  LOTTERY_DRAW_INTERVAL_SECONDS,
+  LOTTERY_GRAND_DRAW_PAYOUTS,
+  LOTTERY_JACKPOT_BASE_POOL,
+  LOTTERY_TICKET_COST,
+  LOTTERY_TICKET_JACKPOT_CONTRIBUTION,
+  MAX_ACTIVE_LOTTERY_TICKETS_PER_DRAW,
+  playQuickDrawScratch,
+  QUICK_DRAW_COST,
+  QUICK_DRAW_PAYOUTS,
   recordLeisureStationDiscovery,
   resolveActiveSectorLeisureStation,
   sanitizeLeisureState,
+  SLOTS_JACKPOT_BASE_POOL,
+  spinLeisureSlots,
+  tickLotteryDraws,
 } from '../leisure';
 import {
   CURRENT_SAVE_VERSION,
@@ -300,5 +314,221 @@ describe('Leisure NPC Stations (Pass 1 Foundation)', () => {
     expect(hydratedLegacy.state.leisureState).toEqual(
       sanitizeLeisureState(undefined),
     );
+  });
+});
+
+describe('Leisure NPC Stations (Pass 2: Slots Floor & Lottery Floor)', () => {
+  it('validates Slots bets/credits, pays tiered 2x/3x wins, and grows/resets Progressive Grand Jackpot', () => {
+    const base = {
+      ...createUniverseState('LEISURE-SLOTS-TEST'),
+      credits: 150,
+    };
+
+    // Invalid bet tier rejected cleanly
+    const invalidBet = spinLeisureSlots(base, 'leisure-1,1', 42);
+    expect(invalidBet.ok).toBe(false);
+    expect(invalidBet.reason).toBe('INVALID_BET');
+    expect(invalidBet.state.credits).toBe(150);
+
+    // Insufficient credits rejected cleanly
+    const tooPoor = spinLeisureSlots(base, 'leisure-1,1', 250);
+    expect(tooPoor.ok).toBe(false);
+    expect(tooPoor.reason).toBe('INSUFFICIENT_CREDITS');
+    expect(tooPoor.state.credits).toBe(150);
+
+    // Deterministic non-forced spin reproduces identical reels
+    const detA = spinLeisureSlots(base, 'leisure-1,1', 25);
+    const detB = spinLeisureSlots(base, 'leisure-1,1', 25);
+    expect(detA.ok).toBe(true);
+    expect(detA.outcome?.reels).toEqual(detB.outcome?.reels);
+
+    // 2-of-a-kind pair win (2x SUPERNOVA_7 = 2.5x bet -> 250 Cr on 100 Cr bet)
+    const pairSpin = spinLeisureSlots(base, 'leisure-1,1', 100, [
+      'SUPERNOVA_7',
+      'CREDIT_CHIP',
+      'SUPERNOVA_7',
+    ]);
+    expect(pairSpin.ok).toBe(true);
+    expect(pairSpin.outcome?.winTier).toBe('PAIR');
+    expect(pairSpin.outcome?.payoutCredits).toBe(250);
+    expect(pairSpin.outcome?.matchingReelIndices).toEqual([0, 2]);
+    expect(pairSpin.state.credits).toBe(150 - 100 + 250);
+    expect(pairSpin.state.leisureState?.slotsJackpotPool).toBe(
+      SLOTS_JACKPOT_BASE_POOL + 8,
+    );
+    expect(pairSpin.state.leisureState?.totalCreditsWagered).toBe(100);
+    expect(pairSpin.state.leisureState?.totalCreditsWon).toBe(250);
+
+    // 3-of-a-kind triple win (3x HYPERION_BAR = 12x bet -> 300 Cr on 25 Cr bet)
+    const tripleSpin = spinLeisureSlots(pairSpin.state, 'leisure-1,1', 25, [
+      'HYPERION_BAR',
+      'HYPERION_BAR',
+      'HYPERION_BAR',
+    ]);
+    expect(tripleSpin.ok).toBe(true);
+    expect(tripleSpin.outcome?.winTier).toBe('TRIPLE');
+    expect(tripleSpin.outcome?.payoutCredits).toBe(300);
+    expect(tripleSpin.state.leisureState?.slotsJackpotPool).toBe(
+      SLOTS_JACKPOT_BASE_POOL + 8 + 2,
+    );
+
+    // 3x VOID_CROWN hits Progressive Grand Jackpot and resets pool back to base
+    const preJackpotPool = tripleSpin.state.leisureState!.slotsJackpotPool!;
+    const jackpotSpin = spinLeisureSlots(tripleSpin.state, 'leisure-1,1', 25, [
+      'VOID_CROWN',
+      'VOID_CROWN',
+      'VOID_CROWN',
+    ]);
+    expect(jackpotSpin.ok).toBe(true);
+    expect(jackpotSpin.outcome?.winTier).toBe('JACKPOT');
+    expect(jackpotSpin.outcome?.hitJackpot).toBe(true);
+    expect(jackpotSpin.outcome?.payoutCredits).toBe(preJackpotPool + 2);
+    expect(jackpotSpin.state.leisureState?.slotsJackpotPool).toBe(
+      SLOTS_JACKPOT_BASE_POOL,
+    );
+    expect(jackpotSpin.state.credits).toBe(
+      tripleSpin.state.credits - 25 + (preJackpotPool + 2),
+    );
+  });
+
+  it('enforces Lottery ticket purchase limits, Instant Quick-Draw payouts, and 300s worldTime Grand Draw resolution', () => {
+    let state: UniverseState = {
+      ...createUniverseState('LEISURE-LOTTERY-TEST'),
+      worldTime: 45,
+      credits: 2000,
+    };
+
+    // Instant Quick-Draw Scratch: 3/4 exact match pays 450 Cr on 25 Cr cost
+    const scratch = playQuickDrawScratch(
+      state,
+      'leisure-2,3',
+      ['VOID_CROWN', 'SUPERNOVA_7', 'AETHER_CRYSTAL', 'CREDIT_CHIP'],
+      ['VOID_CROWN', 'SUPERNOVA_7', 'AETHER_CRYSTAL', 'NEBULA_CHERRY'],
+    );
+    expect(scratch.ok).toBe(true);
+    expect(scratch.outcome?.matchedCount).toBe(3);
+    expect(scratch.outcome?.matchedIndices).toEqual([0, 1, 2]);
+    expect(scratch.outcome?.payoutCredits).toBe(QUICK_DRAW_PAYOUTS.MATCH_3);
+    expect(scratch.state.credits).toBe(
+      2000 - QUICK_DRAW_COST + QUICK_DRAW_PAYOUTS.MATCH_3,
+    );
+    state = scratch.state;
+
+    // Purchase 10 Grand Draw tickets (capped at 10 per draw)
+    const winningDraw1 = drawLotteryWinningSymbols(state.globalSeed, 1);
+    // Ticket #1 matches all 4 (Grand Jackpot)
+    const buy1 = buyLotteryTicket(state, 'leisure-2,3', '2,3', winningDraw1);
+    expect(buy1.ok).toBe(true);
+    state = buy1.state;
+
+    // Ticket #2 matches exactly 3/4
+    const match3Seq: [
+      typeof winningDraw1[0],
+      typeof winningDraw1[1],
+      typeof winningDraw1[2],
+      typeof winningDraw1[3],
+    ] = [
+      winningDraw1[0],
+      winningDraw1[1],
+      winningDraw1[2],
+      winningDraw1[3] === 'VOID_CROWN' ? 'CREDIT_CHIP' : 'VOID_CROWN',
+    ];
+    const buy2 = buyLotteryTicket(state, 'leisure-2,3', '2,3', match3Seq);
+    expect(buy2.ok).toBe(true);
+    state = buy2.state;
+
+    // Fill remaining 8 slots up to 10
+    const missSeq: typeof winningDraw1 = [
+      winningDraw1[0] === 'CREDIT_CHIP' ? 'VOID_CROWN' : 'CREDIT_CHIP',
+      winningDraw1[1] === 'CREDIT_CHIP' ? 'VOID_CROWN' : 'CREDIT_CHIP',
+      winningDraw1[2] === 'CREDIT_CHIP' ? 'VOID_CROWN' : 'CREDIT_CHIP',
+      winningDraw1[3] === 'CREDIT_CHIP' ? 'VOID_CROWN' : 'CREDIT_CHIP',
+    ];
+    for (let i = 0; i < MAX_ACTIVE_LOTTERY_TICKETS_PER_DRAW - 2; i++) {
+      const res = buyLotteryTicket(state, 'leisure-2,3', '2,3', missSeq);
+      expect(res.ok).toBe(true);
+      state = res.state;
+    }
+
+    // 11th ticket for the same draw is blocked
+    const buy11 = buyLotteryTicket(state, 'leisure-2,3', '2,3', missSeq);
+    expect(buy11.ok).toBe(false);
+    expect(buy11.reason).toBe('MAX_TICKETS_REACHED');
+
+    const expectedPoolBeforeDraw =
+      LOTTERY_JACKPOT_BASE_POOL +
+      MAX_ACTIVE_LOTTERY_TICKETS_PER_DRAW * LOTTERY_TICKET_JACKPOT_CONTRIBUTION;
+    expect(state.leisureState?.lotteryJackpotPool).toBe(expectedPoolBeforeDraw);
+
+    // Advance worldTime across the 300s boundary via simulation tick
+    const creditsBeforeDraw = state.credits;
+    const drawTick = tickLotteryDraws({
+      globalSeed: state.globalSeed,
+      leisureState: state.leisureState!,
+      worldTime: LOTTERY_DRAW_INTERVAL_SECONDS + 1,
+      eventCounter: state.eventCounter,
+      lastLotteryDrawEvent: null,
+    });
+
+    const expectedTotalPayout =
+      expectedPoolBeforeDraw + LOTTERY_GRAND_DRAW_PAYOUTS.MATCH_3;
+    expect(drawTick.creditsEarned).toBe(expectedTotalPayout);
+    expect(drawTick.lastLotteryDrawEvent?.drawNumber).toBe(1);
+    expect(drawTick.lastLotteryDrawEvent?.hitGrandJackpot).toBe(true);
+    expect(drawTick.lastLotteryDrawEvent?.winningTicketsCount).toBe(2);
+    expect(drawTick.leisureState.lotteryJackpotPool).toBe(
+      LOTTERY_JACKPOT_BASE_POOL,
+    );
+    expect(drawTick.leisureState.recentLotteryDraws?.[0]?.totalPayoutCredits).toBe(
+      expectedTotalPayout,
+    );
+
+    // Verify full Pass 2 LeisureState persists cleanly through serialize -> hydrate
+    const postDrawState: UniverseState = {
+      ...state,
+      worldTime: LOTTERY_DRAW_INTERVAL_SECONDS + 1,
+      credits: creditsBeforeDraw + drawTick.creditsEarned,
+      leisureState: drawTick.leisureState,
+      eventCounter: drawTick.eventCounter,
+      lastLotteryDrawEvent: drawTick.lastLotteryDrawEvent,
+    };
+
+    // Also verify updateSimulation resolves a draw automatically while flying
+    const flyingWithTicket = buyLotteryTicket(
+      {
+        ...createUniverseState('LEISURE-FLIGHT-DRAW'),
+        worldTime: LOTTERY_DRAW_INTERVAL_SECONDS - 0.02,
+        credits: 500,
+      },
+      'leisure-1,2',
+      '1,2',
+      drawLotteryWinningSymbols('LEISURE-FLIGHT-DRAW', 1),
+    );
+    expect(flyingWithTicket.ok).toBe(true);
+    const afterFlightStep = updateSimulation(flyingWithTicket.state, 0.05, {
+      moveX: 0,
+      moveY: 0,
+      shiftBoostHeld: false,
+      cruiseToggleJustPressed: false,
+      miningBeamHeld: false,
+      weaponFireHeld: false,
+    });
+    expect(afterFlightStep.lastLotteryDrawEvent?.drawNumber).toBe(1);
+    expect(afterFlightStep.lastLotteryDrawEvent?.hitGrandJackpot).toBe(true);
+    expect(afterFlightStep.credits).toBe(
+      500 - LOTTERY_TICKET_COST + LOTTERY_JACKPOT_BASE_POOL + LOTTERY_TICKET_JACKPOT_CONTRIBUTION,
+    );
+
+    const saved = serializeSaveData(postDrawState, DEFAULT_SAVED_OPTIONS);
+    const restored = hydrateSaveData(saved);
+    expect(restored.state.leisureState?.lastResolvedDrawNumber).toBe(1);
+    expect(restored.state.leisureState?.recentLotteryDraws).toHaveLength(1);
+    expect(
+      restored.state.leisureState?.recentLotteryDraws?.[0]?.winningSymbols,
+    ).toEqual(winningDraw1);
+    expect(
+      restored.state.leisureState?.lotteryTickets.find((t) => t.matchedCount === 4)
+        ?.payoutCredits,
+    ).toBe(expectedPoolBeforeDraw);
   });
 });

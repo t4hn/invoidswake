@@ -1,4 +1,5 @@
 import type {
+  CasinoSymbolId,
   DiscoveredLeisureStationRecord,
   LeisureDeckId,
   LeisureDeckSpec,
@@ -6,8 +7,12 @@ import type {
   LeisureState,
   LeisureStationData,
   LeisureStationThemeId,
+  LotteryDrawResult,
   VoidRaceRacerStats,
 } from '../../types/universe';
+
+export const DEFAULT_SLOTS_JACKPOT_POOL = 5000;
+export const DEFAULT_LOTTERY_JACKPOT_POOL = 15000;
 
 export const LEISURE_DECK_ORDER: readonly LeisureDeckId[] = [
   'SLOTS',
@@ -22,15 +27,15 @@ export const LEISURE_DECK_SPECS: Readonly<Record<LeisureDeckId, LeisureDeckSpec>
     label: 'Slots Floor',
     shortLabel: 'Slots',
     subtitle: 'High-luminance starlight reel terminals & progressive jackpots',
-    badgeText: 'Pass 2',
+    badgeText: 'Live',
     accentHex: '#F472B6',
   },
   LOTTERY: {
     id: 'LOTTERY',
     label: 'Lottery Floor',
     shortLabel: 'Lottery',
-    subtitle: 'Sector-wide galactic number draws & multi-tier prize pools',
-    badgeText: 'Pass 2',
+    subtitle: 'Galaxy-wide 300s Grand Draws & instant Quick-Draw scratch kiosks',
+    badgeText: 'Live',
     accentHex: '#FBBF24',
   },
   VOID_RACE: {
@@ -58,6 +63,27 @@ const VALID_THEMES = new Set<LeisureStationThemeId>([
   'AETHER_PAVILION',
 ]);
 
+const VALID_CASINO_SYMBOLS = new Set<CasinoSymbolId>([
+  'VOID_CROWN',
+  'SUPERNOVA_7',
+  'HYPERION_BAR',
+  'AETHER_CRYSTAL',
+  'NEBULA_CHERRY',
+  'CREDIT_CHIP',
+]);
+
+function isValidSymbolTuple(
+  value: unknown,
+): value is [CasinoSymbolId, CasinoSymbolId, CasinoSymbolId, CasinoSymbolId] {
+  return (
+    Array.isArray(value) &&
+    value.length === 4 &&
+    value.every(
+      (s) => typeof s === 'string' && VALID_CASINO_SYMBOLS.has(s as CasinoSymbolId),
+    )
+  );
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -78,6 +104,12 @@ export function createInitialLeisureState(): LeisureState {
   return {
     discoveredStations: {},
     lotteryTickets: [],
+    recentLotteryDraws: [],
+    lastResolvedDrawNumber: 0,
+    lotteryJackpotPool: DEFAULT_LOTTERY_JACKPOT_POOL,
+    slotsJackpotPool: DEFAULT_SLOTS_JACKPOT_POOL,
+    slotsSpinCount: 0,
+    quickDrawCount: 0,
     voidRaceRacerStats: {},
     totalCreditsWagered: 0,
     totalCreditsWon: 0,
@@ -135,15 +167,65 @@ export function sanitizeLeisureState(raw: unknown): LeisureState {
             .filter((n): n is number => typeof n === 'number' && Number.isFinite(n))
             .map((n) => Math.trunc(n))
         : [];
+      const symbols = isValidSymbolTuple(item.symbols)
+        ? ([...item.symbols] as [
+            CasinoSymbolId,
+            CasinoSymbolId,
+            CasinoSymbolId,
+            CasinoSymbolId,
+          ])
+        : undefined;
+      const matchedIndices = Array.isArray(item.matchedIndices)
+        ? item.matchedIndices
+            .filter(
+              (n): n is number =>
+                typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 3,
+            )
+            .map((n) => Math.trunc(n))
+        : undefined;
+
       lotteryTickets.push({
         id: item.id,
         stationId: typeof item.stationId === 'string' ? item.stationId : '',
         sectorKey: typeof item.sectorKey === 'string' ? item.sectorKey : '0,0',
         numbers,
+        ...(symbols ? { symbols } : {}),
         purchasedAtWorldTime: finiteNonNegative(item.purchasedAtWorldTime, 0),
         drawNumber: Math.max(0, finiteInt(item.drawNumber, 0)),
         resolved: Boolean(item.resolved),
+        ...(typeof item.matchedCount === 'number' &&
+        Number.isFinite(item.matchedCount)
+          ? { matchedCount: Math.max(0, Math.min(4, Math.trunc(item.matchedCount))) }
+          : {}),
+        ...(matchedIndices ? { matchedIndices } : {}),
         payoutCredits: Math.max(0, finiteInt(item.payoutCredits, 0)),
+      });
+    }
+  }
+
+  const recentLotteryDraws: LotteryDrawResult[] = [];
+  if (Array.isArray(raw.recentLotteryDraws)) {
+    for (const item of raw.recentLotteryDraws) {
+      if (!isRecord(item)) continue;
+      if (!isValidSymbolTuple(item.winningSymbols)) continue;
+      recentLotteryDraws.push({
+        drawNumber: Math.max(1, finiteInt(item.drawNumber, 1)),
+        resolvedAtWorldTime: finiteNonNegative(item.resolvedAtWorldTime, 0),
+        winningSymbols: [...item.winningSymbols] as [
+          CasinoSymbolId,
+          CasinoSymbolId,
+          CasinoSymbolId,
+          CasinoSymbolId,
+        ],
+        jackpotPoolAtDraw: Math.max(
+          DEFAULT_LOTTERY_JACKPOT_POOL,
+          finiteInt(item.jackpotPoolAtDraw, DEFAULT_LOTTERY_JACKPOT_POOL),
+        ),
+        ticketsChecked: Math.max(0, finiteInt(item.ticketsChecked, 0)),
+        winningTicketsCount: Math.max(0, finiteInt(item.winningTicketsCount, 0)),
+        bestMatchCount: Math.max(0, Math.min(4, finiteInt(item.bestMatchCount, 0))),
+        totalPayoutCredits: Math.max(0, finiteInt(item.totalPayoutCredits, 0)),
+        hitGrandJackpot: Boolean(item.hitGrandJackpot),
       });
     }
   }
@@ -183,6 +265,18 @@ export function sanitizeLeisureState(raw: unknown): LeisureState {
   return {
     discoveredStations,
     lotteryTickets,
+    recentLotteryDraws: recentLotteryDraws.slice(0, 5),
+    lastResolvedDrawNumber: Math.max(0, finiteInt(raw.lastResolvedDrawNumber, 0)),
+    lotteryJackpotPool: Math.max(
+      DEFAULT_LOTTERY_JACKPOT_POOL,
+      finiteInt(raw.lotteryJackpotPool, DEFAULT_LOTTERY_JACKPOT_POOL),
+    ),
+    slotsJackpotPool: Math.max(
+      DEFAULT_SLOTS_JACKPOT_POOL,
+      finiteInt(raw.slotsJackpotPool, DEFAULT_SLOTS_JACKPOT_POOL),
+    ),
+    slotsSpinCount: Math.max(0, finiteInt(raw.slotsSpinCount, 0)),
+    quickDrawCount: Math.max(0, finiteInt(raw.quickDrawCount, 0)),
     voidRaceRacerStats,
     totalCreditsWagered: Math.max(0, finiteInt(raw.totalCreditsWagered, 0)),
     totalCreditsWon: Math.max(0, finiteInt(raw.totalCreditsWon, 0)),

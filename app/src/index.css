@@ -563,6 +563,104 @@ input[type="text"] {
   animation: deck-weld-flash 3.1s ease-out infinite;
 }
 
+/* Galactic Casino Neon Marquee & Reel Animations */
+@keyframes casino-marquee-shift {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.casino-marquee-border {
+  background: linear-gradient(
+    120deg,
+    rgba(244, 114, 182, 0.85),
+    rgba(34, 211, 238, 0.85),
+    rgba(251, 191, 36, 0.92),
+    rgba(232, 121, 249, 0.88),
+    rgba(244, 114, 182, 0.85)
+  );
+  background-size: 260% 260%;
+  animation: casino-marquee-shift 7s linear infinite;
+}
+
+@keyframes casino-reel-blur {
+  0%,
+  100% {
+    transform: translateY(-2px) scale(0.96);
+    filter: blur(1.2px) brightness(1.15);
+  }
+  50% {
+    transform: translateY(2px) scale(1.02);
+    filter: blur(0.6px) brightness(1.3);
+  }
+}
+
+.casino-reel-spinning {
+  animation: casino-reel-blur 0.14s linear infinite;
+}
+
+@keyframes casino-reel-land {
+  0% {
+    transform: translateY(-8px) scale(1.08);
+  }
+  60% {
+    transform: translateY(3px) scale(0.97);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+.casino-reel-landed {
+  animation: casino-reel-land 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes casino-win-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 18px rgba(251, 191, 36, 0.35),
+      inset 0 0 18px rgba(244, 114, 182, 0.22);
+  }
+  50% {
+    box-shadow: 0 0 34px rgba(244, 114, 182, 0.65),
+      0 0 22px rgba(34, 211, 238, 0.45),
+      inset 0 0 26px rgba(251, 191, 36, 0.32);
+  }
+}
+
+.casino-win-glow {
+  animation: casino-win-pulse 0.9s ease-in-out infinite;
+}
+
+@keyframes casino-delta-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(5px) scale(0.92);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(0) scale(1.03);
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(-1px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+}
+
+.casino-delta-badge {
+  animation: casino-delta-rise 2.1s ease-out forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cockpit-fade-in,
   .deck-scaffolding-stripes,
@@ -579,7 +677,12 @@ input[type="text"] {
   .deck-window-lit,
   .deck-gantry-car,
   .deck-scan-beam,
-  .deck-weld-spark {
+  .deck-weld-spark,
+  .casino-marquee-border,
+  .casino-reel-spinning,
+  .casino-reel-landed,
+  .casino-win-glow,
+  .casino-delta-badge {
     animation: none;
   }
 }

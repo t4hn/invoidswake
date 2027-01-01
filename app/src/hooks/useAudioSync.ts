@@ -35,6 +35,7 @@ export interface FrameEventContext {
   controlsActive: boolean;
   now: number;
   shipyardOpen: boolean;
+  leisureStationOpen?: boolean;
   screen: GameScreen;
   overlayActive: boolean;
 }
@@ -91,6 +92,7 @@ interface EventCursors {
   npcHailEventId: number;
   voidgateAwakenedId: number;
   gateCoreRecoveredId: number;
+  lotteryDrawEventId: number;
   lastRefineryUiSyncMs: number;
 }
 
@@ -134,6 +136,7 @@ function buildCursorsFromState(state: UniverseState): EventCursors {
     npcHailEventId: state.lastNpcHailEvent?.id ?? 0,
     voidgateAwakenedId: state.lastVoidgateAwakenedEvent?.id ?? 0,
     gateCoreRecoveredId: state.lastGateCoreRecoveredEvent?.id ?? 0,
+    lotteryDrawEventId: state.lastLotteryDrawEvent?.id ?? 0,
     lastRefineryUiSyncMs: 0,
   };
 }
@@ -508,18 +511,20 @@ export function useAudioSync({
           );
         }
       } else if (
-        shipyardOpen &&
-        (nextState.refineryJobs.length > 0 ||
-          nextState.shipyardJobs.length > 0 ||
-          nextState.stationBuildJobs.length > 0 ||
-          (nextState.playerSystemVessels?.some(
-            (v) =>
-              v.activity === 'BUILDING' || (v.buildRemainingSeconds ?? 0) > 0,
-          ) ??
-            false) ||
-          (nextState.defencePlatforms?.length ?? 0) > 0 ||
-          getObservatoryCooldownRemaining(nextState) > 0) &&
-        now - cursors.lastRefineryUiSyncMs >= 100
+        (shipyardOpen &&
+          (nextState.refineryJobs.length > 0 ||
+            nextState.shipyardJobs.length > 0 ||
+            nextState.stationBuildJobs.length > 0 ||
+            (nextState.playerSystemVessels?.some(
+              (v) =>
+                v.activity === 'BUILDING' || (v.buildRemainingSeconds ?? 0) > 0,
+            ) ??
+              false) ||
+            (nextState.defencePlatforms?.length ?? 0) > 0 ||
+            getObservatoryCooldownRemaining(nextState) > 0) &&
+          now - cursors.lastRefineryUiSyncMs >= 100) ||
+        (ctx.leisureStationOpen &&
+          now - cursors.lastRefineryUiSyncMs >= 500)
       ) {
         cursors.lastRefineryUiSyncMs = now;
         setOverlaySnapshot(nextState);
@@ -704,6 +709,43 @@ export function useAudioSync({
               },
           2300,
         );
+      }
+
+      // Handle Galactic Grand Draw lottery resolution events (including mid-flight wins)
+      const lottoEvt = nextState.lastLotteryDrawEvent;
+      if (lottoEvt && lottoEvt.id !== cursors.lotteryDrawEventId) {
+        cursors.lotteryDrawEventId = lottoEvt.id;
+        scheduleAutoSave(nextState);
+        setCockpit(buildCockpitSnapshot(nextState));
+        setOverlaySnapshot(nextState);
+        if (lottoEvt.totalPayoutCredits > 0) {
+          spaceAudio.playCasinoWin(
+            lottoEvt.hitGrandJackpot
+              ? 'JACKPOT'
+              : lottoEvt.bestMatchCount >= 3
+                ? 'TRIPLE'
+                : 'PAIR',
+          );
+          showToast(
+            {
+              title: lottoEvt.hitGrandJackpot
+                ? `GALACTIC GRAND JACKPOT · +${lottoEvt.totalPayoutCredits.toLocaleString()} CR`
+                : `GALACTIC LOTTERY WIN · +${lottoEvt.totalPayoutCredits.toLocaleString()} CR`,
+              subtitle: `Draw #${lottoEvt.drawNumber} · ${lottoEvt.winningTicketsCount} winning ${lottoEvt.winningTicketsCount === 1 ? 'ticket' : 'tickets'} credited to wallet`,
+              tone: 'info',
+            },
+            4600,
+          );
+        } else {
+          showToast(
+            {
+              title: `GALACTIC DRAW #${lottoEvt.drawNumber} COMPLETE`,
+              subtitle: 'No winning tickets this round · Jackpot pool rolled over',
+              tone: 'neutral',
+            },
+            2600,
+          );
+        }
       }
 
       // Handle sector warp / outer rim boundary events

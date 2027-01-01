@@ -25,6 +25,10 @@ import {
   tickStationBuildJobs,
   updateSimulation,
 } from '../simulation/engine';
+import {
+  createInitialLeisureState,
+  tickLotteryDraws,
+} from '../simulation/leisure';
 import { SavedOptions, UniverseState } from '../types/universe';
 import {
   buildCockpitSnapshot,
@@ -162,11 +166,29 @@ export function useGameLoop({
       );
       const scaledDt = dt * timeScale;
 
+      const leisureStationActive = activeOverlay === 'LEISURE_STATION';
       let nextState: UniverseState;
-      if (!isPlaying || systemMapActive || scannerActive) {
-        // Keep planetary orbits and active sensor pulse waves alive during Title Showcase,
-        // Glide Transition, System Map, and Scanner App while keeping the ship parked safely
+      if (!isPlaying || systemMapActive || scannerActive || leisureStationActive) {
+        // Keep planetary orbits, sensor pulses, and Galactic Grand Draw timers alive while safely parked
         nextState = advanceWorldTimeOnly(universeRef.current, dt);
+        if (isPlaying) {
+          const lotteryTick = tickLotteryDraws({
+            globalSeed: nextState.globalSeed,
+            leisureState: nextState.leisureState ?? createInitialLeisureState(),
+            worldTime: nextState.worldTime,
+            eventCounter: nextState.eventCounter,
+            lastLotteryDrawEvent: nextState.lastLotteryDrawEvent ?? null,
+          });
+          if (lotteryTick.leisureState !== nextState.leisureState) {
+            nextState = {
+              ...nextState,
+              credits: nextState.credits + lotteryTick.creditsEarned,
+              leisureState: lotteryTick.leisureState,
+              eventCounter: lotteryTick.eventCounter,
+              lastLotteryDrawEvent: lotteryTick.lastLotteryDrawEvent,
+            };
+          }
+        }
       } else if (overlayActive) {
         // Pause flight simulation cleanly while Station, Cargo, Logbook, Admin, or Star Chart overlays are active
         nextState = universeRef.current;
@@ -410,6 +432,7 @@ export function useGameLoop({
         controlsActive,
         now,
         shipyardOpen: activeOverlay === 'SHIPYARD',
+        leisureStationOpen: leisureStationActive,
         screen: screenRef.current,
         overlayActive,
       });

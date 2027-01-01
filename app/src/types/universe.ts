@@ -21,7 +21,10 @@ import type { BioSightingEvent, SectorEcologyState } from './ecology';
 import type { HostileDestroyedEvent, HostileShip } from './hostiles';
 import type { PlayerIdentity } from './identity';
 import type { RefineryJob, WarehouseInventory } from './inventory';
-import type { LeisureState } from './leisure';
+import type {
+  LeisureState,
+  LotteryDrawNotificationEvent,
+} from './leisure';
 import type {
   FreeTraderVessel,
   LocalSystemVessel,
@@ -243,6 +246,8 @@ export interface UniverseState {
   gateCoresRecovered: number;
   /** Persistent Leisure Station discovery records, lottery tickets, and Void Race stats. */
   leisureState?: LeisureState;
+  /** Most recent resolved Galactic Grand Draw notification event for HUD/audio feedback. */
+  lastLotteryDrawEvent?: LotteryDrawNotificationEvent | null;
   /** Most recent Voidgate awakening event for toast/audio/autosave hooks. */
   lastVoidgateAwakenedEvent?: VoidgateAwakenedEvent | null;
   /** Most recent Fallen Voidgate Gate Core salvage event for toast/audio/autosave hooks. */

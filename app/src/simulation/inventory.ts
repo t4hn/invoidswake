@@ -27,6 +27,12 @@ import {
 } from './salvageCatalog';
 import { getActiveOwnedShip, getEffectiveShipSpec } from './ships';
 import { getStationModifiers } from './stationModifiers';
+import {
+  getSpecimenLockKey,
+  sanitizeStasisSpecimenMetadata,
+  STASIS_SPECIMEN_POD_ITEM_DEF,
+  STASIS_SPECIMEN_POD_ITEM_ID,
+} from './xenobiology';
 
 export interface InventoryItemDefinition {
   id: string;
@@ -63,6 +69,9 @@ export const INVENTORY_FILTER_CATEGORIES: readonly {
 export function getInventoryItemDef(
   itemId: string,
 ): InventoryItemDefinition | null {
+  if (itemId === STASIS_SPECIMEN_POD_ITEM_ID) {
+    return STASIS_SPECIMEN_POD_ITEM_DEF;
+  }
   if (isValidResourceId(itemId)) {
     return RESOURCE_REGISTRY[itemId];
   }
@@ -124,15 +133,37 @@ export function getShipFreeCapacityForItem(
   const stackCap = Math.max(1, getItemMaxStackSize(itemId));
   let capacity = 0;
 
-  for (const slot of cargo) {
-    if (slot.itemId === itemId && slot.quantity < stackCap) {
-      capacity += stackCap - slot.quantity;
+  if (itemId !== STASIS_SPECIMEN_POD_ITEM_ID) {
+    for (const slot of cargo) {
+      if (slot.itemId === itemId && slot.quantity < stackCap) {
+        capacity += stackCap - slot.quantity;
+      }
     }
   }
 
   const freeSlots = Math.max(0, maxSlots - cargo.length);
   capacity += freeSlots * stackCap;
   return capacity;
+}
+
+/**
+ * Adds a tracked non-stackable Stasis Specimen Pod into a ship's cargo hold (occupying 1 bay).
+ */
+export function addSpecimenPodToShipHold(
+  cargo: readonly CargoSlotStack[],
+  maxSlots: number,
+  specimen: import('../types/universe').StasisSpecimenMetadata,
+): { nextCargo: CargoSlotStack[]; added: boolean } {
+  const nextCargo = cloneCargoSlots(cargo);
+  if (nextCargo.length >= maxSlots) {
+    return { nextCargo, added: false };
+  }
+  nextCargo.push({
+    itemId: STASIS_SPECIMEN_POD_ITEM_ID,
+    quantity: 1,
+    specimen: { ...specimen },
+  });
+  return { nextCargo, added: true };
 }
 
 /**
@@ -147,22 +178,24 @@ export function addItemToShipHold(
 ): { nextCargo: CargoSlotStack[]; added: number; remainder: number } {
   const safeAmount = Math.max(0, Math.floor(amount));
   if (safeAmount <= 0 || !isKnownInventoryItemId(itemId)) {
-    return { nextCargo: cargo.map((s) => ({ ...s })), added: 0, remainder: safeAmount };
+    return { nextCargo: cloneCargoSlots(cargo), added: 0, remainder: safeAmount };
   }
 
   const stackCap = Math.max(1, getItemMaxStackSize(itemId));
-  const nextCargo: CargoSlotStack[] = cargo.map((s) => ({ ...s }));
+  const nextCargo: CargoSlotStack[] = cloneCargoSlots(cargo);
   let remaining = safeAmount;
 
-  // 1. Fill existing partial stacks of the same itemId
-  for (let i = 0; i < nextCargo.length && remaining > 0; i++) {
-    const slot = nextCargo[i];
-    if (slot.itemId !== itemId) continue;
-    const space = Math.max(0, stackCap - slot.quantity);
-    if (space <= 0) continue;
-    const addHere = Math.min(space, remaining);
-    slot.quantity += addHere;
-    remaining -= addHere;
+  // 1. Fill existing partial stacks of the same itemId (skip non-stackable specimen pods)
+  if (itemId !== STASIS_SPECIMEN_POD_ITEM_ID) {
+    for (let i = 0; i < nextCargo.length && remaining > 0; i++) {
+      const slot = nextCargo[i];
+      if (slot.itemId !== itemId) continue;
+      const space = Math.max(0, stackCap - slot.quantity);
+      if (space <= 0) continue;
+      const addHere = Math.min(space, remaining);
+      slot.quantity += addHere;
+      remaining -= addHere;
+    }
   }
 
   // 2. Spill overflow into empty slots up to maxSlots
@@ -180,10 +213,18 @@ export function addItemToShipHold(
 }
 
 function cloneCargoSlots(cargo: readonly CargoSlotStack[]): CargoSlotStack[] {
-  return cargo.map((slot) => ({
-    itemId: slot.itemId,
-    quantity: slot.quantity,
-  }));
+  return cargo.map((slot) =>
+    slot.specimen
+      ? {
+          itemId: slot.itemId,
+          quantity: slot.quantity,
+          specimen: { ...slot.specimen },
+        }
+      : {
+          itemId: slot.itemId,
+          quantity: slot.quantity,
+        },
+  );
 }
 
 function cloneHangarShipsWithActiveCargo(
@@ -249,9 +290,9 @@ export function jettisonShipCargoSlot(
   }
 
   const dropped = activeShip.cargo[slotIndex];
-  const nextCargo = activeShip.cargo
-    .filter((_, idx) => idx !== slotIndex)
-    .map((slot) => ({ itemId: slot.itemId, quantity: slot.quantity }));
+  const nextCargo = cloneCargoSlots(
+    activeShip.cargo.filter((_, idx) => idx !== slotIndex),
+  );
   return {
     nextState: updateActiveShipCargo(state, nextCargo),
     droppedItemId: dropped.itemId,
@@ -260,8 +301,27 @@ export function jettisonShipCargoSlot(
 }
 
 /**
+ * Checks whether a specific cargo slot is locked (either by itemId or per-specimen lock key).
+ */
+export function isCargoSlotLocked(
+  slot: CargoSlotStack,
+  lockedItemIds: readonly string[] | ReadonlySet<string> | undefined,
+): boolean {
+  if (!lockedItemIds) return false;
+  const has = (key: string) =>
+    Array.isArray(lockedItemIds)
+      ? lockedItemIds.includes(key)
+      : (lockedItemIds as ReadonlySet<string>).has(key);
+  if (has(slot.itemId)) return true;
+  if (slot.specimen && has(getSpecimenLockKey(slot.specimen.specimenId))) {
+    return true;
+  }
+  return false;
+}
+
+/**
  * Atomically transfers `1` unit or `'ALL'` units from a specific slot in the active ship's cargo hold
- * into the unlimited Outpost Warehouse (requires the ship to be docked at the Home Outpost).
+ * into the unlimited Outpost Warehouse (or Stasis Specimen Vault for Stasis Specimen Pods).
  * Accepts an optional `expectedItemId` guard so rapid taps cannot shift into an adjacent bay.
  */
 export function transferShipSlotToWarehouse(
@@ -304,6 +364,28 @@ export function transferShipSlotToWarehouse(
     };
   }
 
+  // Tracked Stasis Specimen Pods move into state.storedSpecimens to preserve full metadata
+  if (slot.itemId === STASIS_SPECIMEN_POD_ITEM_ID && slot.specimen) {
+    const nextCargo = cloneCargoSlots(
+      activeShip.cargo.filter((_, idx) => idx !== slotIndex),
+    );
+    const nextStored = [...(state.storedSpecimens ?? []), { ...slot.specimen }];
+    return {
+      nextState: {
+        ...state,
+        hangarShips: cloneHangarShipsWithActiveCargo(
+          state.hangarShips,
+          activeShip.id,
+          nextCargo,
+        ),
+        storedSpecimens: nextStored,
+      },
+      moved: 1,
+      itemId: slot.itemId,
+      newWarehouseQuantity: nextStored.length,
+    };
+  }
+
   const slotQty = Math.max(0, Math.floor(slot.quantity));
   const requested =
     quantity === 'ALL' ? slotQty : Math.max(0, Math.floor(quantity));
@@ -326,7 +408,11 @@ export function transferShipSlotToWarehouse(
         nextCargo.push({ itemId: s.itemId, quantity: remaining });
       }
     } else {
-      nextCargo.push({ itemId: s.itemId, quantity: s.quantity });
+      nextCargo.push(
+        s.specimen
+          ? { itemId: s.itemId, quantity: s.quantity, specimen: { ...s.specimen } }
+          : { itemId: s.itemId, quantity: s.quantity },
+      );
     }
   }
 
@@ -351,7 +437,7 @@ export function transferShipSlotToWarehouse(
 }
 
 /**
- * Atomically offloads every occupied slot from the active ship's hold into the Outpost Warehouse in 1 tap.
+ * Atomically offloads every unlocked occupied slot from the active ship's hold into the Outpost Warehouse in 1 tap.
  */
 export function toggleLockedInventoryItem(
   state: UniverseState,
@@ -395,12 +481,22 @@ export function offloadAllShipCargoToWarehouse(state: UniverseState): {
 
   const lockedSet = new Set(state.lockedInventoryItemIds ?? []);
   const nextWarehouse = cloneWarehouseInventory(state.outpostWarehouse);
-  const remainingCargo: typeof activeShip.cargo = [];
+  const nextStoredSpecimens = [...(state.storedSpecimens ?? [])];
+  const remainingCargo: CargoSlotStack[] = [];
   let totalMovedUnits = 0;
 
   for (const slot of activeShip.cargo) {
-    if (lockedSet.has(slot.itemId)) {
-      remainingCargo.push({ ...slot });
+    if (isCargoSlotLocked(slot, lockedSet)) {
+      remainingCargo.push(
+        slot.specimen
+          ? { itemId: slot.itemId, quantity: slot.quantity, specimen: { ...slot.specimen } }
+          : { itemId: slot.itemId, quantity: slot.quantity },
+      );
+      continue;
+    }
+    if (slot.itemId === STASIS_SPECIMEN_POD_ITEM_ID && slot.specimen) {
+      nextStoredSpecimens.push({ ...slot.specimen });
+      totalMovedUnits += 1;
       continue;
     }
     const qty = Math.max(0, Math.floor(slot.quantity));
@@ -410,10 +506,9 @@ export function offloadAllShipCargoToWarehouse(state: UniverseState): {
   }
 
   const slotsCleared = activeShip.cargo.length - remainingCargo.length;
-  const totalWarehouseUnits = Object.values(nextWarehouse).reduce(
-    (sum, n) => sum + n,
-    0,
-  );
+  const totalWarehouseUnits =
+    Object.values(nextWarehouse).reduce((sum, n) => sum + n, 0) +
+    nextStoredSpecimens.length;
 
   return {
     nextState: {
@@ -424,10 +519,65 @@ export function offloadAllShipCargoToWarehouse(state: UniverseState): {
         remainingCargo,
       ),
       outpostWarehouse: nextWarehouse,
+      storedSpecimens: nextStoredSpecimens,
     },
     totalMovedUnits,
     slotsCleared,
     totalWarehouseUnits,
+  };
+}
+
+/**
+ * Atomically transfers a specific captured Stasis Specimen Pod from the Homestation Storage Vault
+ * into the active ship's Cargo Hold (requires docking and at least 1 free cargo bay).
+ */
+export function transferStoredSpecimenToShip(
+  state: UniverseState,
+  specimenId: string,
+): {
+  nextState: UniverseState;
+  moved: boolean;
+  holdFull: boolean;
+  specimen: import('../types/universe').StasisSpecimenMetadata | null;
+} {
+  if (!state.ship.isDocked) {
+    return { nextState: state, moved: false, holdFull: false, specimen: null };
+  }
+  const stored = state.storedSpecimens ?? [];
+  const idx = stored.findIndex((s) => s.specimenId === specimenId);
+  if (idx < 0) {
+    return { nextState: state, moved: false, holdFull: false, specimen: null };
+  }
+  const targetSpecimen = stored[idx];
+  const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
+  const maxSlots = getShipCargoCapacity(activeShip, state);
+  const { nextCargo, added } = addSpecimenPodToShipHold(
+    activeShip.cargo,
+    maxSlots,
+    targetSpecimen,
+  );
+  if (!added) {
+    return {
+      nextState: state,
+      moved: false,
+      holdFull: true,
+      specimen: targetSpecimen,
+    };
+  }
+  const nextStored = stored.filter((_, i) => i !== idx);
+  return {
+    nextState: {
+      ...state,
+      hangarShips: cloneHangarShipsWithActiveCargo(
+        state.hangarShips,
+        activeShip.id,
+        nextCargo,
+      ),
+      storedSpecimens: nextStored,
+    },
+    moved: true,
+    holdFull: false,
+    specimen: targetSpecimen,
   };
 }
 
@@ -547,7 +697,7 @@ export function loadDebugSampleCargo(state: UniverseState): {
 } {
   const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
   const maxSlots = getShipCargoCapacity(activeShip, state);
-  let workingCargo = activeShip.cargo.map((s) => ({ ...s }));
+  let workingCargo = cloneCargoSlots(activeShip.cargo);
   let totalAdded = 0;
 
   for (const entry of DEBUG_SAMPLE_MANIFEST) {
@@ -571,7 +721,8 @@ export function loadDebugSampleCargo(state: UniverseState): {
 
 /**
  * Sanitizes persisted cargo slots for a single ship, automatically migrating legacy item IDs
- * to the simplified resource catalog while consolidating stacks within per-item caps and slot limits.
+ * to the simplified resource catalog while consolidating stacks within per-item caps and slot limits
+ * and preserving Stasis Specimen Pod metadata.
  */
 export function sanitizeCargoSlots(
   raw: unknown,
@@ -589,6 +740,17 @@ export function sanitizeCargoSlots(
         ? rawId
         : resolveResourceId(rawId);
     if (!resolvedId) continue;
+
+    if (resolvedId === STASIS_SPECIMEN_POD_ITEM_ID) {
+      const specimen = sanitizeStasisSpecimenMetadata(rec.specimen);
+      if (!specimen || cargo.length >= maxSlots) continue;
+      cargo.push({
+        itemId: STASIS_SPECIMEN_POD_ITEM_ID,
+        quantity: 1,
+        specimen,
+      });
+      continue;
+    }
 
     const qty =
       typeof rec.quantity === 'number' && Number.isFinite(rec.quantity)
@@ -624,6 +786,7 @@ export function sanitizeWarehouseInventory(raw: unknown): WarehouseInventory {
   }
   const out: WarehouseInventory = {};
   for (const [itemId, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (itemId === STASIS_SPECIMEN_POD_ITEM_ID) continue;
     const resolvedId = isKnownInventoryItemId(itemId)
       ? itemId
       : resolveResourceId(itemId);

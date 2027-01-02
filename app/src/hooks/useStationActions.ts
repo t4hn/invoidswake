@@ -71,12 +71,15 @@ import {
 import { HYDROPONICS_CROP_MAP } from '../simulation/hydroponics';
 import {
   getInventoryItemDef,
+  isCargoSlotLocked,
   jettisonShipCargoSlot,
   offloadAllShipCargoToWarehouse,
   toggleLockedInventoryItem,
   transferShipSlotToWarehouse,
+  transferStoredSpecimenToShip,
   transferWarehouseToShip,
 } from '../simulation/inventory';
+import { formatStasisSpecimenTitle } from '../simulation/xenobiology';
 import {
   getActiveOwnedShip,
   getEffectiveShipSpec,
@@ -671,9 +674,7 @@ export function useStationActions({
       const targetSlot = activeShip.cargo[slotIndex];
       if (
         targetSlot &&
-        (universeRef.current.lockedInventoryItemIds ?? []).includes(
-          targetSlot.itemId,
-        )
+        isCargoSlotLocked(targetSlot, universeRef.current.lockedInventoryItemIds)
       ) {
         spaceAudio.playUiTick();
         return;
@@ -687,6 +688,18 @@ export function useStationActions({
       universeRef.current = nextState;
       setOverlaySnapshot(nextState);
       scheduleAutoSave(nextState);
+
+      if (targetSlot?.specimen) {
+        showToast(
+          {
+            title: `RELEASED · ${formatStasisSpecimenTitle(targetSlot.specimen).toUpperCase()}`,
+            subtitle: 'Stasis Specimen Pod released back into space',
+            tone: 'neutral',
+          },
+          2400,
+        );
+        return;
+      }
 
       const itemDef = getInventoryItemDef(droppedItemId);
       showToast(
@@ -707,6 +720,12 @@ export function useStationActions({
       quantity: number | 'ALL',
       expectedItemId?: string,
     ) => {
+      const activeBefore = getActiveOwnedShip(
+        universeRef.current.hangarShips,
+        universeRef.current.activeShipId,
+      );
+      const sourceSpecimen = activeBefore.cargo[slotIndex]?.specimen;
+
       const { nextState, moved, itemId, newWarehouseQuantity } =
         transferShipSlotToWarehouse(
           universeRef.current,
@@ -722,13 +741,19 @@ export function useStationActions({
       scheduleAutoSave(nextState);
 
       const itemDef = getInventoryItemDef(itemId);
-      const itemName = itemDef?.name ?? itemId;
+      const itemName = sourceSpecimen
+        ? formatStasisSpecimenTitle(sourceSpecimen)
+        : (itemDef?.name ?? itemId);
       storageFeedbackIdRef.current += 1;
       setStorageFeedback({
         id: storageFeedbackIdRef.current,
         direction: 'TO_WAREHOUSE',
-        headline: `Stored ${moved.toLocaleString('en-US')}× ${itemName} → Outpost Warehouse`,
-        detail: `${newWarehouseQuantity.toLocaleString('en-US')} ${itemName} now in warehouse`,
+        headline: sourceSpecimen
+          ? `Stored ${itemName} → Cryogenic Stasis Vault`
+          : `Stored ${moved.toLocaleString('en-US')}× ${itemName} → Outpost Warehouse`,
+        detail: sourceSpecimen
+          ? `${newWarehouseQuantity} Stasis ${newWarehouseQuantity === 1 ? 'Pod' : 'Pods'} preserved in station vault`
+          : `${newWarehouseQuantity.toLocaleString('en-US')} ${itemName} now in warehouse`,
       });
     },
     [universeRef, setOverlaySnapshot, scheduleAutoSave],
@@ -792,6 +817,49 @@ export function useStationActions({
       });
     },
     [universeRef, setOverlaySnapshot, scheduleAutoSave],
+  );
+
+  const handleTransferStoredSpecimenToShip = useCallback(
+    (specimenId: string) => {
+      const { nextState, moved, holdFull, specimen } =
+        transferStoredSpecimenToShip(universeRef.current, specimenId);
+      const title = specimen
+        ? formatStasisSpecimenTitle(specimen)
+        : 'Stasis Specimen Pod';
+
+      if (holdFull) {
+        spaceAudio.playUiTick();
+        storageFeedbackIdRef.current += 1;
+        setStorageFeedback({
+          id: storageFeedbackIdRef.current,
+          direction: 'HOLD_FULL',
+          headline: `Hold Full — could not load ${title}`,
+          detail: 'Clear a Cargo Bay or swap to a larger hull first',
+        });
+        return;
+      }
+      if (!moved) return;
+
+      spaceAudio.playCargoTransfer();
+      universeRef.current = nextState;
+      setOverlaySnapshot(nextState);
+      setCockpit(buildCockpitSnapshot(nextState));
+      scheduleAutoSave(nextState);
+
+      const activeShip = getActiveOwnedShip(
+        nextState.hangarShips,
+        nextState.activeShipId,
+      );
+      const maxSlots = getEffectiveShipSpec(activeShip).cargoSlots;
+      storageFeedbackIdRef.current += 1;
+      setStorageFeedback({
+        id: storageFeedbackIdRef.current,
+        direction: 'TO_SHIP',
+        headline: `Loaded ${title} → ${activeShip.customName}`,
+        detail: `Hold ${activeShip.cargo.length}/${maxSlots} bays · ${(nextState.storedSpecimens ?? []).length} remaining in Stasis Vault`,
+      });
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave],
   );
 
   const handleAcceptContract = useCallback(
@@ -1631,5 +1699,6 @@ export function useStationActions({
     handleTransferShipToWarehouse,
     handleOffloadAllToWarehouse,
     handleTransferWarehouseToShip,
+    handleTransferStoredSpecimenToShip,
   };
 }

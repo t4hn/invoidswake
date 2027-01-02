@@ -27,9 +27,27 @@ export function drawMiningBeam(
   ctx.save();
   ctx.lineCap = 'round';
 
-  // Outer thermal sheath gradient
+  const isContainment =
+    beam.beamMode === 'CONTAINMENT' ||
+    beam.impactKind === 'WILDLIFE_DOCILE' ||
+    beam.impactKind === 'WILDLIFE_HOSTILE';
+
+  // Outer sheath gradient (emerald-teal stasis field when containing wildlife, amber plasma when mining)
   const outerGrad = ctx.createLinearGradient(ox, oy, ex, ey);
-  if (beam.hasImpact) {
+  if (isContainment) {
+    outerGrad.addColorStop(
+      0,
+      `rgba(20, 184, 166, ${(0.38 * alpha).toFixed(3)})`,
+    );
+    outerGrad.addColorStop(
+      0.7,
+      `rgba(45, 212, 191, ${(0.46 * alpha).toFixed(3)})`,
+    );
+    outerGrad.addColorStop(
+      1,
+      `rgba(56, 189, 248, ${(0.56 * alpha).toFixed(3)})`,
+    );
+  } else if (beam.hasImpact) {
     outerGrad.addColorStop(
       0,
       `rgba(249, 115, 22, ${(0.36 * alpha).toFixed(3)})`,
@@ -61,9 +79,22 @@ export function drawMiningBeam(
   ctx.lineTo(ex, ey);
   ctx.stroke();
 
-  // Mid focused industrial plasma core
+  // Mid focused core
   const coreGrad = ctx.createLinearGradient(ox, oy, ex, ey);
-  if (beam.hasImpact) {
+  if (isContainment) {
+    coreGrad.addColorStop(
+      0,
+      `rgba(45, 212, 191, ${(0.88 * alpha).toFixed(3)})`,
+    );
+    coreGrad.addColorStop(
+      0.8,
+      `rgba(94, 234, 212, ${(0.92 * alpha).toFixed(3)})`,
+    );
+    coreGrad.addColorStop(
+      1,
+      `rgba(165, 243, 252, ${(0.96 * alpha).toFixed(3)})`,
+    );
+  } else if (beam.hasImpact) {
     coreGrad.addColorStop(
       0,
       `rgba(251, 191, 36, ${(0.88 * alpha).toFixed(3)})`,
@@ -95,9 +126,18 @@ export function drawMiningBeam(
   ctx.lineTo(ex, ey);
   ctx.stroke();
 
-  // Hot white-gold center filament
+  // Hot center filament
   const filamentGrad = ctx.createLinearGradient(ox, oy, ex, ey);
-  if (beam.hasImpact) {
+  if (isContainment) {
+    filamentGrad.addColorStop(
+      0,
+      `rgba(236, 254, 255, ${(0.96 * alpha).toFixed(3)})`,
+    );
+    filamentGrad.addColorStop(
+      1,
+      `rgba(255, 255, 255, ${(0.98 * alpha).toFixed(3)})`,
+    );
+  } else if (beam.hasImpact) {
     filamentGrad.addColorStop(
       0,
       `rgba(255, 251, 235, ${(0.96 * alpha).toFixed(3)})`,
@@ -125,73 +165,115 @@ export function drawMiningBeam(
   ctx.lineTo(ex, ey);
   ctx.stroke();
 
-  // Subtle high-energy plasma pulses streaming forward along the beam
-  const pulseCount = beam.hasImpact ? 4 : 3;
-  for (let i = 0; i < pulseCount; i++) {
-    const t = (worldTime * 3.1 + i / pulseCount) % 1;
-    const segLen = Math.min(28, len * 0.14);
-    const distStart = t * Math.max(0, len - segLen);
-    const fadeTail = beam.hasImpact ? 1 : Math.max(0, 1 - t * 1.15);
-    if (fadeTail <= 0.05) continue;
-    const px0 = ox + ux * distStart;
-    const py0 = oy + uy * distStart;
-    const px1 = ox + ux * (distStart + segLen);
-    const py1 = oy + uy * (distStart + segLen);
+  // Traveling harmonic containment rings (Containment mode) or plasma pulses (Mining mode)
+  if (isContainment) {
+    const ringCount = 5;
+    const perpX = -uy;
+    const perpY = ux;
+    for (let i = 0; i < ringCount; i++) {
+      const t = (worldTime * 2.2 + i / ringCount) % 1;
+      const dist = t * len;
+      const rx = ox + ux * dist;
+      const ry = oy + uy * dist;
+      const halfSpan = (5.5 + Math.sin(t * Math.PI) * 5.5) * Math.max(0.8, invZoom * 0.7);
+      ctx.strokeStyle = `rgba(165, 243, 252, ${(0.72 * alpha * Math.sin(t * Math.PI)).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1.5, 1.4 * invZoom);
+      ctx.beginPath();
+      ctx.moveTo(rx - perpX * halfSpan, ry - perpY * halfSpan);
+      ctx.lineTo(rx + perpX * halfSpan, ry + perpY * halfSpan);
+      ctx.stroke();
+    }
+  } else {
+    const pulseCount = beam.hasImpact ? 4 : 3;
+    for (let i = 0; i < pulseCount; i++) {
+      const t = (worldTime * 3.1 + i / pulseCount) % 1;
+      const segLen = Math.min(28, len * 0.14);
+      const distStart = t * Math.max(0, len - segLen);
+      const fadeTail = beam.hasImpact ? 1 : Math.max(0, 1 - t * 1.15);
+      if (fadeTail <= 0.05) continue;
+      const px0 = ox + ux * distStart;
+      const py0 = oy + uy * distStart;
+      const px1 = ox + ux * (distStart + segLen);
+      const py1 = oy + uy * (distStart + segLen);
 
-    ctx.strokeStyle = `rgba(255, 255, 255, ${(0.62 * alpha * fadeTail).toFixed(3)})`;
-    ctx.lineWidth = Math.max(2.6, 2.2 * invZoom);
-    ctx.beginPath();
-    ctx.moveTo(px0, py0);
-    ctx.lineTo(px1, py1);
-    ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.62 * alpha * fadeTail).toFixed(3)})`;
+      ctx.lineWidth = Math.max(2.6, 2.2 * invZoom);
+      ctx.beginPath();
+      ctx.moveTo(px0, py0);
+      ctx.lineTo(px1, py1);
+      ctx.stroke();
+    }
   }
 
   // Surface impact heat glow & incandescent ricochet sparks
   if (beam.hasImpact) {
     const glowRadius = (24 + Math.sin(worldTime * 41) * 3.2) * (0.75 + 0.25 * alpha);
     const impactGlow = ctx.createRadialGradient(ex, ey, 1.2, ex, ey, glowRadius);
-    impactGlow.addColorStop(
-      0,
-      `rgba(255, 253, 240, ${(0.95 * alpha).toFixed(3)})`,
-    );
-    impactGlow.addColorStop(
-      0.28,
-      `rgba(253, 224, 71, ${(0.76 * alpha).toFixed(3)})`,
-    );
-    impactGlow.addColorStop(
-      0.62,
-      `rgba(234, 88, 12, ${(0.38 * alpha).toFixed(3)})`,
-    );
-    impactGlow.addColorStop(1, 'rgba(234, 88, 12, 0)');
+    if (isContainment) {
+      impactGlow.addColorStop(
+        0,
+        `rgba(236, 254, 255, ${(0.95 * alpha).toFixed(3)})`,
+      );
+      impactGlow.addColorStop(
+        0.32,
+        `rgba(45, 212, 191, ${(0.78 * alpha).toFixed(3)})`,
+      );
+      impactGlow.addColorStop(
+        0.68,
+        `rgba(14, 165, 233, ${(0.36 * alpha).toFixed(3)})`,
+      );
+      impactGlow.addColorStop(1, 'rgba(14, 165, 233, 0)');
+    } else {
+      impactGlow.addColorStop(
+        0,
+        `rgba(255, 253, 240, ${(0.95 * alpha).toFixed(3)})`,
+      );
+      impactGlow.addColorStop(
+        0.28,
+        `rgba(253, 224, 71, ${(0.76 * alpha).toFixed(3)})`,
+      );
+      impactGlow.addColorStop(
+        0.62,
+        `rgba(234, 88, 12, ${(0.38 * alpha).toFixed(3)})`,
+      );
+      impactGlow.addColorStop(1, 'rgba(234, 88, 12, 0)');
+    }
     ctx.fillStyle = impactGlow;
     ctx.beginPath();
     ctx.arc(ex, ey, glowRadius, 0, Math.PI * 2);
     ctx.fill();
 
-    // Subtle molten core ring at surface contact
+    // Subtle molten/stasis core ring at surface contact
     const coreRingRadius = (5.2 + Math.cos(worldTime * 54) * 1.1) * alpha;
-    ctx.strokeStyle = `rgba(254, 240, 138, ${(0.72 * alpha).toFixed(3)})`;
+    ctx.strokeStyle = isContainment
+      ? `rgba(165, 243, 252, ${(0.78 * alpha).toFixed(3)})`
+      : `rgba(254, 240, 138, ${(0.72 * alpha).toFixed(3)})`;
     ctx.lineWidth = Math.max(1.3, 1.15 * invZoom);
     ctx.beginPath();
     ctx.arc(ex, ey, coreRingRadius, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Diegetic industrial target-lock ring & segmented gimbal reticle at the impact point
+    // Diegetic target-lock ring & segmented gimbal reticle at the impact point
     const lockPulse = 0.94 + Math.sin(worldTime * 9.5) * 0.06;
     const lockRadius = Math.max(14, 13.5 * invZoom) * lockPulse;
     const rotOffset = beam.isGimbalLocked ? worldTime * 0.9 : Math.PI * 0.25;
     const isScanBlocked = beam.extractionStatus === 'SCAN_REQUIRED';
     const isCargoBlocked = beam.extractionStatus === 'CARGO_FULL';
     const isDepletedTarget = beam.extractionStatus === 'DEPLETED';
+    const isWeakening = beam.extractionStatus === 'WEAKENING';
+    const isContaining = beam.extractionStatus === 'CONTAINING';
+    const isMoveCloser = beam.extractionStatus === 'MOVE_CLOSER';
 
-    // Fine outer thermal lock halo ring
+    // Fine outer lock halo ring
     ctx.strokeStyle = isCargoBlocked
       ? `rgba(251, 113, 133, ${(0.65 * alpha).toFixed(3)})`
       : isScanBlocked
         ? `rgba(56, 189, 248, ${(0.62 * alpha).toFixed(3)})`
         : isDepletedTarget
           ? `rgba(148, 163, 184, ${(0.45 * alpha).toFixed(3)})`
-          : `rgba(251, 191, 36, ${(0.42 * alpha).toFixed(3)})`;
+          : isContainment
+            ? `rgba(45, 212, 191, ${(0.62 * alpha).toFixed(3)})`
+            : `rgba(251, 191, 36, ${(0.42 * alpha).toFixed(3)})`;
     ctx.lineWidth = Math.max(1.1, 1.0 * invZoom);
     ctx.beginPath();
     ctx.arc(ex, ey, lockRadius, 0, Math.PI * 2);
@@ -206,9 +288,11 @@ export function drawMiningBeam(
         ? `rgba(125, 211, 252, ${(0.95 * alpha).toFixed(3)})`
         : isDepletedTarget
           ? `rgba(148, 163, 184, ${(0.72 * alpha).toFixed(3)})`
-          : beam.isGimbalLocked
-            ? `rgba(254, 243, 199, ${(0.92 * alpha).toFixed(3)})`
-            : `rgba(251, 191, 36, ${(0.78 * alpha).toFixed(3)})`;
+          : isContainment
+            ? `rgba(153, 246, 228, ${(0.96 * alpha).toFixed(3)})`
+            : beam.isGimbalLocked
+              ? `rgba(254, 243, 199, ${(0.92 * alpha).toFixed(3)})`
+              : `rgba(251, 191, 36, ${(0.78 * alpha).toFixed(3)})`;
     ctx.lineWidth = Math.max(1.75, 1.55 * invZoom);
     for (let q = 0; q < 4; q++) {
       const centerAng = rotOffset + q * (Math.PI * 0.5);
@@ -224,8 +308,11 @@ export function drawMiningBeam(
       ctx.stroke();
     }
 
-    // Diegetic extraction cycle progress ring around the impact reticle
-    if (beam.extractionStatus === 'EXTRACTING' && beam.extractionProgress > 0.005) {
+    // Diegetic extraction / containment progress ring around the impact reticle
+    if (
+      (beam.extractionStatus === 'EXTRACTING' || isContaining || isWeakening) &&
+      beam.extractionProgress > 0.005
+    ) {
       const progressR = tickOuter + Math.max(4.4, 3.8 * invZoom);
       const startAng = -Math.PI * 0.5;
       const endAng = startAng + Math.min(1, beam.extractionProgress) * Math.PI * 2;
@@ -237,8 +324,12 @@ export function drawMiningBeam(
       ctx.arc(ex, ey, progressR, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Active gold-amber extraction sweep arc
-      ctx.strokeStyle = `rgba(253, 224, 71, ${(0.96 * alpha).toFixed(3)})`;
+      // Active sweep arc
+      ctx.strokeStyle = isContaining
+        ? `rgba(45, 212, 191, ${(0.98 * alpha).toFixed(3)})`
+        : isWeakening
+          ? `rgba(56, 189, 248, ${(0.95 * alpha).toFixed(3)})`
+          : `rgba(253, 224, 71, ${(0.96 * alpha).toFixed(3)})`;
       ctx.lineWidth = Math.max(2.6, 2.3 * invZoom);
       ctx.beginPath();
       ctx.arc(ex, ey, progressR, startAng, endAng);
@@ -254,6 +345,7 @@ export function drawMiningBeam(
 
       // Remaining mineral node cycle pips beneath the reticle for asteroids
       if (
+        !isContainment &&
         beam.lockedTargetMaxCycles !== null &&
         beam.lockedTargetCyclesRemaining !== null &&
         beam.lockedTargetMaxCycles > 0
@@ -278,19 +370,40 @@ export function drawMiningBeam(
           }
         }
       }
-    } else if (isScanBlocked || isCargoBlocked || isDepletedTarget) {
+    }
+
+    // Diegetic status cue text beneath reticle
+    if (
+      isScanBlocked ||
+      isCargoBlocked ||
+      isDepletedTarget ||
+      isMoveCloser ||
+      isWeakening ||
+      isContaining
+    ) {
+      const pct = Math.round(Math.min(1, Math.max(0, beam.extractionProgress)) * 100);
       const cueText = isCargoBlocked
         ? 'CARGO HOLD FULL'
         : isScanBlocked
           ? 'SCAN REQUIRED'
-          : 'DEPLETED';
+          : isDepletedTarget
+            ? 'DEPLETED'
+            : isMoveCloser
+              ? 'CLOSE TO CAPTURE'
+              : isWeakening
+                ? `WEAKENING · ${pct}%`
+                : `CONTAINING · ${pct}%`;
       const cueColor = isCargoBlocked
         ? `rgba(251, 113, 133, ${(0.96 * alpha).toFixed(3)})`
-        : isScanBlocked
+        : isScanBlocked || isWeakening
           ? `rgba(125, 211, 252, ${(0.96 * alpha).toFixed(3)})`
-          : `rgba(148, 163, 184, ${(0.84 * alpha).toFixed(3)})`;
+          : isMoveCloser
+            ? `rgba(253, 224, 71, ${(0.96 * alpha).toFixed(3)})`
+            : isContaining
+              ? `rgba(94, 234, 212, ${(0.98 * alpha).toFixed(3)})`
+              : `rgba(148, 163, 184, ${(0.84 * alpha).toFixed(3)})`;
       const fontSize = Math.max(10.5, 10.5 * invZoom);
-      const labelY = ey + tickOuter + Math.max(13, 12 * invZoom);
+      const labelY = ey + tickOuter + Math.max(16, 15 * invZoom);
       ctx.save();
       ctx.font = `600 ${fontSize.toFixed(1)}px "IBM Plex Mono", ui-monospace, monospace`;
       ctx.textAlign = 'center';
@@ -321,8 +434,11 @@ export function drawMiningBeam(
       const sy1 = ey + Math.sin(sprayAngle) * Math.max(0, travel - streak);
       const sparkAlpha = (1 - life) * (1 - life * 0.35) * alpha;
 
-      ctx.strokeStyle =
-        life < 0.35
+      ctx.strokeStyle = isContainment
+        ? life < 0.35
+          ? `rgba(236, 254, 255, ${(0.95 * sparkAlpha).toFixed(3)})`
+          : `rgba(45, 212, 191, ${(0.88 * sparkAlpha).toFixed(3)})`
+        : life < 0.35
           ? `rgba(255, 251, 235, ${(0.95 * sparkAlpha).toFixed(3)})`
           : `rgba(251, 146, 60, ${(0.88 * sparkAlpha).toFixed(3)})`;
       ctx.lineWidth = Math.max(1.35, 1.25 * invZoom) * (1 - life * 0.45);

@@ -1,3 +1,5 @@
+import type { BioSizeClass, BioTemperament } from './ecology';
+
 export type HostileArchetypeId =
   | 'SENTINEL_DRONE'
   | 'ANCIENT_DEFENCE_DRONE'
@@ -6,9 +8,13 @@ export type HostileArchetypeId =
   | 'RAIDER_CORVETTE'
   | 'RAIDER_FRIGATE'
   | 'RAIDER_DREADNOUGHT'
+  | 'VOID_MITE'
+  | 'PLASMA_WASP'
   | 'RIFT_STALKER'
   | 'CRAG_LEECH'
-  | 'SPORE_MEDUSA';
+  | 'SPORE_MEDUSA'
+  | 'ABYSSAL_HYDRA'
+  | 'SOLAR_BEHEMOTH';
 
 export type HostileFactionId =
   | 'DERELICT_AUTOMATA'
@@ -29,6 +35,10 @@ export interface HostileArchetypeSpec {
   name: string;
   shortLabel: string;
   behaviorKind?: HostileBehaviorKind;
+  /** Optional xenobiology temperament for VOID_FAUNA species. */
+  temperament?: BioTemperament;
+  /** Optional visual & capture size class for VOID_FAUNA species. */
+  sizeClass?: BioSizeClass;
   maxHull: number;
   maxShield: number;
   shieldRegenRate: number;
@@ -51,7 +61,7 @@ export interface HostileArchetypeSpec {
   lungeDamage?: number;
   /** Seconds between ram/lunge dashes. */
   lungeCooldown?: number;
-  /** Expanding bio-electric AoE discharge radius (Spore Medusa). */
+  /** Expanding bio-electric AoE discharge radius (Spore Medusa / Solar Behemoth). */
   pulseRadius?: number;
   /** Damage dealt by an AoE discharge pulse. */
   pulseDamage?: number;
@@ -115,6 +125,10 @@ export interface HostileShip {
   pulseCharge?: number;
   /** Prevents repeated contact bite hits during a single lunge. */
   hitCooldown?: number;
+  /** Normalized [0..1] containment capture progress built up by the ship's beam. */
+  containmentProgress?: number;
+  /** Transient stasis beam tether dampen timer in seconds (slows agile xenos slightly while beamed). */
+  stasisSlowTimer?: number;
   anchorX: number;
   anchorY: number;
   orbitRadius: number;

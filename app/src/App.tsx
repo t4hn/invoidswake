@@ -470,6 +470,7 @@ export default function App() {
     handleTransferShipToWarehouse,
     handleOffloadAllToWarehouse,
     handleTransferWarehouseToShip,
+    handleTransferStoredSpecimenToShip,
     handleUndock,
   } = useStationActions({
     universeRef,
@@ -1659,6 +1660,7 @@ export default function App() {
                 onOffloadAllToWarehouse={handleOffloadAllToWarehouse}
                 onToggleLockItem={handleToggleLockedInventoryItem}
                 onTransferWarehouseToShip={handleTransferWarehouseToShip}
+                onTransferStoredSpecimenToShip={handleTransferStoredSpecimenToShip}
                 onFabricateVoidgate={handleFabricateVoidgate}
               />
             )}

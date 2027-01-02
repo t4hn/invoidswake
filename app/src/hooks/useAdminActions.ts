@@ -515,7 +515,7 @@ export function useAdminActions({
       const next = adminSpawnFaunaNearShip(universeRef.current, choice);
       const label =
         choice === 'ALL'
-          ? '3 FAUNA SPAWNED NEAR SHIP'
+          ? '7 FAUNA SPAWNED NEAR SHIP'
           : `${choice.replace('_', ' ')} SPAWNED`;
       applyAdminState(
         next,

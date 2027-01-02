@@ -240,6 +240,12 @@ export function formatBioSpeciesName(species: BioSpeciesKind): string {
       return 'Asteroid Swarmer';
     case 'AETHER_JELLY':
       return 'Aether Jelly';
+    case 'GLACIAL_NAUTILUS':
+      return 'Glacial Nautilus';
+    case 'PRISM_STRIDER':
+      return 'Prism Strider';
+    case 'SOLAR_DRIFTER':
+      return 'Solar Drifter';
   }
 }
 
@@ -253,6 +259,12 @@ export function formatBioSpeciesHabitat(species: BioSpeciesKind): string {
       return 'Belt Nest Boid Colony';
     case 'AETHER_JELLY':
       return 'Void Bio-Electric Drifter';
+    case 'GLACIAL_NAUTILUS':
+      return 'Cryo-Orbital Shell Filterer';
+    case 'PRISM_STRIDER':
+      return 'Pelagic Nebula Ribbon-Ray';
+    case 'SOLAR_DRIFTER':
+      return 'Stellar-Wind Plasma Polyp';
   }
 }
 
@@ -266,6 +278,12 @@ export function getBioSpeciesAccentColor(species: BioSpeciesKind): string {
       return '#A3E635';
     case 'AETHER_JELLY':
       return '#C084FC';
+    case 'GLACIAL_NAUTILUS':
+      return '#38BDF8';
+    case 'PRISM_STRIDER':
+      return '#818CF8';
+    case 'SOLAR_DRIFTER':
+      return '#FB923C';
   }
 }
 

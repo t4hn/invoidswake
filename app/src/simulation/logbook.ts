@@ -780,12 +780,12 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     typicalResources: ['water_ice', 'methane_ice', 'ammonia_ice'],
   },
 
-  // ===================== SPACEBORNE LIFE (7) =====================
+  // ===================== SPACEBORNE LIFE (14) =====================
   {
     id: 'BIO_VOID_LEVIATHAN',
     category: 'SPACEBORNE_LIFE',
     title: 'Void Leviathan',
-    subtitle: 'Nebula Migratory Organism',
+    subtitle: 'Docile · Colossal · Nebula Migratory Organism',
     accentColor: '#2DD4BF',
     description:
       'Colossal, segmented vacuum-dwelling cetaceans gliding serenely through dense nebulae. Their trailing bioluminescent Leviathan Spores respond to nearby supercruise resonance.',
@@ -796,7 +796,7 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     id: 'BIO_CORONA_MANTA',
     category: 'SPACEBORNE_LIFE',
     title: 'Corona Manta',
-    subtitle: 'Inner-Corona Solar Glider',
+    subtitle: 'Docile · Medium · Inner-Corona Solar Glider',
     accentColor: '#FBBF24',
     description:
       'Graceful solar-sail organisms banking in flocks along the warm magnetospheres of F, G, and K stars, harvesting stellar wind via shimmering Solar Manta Scales.',
@@ -807,7 +807,7 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     id: 'BIO_ASTEROID_SWARMER',
     category: 'SPACEBORNE_LIFE',
     title: 'Asteroid Swarmer',
-    subtitle: 'Belt Nest Boid Colony',
+    subtitle: 'Territorial · Swarmer · Belt Nest Boid Colony',
     accentColor: '#A3E635',
     description:
       'Crystalline hive organisms nesting inside mineral-veined asteroids. Territorial boid swarms defend their Hive Resin host rocks when ships venture close.',
@@ -818,7 +818,7 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     id: 'BIO_AETHER_JELLY',
     category: 'SPACEBORNE_LIFE',
     title: 'Aether Jelly',
-    subtitle: 'Void Bio-Electric Drifter',
+    subtitle: 'Docile · Medium · Void Bio-Electric Drifter',
     accentColor: '#C084FC',
     description:
       'Translucent pelagic drifters pulsating through starless voids and exotic remnants, secreting bio-electric Aether Gel and discharging defensive pulses that briefly rattle radar arrays.',
@@ -826,10 +826,65 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     typicalResources: ['aether_gel'],
   },
   {
+    id: 'BIO_GLACIAL_NAUTILUS',
+    category: 'SPACEBORNE_LIFE',
+    title: 'Glacial Nautilus',
+    subtitle: 'Docile · Small · Cryo-Orbital Shell Filterer',
+    accentColor: '#38BDF8',
+    description:
+      'Delicate chambered-shell cephalopods spiraling along frigid outer orbits and icy planetary magnetospheres, filtering sub-zero ice vapor with luminous crystalline cilia.',
+    fieldHint: 'Search icy, glacial, or frozen outer orbits and comet-rich sectors.',
+    typicalResources: ['aether_gel'],
+  },
+  {
+    id: 'BIO_PRISM_STRIDER',
+    category: 'SPACEBORNE_LIFE',
+    title: 'Prism Strider',
+    subtitle: 'Docile · Large · Pelagic Nebula Ribbon-Ray',
+    accentColor: '#818CF8',
+    description:
+      'Graceful multi-winged nebula drifters trailing refractive bioluminescent ribbons. Frequently observed migrating in loose trios through dense star clusters and sanctuaries.',
+    fieldHint: 'Explore Nebula Clouds, Star Clusters, and Bio-Sanctuaries.',
+    typicalResources: ['leviathan_spores'],
+  },
+  {
+    id: 'BIO_SOLAR_DRIFTER',
+    category: 'SPACEBORNE_LIFE',
+    title: 'Solar Drifter',
+    subtitle: 'Docile · Small · Stellar-Wind Plasma Polyp',
+    accentColor: '#FB923C',
+    description:
+      'Compact incandescent polyps unfurling gossamer magnetic sails to surf fierce stellar winds near hot Class O, B, A stars and binary forge systems.',
+    fieldHint: 'Scan inner stellar envelopes around luminous stars and Forge Systems.',
+    typicalResources: ['manta_scale'],
+  },
+  {
+    id: 'BIO_VOID_MITE',
+    category: 'SPACEBORNE_LIFE',
+    title: 'Void Mite',
+    subtitle: 'Territorial · Swarmer · Fast-Darting Pack Scavenger',
+    accentColor: '#84CC16',
+    description:
+      'Tiny, hyper-agile chitinous scavengers hunting in frantic swarms of four to six. Individually fragile, they dart erratically around hulls to overwhelm point defenses.',
+    fieldHint: 'Unclaimed Asteroid Belts, Ship Graveyards, and Galactic Voids.',
+    typicalResources: [],
+  },
+  {
+    id: 'BIO_PLASMA_WASP',
+    category: 'SPACEBORNE_LIFE',
+    title: 'Plasma Wasp',
+    subtitle: 'Territorial · Small · Rapid Solar Stinger',
+    accentColor: '#F59E0B',
+    description:
+      'Razor-winged thermal hunters nesting near luminous stars and forge systems. They dart in tight attack arcs, firing rapid twin plasma stings from glowing segmented abdomens.',
+    fieldHint: 'Unclaimed Forge Systems and luminous star sectors.',
+    typicalResources: [],
+  },
+  {
     id: 'BIO_RIFT_STALKER',
     category: 'SPACEBORNE_LIFE',
     title: 'Rift Stalker',
-    subtitle: 'Hostile Void Pack Predator',
+    subtitle: 'Territorial · Medium · Hostile Void Pack Predator',
     accentColor: '#2DD4BF',
     description:
       'Agile obsidian-chitin hunters prowling unclaimed outer voids in tight packs. When provoked, they ignite bioluminescent fins and lunge at extreme velocity to ram hulls with serrated mandibles.',
@@ -840,7 +895,7 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     id: 'BIO_CRAG_LEECH',
     category: 'SPACEBORNE_LIFE',
     title: 'Ore Leech',
-    subtitle: 'Hostile Belt Ambush Predator',
+    subtitle: 'Territorial · Medium · Hostile Belt Ambush Predator',
     accentColor: '#A3E635',
     description:
       'Armored volcanic-chitin scavengers encrusted with glowing amber-lime ore spines. They lurk silently along asteroid belts, ambushing passersby with close-range lunges and three-barb acidic scatter fans.',
@@ -851,11 +906,33 @@ export const LOGBOOK_CATALOG: readonly LogbookArchetypeSpec[] = [
     id: 'BIO_SPORE_MEDUSA',
     category: 'SPACEBORNE_LIFE',
     title: 'Spore Medusa',
-    subtitle: 'Hostile Bio-Electric Apex',
+    subtitle: 'Territorial · Large · Bio-Electric Hunter',
     accentColor: '#E879F9',
     description:
       'An aggressive pelagic cousin of the Aether Jelly crowned with thorny chitin ridges. When approached, it charges a visible mantle ring before releasing a devastating shield-shredding bio-electric shockwave.',
     fieldHint: 'Unclaimed Bio Sanctuaries, Exotic Systems, Ion Storms, and Nebula Clouds.',
+    typicalResources: [],
+  },
+  {
+    id: 'BIO_ABYSSAL_HYDRA',
+    category: 'SPACEBORNE_LIFE',
+    title: 'Abyssal Hydra',
+    subtitle: 'Apex Hostile · Large · Multi-Tendril Void Predator',
+    accentColor: '#A855F7',
+    description:
+      'A towering deep-void apex organism crowned with three sinuous venomous tendrils and bioluminescent crest-eyes. Unleashes concentrated plasma-venom barrages and lethal ambush lunges.',
+    fieldHint: 'Unclaimed Galactic Voids, Relic Anomalies, and Ring 4+ outer frontier.',
+    typicalResources: [],
+  },
+  {
+    id: 'BIO_SOLAR_BEHEMOTH',
+    category: 'SPACEBORNE_LIFE',
+    title: 'Solar Behemoth',
+    subtitle: 'Apex Hostile · Colossal · Armored Corona Dread-Predator',
+    accentColor: '#F97316',
+    description:
+      'A colossal armored spaceborne leviathan-predator dwarfing cruiser hulls. Clad in incandescent mineral plates with sweeping articulated mandibles, it unleashes heavy quad solar bolts and radial corona shockwaves.',
+    fieldHint: 'Rare apex encounter in Forge Systems, Exotic Remnants, and Ring 4+ frontier.',
     typicalResources: [],
   },
   {
@@ -1034,6 +1111,12 @@ export function getBioArchetypeId(species: BioSpeciesKind): LogbookArchetypeId {
       return 'BIO_ASTEROID_SWARMER';
     case 'AETHER_JELLY':
       return 'BIO_AETHER_JELLY';
+    case 'GLACIAL_NAUTILUS':
+      return 'BIO_GLACIAL_NAUTILUS';
+    case 'PRISM_STRIDER':
+      return 'BIO_PRISM_STRIDER';
+    case 'SOLAR_DRIFTER':
+      return 'BIO_SOLAR_DRIFTER';
   }
 }
 
@@ -1041,12 +1124,20 @@ export function getFaunaArchetypeId(
   archetypeId: HostileArchetypeId,
 ): LogbookArchetypeId | null {
   switch (archetypeId) {
+    case 'VOID_MITE':
+      return 'BIO_VOID_MITE';
+    case 'PLASMA_WASP':
+      return 'BIO_PLASMA_WASP';
     case 'RIFT_STALKER':
       return 'BIO_RIFT_STALKER';
     case 'CRAG_LEECH':
       return 'BIO_CRAG_LEECH';
     case 'SPORE_MEDUSA':
       return 'BIO_SPORE_MEDUSA';
+    case 'ABYSSAL_HYDRA':
+      return 'BIO_ABYSSAL_HYDRA';
+    case 'SOLAR_BEHEMOTH':
+      return 'BIO_SOLAR_BEHEMOTH';
     default:
       return null;
   }
@@ -1075,12 +1166,26 @@ export function getLogbookVariantSpecs(
       return BIO_COLOR_VARIANTS.ASTEROID_SWARMER;
     case 'BIO_AETHER_JELLY':
       return BIO_COLOR_VARIANTS.AETHER_JELLY;
+    case 'BIO_GLACIAL_NAUTILUS':
+      return BIO_COLOR_VARIANTS.GLACIAL_NAUTILUS;
+    case 'BIO_PRISM_STRIDER':
+      return BIO_COLOR_VARIANTS.PRISM_STRIDER;
+    case 'BIO_SOLAR_DRIFTER':
+      return BIO_COLOR_VARIANTS.SOLAR_DRIFTER;
+    case 'BIO_VOID_MITE':
+      return FAUNA_COLOR_VARIANTS.VOID_MITE ?? [];
+    case 'BIO_PLASMA_WASP':
+      return FAUNA_COLOR_VARIANTS.PLASMA_WASP ?? [];
     case 'BIO_RIFT_STALKER':
       return FAUNA_COLOR_VARIANTS.RIFT_STALKER ?? [];
     case 'BIO_CRAG_LEECH':
       return FAUNA_COLOR_VARIANTS.CRAG_LEECH ?? [];
     case 'BIO_SPORE_MEDUSA':
       return FAUNA_COLOR_VARIANTS.SPORE_MEDUSA ?? [];
+    case 'BIO_ABYSSAL_HYDRA':
+      return FAUNA_COLOR_VARIANTS.ABYSSAL_HYDRA ?? [];
+    case 'BIO_SOLAR_BEHEMOTH':
+      return FAUNA_COLOR_VARIANTS.SOLAR_BEHEMOTH ?? [];
     default:
       return [];
   }

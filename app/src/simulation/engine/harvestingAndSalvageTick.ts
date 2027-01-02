@@ -1,12 +1,15 @@
 import type {
   ActiveSalvageFuse,
   AsteroidNodeRuntimeState,
+  BioSpeciesKind,
   ContractEvent,
   DiscoveryState,
   ExhaustParticle,
   GalacticRoute,
   GateCoreRecoveredEvent,
   HexDirection,
+  HostileShip,
+  LogbookEntry,
   MiningBeamState,
   MiningExtractionStatus,
   MiningHarvestEvent,
@@ -24,20 +27,32 @@ import type {
   SectorEcologyState,
   SectorPhenomenaState,
   ShipSpec,
+  SpecimenCaptureEvent,
+  StasisSpecimenMetadata,
   SurveyContract,
   UniverseState,
+  WildlifeBeamTargetTelemetry,
 } from '../../types/universe';
 import {
   advanceContractsOnHarvest,
   advanceContractsOnSalvage,
 } from '../contracts';
+import { getBioColorVariant } from '../ecology';
 import { createIdleScoopState, stepProximityScoop } from '../harvesting';
+import { getHostileColorVariant, getHostileSpec } from '../hostiles';
 import {
   addItemToShipHold,
+  addSpecimenPodToShipHold,
   getInventoryItemDef,
+  getShipCargoCapacity,
   getShipFreeCapacityForItem,
 } from '../inventory';
 import { tryDecodeSalvageLead } from '../leads';
+import {
+  getBioArchetypeId,
+  getFaunaArchetypeId,
+  recordLogbookDiscovery,
+} from '../logbook';
 import {
   ASTEROID_NODE_REGEN_DURATION,
   MAX_MINING_PICKUPS,
@@ -65,6 +80,15 @@ import {
   FALLEN_VOIDGATE_SALVAGE_RANGE,
   GATE_CORE_MILESTONE_TARGET,
 } from '../voidgates';
+import {
+  BIO_SPECIES_PROFILES,
+  CONTAINMENT_CLOSE_RANGE,
+  CONTAINMENT_WEAKEN_HULL_DPS,
+  CONTAINMENT_WEAKEN_SHIELD_DPS,
+  HOSTILE_CAPTURE_HULL_THRESHOLD,
+  getContainmentDurationForSize,
+  getHostileFaunaProfile,
+} from '../xenobiology';
 
 export function appendMiningPickup(
   miningPickups: MiningPickupReadout[],
@@ -108,6 +132,8 @@ export interface HarvestingAndSalvageParams {
   orbitSyncPlanetId: string | null;
   discovery: Record<string, DiscoveryState>;
   ecology: SectorEcologyState;
+  hostiles?: HostileShip[];
+  logbook?: Record<string, LogbookEntry>;
   phenomenaState: SectorPhenomenaState;
   hangarShips: OwnedShip[];
   particles: ExhaustParticle[];
@@ -131,6 +157,10 @@ export interface HarvestingAndSalvageResult {
   hangarShips: OwnedShip[];
   particles: ExhaustParticle[];
   ecology: SectorEcologyState;
+  hostiles: HostileShip[];
+  logbook: Record<string, LogbookEntry>;
+  lastSpecimenCaptureEvent: SpecimenCaptureEvent | null;
+  specimenCapturedCounter: number;
   activeContracts: SurveyContract[];
   lastContractEvent: ContractEvent | null;
   salvageLeads: SalvageLead[];
@@ -198,6 +228,12 @@ export function stepHarvestingAndSalvage(
     galacticRoute,
   } = params;
 
+  let hostiles: HostileShip[] = [...(params.hostiles ?? state.hostiles ?? [])];
+  let logbook: Record<string, LogbookEntry> = params.logbook ?? state.logbook;
+  let lastSpecimenCaptureEvent: SpecimenCaptureEvent | null =
+    state.lastSpecimenCaptureEvent ?? null;
+  let specimenCapturedCounter = state.specimenCapturedCounter ?? 0;
+
   // Prune regenerated asteroid nodes & age floating pickup readouts (reset on sector warp)
   let asteroidNodes: Record<string, AsteroidNodeRuntimeState> = {};
   let miningPickups: MiningPickupReadout[] = [];
@@ -257,6 +293,8 @@ export function stepHarvestingAndSalvage(
           worldTime,
           dt,
           miningBeamMaxRange,
+          ecology,
+          hostiles,
         );
 
   let nextMiningBeam: MiningBeamState = rawMiningBeam;
@@ -274,7 +312,670 @@ export function stepHarvestingAndSalvage(
   let lastGateCoreRecoveredEvent: GateCoreRecoveredEvent | null =
     state.lastGateCoreRecoveredEvent ?? null;
 
+  const closeCaptureRange = Math.max(
+    CONTAINMENT_CLOSE_RANGE,
+    miningBeamMaxRange * 0.78,
+  );
+  let activeDocileContainmentId: string | null = null;
+
+  const emitCaptureBurst = (cx: number, cy: number, color: string, maxR: number) => {
+    const nextEffectId = ecology.effectCounter + 1;
+    ecology = {
+      ...ecology,
+      effectCounter: nextEffectId,
+      effects: [
+        ...ecology.effects,
+        {
+          id: nextEffectId,
+          x: cx,
+          y: cy,
+          radius: maxR,
+          maxRadius: maxR,
+          life: 0.75,
+          maxLife: 0.75,
+          kind: 'STASIS_CAPTURE',
+          color,
+        },
+      ],
+    };
+  };
+
+  const completeSpecimenCapture = (
+    specimen: StasisSpecimenMetadata,
+    cx: number,
+    cy: number,
+    effectRadius: number,
+  ): boolean => {
+    const activeShip =
+      hangarShips.find((s) => s.id === state.activeShipId) ?? hangarShips[0];
+    if (!activeShip) return false;
+    const maxSlots = getShipCargoCapacity(activeShip, state);
+    const { nextCargo, added } = addSpecimenPodToShipHold(
+      activeShip.cargo,
+      maxSlots,
+      specimen,
+    );
+    if (!added) return false;
+
+    hangarShips = hangarShips.map((s) =>
+      s.id === activeShip.id ? { ...s, cargo: nextCargo } : s,
+    );
+    specimenCapturedCounter += 1;
+    eventCounter += 1;
+    lastSpecimenCaptureEvent = {
+      id: eventCounter,
+      specimenId: specimen.specimenId,
+      speciesId: specimen.speciesId,
+      speciesName: specimen.speciesName,
+      colorMorphLabel: specimen.colorMorphLabel,
+      variantRarity: specimen.variantRarity,
+      temperament: specimen.temperament,
+      sizeClass: specimen.sizeClass,
+      accentColor: specimen.accentColor,
+      sectorName: currentBeamSector.name,
+    };
+
+    // Catalog species & color morph in the Galactic Logbook upon containment
+    const archId =
+      specimen.category === 'HOSTILE_FAUNA'
+        ? getFaunaArchetypeId(specimen.speciesId as HostileShip['archetypeId'])
+        : getBioArchetypeId(specimen.speciesId as BioSpeciesKind);
+    if (archId) {
+      const rec = recordLogbookDiscovery(logbook, {
+        archetypeId: archId,
+        bodyId: `${currentBeamSector.key}:capture:${specimen.specimenId}`,
+        bodyName: `${specimen.colorMorphLabel} ${specimen.speciesName}`,
+        sectorKey: currentBeamSector.key,
+        sectorName: currentBeamSector.name,
+        gridX: currentGridX,
+        gridY: currentGridY,
+        deposits: [],
+        variantId: specimen.colorMorphId,
+      });
+      logbook = rec.nextLogbook;
+    }
+
+    emitCaptureBurst(cx, cy, specimen.accentColor, effectRadius);
+    const morphPrefix =
+      specimen.variantRarity === 'APEX'
+        ? `★ ${specimen.colorMorphLabel} `
+        : specimen.variantRarity !== 'COMMON'
+          ? `${specimen.colorMorphLabel} `
+          : '';
+    pushMiningPickup({
+      x: cx,
+      y: cy - 22,
+      text: `CAPTURED · ${morphPrefix}${specimen.speciesName}`,
+      accentColor: '#2DD4BF',
+      maxAge: 2.6,
+    });
+    return true;
+  };
+
   if (
+    exitDir === null &&
+    rawMiningBeam.active &&
+    rawMiningBeam.hasImpact &&
+    rawMiningBeam.targetId &&
+    rawMiningBeam.impactKind === 'WILDLIFE_HOSTILE'
+  ) {
+    const hIdx = hostiles.findIndex((h) => h.id === rawMiningBeam.targetId);
+    if (hIdx >= 0) {
+      const target = hostiles[hIdx];
+      const spec = getHostileSpec(target.archetypeId);
+      const variant = getHostileColorVariant(
+        target.archetypeId,
+        target.colorVariantId,
+      );
+      const faunaProfile = getHostileFaunaProfile(target.archetypeId);
+      const accentColor = variant?.accentColor ?? spec.accentColor;
+      const temperament = spec.temperament ?? faunaProfile?.temperament ?? 'TERRITORIAL';
+      const sizeClass = spec.sizeClass ?? faunaProfile?.sizeClass ?? 'MEDIUM';
+      const captureDuration =
+        faunaProfile?.captureDurationSec ?? getContainmentDurationForSize(sizeClass);
+
+      const minWeakenedHull = Math.max(
+        1,
+        Math.ceil(target.maxHull * HOSTILE_CAPTURE_HULL_THRESHOLD),
+      );
+      const edgeDist = Math.max(
+        0,
+        Math.hypot(target.x - x, target.y - y) - spec.collisionRadius,
+      );
+      const inCaptureRange = edgeDist <= closeCaptureRange;
+
+      let nextShield = target.shield;
+      let nextHull = target.hull;
+      let nextContainment = target.containmentProgress ?? 0;
+      let nextStatus: MiningExtractionStatus = 'WEAKENING';
+      let displayProgress = 0;
+
+      // Always gently dampen speed and pause shield regen while stasis beam is locked
+      let nextAiState = target.aiState;
+      if (nextAiState === 'PATROL' || nextAiState === 'DISENGAGE') {
+        nextAiState = 'ENGAGE';
+      }
+
+      const needsWeakening =
+        nextShield > 0.5 || nextHull > minWeakenedHull + 0.5;
+
+      if (needsWeakening) {
+        if (nextShield > 0) {
+          nextShield = Math.max(
+            0,
+            nextShield - CONTAINMENT_WEAKEN_SHIELD_DPS * extractionSpeedMult * dt,
+          );
+        } else {
+          // Non-lethal stasis disruption: strictly clamps at minWeakenedHull, never kills!
+          nextHull = Math.max(
+            minWeakenedHull,
+            nextHull - CONTAINMENT_WEAKEN_HULL_DPS * extractionSpeedMult * dt,
+          );
+        }
+        const totalToDrain = Math.max(
+          1,
+          target.maxShield + (target.maxHull - minWeakenedHull),
+        );
+        const remainingToDrain = Math.max(
+          0,
+          nextShield + Math.max(0, nextHull - minWeakenedHull),
+        );
+        displayProgress = Math.max(
+          0.02,
+          Math.min(1, 1 - remainingToDrain / totalToDrain),
+        );
+        nextStatus = 'WEAKENING';
+
+        hostiles[hIdx] = {
+          ...target,
+          shield: nextShield,
+          hull: nextHull,
+          shieldRegenCooldown: Math.max(
+            target.shieldRegenCooldown,
+            spec.shieldRegenDelay,
+          ),
+          shieldHitFlash: nextShield > 0 ? Math.max(target.shieldHitFlash, 0.35) : target.shieldHitFlash,
+          hullHitFlash: nextShield <= 0 ? Math.max(target.hullHitFlash, 0.35) : target.hullHitFlash,
+          aiState: nextAiState,
+          stasisSlowTimer: 0.28,
+        };
+      } else {
+        const activeShip =
+          hangarShips.find((s) => s.id === state.activeShipId) ?? hangarShips[0];
+        const maxSlots = activeShip ? getShipCargoCapacity(activeShip, state) : 0;
+        const hasFreeBay = Boolean(activeShip && activeShip.cargo.length < maxSlots);
+
+        if (!hasFreeBay) {
+          const newlyBlocked =
+            state.ship.miningBeam.extractionStatus !== 'CARGO_FULL';
+          if (newlyBlocked) {
+            miningCargoFullCounter += 1;
+            pushMiningPickup({
+              x: x + (rawMiningBeam.endX - x) * 0.25,
+              y: y + (rawMiningBeam.endY - y) * 0.25 - 24,
+              text: 'CARGO FULL · FREE 1 BAY FOR STASIS POD',
+              accentColor: '#FB7185',
+              maxAge: 2.2,
+              isWarning: true,
+            });
+          }
+          nextStatus = 'CARGO_FULL';
+          displayProgress = nextContainment;
+          hostiles[hIdx] = {
+            ...target,
+            shieldRegenCooldown: Math.max(
+              target.shieldRegenCooldown,
+              spec.shieldRegenDelay,
+            ),
+            stasisSlowTimer: 0.28,
+          };
+        } else if (!inCaptureRange) {
+          nextStatus = 'MOVE_CLOSER';
+          displayProgress = nextContainment;
+          hostiles[hIdx] = {
+            ...target,
+            shieldRegenCooldown: Math.max(
+              target.shieldRegenCooldown,
+              spec.shieldRegenDelay,
+            ),
+            stasisSlowTimer: 0.28,
+          };
+        } else {
+          nextContainment = Math.min(
+            1,
+            nextContainment + (dt * extractionSpeedMult) / captureDuration,
+          );
+          displayProgress = nextContainment;
+          nextStatus = 'CONTAINING';
+
+          if (nextContainment >= 1.0) {
+            const specimen: StasisSpecimenMetadata = {
+              specimenId: `pod-${currentBeamSector.key}-${target.archetypeId.toLowerCase()}-${Math.round(worldTime * 100)}-${eventCounter + 1}`,
+              speciesId: target.archetypeId,
+              speciesName: spec.name,
+              category: 'HOSTILE_FAUNA',
+              temperament,
+              sizeClass,
+              colorMorphId: variant?.id ?? 'STANDARD',
+              colorMorphLabel: variant?.label ?? 'Standard',
+              variantRarity: variant?.rarity ?? 'COMMON',
+              accentColor,
+              capturedAtWorldTime: worldTime,
+              capturedSectorKey: currentBeamSector.key,
+              capturedSectorName: currentBeamSector.name,
+            };
+            if (
+              completeSpecimenCapture(
+                specimen,
+                target.x,
+                target.y,
+                Math.max(54, spec.collisionRadius * 2.1),
+              )
+            ) {
+              hostiles = hostiles.filter((_, idx) => idx !== hIdx);
+              nextStatus = 'CAPTURED';
+              displayProgress = 0;
+            }
+          } else {
+            hostiles[hIdx] = {
+              ...target,
+              shieldRegenCooldown: Math.max(
+                target.shieldRegenCooldown,
+                spec.shieldRegenDelay,
+              ),
+              containmentProgress: nextContainment,
+              stasisSlowTimer: 0.28,
+            };
+          }
+        }
+      }
+
+      const telemetry: WildlifeBeamTargetTelemetry = {
+        entityId: target.id,
+        kind: 'HOSTILE',
+        speciesId: target.archetypeId,
+        speciesName: spec.name,
+        temperament,
+        sizeClass,
+        colorMorphId: variant?.id ?? 'STANDARD',
+        colorMorphLabel: variant?.label ?? 'Standard',
+        variantRarity: variant?.rarity ?? 'COMMON',
+        accentColor,
+        hullRatio: target.maxHull > 0 ? Math.max(0, nextHull / target.maxHull) : 0,
+        shieldRatio:
+          target.maxShield > 0 ? Math.max(0, nextShield / target.maxShield) : 0,
+        captureThreshold: HOSTILE_CAPTURE_HULL_THRESHOLD,
+        containmentProgress: nextContainment,
+        inCaptureRange,
+      };
+
+      nextMiningBeam = {
+        ...rawMiningBeam,
+        beamMode: 'CONTAINMENT',
+        extractionProgress: Math.max(0, Math.min(1, displayProgress)),
+        extractionStatus: nextStatus,
+        lockedTargetCyclesRemaining: null,
+        lockedTargetMaxCycles: null,
+        wildlifeTarget: nextStatus === 'CAPTURED' ? null : telemetry,
+      };
+    }
+  } else if (
+    exitDir === null &&
+    rawMiningBeam.active &&
+    rawMiningBeam.hasImpact &&
+    rawMiningBeam.targetId &&
+    rawMiningBeam.impactKind === 'WILDLIFE_DOCILE'
+  ) {
+    type DocileLookup = {
+      species: BioSpeciesKind;
+      id: string;
+      x: number;
+      y: number;
+      radius: number;
+      colorVariantId?: string;
+      variantLabel?: string;
+      variantRarity?: import('../../types/universe').BioVariantRarity;
+      accentColor: string;
+      containmentProgress: number;
+      setProgress: (prog: number) => void;
+      removeEntity: () => void;
+    };
+
+    const findDocileTarget = (targetId: string): DocileLookup | null => {
+      const levIdx = ecology.leviathans.findIndex((e) => e.id === targetId);
+      if (levIdx >= 0) {
+        const e = ecology.leviathans[levIdx];
+        return {
+          species: 'VOID_LEVIATHAN',
+          id: e.id,
+          x: e.x,
+          y: e.y,
+          radius: BIO_SPECIES_PROFILES.VOID_LEVIATHAN.captureHitRadius * e.scale,
+          colorVariantId: e.colorVariantId,
+          variantLabel: e.variantLabel,
+          variantRarity: e.variantRarity,
+          accentColor: e.accentColor || '#2DD4BF',
+          containmentProgress: e.containmentProgress ?? 0,
+          setProgress: (prog) => {
+            ecology = {
+              ...ecology,
+              leviathans: ecology.leviathans.map((item, idx) =>
+                idx === levIdx ? { ...item, containmentProgress: prog } : item,
+              ),
+            };
+          },
+          removeEntity: () => {
+            ecology = {
+              ...ecology,
+              leviathans: ecology.leviathans.filter((_, idx) => idx !== levIdx),
+            };
+          },
+        };
+      }
+      const mantaIdx = ecology.mantas.findIndex((e) => e.id === targetId);
+      if (mantaIdx >= 0) {
+        const e = ecology.mantas[mantaIdx];
+        return {
+          species: 'CORONA_MANTA',
+          id: e.id,
+          x: e.x,
+          y: e.y,
+          radius: BIO_SPECIES_PROFILES.CORONA_MANTA.captureHitRadius * e.scale,
+          colorVariantId: e.colorVariantId,
+          variantLabel: e.variantLabel,
+          variantRarity: e.variantRarity,
+          accentColor: e.wingColor || '#FBBF24',
+          containmentProgress: e.containmentProgress ?? 0,
+          setProgress: (prog) => {
+            ecology = {
+              ...ecology,
+              mantas: ecology.mantas.map((item, idx) =>
+                idx === mantaIdx ? { ...item, containmentProgress: prog } : item,
+              ),
+            };
+          },
+          removeEntity: () => {
+            ecology = {
+              ...ecology,
+              mantas: ecology.mantas.filter((_, idx) => idx !== mantaIdx),
+            };
+          },
+        };
+      }
+      const swIdx = ecology.swarmerClusters.findIndex((e) => e.id === targetId);
+      if (swIdx >= 0) {
+        const e = ecology.swarmerClusters[swIdx];
+        let cx = e.nestX;
+        let cy = e.nestY;
+        if (e.boids.length > 0) {
+          let bx = 0;
+          let by = 0;
+          for (const b of e.boids) {
+            bx += b.x;
+            by += b.y;
+          }
+          cx = bx / e.boids.length;
+          cy = by / e.boids.length;
+        }
+        return {
+          species: 'ASTEROID_SWARMER',
+          id: e.id,
+          x: cx,
+          y: cy,
+          radius: BIO_SPECIES_PROFILES.ASTEROID_SWARMER.captureHitRadius,
+          colorVariantId: e.colorVariantId,
+          variantLabel: e.variantLabel,
+          variantRarity: e.variantRarity,
+          accentColor: e.glowColor || '#A3E635',
+          containmentProgress: e.containmentProgress ?? 0,
+          setProgress: (prog) => {
+            ecology = {
+              ...ecology,
+              swarmerClusters: ecology.swarmerClusters.map((item, idx) =>
+                idx === swIdx ? { ...item, containmentProgress: prog } : item,
+              ),
+            };
+          },
+          removeEntity: () => {
+            ecology = {
+              ...ecology,
+              swarmerClusters: ecology.swarmerClusters.filter((_, idx) => idx !== swIdx),
+            };
+          },
+        };
+      }
+      const jellyIdx = ecology.jellies.findIndex((e) => e.id === targetId);
+      if (jellyIdx >= 0) {
+        const e = ecology.jellies[jellyIdx];
+        return {
+          species: 'AETHER_JELLY',
+          id: e.id,
+          x: e.x,
+          y: e.y,
+          radius: BIO_SPECIES_PROFILES.AETHER_JELLY.captureHitRadius * e.scale,
+          colorVariantId: e.colorVariantId,
+          variantLabel: e.variantLabel,
+          variantRarity: e.variantRarity,
+          accentColor: e.filamentColor || '#C084FC',
+          containmentProgress: e.containmentProgress ?? 0,
+          setProgress: (prog) => {
+            ecology = {
+              ...ecology,
+              jellies: ecology.jellies.map((item, idx) =>
+                idx === jellyIdx ? { ...item, containmentProgress: prog } : item,
+              ),
+            };
+          },
+          removeEntity: () => {
+            ecology = {
+              ...ecology,
+              jellies: ecology.jellies.filter((_, idx) => idx !== jellyIdx),
+            };
+          },
+        };
+      }
+      const nautList = ecology.nautiluses ?? [];
+      const nautIdx = nautList.findIndex((e) => e.id === targetId);
+      if (nautIdx >= 0) {
+        const e = nautList[nautIdx];
+        return {
+          species: 'GLACIAL_NAUTILUS',
+          id: e.id,
+          x: e.x,
+          y: e.y,
+          radius: BIO_SPECIES_PROFILES.GLACIAL_NAUTILUS.captureHitRadius * e.scale,
+          colorVariantId: e.colorVariantId,
+          variantLabel: e.variantLabel,
+          variantRarity: e.variantRarity,
+          accentColor: e.ciliaColor || '#38BDF8',
+          containmentProgress: e.containmentProgress ?? 0,
+          setProgress: (prog) => {
+            ecology = {
+              ...ecology,
+              nautiluses: nautList.map((item, idx) =>
+                idx === nautIdx ? { ...item, containmentProgress: prog } : item,
+              ),
+            };
+          },
+          removeEntity: () => {
+            ecology = {
+              ...ecology,
+              nautiluses: nautList.filter((_, idx) => idx !== nautIdx),
+            };
+          },
+        };
+      }
+      const striderList = ecology.striders ?? [];
+      const striderIdx = striderList.findIndex((e) => e.id === targetId);
+      if (striderIdx >= 0) {
+        const e = striderList[striderIdx];
+        return {
+          species: 'PRISM_STRIDER',
+          id: e.id,
+          x: e.x,
+          y: e.y,
+          radius: BIO_SPECIES_PROFILES.PRISM_STRIDER.captureHitRadius * e.scale,
+          colorVariantId: e.colorVariantId,
+          variantLabel: e.variantLabel,
+          variantRarity: e.variantRarity,
+          accentColor: e.prismColor || '#818CF8',
+          containmentProgress: e.containmentProgress ?? 0,
+          setProgress: (prog) => {
+            ecology = {
+              ...ecology,
+              striders: striderList.map((item, idx) =>
+                idx === striderIdx ? { ...item, containmentProgress: prog } : item,
+              ),
+            };
+          },
+          removeEntity: () => {
+            ecology = {
+              ...ecology,
+              striders: striderList.filter((_, idx) => idx !== striderIdx),
+            };
+          },
+        };
+      }
+      const drifterList = ecology.drifters ?? [];
+      const drifterIdx = drifterList.findIndex((e) => e.id === targetId);
+      if (drifterIdx >= 0) {
+        const e = drifterList[drifterIdx];
+        return {
+          species: 'SOLAR_DRIFTER',
+          id: e.id,
+          x: e.x,
+          y: e.y,
+          radius: BIO_SPECIES_PROFILES.SOLAR_DRIFTER.captureHitRadius * e.scale,
+          colorVariantId: e.colorVariantId,
+          variantLabel: e.variantLabel,
+          variantRarity: e.variantRarity,
+          accentColor: e.sailColor || '#FB923C',
+          containmentProgress: e.containmentProgress ?? 0,
+          setProgress: (prog) => {
+            ecology = {
+              ...ecology,
+              drifters: drifterList.map((item, idx) =>
+                idx === drifterIdx ? { ...item, containmentProgress: prog } : item,
+              ),
+            };
+          },
+          removeEntity: () => {
+            ecology = {
+              ...ecology,
+              drifters: drifterList.filter((_, idx) => idx !== drifterIdx),
+            };
+          },
+        };
+      }
+      return null;
+    };
+
+    const docile = findDocileTarget(rawMiningBeam.targetId);
+    if (docile) {
+      activeDocileContainmentId = docile.id;
+      const profile = BIO_SPECIES_PROFILES[docile.species];
+      const variant = getBioColorVariant(docile.species, docile.colorVariantId);
+      const colorMorphId = variant?.id ?? docile.colorVariantId ?? 'STANDARD';
+      const colorMorphLabel = variant?.label ?? docile.variantLabel ?? 'Standard';
+      const variantRarity = variant?.rarity ?? docile.variantRarity ?? 'COMMON';
+
+      const edgeDist = Math.max(
+        0,
+        Math.hypot(docile.x - x, docile.y - y) - docile.radius,
+      );
+      const inCaptureRange = edgeDist <= closeCaptureRange;
+      const activeShip =
+        hangarShips.find((s) => s.id === state.activeShipId) ?? hangarShips[0];
+      const maxSlots = activeShip ? getShipCargoCapacity(activeShip, state) : 0;
+      const hasFreeBay = Boolean(activeShip && activeShip.cargo.length < maxSlots);
+
+      let nextContainment = docile.containmentProgress;
+      let nextStatus: MiningExtractionStatus = 'CONTAINING';
+
+      if (!hasFreeBay) {
+        const newlyBlocked =
+          state.ship.miningBeam.extractionStatus !== 'CARGO_FULL';
+        if (newlyBlocked) {
+          miningCargoFullCounter += 1;
+          pushMiningPickup({
+            x: x + (rawMiningBeam.endX - x) * 0.25,
+            y: y + (rawMiningBeam.endY - y) * 0.25 - 24,
+            text: 'CARGO FULL · FREE 1 BAY FOR STASIS POD',
+            accentColor: '#FB7185',
+            maxAge: 2.2,
+            isWarning: true,
+          });
+        }
+        nextStatus = 'CARGO_FULL';
+      } else if (!inCaptureRange) {
+        nextStatus = 'MOVE_CLOSER';
+      } else {
+        nextContainment = Math.min(
+          1,
+          nextContainment + (dt * extractionSpeedMult) / profile.captureDurationSec,
+        );
+        if (nextContainment >= 1.0) {
+          const specimen: StasisSpecimenMetadata = {
+            specimenId: `pod-${currentBeamSector.key}-${docile.species.toLowerCase()}-${Math.round(worldTime * 100)}-${eventCounter + 1}`,
+            speciesId: docile.species,
+            speciesName: profile.name,
+            category: 'DOCILE_ECOLOGY',
+            temperament: profile.temperament,
+            sizeClass: profile.sizeClass,
+            colorMorphId,
+            colorMorphLabel,
+            variantRarity,
+            accentColor: docile.accentColor,
+            capturedAtWorldTime: worldTime,
+            capturedSectorKey: currentBeamSector.key,
+            capturedSectorName: currentBeamSector.name,
+          };
+          if (
+            completeSpecimenCapture(
+              specimen,
+              docile.x,
+              docile.y,
+              Math.max(54, docile.radius * 1.65),
+            )
+          ) {
+            docile.removeEntity();
+            nextStatus = 'CAPTURED';
+            nextContainment = 0;
+          }
+        } else {
+          docile.setProgress(nextContainment);
+        }
+      }
+
+      const telemetry: WildlifeBeamTargetTelemetry = {
+        entityId: docile.id,
+        kind: 'DOCILE',
+        speciesId: docile.species,
+        speciesName: profile.name,
+        temperament: profile.temperament,
+        sizeClass: profile.sizeClass,
+        colorMorphId,
+        colorMorphLabel,
+        variantRarity,
+        accentColor: docile.accentColor,
+        hullRatio: 1,
+        shieldRatio: 0,
+        captureThreshold: 1,
+        containmentProgress: nextContainment,
+        inCaptureRange,
+      };
+
+      nextMiningBeam = {
+        ...rawMiningBeam,
+        beamMode: 'CONTAINMENT',
+        extractionProgress: Math.max(0, Math.min(1, nextContainment)),
+        extractionStatus: nextStatus,
+        lockedTargetCyclesRemaining: null,
+        lockedTargetMaxCycles: null,
+        wildlifeTarget: nextStatus === 'CAPTURED' ? null : telemetry,
+      };
+    }
+  } else if (
     exitDir === null &&
     rawMiningBeam.active &&
     rawMiningBeam.hasImpact &&
@@ -936,6 +1637,58 @@ export function stepHarvestingAndSalvage(
     }
   }
 
+  // Gently decay containment progress on any non-targeted docile creatures
+  if (dt > 0 && exitDir === null) {
+    const decay = dt * 0.25;
+    const decayList = <T extends { id: string; containmentProgress?: number }>(
+      list: T[],
+    ): T[] => {
+      let changed = false;
+      const next = list.map((item) => {
+        if (
+          item.id !== activeDocileContainmentId &&
+          item.containmentProgress &&
+          item.containmentProgress > 0
+        ) {
+          changed = true;
+          return {
+            ...item,
+            containmentProgress: Math.max(0, item.containmentProgress - decay),
+          };
+        }
+        return item;
+      });
+      return changed ? next : list;
+    };
+    const nextLeviathans = decayList(ecology.leviathans);
+    const nextMantas = decayList(ecology.mantas);
+    const nextSwarmers = decayList(ecology.swarmerClusters);
+    const nextJellies = decayList(ecology.jellies);
+    const nextNautiluses = decayList(ecology.nautiluses ?? []);
+    const nextStriders = decayList(ecology.striders ?? []);
+    const nextDrifters = decayList(ecology.drifters ?? []);
+    if (
+      nextLeviathans !== ecology.leviathans ||
+      nextMantas !== ecology.mantas ||
+      nextSwarmers !== ecology.swarmerClusters ||
+      nextJellies !== ecology.jellies ||
+      nextNautiluses !== (ecology.nautiluses ?? []) ||
+      nextStriders !== (ecology.striders ?? []) ||
+      nextDrifters !== (ecology.drifters ?? [])
+    ) {
+      ecology = {
+        ...ecology,
+        leviathans: nextLeviathans,
+        mantas: nextMantas,
+        swarmerClusters: nextSwarmers,
+        jellies: nextJellies,
+        nautiluses: nextNautiluses,
+        striders: nextStriders,
+        drifters: nextDrifters,
+      };
+    }
+  }
+
   return {
     vx,
     vy,
@@ -945,6 +1698,10 @@ export function stepHarvestingAndSalvage(
     hangarShips,
     particles,
     ecology,
+    hostiles,
+    logbook,
+    lastSpecimenCaptureEvent,
+    specimenCapturedCounter,
     activeContracts,
     lastContractEvent,
     salvageLeads,

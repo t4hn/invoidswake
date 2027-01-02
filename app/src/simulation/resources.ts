@@ -1200,6 +1200,9 @@ export function generateBioSpecimenDeposits(
     CORONA_MANTA: 'manta_scale',
     ASTEROID_SWARMER: 'hive_resin',
     AETHER_JELLY: 'aether_gel',
+    GLACIAL_NAUTILUS: 'aether_gel',
+    PRISM_STRIDER: 'leviathan_spores',
+    SOLAR_DRIFTER: 'manta_scale',
   };
   return [
     {

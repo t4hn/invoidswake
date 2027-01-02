@@ -1330,6 +1330,8 @@ function buildBioSpawnEntry(
   key: string,
   species: BioSpeciesKind,
   warmStars: StarData[],
+  hotStars: StarData[],
+  icyPlanets: PlanetData[],
   primaryBelt: AsteroidBeltData | undefined,
   archetype: SystemArchetype,
 ): SectorBioSpawn | null {
@@ -1384,6 +1386,39 @@ function buildBioSpawnEntry(
     };
   }
 
+  if (species === 'GLACIAL_NAUTILUS') {
+    const hostPlanet = icyPlanets.length > 0 ? bioRng.pick(icyPlanets) : undefined;
+    return {
+      id: `${key}-bio-nautilus`,
+      species: 'GLACIAL_NAUTILUS',
+      seed: spawnSeed,
+      count: archetype === 'BIO_SANCTUARY' ? bioRng.int(3, 5) : bioRng.int(2, 4),
+      ...(hostPlanet ? { hostPlanetId: hostPlanet.id } : {}),
+    };
+  }
+
+  if (species === 'PRISM_STRIDER') {
+    return {
+      id: `${key}-bio-strider`,
+      species: 'PRISM_STRIDER',
+      seed: spawnSeed,
+      count: archetype === 'BIO_SANCTUARY' ? bioRng.int(2, 4) : bioRng.int(2, 3),
+    };
+  }
+
+  if (species === 'SOLAR_DRIFTER') {
+    const hostStarPool = hotStars.length > 0 ? hotStars : warmStars;
+    if (hostStarPool.length === 0) return null;
+    const hostStar = bioRng.pick(hostStarPool);
+    return {
+      id: `${key}-bio-drifter`,
+      species: 'SOLAR_DRIFTER',
+      seed: spawnSeed,
+      count: archetype === 'BIO_SANCTUARY' ? bioRng.int(4, 6) : bioRng.int(3, 5),
+      hostStarId: hostStar.id,
+    };
+  }
+
   return {
     id: `${key}-bio-jelly`,
     species: 'AETHER_JELLY',
@@ -1392,8 +1427,17 @@ function buildBioSpawnEntry(
   };
 }
 
+const ICY_PLANET_CATEGORIES = new Set<PlanetCategory>([
+  'GLACIAL',
+  'FROZEN',
+  'TUNDRA',
+  'ICE_GIANT',
+  'RINGED_DWARF',
+  'CRYSTALLINE',
+]);
+
 /**
- * Deterministic biome-weighted rare spaceborne life generator (~15-20% of sectors overall,
+ * Deterministic biome-weighted spaceborne life generator (~18-26% of sectors overall,
  * plus guaranteed multi-species spawns in BIO_SANCTUARY sectors).
  */
 function rollBiomeSpaceborneLife(
@@ -1401,7 +1445,9 @@ function rollBiomeSpaceborneLife(
   key: string,
   kind: SectorKind,
   archetype: SystemArchetype,
+  regionKind: GalacticRegionKind,
   stars: StarData[],
+  planets: PlanetData[],
   asteroidBelts: AsteroidBeltData[],
   nebula: NebulaRegionInfo,
   lifeRarity: number,
@@ -1415,6 +1461,14 @@ function rollBiomeSpaceborneLife(
         s.spectralClass === 'G' ||
         s.spectralClass === 'K'),
   );
+  const hotStars = stars.filter(
+    (s) =>
+      s.objectKind === 'MAIN_SEQUENCE' &&
+      (s.spectralClass === 'O' ||
+        s.spectralClass === 'B' ||
+        s.spectralClass === 'A'),
+  );
+  const icyPlanets = planets.filter((p) => ICY_PLANET_CATEGORIES.has(p.category));
   const primaryBelt = asteroidBelts[0];
   const bioRng = new SeededRng((sectorSeed ^ 0x42494f37) >>> 0);
 
@@ -1426,17 +1480,22 @@ function rollBiomeSpaceborneLife(
       key,
       'VOID_LEVIATHAN',
       warmStars,
+      hotStars,
+      icyPlanets,
       primaryBelt,
       archetype,
     );
     if (leviathan) spawns.push(leviathan);
 
-    const secondaryPool: BioSpeciesKind[] = [];
+    const secondaryPool: BioSpeciesKind[] = ['PRISM_STRIDER', 'AETHER_JELLY'];
     if (warmStars.length > 0) secondaryPool.push('CORONA_MANTA');
+    if (hotStars.length > 0 || warmStars.length > 0) {
+      secondaryPool.push('SOLAR_DRIFTER');
+    }
+    if (icyPlanets.length > 0) secondaryPool.push('GLACIAL_NAUTILUS');
     if (primaryBelt && primaryBelt.asteroids.length >= 2) {
       secondaryPool.push('ASTEROID_SWARMER');
     }
-    secondaryPool.push('AETHER_JELLY');
 
     // Shuffle secondary pool deterministically and spawn 1-2 additional species
     for (let i = secondaryPool.length - 1; i > 0; i--) {
@@ -1447,13 +1506,15 @@ function rollBiomeSpaceborneLife(
     }
 
     const extraCount =
-      secondaryPool.length >= 2 && bioRng.chance(0.55) ? 2 : 1;
+      secondaryPool.length >= 2 && bioRng.chance(0.6) ? 2 : 1;
     for (let i = 0; i < Math.min(extraCount, secondaryPool.length); i++) {
       const entry = buildBioSpawnEntry(
         bioRng,
         key,
         secondaryPool[i],
         warmStars,
+        hotStars,
+        icyPlanets,
         primaryBelt,
         archetype,
       );
@@ -1467,9 +1528,18 @@ function rollBiomeSpaceborneLife(
 
   if (nebula.isNebula) {
     eligible.push({ species: 'VOID_LEVIATHAN', chance: 0.14 });
+    eligible.push({ species: 'PRISM_STRIDER', chance: 0.15 });
+  } else if (regionKind === 'STAR_CLUSTER') {
+    eligible.push({ species: 'PRISM_STRIDER', chance: 0.12 });
   }
   if (warmStars.length > 0) {
-    eligible.push({ species: 'CORONA_MANTA', chance: 0.11 });
+    eligible.push({ species: 'CORONA_MANTA', chance: 0.12 });
+  }
+  if (hotStars.length > 0 || archetype === 'FORGE_SYSTEM') {
+    eligible.push({ species: 'SOLAR_DRIFTER', chance: 0.16 });
+  }
+  if (icyPlanets.length > 0) {
+    eligible.push({ species: 'GLACIAL_NAUTILUS', chance: 0.15 });
   }
   if (primaryBelt && primaryBelt.asteroids.length >= 2) {
     eligible.push({ species: 'ASTEROID_SWARMER', chance: 0.14 });
@@ -1478,7 +1548,7 @@ function rollBiomeSpaceborneLife(
   const isStarlessVoid = kind === 'DEEP_SPACE' && stars.length === 0;
   const isExoticRemnant = kind === 'EXOTIC_SYSTEM';
   if (isStarlessVoid || isExoticRemnant) {
-    eligible.push({ species: 'AETHER_JELLY', chance: 0.12 });
+    eligible.push({ species: 'AETHER_JELLY', chance: 0.14 });
   }
 
   if (eligible.length === 0) return [];
@@ -1494,6 +1564,8 @@ function rollBiomeSpaceborneLife(
     key,
     candidate.species,
     warmStars,
+    hotStars,
+    icyPlanets,
     primaryBelt,
     archetype,
   );
@@ -2500,7 +2572,9 @@ export function generateSector(
     key,
     kind,
     archetype,
+    regionKind,
     stars,
+    planets,
     asteroidBelts,
     nebula,
     effectiveConfig.lifeRarity,

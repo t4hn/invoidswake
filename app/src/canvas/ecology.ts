@@ -1,9 +1,12 @@
 import {
   BioEffectRing,
+  GlacialNautilusEntity,
   JellyEntity,
   LeviathanEntity,
   MantaEntity,
+  PrismStriderEntity,
   SectorEcologyState,
+  SolarDrifterEntity,
   SwarmerClusterEntity,
   Vec2,
 } from '../types/universe';
@@ -19,7 +22,30 @@ function drawBioEffectRings(
     ctx.save();
     ctx.translate(eff.x, eff.y);
 
-    if (eff.kind === 'LEVIATHAN_RIPPLE') {
+    if (eff.kind === 'STASIS_CAPTURE') {
+      // Luminous bio-stasis containment implosion + hex resonance halo
+      const invR = Math.max(8, eff.maxRadius * (1 - (1 - alpha) * 0.72));
+      ctx.strokeStyle = eff.color || '#2DD4BF';
+      ctx.globalAlpha = alpha * 0.88;
+      ctx.lineWidth = Math.max(2.2, 3.4 / zoom);
+      ctx.beginPath();
+      ctx.arc(0, 0, invR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ECFEFF';
+      ctx.globalAlpha = alpha * 0.65;
+      ctx.lineWidth = Math.max(1.2, 2.0 / zoom);
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2 + worldTime * 2.5;
+        const px = Math.cos(a) * (invR * 0.72);
+        const py = Math.sin(a) * (invR * 0.72);
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    } else if (eff.kind === 'LEVIATHAN_RIPPLE') {
       ctx.strokeStyle = eff.color;
       ctx.globalAlpha = alpha * 0.55;
       ctx.lineWidth = Math.max(1.8, 3.2 / zoom);
@@ -648,6 +674,284 @@ function drawAetherJellies(
   }
 }
 
+function drawContainmentHalo(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  progress: number | undefined,
+  zoom: number,
+): void {
+  if (!progress || progress <= 0.01) return;
+  const invZoom = 1 / Math.max(0.45, zoom);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = 'rgba(45, 212, 191, 0.28)';
+  ctx.lineWidth = Math.max(2.0, 2.8 * invZoom);
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#2DD4BF';
+  ctx.lineWidth = Math.max(2.4, 3.3 * invZoom);
+  ctx.beginPath();
+  ctx.arc(
+    0,
+    0,
+    radius,
+    -Math.PI * 0.5,
+    -Math.PI * 0.5 + Math.min(1, progress) * Math.PI * 2,
+  );
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawGlacialNautiluses(
+  ctx: CanvasRenderingContext2D,
+  nautiluses: GlacialNautilusEntity[],
+  worldTime: number,
+  zoom: number,
+  camX: number,
+  camY: number,
+  cullHalfW: number,
+  cullHalfH: number,
+): void {
+  for (const naut of nautiluses) {
+    const pad = 95 * naut.scale;
+    if (
+      Math.abs(naut.x - camX) > cullHalfW + pad ||
+      Math.abs(naut.y - camY) > cullHalfH + pad
+    ) {
+      continue;
+    }
+
+    const s = naut.scale;
+    ctx.save();
+    ctx.translate(naut.x, naut.y);
+    ctx.rotate(naut.angle);
+
+    // Subtle cryo aura
+    const aura = ctx.createRadialGradient(0, 0, 2, 0, 0, 32 * s);
+    aura.addColorStop(0, `${naut.ciliaColor}40`);
+    aura.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, 0, 32 * s, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Trailing frost cilia tendrils
+    ctx.strokeStyle = `${naut.ciliaColor}BB`;
+    ctx.lineWidth = Math.max(1.0, 1.35 / zoom);
+    for (let t = -2; t <= 2; t++) {
+      const wave = Math.sin(worldTime * 4.2 + naut.phase + t * 0.9) * 5.5 * s;
+      ctx.beginPath();
+      ctx.moveTo(-6 * s, t * 3.4 * s);
+      ctx.quadraticCurveTo(
+        -18 * s,
+        t * 4.6 * s + wave,
+        -30 * s,
+        t * 5.8 * s - wave * 0.6,
+      );
+      ctx.stroke();
+    }
+
+    // Coiled crystalline chambered shell
+    ctx.fillStyle = `${naut.shellColor}DD`;
+    ctx.strokeStyle = '#F8FAFC';
+    ctx.lineWidth = Math.max(1.1, 1.5 / zoom);
+    ctx.beginPath();
+    ctx.arc(3 * s, 0, 13.5 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Logarithmic spiral chamber lines inside shell
+    ctx.strokeStyle = `${naut.ciliaColor}`;
+    ctx.lineWidth = Math.max(0.9, 1.2 / zoom);
+    ctx.beginPath();
+    for (let k = 0; k <= 18; k++) {
+      const a = k * 0.42;
+      const rr = (k / 18) * 12 * s;
+      const sx = 3 * s + Math.cos(a) * rr;
+      const sy = Math.sin(a) * rr;
+      if (k === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    }
+    ctx.stroke();
+
+    // Luminous cryo-aperture eye
+    ctx.fillStyle = '#ECFEFF';
+    ctx.beginPath();
+    ctx.arc(11 * s, 0, 3.2 * s, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+    drawContainmentHalo(ctx, naut.x, naut.y, 26 * s, naut.containmentProgress, zoom);
+  }
+}
+
+function drawPrismStriders(
+  ctx: CanvasRenderingContext2D,
+  striders: PrismStriderEntity[],
+  worldTime: number,
+  zoom: number,
+  camX: number,
+  camY: number,
+  cullHalfW: number,
+  cullHalfH: number,
+): void {
+  for (const st of striders) {
+    const pad = 165 * st.scale;
+    if (
+      Math.abs(st.x - camX) > cullHalfW + pad ||
+      Math.abs(st.y - camY) > cullHalfH + pad
+    ) {
+      continue;
+    }
+
+    const s = st.scale;
+    const flap = Math.sin(st.wingPhase) * 14 * s;
+    ctx.save();
+    ctx.translate(st.x, st.y);
+    ctx.rotate(st.angle);
+
+    // Trailing iridescent prism ribbons
+    for (const side of [-1, 1] as const) {
+      const rWave = Math.sin(worldTime * 3.1 + st.phase + side) * 14 * s;
+      ctx.strokeStyle = `${st.prismColor}AA`;
+      ctx.lineWidth = Math.max(1.5, 2.2 / zoom);
+      ctx.beginPath();
+      ctx.moveTo(-18 * s, side * 12 * s);
+      ctx.bezierCurveTo(
+        -46 * s,
+        side * 22 * s + rWave,
+        -76 * s,
+        side * 10 * s - rWave,
+        -108 * s,
+        side * 26 * s + rWave * 0.5,
+      );
+      ctx.stroke();
+    }
+
+    // Sweeping translucent pelagic prism-wings (dual pair)
+    for (const side of [-1, 1] as const) {
+      const wingGrad = ctx.createLinearGradient(0, 0, -14 * s, side * 66 * s);
+      wingGrad.addColorStop(0, `${st.bodyColor}D8`);
+      wingGrad.addColorStop(0.6, `${st.prismColor}88`);
+      wingGrad.addColorStop(1, `${st.prismColor}18`);
+      ctx.fillStyle = wingGrad;
+      ctx.strokeStyle = `${st.prismColor}CC`;
+      ctx.lineWidth = Math.max(1.1, 1.5 / zoom);
+
+      // Fore wing
+      ctx.beginPath();
+      ctx.moveTo(26 * s, 0);
+      ctx.quadraticCurveTo(10 * s, side * (58 * s + flap * side * 0.4), -14 * s, side * (62 * s + flap * 0.5));
+      ctx.quadraticCurveTo(-8 * s, side * 24 * s, -22 * s, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Elongated luminous central spine & crest
+    ctx.fillStyle = `${st.bodyColor}F0`;
+    ctx.strokeStyle = '#F8FAFC';
+    ctx.lineWidth = Math.max(1.0, 1.4 / zoom);
+    ctx.beginPath();
+    ctx.moveTo(38 * s, 0);
+    ctx.quadraticCurveTo(8 * s, -12 * s, -34 * s, 0);
+    ctx.quadraticCurveTo(8 * s, 12 * s, 38 * s, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Prismatic dorsal core nodes
+    for (let k = 0; k < 4; k++) {
+      ctx.fillStyle = k % 2 === 0 ? '#FFFFFF' : st.prismColor;
+      ctx.beginPath();
+      ctx.arc((18 - k * 12) * s, 0, (3.4 - k * 0.45) * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+    drawContainmentHalo(ctx, st.x, st.y, 48 * s, st.containmentProgress, zoom);
+  }
+}
+
+function drawSolarDrifters(
+  ctx: CanvasRenderingContext2D,
+  drifters: SolarDrifterEntity[],
+  worldTime: number,
+  zoom: number,
+  camX: number,
+  camY: number,
+  cullHalfW: number,
+  cullHalfH: number,
+): void {
+  for (const dr of drifters) {
+    const pad = 95 * dr.scale;
+    if (
+      Math.abs(dr.x - camX) > cullHalfW + pad ||
+      Math.abs(dr.y - camY) > cullHalfH + pad
+    ) {
+      continue;
+    }
+
+    const s = dr.scale;
+    const ripple = Math.sin(dr.sailPhase) * 6 * s;
+    ctx.save();
+    ctx.translate(dr.x, dr.y);
+    ctx.rotate(dr.angle);
+
+    // Warm incandescent solar glow
+    const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 30 * s);
+    glow.addColorStop(0, `${dr.coreColor}77`);
+    glow.addColorStop(0.55, `${dr.sailColor}33`);
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, 30 * s, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Gossamer magnetic plasma sails
+    for (const side of [-1, 1] as const) {
+      ctx.fillStyle = `${dr.sailColor}55`;
+      ctx.strokeStyle = `${dr.sailColor}DD`;
+      ctx.lineWidth = Math.max(1.0, 1.3 / zoom);
+      ctx.beginPath();
+      ctx.moveTo(12 * s, 0);
+      ctx.quadraticCurveTo(
+        -2 * s,
+        side * (24 * s + ripple * 0.45),
+        -26 * s,
+        side * (16 * s - ripple * 0.3),
+      );
+      ctx.quadraticCurveTo(-12 * s, side * 6 * s, -10 * s, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Glowing teardrop polyp core
+    ctx.fillStyle = dr.coreColor;
+    ctx.strokeStyle = '#FFFBEB';
+    ctx.lineWidth = Math.max(1.0, 1.3 / zoom);
+    ctx.beginPath();
+    ctx.ellipse(2 * s, 0, 10 * s, 6.2 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Hot filament center
+    const pulse = 0.8 + 0.2 * Math.sin(worldTime * 8 + dr.sailPhase);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(4 * s, 0, 3.2 * s * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+    drawContainmentHalo(ctx, dr.x, dr.y, 24 * s, dr.containmentProgress, zoom);
+  }
+}
+
 export function drawSpaceborneEcosystem(
   ctx: CanvasRenderingContext2D,
   ecology: SectorEcologyState,
@@ -658,11 +962,18 @@ export function drawSpaceborneEcosystem(
   cssWidth: number,
   cssHeight: number,
 ): void {
+  const nautiluses = ecology.nautiluses ?? [];
+  const striders = ecology.striders ?? [];
+  const drifters = ecology.drifters ?? [];
+
   if (
     ecology.leviathans.length === 0 &&
     ecology.mantas.length === 0 &&
     ecology.swarmerClusters.length === 0 &&
     ecology.jellies.length === 0 &&
+    nautiluses.length === 0 &&
+    striders.length === 0 &&
+    drifters.length === 0 &&
     ecology.effects.length === 0
   ) {
     return;
@@ -685,6 +996,9 @@ export function drawSpaceborneEcosystem(
       cullHalfW,
       cullHalfH,
     );
+    for (const lev of ecology.leviathans) {
+      drawContainmentHalo(ctx, lev.x, lev.y, 58 * lev.scale, lev.containmentProgress, zoom);
+    }
   }
   if (ecology.mantas.length > 0) {
     drawCoronaMantas(
@@ -697,6 +1011,9 @@ export function drawSpaceborneEcosystem(
       cullHalfW,
       cullHalfH,
     );
+    for (const manta of ecology.mantas) {
+      drawContainmentHalo(ctx, manta.x, manta.y, 34 * manta.scale, manta.containmentProgress, zoom);
+    }
   }
   if (ecology.swarmerClusters.length > 0) {
     drawSwarmerClusters(
@@ -709,11 +1026,53 @@ export function drawSpaceborneEcosystem(
       cullHalfW,
       cullHalfH,
     );
+    for (const cluster of ecology.swarmerClusters) {
+      drawContainmentHalo(ctx, cluster.nestX, cluster.nestY, 54, cluster.containmentProgress, zoom);
+    }
   }
   if (ecology.jellies.length > 0) {
     drawAetherJellies(
       ctx,
       ecology.jellies,
+      worldTime,
+      zoom,
+      camX,
+      camY,
+      cullHalfW,
+      cullHalfH,
+    );
+    for (const jelly of ecology.jellies) {
+      drawContainmentHalo(ctx, jelly.x, jelly.y, 36 * jelly.scale, jelly.containmentProgress, zoom);
+    }
+  }
+  if (nautiluses.length > 0) {
+    drawGlacialNautiluses(
+      ctx,
+      nautiluses,
+      worldTime,
+      zoom,
+      camX,
+      camY,
+      cullHalfW,
+      cullHalfH,
+    );
+  }
+  if (striders.length > 0) {
+    drawPrismStriders(
+      ctx,
+      striders,
+      worldTime,
+      zoom,
+      camX,
+      camY,
+      cullHalfW,
+      cullHalfH,
+    );
+  }
+  if (drifters.length > 0) {
+    drawSolarDrifters(
+      ctx,
+      drifters,
       worldTime,
       zoom,
       camX,

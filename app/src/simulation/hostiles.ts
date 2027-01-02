@@ -244,34 +244,95 @@ export const HOSTILE_ARCHETYPE_CATALOG: Readonly<
     coreColor: '#FEF08A',
     drawWidth: 84,
   },
+  VOID_MITE: {
+    id: 'VOID_MITE',
+    factionId: 'VOID_FAUNA',
+    name: 'Void Mite',
+    shortLabel: 'Void Mite',
+    behaviorKind: 'RAM_LUNGE',
+    temperament: 'TERRITORIAL',
+    sizeClass: 'SWARMER',
+    maxHull: 36,
+    maxShield: 16,
+    shieldRegenRate: 4,
+    shieldRegenDelay: 4.5,
+    maxSpeed: 370,
+    turnSpeed: 9.2,
+    collisionRadius: 10,
+    aggroRange: 760,
+    disengageRange: 1450,
+    preferredCombatRange: 155,
+    weaponDamage: 4,
+    weaponFireRate: 1.4,
+    weaponSpeed: 840,
+    weaponRange: 440,
+    salvoBarrels: 1,
+    lungeSpeed: 620,
+    lungeDamage: 9,
+    lungeCooldown: 2.2,
+    bountyCredits: 65,
+    accentColor: '#84CC16',
+    coreColor: '#ECFCCB',
+    drawWidth: 20,
+  },
+  PLASMA_WASP: {
+    id: 'PLASMA_WASP',
+    factionId: 'VOID_FAUNA',
+    name: 'Plasma Wasp',
+    shortLabel: 'Plasma Wasp',
+    behaviorKind: 'ORBIT_SHOOT',
+    temperament: 'TERRITORIAL',
+    sizeClass: 'SMALL',
+    maxHull: 62,
+    maxShield: 36,
+    shieldRegenRate: 7,
+    shieldRegenDelay: 4.2,
+    maxSpeed: 330,
+    turnSpeed: 7.8,
+    collisionRadius: 13,
+    aggroRange: 880,
+    disengageRange: 1680,
+    preferredCombatRange: 255,
+    weaponDamage: 6,
+    weaponFireRate: 1.75,
+    weaponSpeed: 980,
+    weaponRange: 640,
+    salvoBarrels: 2,
+    bountyCredits: 105,
+    accentColor: '#F59E0B',
+    coreColor: '#FEF3C7',
+    drawWidth: 28,
+  },
   RIFT_STALKER: {
     id: 'RIFT_STALKER',
     factionId: 'VOID_FAUNA',
     name: 'Rift Stalker',
     shortLabel: 'Rift Stalker',
     behaviorKind: 'RAM_LUNGE',
-    maxHull: 80,
-    maxShield: 40,
+    temperament: 'TERRITORIAL',
+    sizeClass: 'MEDIUM',
+    maxHull: 88,
+    maxShield: 44,
     shieldRegenRate: 6,
     shieldRegenDelay: 5.0,
     maxSpeed: 295,
     turnSpeed: 7.0,
-    collisionRadius: 18,
+    collisionRadius: 20,
     aggroRange: 920,
     disengageRange: 1750,
-    preferredCombatRange: 210,
+    preferredCombatRange: 215,
     weaponDamage: 6,
-    weaponFireRate: 0.75,
+    weaponFireRate: 0.78,
     weaponSpeed: 780,
-    weaponRange: 520,
+    weaponRange: 540,
     salvoBarrels: 1,
-    lungeSpeed: 540,
+    lungeSpeed: 545,
     lungeDamage: 16,
     lungeCooldown: 3.1,
     bountyCredits: 145,
     accentColor: '#2DD4BF',
     coreColor: '#CCFBF1',
-    drawWidth: 42,
+    drawWidth: 48,
   },
   CRAG_LEECH: {
     id: 'CRAG_LEECH',
@@ -279,14 +340,16 @@ export const HOSTILE_ARCHETYPE_CATALOG: Readonly<
     name: 'Ore Leech',
     shortLabel: 'Ore Leech',
     behaviorKind: 'AMBUSHER',
+    temperament: 'TERRITORIAL',
+    sizeClass: 'MEDIUM',
     maxHull: 125,
-    maxShield: 30,
+    maxShield: 32,
     shieldRegenRate: 4,
     shieldRegenDelay: 5.5,
     maxSpeed: 245,
     turnSpeed: 5.8,
     collisionRadius: 18,
-    aggroRange: 560,
+    aggroRange: 580,
     disengageRange: 1380,
     preferredCombatRange: 230,
     weaponDamage: 6,
@@ -300,7 +363,7 @@ export const HOSTILE_ARCHETYPE_CATALOG: Readonly<
     bountyCredits: 155,
     accentColor: '#A3E635',
     coreColor: '#ECFCCB',
-    drawWidth: 38,
+    drawWidth: 40,
   },
   SPORE_MEDUSA: {
     id: 'SPORE_MEDUSA',
@@ -308,28 +371,92 @@ export const HOSTILE_ARCHETYPE_CATALOG: Readonly<
     name: 'Spore Medusa',
     shortLabel: 'Spore Medusa',
     behaviorKind: 'PULSE_AOE',
-    maxHull: 210,
-    maxShield: 160,
+    temperament: 'TERRITORIAL',
+    sizeClass: 'LARGE',
+    maxHull: 220,
+    maxShield: 165,
     shieldRegenRate: 14,
     shieldRegenDelay: 4.4,
     maxSpeed: 135,
     turnSpeed: 3.4,
-    collisionRadius: 32,
-    aggroRange: 800,
-    disengageRange: 1620,
-    preferredCombatRange: 290,
+    collisionRadius: 34,
+    aggroRange: 820,
+    disengageRange: 1660,
+    preferredCombatRange: 295,
     weaponDamage: 12,
     weaponFireRate: 1.1,
     weaponSpeed: 680,
     weaponRange: 720,
     salvoBarrels: 1,
-    pulseRadius: 325,
+    pulseRadius: 330,
     pulseDamage: 28,
     pulseCooldown: 3.6,
-    bountyCredits: 275,
+    bountyCredits: 285,
     accentColor: '#E879F9',
     coreColor: '#FAE8FF',
-    drawWidth: 70,
+    drawWidth: 76,
+  },
+  ABYSSAL_HYDRA: {
+    id: 'ABYSSAL_HYDRA',
+    factionId: 'VOID_FAUNA',
+    name: 'Abyssal Hydra',
+    shortLabel: 'Abyssal Hydra',
+    behaviorKind: 'RAM_LUNGE',
+    temperament: 'APEX_HOSTILE',
+    sizeClass: 'LARGE',
+    maxHull: 360,
+    maxShield: 220,
+    shieldRegenRate: 16,
+    shieldRegenDelay: 4.8,
+    maxSpeed: 165,
+    turnSpeed: 3.2,
+    collisionRadius: 40,
+    aggroRange: 1020,
+    disengageRange: 1960,
+    preferredCombatRange: 340,
+    weaponDamage: 13,
+    weaponFireRate: 1.05,
+    weaponSpeed: 820,
+    weaponRange: 820,
+    salvoBarrels: 3,
+    lungeSpeed: 460,
+    lungeDamage: 28,
+    lungeCooldown: 4.2,
+    bountyCredits: 480,
+    accentColor: '#A855F7',
+    coreColor: '#F3E8FF',
+    drawWidth: 96,
+  },
+  SOLAR_BEHEMOTH: {
+    id: 'SOLAR_BEHEMOTH',
+    factionId: 'VOID_FAUNA',
+    name: 'Solar Behemoth',
+    shortLabel: 'Solar Behemoth',
+    behaviorKind: 'PULSE_AOE',
+    temperament: 'APEX_HOSTILE',
+    sizeClass: 'COLOSSAL',
+    maxHull: 640,
+    maxShield: 380,
+    shieldRegenRate: 22,
+    shieldRegenDelay: 5.2,
+    maxSpeed: 102,
+    turnSpeed: 1.75,
+    collisionRadius: 54,
+    aggroRange: 1180,
+    disengageRange: 2250,
+    preferredCombatRange: 420,
+    weaponDamage: 16,
+    weaponFireRate: 0.85,
+    weaponSpeed: 760,
+    weaponRange: 940,
+    salvoBarrels: 4,
+    pulseRadius: 410,
+    pulseDamage: 36,
+    pulseCooldown: 4.4,
+    bountyCredits: 840,
+    accentColor: '#F97316',
+    coreColor: '#FFEDD5',
+    drawWidth: 136,
   },
 };
 
@@ -669,12 +796,20 @@ export function createSectorHostiles(
       }
     }
 
-    // 3. Aggressive Space Fauna (VOID_FAUNA) tied to sector habitats
+    // 3. Aggressive Space Fauna (VOID_FAUNA) tied to sector habitats & clear scale hierarchy
     const faunaRng = new SeededRng(
       hashStringToSeed(`${globalSeed}::FAUNA::${sector.key}`),
     );
     const hasIonStorm = sector.phenomena.some((p) => p.kind === 'ION_STORM');
     const hasNebulaTag = sector.tags.includes('NEBULA_CLOUD');
+    const hasLuminousStar = sector.stars.some(
+      (s) =>
+        s.objectKind === 'MAIN_SEQUENCE' &&
+        (s.spectralClass === 'O' ||
+          s.spectralClass === 'B' ||
+          s.spectralClass === 'A' ||
+          s.spectralClass === 'F'),
+    );
     const isMedusaHabitat =
       sector.archetype === 'BIO_SANCTUARY' ||
       sector.kind === 'EXOTIC_SYSTEM' ||
@@ -688,27 +823,111 @@ export function createSectorHostiles(
       sector.regionKind === 'GALACTIC_VOID' ||
       sector.kind === 'DEEP_SPACE' ||
       dist >= 4;
+    const isMiteHabitat =
+      sector.asteroidBelts.length > 0 ||
+      sector.archetype === 'SHIP_GRAVEYARD' ||
+      sector.regionKind === 'GALACTIC_VOID';
+    const isWaspHabitat =
+      sector.archetype === 'FORGE_SYSTEM' ||
+      hasLuminousStar ||
+      sector.tags.includes('HIGH_LUMINOSITY');
+    const isHydraHabitat =
+      (dist >= 3 || sector.hazardClass >= 2) &&
+      (sector.regionKind === 'GALACTIC_VOID' ||
+        sector.archetype === 'RELIC_ANOMALY' ||
+        sector.kind === 'DEEP_SPACE' ||
+        hasNebulaTag);
+    const isBehemothHabitat =
+      (dist >= 4 || sector.hazardClass >= 2) &&
+      (sector.archetype === 'FORGE_SYSTEM' ||
+        sector.archetype === 'BIO_SANCTUARY' ||
+        sector.kind === 'EXOTIC_SYSTEM' ||
+        sector.tags.includes('HIGH_LUMINOSITY'));
 
     const faunaChance =
-      isMedusaHabitat || isLeechHabitat || isStalkerHabitat
+      isMedusaHabitat ||
+      isLeechHabitat ||
+      isStalkerHabitat ||
+      isWaspHabitat ||
+      isMiteHabitat
         ? FAUNA_NICHE_CHANCE
         : FAUNA_BASE_CHANCE;
 
     if (faunaRng.chance(faunaChance)) {
       const candidates: HostileArchetypeId[] = [];
+      if (isMiteHabitat) candidates.push('VOID_MITE');
+      if (isWaspHabitat) candidates.push('PLASMA_WASP');
       if (isStalkerHabitat) candidates.push('RIFT_STALKER');
       if (sector.asteroidBelts.length > 0) {
         candidates.push('CRAG_LEECH');
         if (isLeechHabitat) candidates.push('CRAG_LEECH');
       }
       if (isMedusaHabitat) candidates.push('SPORE_MEDUSA');
+      if (isHydraHabitat) candidates.push('ABYSSAL_HYDRA');
+      if (isBehemothHabitat) candidates.push('SOLAR_BEHEMOTH');
       if (candidates.length === 0) candidates.push('RIFT_STALKER');
 
       const chosen = faunaRng.pick(candidates);
       const orbitDir: 1 | -1 = faunaRng.chance(0.5) ? 1 : -1;
       const baseAngle = faunaRng.range(0, Math.PI * 2);
 
-      if (chosen === 'CRAG_LEECH' && sector.asteroidBelts.length > 0) {
+      if (chosen === 'VOID_MITE') {
+        // Fast-darting swarmer brood (4–6 tiny mites)
+        let ax = 0;
+        let ay = 0;
+        if (sector.asteroidBelts.length > 0) {
+          const belt = faunaRng.pick(sector.asteroidBelts);
+          const r = (belt.innerRadius + belt.outerRadius) * 0.5;
+          const theta = faunaRng.range(0, Math.PI * 2);
+          ax = Math.cos(theta) * r;
+          ay = Math.sin(theta) * r;
+        } else {
+          const r = faunaRng.range(1700, 3800);
+          const theta = faunaRng.range(0, Math.PI * 2);
+          ax = Math.cos(theta) * r;
+          ay = Math.sin(theta) * r;
+        }
+        const swarmCount = faunaRng.int(4, 6);
+        for (let k = 0; k < swarmCount; k++) {
+          const variant = pickFaunaColorVariant('VOID_MITE', faunaRng);
+          hostiles.push(
+            buildHostileInstance(
+              `fauna-mite-${sector.key}-${k}`,
+              'VOID_MITE',
+              ax,
+              ay,
+              120 + (k % 3) * 45,
+              baseAngle + (k * Math.PI * 2) / swarmCount,
+              orbitDir,
+              null,
+              variant?.id,
+            ),
+          );
+        }
+      } else if (chosen === 'PLASMA_WASP') {
+        // Agile solar stinger flight (3–4 wasps)
+        const r = faunaRng.range(1450, 3200);
+        const theta = faunaRng.range(0, Math.PI * 2);
+        const ax = Math.cos(theta) * r;
+        const ay = Math.sin(theta) * r;
+        const count = faunaRng.int(3, 4);
+        for (let k = 0; k < count; k++) {
+          const variant = pickFaunaColorVariant('PLASMA_WASP', faunaRng);
+          hostiles.push(
+            buildHostileInstance(
+              `fauna-wasp-${sector.key}-${k}`,
+              'PLASMA_WASP',
+              ax,
+              ay,
+              170 + k * 42,
+              baseAngle + (k * Math.PI * 2) / count,
+              orbitDir,
+              null,
+              variant?.id,
+            ),
+          );
+        }
+      } else if (chosen === 'CRAG_LEECH' && sector.asteroidBelts.length > 0) {
         const belt = faunaRng.pick(sector.asteroidBelts);
         const r = (belt.innerRadius + belt.outerRadius) * 0.5;
         const theta = faunaRng.range(0, Math.PI * 2);
@@ -754,6 +973,82 @@ export function createSectorHostiles(
               variant?.id,
             ),
           );
+        }
+      } else if (chosen === 'ABYSSAL_HYDRA') {
+        // Solo apex predator + optional 2 Void Mite symbiotes
+        const r = faunaRng.range(2100, 4200);
+        const theta = faunaRng.range(0, Math.PI * 2);
+        const ax = Math.cos(theta) * r;
+        const ay = Math.sin(theta) * r;
+        const variant = pickFaunaColorVariant('ABYSSAL_HYDRA', faunaRng);
+        hostiles.push(
+          buildHostileInstance(
+            `fauna-hydra-${sector.key}-0`,
+            'ABYSSAL_HYDRA',
+            ax,
+            ay,
+            195,
+            baseAngle,
+            orbitDir,
+            null,
+            variant?.id,
+          ),
+        );
+        if (faunaRng.chance(0.55)) {
+          for (let m = 0; m < 2; m++) {
+            const miteVar = pickFaunaColorVariant('VOID_MITE', faunaRng);
+            hostiles.push(
+              buildHostileInstance(
+                `fauna-hydra-mite-${sector.key}-${m}`,
+                'VOID_MITE',
+                ax,
+                ay,
+                275,
+                baseAngle + (m + 1) * 2.1,
+                orbitDir,
+                null,
+                miteVar?.id,
+              ),
+            );
+          }
+        }
+      } else if (chosen === 'SOLAR_BEHEMOTH') {
+        // Massive colossal apex predator + optional Plasma Wasp escorts
+        const r = faunaRng.range(1900, 3900);
+        const theta = faunaRng.range(0, Math.PI * 2);
+        const ax = Math.cos(theta) * r;
+        const ay = Math.sin(theta) * r;
+        const variant = pickFaunaColorVariant('SOLAR_BEHEMOTH', faunaRng);
+        hostiles.push(
+          buildHostileInstance(
+            `fauna-behemoth-${sector.key}-0`,
+            'SOLAR_BEHEMOTH',
+            ax,
+            ay,
+            180,
+            baseAngle,
+            orbitDir,
+            null,
+            variant?.id,
+          ),
+        );
+        if (faunaRng.chance(0.5)) {
+          for (let w = 0; w < 2; w++) {
+            const waspVar = pickFaunaColorVariant('PLASMA_WASP', faunaRng);
+            hostiles.push(
+              buildHostileInstance(
+                `fauna-behemoth-wasp-${sector.key}-${w}`,
+                'PLASMA_WASP',
+                ax,
+                ay,
+                290,
+                baseAngle + (w + 1) * 2.1,
+                orbitDir,
+                null,
+                waspVar?.id,
+              ),
+            );
+          }
         }
       } else {
         // RIFT_STALKER pack (2–3 agile void predators)
@@ -1300,7 +1595,14 @@ export function stepHostilesSimulation(
       }
     }
 
-    // Smooth turn & velocity steering
+    // Smooth turn & velocity steering (stasis tether dampens speed while beam-locked)
+    const nextStasisSlowTimer = Math.max(0, (h.stasisSlowTimer ?? 0) - dt);
+    const nextContainmentProgress =
+      nextStasisSlowTimer > 0
+        ? h.containmentProgress ?? 0
+        : Math.max(0, (h.containmentProgress ?? 0) - dt * 0.22);
+    const stasisSpeedScale = nextStasisSlowTimer > 0 ? 0.52 : 1.0;
+
     const angleDiff = normalizeAngleDiff(desiredAngle, h.angle);
     const maxTurn = (lungeTimer > 0 ? spec.turnSpeed * 0.65 : spec.turnSpeed) * dt;
     const nextAngle =
@@ -1308,8 +1610,8 @@ export function stepHostilesSimulation(
         ? desiredAngle
         : h.angle + Math.sign(angleDiff) * maxTurn;
 
-    const desiredVx = Math.cos(nextAngle) * targetSpeed;
-    const desiredVy = Math.sin(nextAngle) * targetSpeed;
+    const desiredVx = Math.cos(nextAngle) * targetSpeed * stasisSpeedScale;
+    const desiredVy = Math.sin(nextAngle) * targetSpeed * stasisSpeedScale;
     const blend = 1 - Math.exp(-(lungeTimer > 0 ? 7.5 : 3.4) * dt);
     const nextVx = h.vx + (desiredVx - h.vx) * blend;
     const nextVy = h.vy + (desiredVy - h.vy) * blend;
@@ -1336,6 +1638,8 @@ export function stepHostilesSimulation(
       pulseCooldown,
       pulseCharge,
       hitCooldown,
+      stasisSlowTimer: nextStasisSlowTimer,
+      containmentProgress: nextContainmentProgress,
     });
   }
 

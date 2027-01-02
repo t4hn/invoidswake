@@ -723,6 +723,18 @@ export const MinimapRadar: React.FC<MinimapRadarProps> = React.memo(({
           state.ecology.jellies.forEach((jelly, i) => {
             drawBioPip(jelly.x, jelly.y, '192, 132, 252', '#C084FC', i * 0.95, 2.1);
           });
+
+          (state.ecology.nautiluses ?? []).forEach((naut, i) => {
+            drawBioPip(naut.x, naut.y, '56, 189, 248', '#38BDF8', i * 1.2, 1.9);
+          });
+
+          (state.ecology.striders ?? []).forEach((strider, i) => {
+            drawBioPip(strider.x, strider.y, '129, 140, 248', '#818CF8', i * 1.5, 2.4);
+          });
+
+          (state.ecology.drifters ?? []).forEach((drifter, i) => {
+            drawBioPip(drifter.x, drifter.y, '251, 146, 60', '#FB923C', i * 1.1, 1.9);
+          });
         }
 
         // Rare Cosmic Phenomena, EM Pulse Waves & Eccentric Comets

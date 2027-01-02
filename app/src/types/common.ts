@@ -126,7 +126,10 @@ export type BioSpeciesKind =
   | 'VOID_LEVIATHAN'
   | 'CORONA_MANTA'
   | 'ASTEROID_SWARMER'
-  | 'AETHER_JELLY';
+  | 'AETHER_JELLY'
+  | 'GLACIAL_NAUTILUS'
+  | 'PRISM_STRIDER'
+  | 'SOLAR_DRIFTER';
 
 export type CosmicPhenomenonKind =
   | 'SUPERNOVA_REMNANT'

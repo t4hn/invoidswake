@@ -488,7 +488,9 @@ export type MiningBeamHitKind =
   | 'MOON'
   | 'ASTEROID'
   | 'BELT_RING'
-  | 'FALLEN_VOIDGATE';
+  | 'FALLEN_VOIDGATE'
+  | 'WILDLIFE_DOCILE'
+  | 'WILDLIFE_HOSTILE';
 
 export type MiningExtractionStatus =
   | 'IDLE'
@@ -497,7 +499,34 @@ export type MiningExtractionStatus =
   | 'CARGO_FULL'
   | 'DEPLETED'
   | 'NON_MINEABLE'
-  | 'TERRITORY_RESTRICTED';
+  | 'TERRITORY_RESTRICTED'
+  | 'WEAKENING'
+  | 'CONTAINING'
+  | 'MOVE_CLOSER'
+  | 'CAPTURED';
+
+export interface WildlifeBeamTargetTelemetry {
+  entityId: string;
+  kind: 'DOCILE' | 'HOSTILE';
+  speciesId: string;
+  speciesName: string;
+  temperament: import('./ecology').BioTemperament;
+  sizeClass: import('./ecology').BioSizeClass;
+  colorMorphId: string;
+  colorMorphLabel: string;
+  variantRarity: import('./ecology').BioVariantRarity;
+  accentColor: string;
+  /** Remaining hull ratio [0..1] for hostile fauna (1 for docile). */
+  hullRatio: number;
+  /** Remaining shield ratio [0..1] for hostile fauna (0 for docile). */
+  shieldRatio: number;
+  /** Hull ratio threshold required before containment capture begins (e.g., 0.25). */
+  captureThreshold: number;
+  /** Normalized [0..1] containment capture progress. */
+  containmentProgress: number;
+  /** True when the ship is within close containment range. */
+  inCaptureRange: boolean;
+}
 
 export interface AsteroidNodeRuntimeState {
   remainingCycles: number;
@@ -549,28 +578,32 @@ export interface MiningBeamState {
   length: number;
   /** Articulated forward turret gimbal angle in radians (defaults to ship.angle when unlocked). */
   beamAngle: number;
-  /** True when the beam intersects a solid body or asteroid belt ring within range. */
+  /** True when the beam intersects a solid body, asteroid belt ring, or spaceborne creature within range. */
   hasImpact: boolean;
   /** Category of the impacted target for surface glow & spark feedback. */
   impactKind: MiningBeamHitKind | null;
-  /** Accent color sampled from the impacted body or belt. */
+  /** Accent color sampled from the impacted body, belt, or creature. */
   impactColor: string | null;
   /** Outward surface normal angle (radians) at the impact point for ricochet sparks. */
   impactNormalAngle: number;
   /** True when the forward turret gimbal is actively locked onto a valid target in the ±32° cone. */
   isGimbalLocked: boolean;
-  /** ID of the currently locked target body or belt, if any. */
+  /** ID of the currently locked target body, belt, or creature, if any. */
   targetId: string | null;
-  /** Display name of the currently locked target body or belt, if any. */
+  /** Display name of the currently locked target body, belt, or creature, if any. */
   targetName: string | null;
-  /** Current extraction cycle progress [0..1] on the locked target. */
+  /** Current extraction or containment cycle progress [0..1] on the locked target. */
   extractionProgress: number;
-  /** Current extraction eligibility / feedback status for diegetic impact indicators. */
+  /** Current extraction / containment eligibility & feedback status for diegetic impact indicators. */
   extractionStatus: MiningExtractionStatus;
-  /** Remaining extraction cycles on the locked asteroid node (null for unlimited planets/moons). */
+  /** Remaining extraction cycles on the locked asteroid node (null for unlimited planets/moons/wildlife). */
   lockedTargetCyclesRemaining: number | null;
-  /** Maximum extraction cycles on the locked asteroid node (null for unlimited planets/moons). */
+  /** Maximum extraction cycles on the locked asteroid node (null for unlimited planets/moons/wildlife). */
   lockedTargetMaxCycles: number | null;
+  /** Automatically switches to 'CONTAINMENT' when beam locks onto wildlife. */
+  beamMode?: 'MINING' | 'CONTAINMENT';
+  /** Structured xenobiology telemetry when beam is locked onto wildlife. */
+  wildlifeTarget?: WildlifeBeamTargetTelemetry | null;
 }
 
 export interface WarpEvent {

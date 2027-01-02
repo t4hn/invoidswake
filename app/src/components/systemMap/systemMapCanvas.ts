@@ -1411,6 +1411,48 @@ export function renderSystemMapFrame({
                   : null,
               );
             });
+
+            (state.ecology.nautiluses ?? []).forEach((naut, i) => {
+              drawSystemBioPip(
+                naut.x,
+                naut.y,
+                '56, 189, 248',
+                '#38BDF8',
+                i * 1.15,
+                2.5,
+                i === 0 && sightedSet.has('GLACIAL_NAUTILUS')
+                  ? formatBioSpeciesName('GLACIAL_NAUTILUS')
+                  : null,
+              );
+            });
+
+            (state.ecology.striders ?? []).forEach((strider, i) => {
+              drawSystemBioPip(
+                strider.x,
+                strider.y,
+                '129, 140, 248',
+                '#818CF8',
+                i * 1.35,
+                3.1,
+                i === 0 && sightedSet.has('PRISM_STRIDER')
+                  ? formatBioSpeciesName('PRISM_STRIDER')
+                  : null,
+              );
+            });
+
+            (state.ecology.drifters ?? []).forEach((drifter, i) => {
+              drawSystemBioPip(
+                drifter.x,
+                drifter.y,
+                '251, 146, 60',
+                '#FB923C',
+                i * 1.05,
+                2.5,
+                i === 0 && sightedSet.has('SOLAR_DRIFTER')
+                  ? formatBioSpeciesName('SOLAR_DRIFTER')
+                  : null,
+              );
+            });
           }
 
           // Player-owned autonomous local system vessels in this sector

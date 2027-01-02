@@ -851,9 +851,13 @@ export function adminSpawnSystemVessel(
 }
 
 export type AdminFaunaSpawnChoice =
+  | 'VOID_MITE'
+  | 'PLASMA_WASP'
   | 'RIFT_STALKER'
   | 'CRAG_LEECH'
   | 'SPORE_MEDUSA'
+  | 'ABYSSAL_HYDRA'
+  | 'SOLAR_BEHEMOTH'
   | 'ALL';
 
 /**
@@ -863,9 +867,17 @@ export function adminSpawnFaunaNearShip(
   state: UniverseState,
   choice: AdminFaunaSpawnChoice = 'ALL',
 ): UniverseState {
-  const archetypes: Array<'RIFT_STALKER' | 'CRAG_LEECH' | 'SPORE_MEDUSA'> =
+  const archetypes: Array<Exclude<AdminFaunaSpawnChoice, 'ALL'>> =
     choice === 'ALL'
-      ? ['RIFT_STALKER', 'CRAG_LEECH', 'SPORE_MEDUSA']
+      ? [
+          'VOID_MITE',
+          'PLASMA_WASP',
+          'CRAG_LEECH',
+          'RIFT_STALKER',
+          'SPORE_MEDUSA',
+          'ABYSSAL_HYDRA',
+          'SOLAR_BEHEMOTH',
+        ]
       : [choice];
 
   let nextEventCounter = state.eventCounter;
@@ -1138,7 +1150,10 @@ export function getAdminDiagnostics(state: UniverseState): AdminDiagnostics {
     state.ecology.leviathans.length +
     state.ecology.mantas.length +
     state.ecology.swarmerClusters.length +
-    state.ecology.jellies.length;
+    state.ecology.jellies.length +
+    (state.ecology.nautiluses?.length ?? 0) +
+    (state.ecology.striders?.length ?? 0) +
+    (state.ecology.drifters?.length ?? 0);
 
   return {
     sectorKey: sector.key,

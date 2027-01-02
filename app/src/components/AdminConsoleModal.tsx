@@ -1150,8 +1150,34 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({
               {renderAccordion(
                 'FAUNA',
                 'Aggressive Space Fauna',
-                'Stalker · Leech · Medusa',
+                'Swarmer → Mid → Apex Predators',
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      runAction(
+                        () => onSpawnFaunaNearShip('VOID_MITE'),
+                        'Spawned Void Mite',
+                        { tone: 'amber', closeIfAuto: true },
+                      )
+                    }
+                    className="h-9 px-2.5 rounded-lg border border-sky-400/50 bg-sky-950/35 hover:bg-sky-900/45 text-sky-200 font-display text-xs font-medium cursor-pointer"
+                  >
+                    Void Mite
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      runAction(
+                        () => onSpawnFaunaNearShip('PLASMA_WASP'),
+                        'Spawned Plasma Wasp',
+                        { tone: 'amber', closeIfAuto: true },
+                      )
+                    }
+                    className="h-9 px-2.5 rounded-lg border border-amber-400/50 bg-amber-950/35 hover:bg-amber-900/45 text-amber-200 font-display text-xs font-medium cursor-pointer"
+                  >
+                    Plasma Wasp
+                  </button>
                   <button
                     type="button"
                     onClick={() =>
@@ -1195,14 +1221,40 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({
                     type="button"
                     onClick={() =>
                       runAction(
+                        () => onSpawnFaunaNearShip('ABYSSAL_HYDRA'),
+                        'Spawned Abyssal Hydra',
+                        { tone: 'amber', closeIfAuto: true },
+                      )
+                    }
+                    className="h-9 px-2.5 rounded-lg border border-indigo-400/50 bg-indigo-950/35 hover:bg-indigo-900/45 text-indigo-200 font-display text-xs font-medium cursor-pointer"
+                  >
+                    Abyssal Hydra
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      runAction(
+                        () => onSpawnFaunaNearShip('SOLAR_BEHEMOTH'),
+                        'Spawned Solar Behemoth',
+                        { tone: 'amber', closeIfAuto: true },
+                      )
+                    }
+                    className="h-9 px-2.5 rounded-lg border border-orange-400/55 bg-orange-950/35 hover:bg-orange-900/45 text-orange-200 font-display text-xs font-semibold cursor-pointer"
+                  >
+                    Solar Behemoth
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      runAction(
                         () => onSpawnFaunaNearShip('ALL'),
-                        'Spawned all 3 fauna',
+                        'Spawned all 7 fauna',
                         { tone: 'amber', closeIfAuto: true },
                       )
                     }
                     className="h-9 px-2.5 rounded-lg border border-rose-400/50 bg-rose-950/35 hover:bg-rose-900/45 text-rose-200 font-display text-xs font-semibold cursor-pointer"
                   >
-                    All 3
+                    All 7
                   </button>
                 </div>,
               )}

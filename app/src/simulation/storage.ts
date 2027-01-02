@@ -135,8 +135,9 @@ import {
   resolveActiveSectorLeisureStation,
   sanitizeLeisureState,
 } from './leisure';
+import { sanitizeStoredSpecimens } from './xenobiology';
 
-export const CURRENT_SAVE_VERSION = 18;
+export const CURRENT_SAVE_VERSION = 19;
 export const SAVE_STORAGE_KEY = 'helios_drift_save_v3';
 
 const LEGACY_SAVE_STORAGE_KEY = 'helios_drift_save_v2';
@@ -150,6 +151,9 @@ const VALID_SPECIES = new Set<BioSpeciesKind>([
   'CORONA_MANTA',
   'ASTEROID_SWARMER',
   'AETHER_JELLY',
+  'GLACIAL_NAUTILUS',
+  'PRISM_STRIDER',
+  'SOLAR_DRIFTER',
 ]);
 
 const VALID_PHENOMENA = new Set<CosmicPhenomenonKind>([
@@ -1109,6 +1113,10 @@ export function migrateSaveData(
       : {}),
     ...(sanitizedRoute ? { galacticRoute: sanitizedRoute } : {}),
     outpostWarehouse: sanitizeWarehouseInventory(working.outpostWarehouse),
+    ...(() => {
+      const stored = sanitizeStoredSpecimens(working.storedSpecimens);
+      return stored.length > 0 ? { storedSpecimens: stored } : {};
+    })(),
     credits: sanitizedCredits,
     treasury: sanitizeTreasuryState(working.treasury),
     ...(sanitizedOfferedContracts.length > 0
@@ -1316,10 +1324,18 @@ export function serializeSaveData(
           0,
           Math.min(shipSpec.maxCruiseFuel, Math.round(rawFuel * 10) / 10),
         ),
-        cargo: s.cargo.map((slot) => ({
-          itemId: slot.itemId,
-          quantity: slot.quantity,
-        })),
+        cargo: s.cargo.map((slot) =>
+          slot.specimen
+            ? {
+                itemId: slot.itemId,
+                quantity: slot.quantity,
+                specimen: { ...slot.specimen },
+              }
+            : {
+                itemId: slot.itemId,
+                quantity: slot.quantity,
+              },
+        ),
         ...(s.upgrades && Object.keys(s.upgrades).length > 0
           ? { upgrades: sanitizeShipUpgrades(s.upgrades) }
           : {}),
@@ -1362,6 +1378,11 @@ export function serializeSaveData(
         }
       : {}),
     outpostWarehouse: { ...state.outpostWarehouse },
+    ...(state.storedSpecimens && state.storedSpecimens.length > 0
+      ? {
+          storedSpecimens: state.storedSpecimens.map((spec) => ({ ...spec })),
+        }
+      : {}),
     credits: sanitizeCredits(state.credits),
     ...(state.offeredContracts.length > 0
       ? { offeredContracts: state.offeredContracts.map((c) => ({ ...c })) }
@@ -1874,6 +1895,9 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     galacticRoute: sanitizeGalacticRoute(save.galacticRoute, gx, gy),
     lastRouteArrivalEvent: null,
     outpostWarehouse: sanitizeWarehouseInventory(save.outpostWarehouse),
+    storedSpecimens: sanitizeStoredSpecimens(save.storedSpecimens),
+    lastSpecimenCaptureEvent: null,
+    specimenCapturedCounter: 0,
     credits: milestoneSync.nextCredits,
     treasury: sanitizeTreasuryState(save.treasury),
     offeredContracts: restoredOfferedContracts,

@@ -1,5 +1,8 @@
 import {
+  BioSizeClass,
   BioSpeciesKind,
+  BioTemperament,
+  BioVariantRarity,
   CosmicPhenomenonKind,
   LogbookArchetypeId,
   ResourceDeposit,
@@ -15,6 +18,8 @@ import {
   WaypointTargetKind,
 } from '../types/universe';
 import { advanceContractsOnScan } from './contracts';
+import { getBioColorVariant } from './ecology';
+import { getHostileColorVariant, getHostileSpec } from './hostiles';
 import { getInventoryItemDef } from './inventory';
 import {
   formatSalvageHazardLabel,
@@ -26,6 +31,7 @@ import {
 import {
   evaluateNewLogbookMilestones,
   getBioArchetypeId,
+  getFaunaArchetypeId,
   getLogbookMilestoneBonuses,
   getLogbookSpec,
   getPhenomenonArchetypeId,
@@ -72,6 +78,12 @@ import {
   isFallenVoidgateSalvaged,
   isVoidgateAwakened,
 } from './voidgates';
+import {
+  BIO_SPECIES_PROFILES,
+  formatBioSizeClass,
+  formatBioTemperament,
+  getHostileFaunaProfile,
+} from './xenobiology';
 
 export const SCAN_PULSE_DURATION_SEC = 1.15;
 export const SCAN_PULSE_COOLDOWN_SEC = 0.65;
@@ -98,6 +110,12 @@ export interface ScannerContact {
   waypointKind?: WaypointTargetKind;
   /** Optional metadata for syncing bio / phenomenon sightings on scan. */
   bioSpecies?: BioSpeciesKind;
+  bioTemperament?: BioTemperament;
+  bioSizeClass?: BioSizeClass;
+  bioColorMorph?: string;
+  bioColorMorphId?: string;
+  bioVariantRarity?: BioVariantRarity;
+  hostileFaunaId?: string;
   phenomenonKind?: CosmicPhenomenonKind;
   /** Optional metadata for interactive salvage POIs. */
   isSalvagePoi?: boolean;
@@ -458,13 +476,17 @@ export function collectSectorScanContacts(
     }
   }
 
-  // 7. Live Spaceborne Organisms (nearest instance per species in sector)
+  // 7. Live Spaceborne Organisms (nearest instance per non-lethal species + live hostile VOID_FAUNA)
   if (state.ecology.sectorKey === sector.key) {
     const bioCandidates: Array<{
       species: BioSpeciesKind;
       x: number;
       y: number;
       radius: number;
+      colorVariantId?: string;
+      variantLabel?: string;
+      variantRarity?: BioVariantRarity;
+      accentColor?: string;
     }> = [];
 
     for (const lev of state.ecology.leviathans) {
@@ -473,6 +495,10 @@ export function collectSectorScanContacts(
         x: lev.x,
         y: lev.y,
         radius: 90 * lev.scale,
+        colorVariantId: lev.colorVariantId,
+        variantLabel: lev.variantLabel,
+        variantRarity: lev.variantRarity,
+        accentColor: lev.accentColor,
       });
     }
     for (const manta of state.ecology.mantas) {
@@ -481,6 +507,10 @@ export function collectSectorScanContacts(
         x: manta.x,
         y: manta.y,
         radius: 52 * manta.scale,
+        colorVariantId: manta.colorVariantId,
+        variantLabel: manta.variantLabel,
+        variantRarity: manta.variantRarity,
+        accentColor: manta.wingColor,
       });
     }
     for (const cluster of state.ecology.swarmerClusters) {
@@ -489,6 +519,10 @@ export function collectSectorScanContacts(
         x: cluster.nestX,
         y: cluster.nestY,
         radius: 68,
+        colorVariantId: cluster.colorVariantId,
+        variantLabel: cluster.variantLabel,
+        variantRarity: cluster.variantRarity,
+        accentColor: cluster.glowColor,
       });
     }
     for (const jelly of state.ecology.jellies) {
@@ -497,13 +531,53 @@ export function collectSectorScanContacts(
         x: jelly.x,
         y: jelly.y,
         radius: 48 * jelly.scale,
+        colorVariantId: jelly.colorVariantId,
+        variantLabel: jelly.variantLabel,
+        variantRarity: jelly.variantRarity,
+        accentColor: jelly.filamentColor,
+      });
+    }
+    for (const naut of state.ecology.nautiluses ?? []) {
+      bioCandidates.push({
+        species: 'GLACIAL_NAUTILUS',
+        x: naut.x,
+        y: naut.y,
+        radius: 36 * naut.scale,
+        colorVariantId: naut.colorVariantId,
+        variantLabel: naut.variantLabel,
+        variantRarity: naut.variantRarity,
+        accentColor: naut.ciliaColor,
+      });
+    }
+    for (const strider of state.ecology.striders ?? []) {
+      bioCandidates.push({
+        species: 'PRISM_STRIDER',
+        x: strider.x,
+        y: strider.y,
+        radius: 64 * strider.scale,
+        colorVariantId: strider.colorVariantId,
+        variantLabel: strider.variantLabel,
+        variantRarity: strider.variantRarity,
+        accentColor: strider.prismColor,
+      });
+    }
+    for (const drifter of state.ecology.drifters ?? []) {
+      bioCandidates.push({
+        species: 'SOLAR_DRIFTER',
+        x: drifter.x,
+        y: drifter.y,
+        radius: 34 * drifter.scale,
+        colorVariantId: drifter.colorVariantId,
+        variantLabel: drifter.variantLabel,
+        variantRarity: drifter.variantRarity,
+        accentColor: drifter.sailColor,
       });
     }
 
     // Group by species, picking the nearest individual to the ship
     const nearestBySpecies = new Map<
       BioSpeciesKind,
-      { x: number; y: number; radius: number; dist: number }
+      (typeof bioCandidates)[number] & { dist: number }
     >();
     for (const cand of bioCandidates) {
       const dist = Math.max(
@@ -520,6 +594,10 @@ export function collectSectorScanContacts(
       const targetId = getBioScanTargetId(sector.key, species);
       const archetypeId = getBioArchetypeId(species);
       const spec = getLogbookSpec(archetypeId);
+      const profile = BIO_SPECIES_PROFILES[species];
+      const variant = getBioColorVariant(species, best.colorVariantId);
+      const colorMorph = variant?.label ?? best.variantLabel ?? 'Standard';
+      const variantRarity = variant?.rarity ?? best.variantRarity ?? 'COMMON';
       const deposits = generateBioSpecimenDeposits(
         state.globalSeed,
         sector.key,
@@ -531,7 +609,7 @@ export function collectSectorScanContacts(
         targetId,
         targetKind: 'BIO',
         name: formatBioSpeciesName(species),
-        classification: formatBioSpeciesHabitat(species),
+        classification: `${formatBioTemperament(profile.temperament)} · ${formatBioSizeClass(profile.sizeClass)} · ${colorMorph}`,
         archetypeId,
         x: best.x,
         y: best.y,
@@ -539,10 +617,57 @@ export function collectSectorScanContacts(
         distance: best.dist,
         inRange: best.dist <= sensorRange,
         scanned: scannedSet.has(targetId),
-        accentColor: getBioSpeciesAccentColor(species),
+        accentColor: best.accentColor || getBioSpeciesAccentColor(species),
         deposits,
         scientificNote: spec.description,
         bioSpecies: species,
+        bioTemperament: profile.temperament,
+        bioSizeClass: profile.sizeClass,
+        bioColorMorph: colorMorph,
+        bioColorMorphId: variant?.id ?? best.colorVariantId,
+        bioVariantRarity: variantRarity,
+      });
+    }
+  }
+
+  // 7b. Live Hostile VOID_FAUNA (scannable for species, temperament, size class, and color morph)
+  if (state.hostiles && state.hostiles.length > 0) {
+    for (const h of state.hostiles) {
+      if (h.factionId !== 'VOID_FAUNA') continue;
+      const archId = getFaunaArchetypeId(h.archetypeId);
+      if (!archId) continue;
+      const spec = getHostileSpec(h.archetypeId);
+      const variant = getHostileColorVariant(h.archetypeId, h.colorVariantId);
+      const profile = getHostileFaunaProfile(h.archetypeId);
+      const logSpec = getLogbookSpec(archId);
+      const temperament = spec.temperament ?? profile?.temperament ?? 'TERRITORIAL';
+      const sizeClass = spec.sizeClass ?? profile?.sizeClass ?? 'MEDIUM';
+      const colorMorph = variant?.label ?? 'Standard';
+      const variantRarity = variant?.rarity ?? 'COMMON';
+      const radius = Math.max(24, spec.collisionRadius * 1.35);
+      const dist = Math.max(0, Math.hypot(h.x - shipX, h.y - shipY) - radius);
+
+      contacts.push({
+        targetId: h.id,
+        targetKind: 'BIO',
+        name: spec.name,
+        classification: `${formatBioTemperament(temperament)} · ${formatBioSizeClass(sizeClass)} · ${colorMorph}`,
+        archetypeId: archId,
+        x: h.x,
+        y: h.y,
+        visualRadius: radius,
+        distance: dist,
+        inRange: dist <= sensorRange,
+        scanned: scannedSet.has(h.id),
+        accentColor: variant?.accentColor ?? spec.accentColor,
+        deposits: [],
+        scientificNote: logSpec.description,
+        bioTemperament: temperament,
+        bioSizeClass: sizeClass,
+        bioColorMorph: colorMorph,
+        bioColorMorphId: variant?.id ?? h.colorVariantId,
+        bioVariantRarity: variantRarity,
+        hostileFaunaId: h.id,
       });
     }
   }
@@ -814,6 +939,7 @@ export function tickScannerRuntime(
             gridX: sector.gridX,
             gridY: sector.gridY,
             deposits: contact.deposits,
+            variantId: contact.bioColorMorphId,
           });
           logbook = res.nextLogbook;
           isNewArchetype = res.isNewArchetype;
@@ -860,9 +986,11 @@ export function tickScannerRuntime(
               : hazardousSalvage
                 ? `⚠ ${formatSalvageHazardLabel(contact.salvageHazard!).toUpperCase()} · High-Grade Salvage`
                 : `INTACT SALVAGE · ${contact.salvageLootPreview ?? 'Salvage Parts'}`
-          : contact.targetKind === 'BIO' || contact.targetKind === 'PHENOMENON'
-            ? `${contact.classification} · ${formatDepositsCompact(contact.deposits)}`
-            : formatDepositsCompact(contact.deposits);
+          : contact.targetKind === 'BIO'
+            ? contact.classification
+            : contact.targetKind === 'PHENOMENON'
+              ? `${contact.classification} · ${formatDepositsCompact(contact.deposits)}`
+              : formatDepositsCompact(contact.deposits);
 
         const bracket: ScanHighlightBracket = {
           id: `${contact.targetId}-${pulse.id}`,
@@ -873,15 +1001,23 @@ export function tickScannerRuntime(
           accentColor:
             hazardousSalvage && !contact.salvageStatus
               ? '#FB7185'
-              : isNewArchetype
-                ? '#34D399'
-                : '#22D3EE',
+              : contact.bioTemperament === 'APEX_HOSTILE'
+                ? '#FB7185'
+                : isNewArchetype
+                  ? '#34D399'
+                  : contact.targetKind === 'BIO'
+                    ? contact.accentColor
+                    : '#22D3EE',
           fallbackX: contact.x,
           fallbackY: contact.y,
           fallbackRadius: Math.max(36, contact.visualRadius),
           age: 0,
           duration: SCAN_HIGHLIGHT_DURATION_SEC,
           isNewArchetype,
+          ...(contact.bioTemperament ? { bioTemperament: contact.bioTemperament } : {}),
+          ...(contact.bioSizeClass ? { bioSizeClass: contact.bioSizeClass } : {}),
+          ...(contact.bioColorMorph ? { bioColorMorph: contact.bioColorMorph } : {}),
+          ...(contact.bioVariantRarity ? { bioVariantRarity: contact.bioVariantRarity } : {}),
         };
 
         if (existingIdx >= 0) {
@@ -902,7 +1038,9 @@ export function tickScannerRuntime(
                   ? `⚠ ${formatSalvageHazardLabel(contact.salvageHazard!)} · ${contact.salvageLootPreview ?? 'High-Grade Salvage'}`
                   : `Intact · ${contact.salvageLootPreview ?? 'Salvage Parts'}`
             : contact.targetKind === 'BIO'
-              ? `${contact.classification} · ${formatDepositsVerbose(contact.deposits)}`
+              ? contact.deposits.length > 0
+                ? `${contact.classification} · ${formatDepositsVerbose(contact.deposits)}`
+                : contact.classification
               : contact.targetKind === 'PHENOMENON'
                 ? `${contact.classification} · ${formatDepositsVerbose(contact.deposits)}`
                 : formatDepositsVerbose(contact.deposits);
@@ -916,6 +1054,10 @@ export function tickScannerRuntime(
             summaryLine,
             isNewLogbookEntry: isNewArchetype,
             deposits: contact.deposits,
+            ...(contact.bioTemperament ? { bioTemperament: contact.bioTemperament } : {}),
+            ...(contact.bioSizeClass ? { bioSizeClass: contact.bioSizeClass } : {}),
+            ...(contact.bioColorMorph ? { bioColorMorph: contact.bioColorMorph } : {}),
+            ...(contact.bioVariantRarity ? { bioVariantRarity: contact.bioVariantRarity } : {}),
           };
 
           const scanContractRes = advanceContractsOnScan(
@@ -1078,6 +1220,15 @@ export function resolveHighlightPosition(
       };
     }
   } else if (bracket.targetKind === 'BIO') {
+    const hostileMatch = state.hostiles?.find((h) => h.id === bracket.targetId);
+    if (hostileMatch) {
+      const hSpec = getHostileSpec(hostileMatch.archetypeId);
+      return {
+        x: hostileMatch.x,
+        y: hostileMatch.y,
+        radius: Math.max(24, hSpec.collisionRadius * 1.4),
+      };
+    }
     if (bracket.targetId.endsWith('VOID_LEVIATHAN') && state.ecology.leviathans[0]) {
       const lev = state.ecology.leviathans[0];
       return { x: lev.x, y: lev.y, radius: 85 * lev.scale };
@@ -1096,6 +1247,27 @@ export function resolveHighlightPosition(
     if (bracket.targetId.endsWith('AETHER_JELLY') && state.ecology.jellies[0]) {
       const j = state.ecology.jellies[0];
       return { x: j.x, y: j.y, radius: 46 * j.scale };
+    }
+    if (
+      bracket.targetId.endsWith('GLACIAL_NAUTILUS') &&
+      state.ecology.nautiluses?.[0]
+    ) {
+      const n = state.ecology.nautiluses[0];
+      return { x: n.x, y: n.y, radius: 36 * n.scale };
+    }
+    if (
+      bracket.targetId.endsWith('PRISM_STRIDER') &&
+      state.ecology.striders?.[0]
+    ) {
+      const st = state.ecology.striders[0];
+      return { x: st.x, y: st.y, radius: 62 * st.scale };
+    }
+    if (
+      bracket.targetId.endsWith('SOLAR_DRIFTER') &&
+      state.ecology.drifters?.[0]
+    ) {
+      const dr = state.ecology.drifters[0];
+      return { x: dr.x, y: dr.y, radius: 34 * dr.scale };
     }
   }
 

@@ -2,19 +2,22 @@ import {
   BioColorVariantSpec,
   BioEffectRing,
   BioSpeciesKind,
+  GlacialNautilusEntity,
   JellyEntity,
   LeviathanEntity,
   LeviathanSpore,
   MantaEntity,
+  PrismStriderEntity,
   SectorData,
   SectorEcologyState,
   ShipState,
+  SolarDrifterEntity,
   SwarmerBoid,
   SwarmerClusterEntity,
   Vec2,
 } from '../types/universe';
 import { SeededRng } from './prng';
-import { getAsteroidTransform, getStarPosition } from './worldGen';
+import { getAsteroidTransform, getPlanetPosition, getStarPosition } from './worldGen';
 
 export const BIO_SIGHTING_RANGE = 1000;
 export const BIO_PATROL_MIN_RADIUS = 1875;
@@ -90,6 +93,9 @@ export function createSectorEcology(
   const mantas: MantaEntity[] = [];
   const swarmerClusters: SwarmerClusterEntity[] = [];
   const jellies: JellyEntity[] = [];
+  const nautiluses: GlacialNautilusEntity[] = [];
+  const striders: PrismStriderEntity[] = [];
+  const drifters: SolarDrifterEntity[] = [];
 
   for (const spawn of sector.bioSpawns) {
     const rng = new SeededRng(spawn.seed);
@@ -238,6 +244,127 @@ export function createSectorEcology(
           glowColor: variant.accentColor,
         });
       }
+    } else if (spawn.species === 'GLACIAL_NAUTILUS') {
+      const hostPlanet = spawn.hostPlanetId
+        ? sector.planets.find((p) => p.id === spawn.hostPlanetId)
+        : undefined;
+      const pPos = hostPlanet ? getPlanetPosition(hostPlanet, worldTime) : null;
+      const fallbackAngle = rng.range(0, Math.PI * 2);
+      const fallbackDist = rng.range(3000, 6200);
+      const anchorX = pPos ? pPos.x : Math.cos(fallbackAngle) * fallbackDist;
+      const anchorY = pPos ? pPos.y : Math.sin(fallbackAngle) * fallbackDist;
+      const orbitDir: 1 | -1 = rng.chance(0.5) ? 1 : -1;
+      const baseAngle = rng.range(0, Math.PI * 2);
+
+      for (let i = 0; i < spawn.count; i++) {
+        const orbitRadius = hostPlanet
+          ? hostPlanet.radius * rng.range(2.6, 4.4) + 85
+          : rng.range(180, 420);
+        const orbitAngle =
+          baseAngle + (i * Math.PI * 2) / Math.max(1, spawn.count) + rng.range(-0.2, 0.2);
+        const x = anchorX + Math.cos(orbitAngle) * orbitRadius;
+        const y = anchorY + Math.sin(orbitAngle) * orbitRadius;
+        const tangent = orbitAngle + orbitDir * (Math.PI * 0.5);
+        const variant = pickBioColorVariant('GLACIAL_NAUTILUS', rng);
+
+        nautiluses.push({
+          id: `${spawn.id}-${i}`,
+          species: 'GLACIAL_NAUTILUS',
+          colorVariantId: variant.id,
+          variantLabel: variant.label,
+          variantRarity: variant.rarity,
+          hostPlanetId: hostPlanet?.id,
+          anchorX,
+          anchorY,
+          x,
+          y,
+          vx: Math.cos(tangent) * 58,
+          vy: Math.sin(tangent) * 58,
+          angle: tangent,
+          orbitRadius,
+          orbitAngle,
+          orbitSpeed: rng.range(0.14, 0.26),
+          orbitDir,
+          phase: rng.range(0, Math.PI * 2),
+          scale: rng.range(0.88, 1.24),
+          shellColor: variant.primaryColor,
+          ciliaColor: variant.accentColor,
+        });
+      }
+    } else if (spawn.species === 'PRISM_STRIDER') {
+      const podAngle = rng.range(0, Math.PI * 2);
+      const podDist = rng.range(2200, 6200);
+      const podX = Math.cos(podAngle) * podDist;
+      const podY = Math.sin(podAngle) * podDist;
+
+      for (let i = 0; i < spawn.count; i++) {
+        const spreadAng = rng.range(0, Math.PI * 2);
+        const spreadR = rng.range(180, 620);
+        const hx = podX + Math.cos(spreadAng) * spreadR;
+        const hy = podY + Math.sin(spreadAng) * spreadR;
+        const glideAngle = rng.range(0, Math.PI * 2);
+        const variant = pickBioColorVariant('PRISM_STRIDER', rng);
+
+        striders.push({
+          id: `${spawn.id}-${i}`,
+          species: 'PRISM_STRIDER',
+          colorVariantId: variant.id,
+          variantLabel: variant.label,
+          variantRarity: variant.rarity,
+          x: hx,
+          y: hy,
+          vx: Math.cos(glideAngle) * 76,
+          vy: Math.sin(glideAngle) * 76,
+          angle: glideAngle,
+          homeX: hx,
+          homeY: hy,
+          glideAngle,
+          wingPhase: rng.range(0, Math.PI * 2),
+          phase: rng.range(0, Math.PI * 2),
+          scale: rng.range(0.95, 1.32),
+          bodyColor: variant.primaryColor,
+          prismColor: variant.accentColor,
+        });
+      }
+    } else if (spawn.species === 'SOLAR_DRIFTER') {
+      const hostStar =
+        sector.stars.find((s) => s.id === spawn.hostStarId) ?? sector.stars[0];
+      if (!hostStar) continue;
+      const sPos = getStarPosition(hostStar, worldTime);
+      const orbitDir: 1 | -1 = rng.chance(0.5) ? 1 : -1;
+      const baseAngle = rng.range(0, Math.PI * 2);
+
+      for (let i = 0; i < spawn.count; i++) {
+        const orbitRadius = hostStar.radius * rng.range(1.75, 2.85) + 90;
+        const orbitAngle =
+          baseAngle + (i * Math.PI * 2) / Math.max(1, spawn.count) + rng.range(-0.18, 0.18);
+        const x = sPos.x + Math.cos(orbitAngle) * orbitRadius;
+        const y = sPos.y + Math.sin(orbitAngle) * orbitRadius;
+        const tangent = orbitAngle + orbitDir * (Math.PI * 0.5);
+        const variant = pickBioColorVariant('SOLAR_DRIFTER', rng);
+
+        drifters.push({
+          id: `${spawn.id}-${i}`,
+          species: 'SOLAR_DRIFTER',
+          colorVariantId: variant.id,
+          variantLabel: variant.label,
+          variantRarity: variant.rarity,
+          hostStarId: hostStar.id,
+          x,
+          y,
+          vx: Math.cos(tangent) * 115,
+          vy: Math.sin(tangent) * 115,
+          angle: tangent,
+          orbitRadius,
+          orbitAngle,
+          orbitSpeed: rng.range(0.18, 0.32),
+          orbitDir,
+          sailPhase: rng.range(0, Math.PI * 2),
+          scale: rng.range(0.85, 1.22),
+          coreColor: variant.primaryColor,
+          sailColor: variant.accentColor,
+        });
+      }
     } else if (spawn.species === 'AETHER_JELLY') {
       const bloomAngle = rng.range(0, Math.PI * 2);
       const bloomDist = rng.range(2500, 6750);
@@ -292,6 +419,9 @@ export function createSectorEcology(
     mantas,
     swarmerClusters,
     jellies,
+    nautiluses,
+    striders,
+    drifters,
     effects: [],
     effectCounter: 0,
   };
@@ -299,7 +429,7 @@ export function createSectorEcology(
 
 /**
  * Pure per-frame autonomous ecosystem step.
- * Advances all 4 spaceborne species, computes ship interactions, and logs first-time sightings (< 1,000 u).
+ * Advances all 7 non-lethal spaceborne species, computes ship interactions, and logs first-time sightings (< 1,000 u).
  */
 export function updateSectorEcology(
   ecology: SectorEcologyState,
@@ -316,12 +446,19 @@ export function updateSectorEcology(
       ? ecology
       : createSectorEcology(sector, worldTime);
 
+  const activeNautiluses = activeEcology.nautiluses ?? [];
+  const activeStriders = activeEcology.striders ?? [];
+  const activeDrifters = activeEcology.drifters ?? [];
+
   if (
     dt <= 0 ||
     (activeEcology.leviathans.length === 0 &&
       activeEcology.mantas.length === 0 &&
       activeEcology.swarmerClusters.length === 0 &&
       activeEcology.jellies.length === 0 &&
+      activeNautiluses.length === 0 &&
+      activeStriders.length === 0 &&
+      activeDrifters.length === 0 &&
       activeEcology.effects.length === 0)
   ) {
     return {
@@ -852,6 +989,139 @@ export function updateSectorEcology(
     };
   });
 
+  // 5. GLACIAL NAUTILUSES: Gentle spiraling orbital drift around icy worlds or cryo pockets
+  const nautiluses: GlacialNautilusEntity[] = activeNautiluses.map((naut) => {
+    const hostPlanet = naut.hostPlanetId
+      ? sector.planets.find((p) => p.id === naut.hostPlanetId)
+      : undefined;
+    const anchor = hostPlanet
+      ? getPlanetPosition(hostPlanet, worldTime)
+      : { x: naut.anchorX, y: naut.anchorY };
+    const orbitAngle = naut.orbitAngle + naut.orbitDir * naut.orbitSpeed * dt;
+    const phase = naut.phase + dt * 1.45;
+    const radialWobble = Math.sin(phase) * 26;
+    const tx = anchor.x + Math.cos(orbitAngle) * (naut.orbitRadius + radialWobble);
+    const ty = anchor.y + Math.sin(orbitAngle) * (naut.orbitRadius + radialWobble);
+    const desiredVx = (tx - naut.x) * 2.0;
+    const desiredVy = (ty - naut.y) * 2.0;
+    const blend = Math.min(1, dt * 3.0);
+    let vx = naut.vx + (desiredVx - naut.vx) * blend;
+    let vy = naut.vy + (desiredVy - naut.vy) * blend;
+    const spd = Math.hypot(vx, vy);
+    if (spd > 135) {
+      vx = (vx / spd) * 135;
+      vy = (vy / spd) * 135;
+    }
+    const x = naut.x + vx * dt;
+    const y = naut.y + vy * dt;
+    const angle = spd > 3 ? Math.atan2(vy, vx) : naut.angle;
+    if (Math.hypot(x - ship.x, y - ship.y) < effectiveSightingRange) {
+      recordSighting('GLACIAL_NAUTILUS');
+    }
+    return {
+      ...naut,
+      anchorX: anchor.x,
+      anchorY: anchor.y,
+      x,
+      y,
+      vx,
+      vy,
+      angle,
+      orbitAngle,
+      phase,
+    };
+  });
+
+  // 6. PRISM STRIDERS: Sweeping multi-winged pelagic glides through nebula pockets
+  const striders: PrismStriderEntity[] = activeStriders.map((strider) => {
+    const phase = strider.phase + dt * 0.72;
+    const wingPhase = strider.wingPhase + dt * 2.15;
+    let glideAngle = strider.glideAngle + Math.sin(phase) * 0.34 * dt;
+
+    const distHome = Math.hypot(strider.x - strider.homeX, strider.y - strider.homeY);
+    if (distHome > 1150) {
+      const toHome = Math.atan2(strider.homeY - strider.y, strider.homeX - strider.x);
+      glideAngle += normalizeAngleDiff(toHome, glideAngle) * Math.min(1, dt * 0.85);
+    }
+
+    const desiredVx = Math.cos(glideAngle) * 78;
+    const desiredVy = Math.sin(glideAngle) * 78;
+    const blend = Math.min(1, dt * 2.4);
+    const vx = strider.vx + (desiredVx - strider.vx) * blend;
+    const vy = strider.vy + (desiredVy - strider.vy) * blend;
+    const x = strider.x + vx * dt;
+    const y = strider.y + vy * dt;
+    const angle = Math.hypot(vx, vy) > 4 ? Math.atan2(vy, vx) : strider.angle;
+    if (Math.hypot(x - ship.x, y - ship.y) < effectiveSightingRange) {
+      recordSighting('PRISM_STRIDER');
+    }
+    return {
+      ...strider,
+      x,
+      y,
+      vx,
+      vy,
+      angle,
+      glideAngle,
+      wingPhase,
+      phase,
+    };
+  });
+
+  // 7. SOLAR DRIFTERS: Incandescent plasma polyps surfing inner stellar winds
+  const drifters: SolarDrifterEntity[] = activeDrifters.map((drifter) => {
+    let sPos: Vec2;
+    if (
+      drifter.hostStarId === DEBUG_MANTA_ANCHOR_ID &&
+      drifter.anchorX !== undefined &&
+      drifter.anchorY !== undefined
+    ) {
+      sPos = { x: drifter.anchorX, y: drifter.anchorY };
+    } else {
+      const hostStar =
+        sector.stars.find((s) => s.id === drifter.hostStarId) ?? sector.stars[0];
+      if (!hostStar) {
+        if (drifter.anchorX !== undefined && drifter.anchorY !== undefined) {
+          sPos = { x: drifter.anchorX, y: drifter.anchorY };
+        } else {
+          return drifter;
+        }
+      } else {
+        sPos = getStarPosition(hostStar, worldTime);
+      }
+    }
+
+    const orbitAngle = drifter.orbitAngle + drifter.orbitDir * drifter.orbitSpeed * dt;
+    const sailPhase = drifter.sailPhase + dt * 3.1;
+    const radialTarget = drifter.orbitRadius + Math.sin(sailPhase * 0.55) * 44;
+    const tx = sPos.x + Math.cos(orbitAngle) * radialTarget;
+    const ty = sPos.y + Math.sin(orbitAngle) * radialTarget;
+    const blend = Math.min(1, dt * 3.2);
+    let vx = drifter.vx + ((tx - drifter.x) * 2.2 - drifter.vx) * blend;
+    let vy = drifter.vy + ((ty - drifter.y) * 2.2 - drifter.vy) * blend;
+    const spd = Math.hypot(vx, vy);
+    if (spd > 210) {
+      vx = (vx / spd) * 210;
+      vy = (vy / spd) * 210;
+    }
+    const x = drifter.x + vx * dt;
+    const y = drifter.y + vy * dt;
+    const angle = spd > 4 ? Math.atan2(vy, vx) : drifter.angle;
+    if (Math.hypot(x - ship.x, y - ship.y) < effectiveSightingRange) {
+      recordSighting('SOLAR_DRIFTER');
+    }
+    return {
+      ...drifter,
+      x,
+      y,
+      vx,
+      vy,
+      angle,
+      orbitAngle,
+      sailPhase,
+    };
+  });
+
   return {
     nextEcology: {
       sectorKey: sector.key,
@@ -859,6 +1129,9 @@ export function updateSectorEcology(
       mantas,
       swarmerClusters,
       jellies,
+      nautiluses,
+      striders,
+      drifters,
       effects,
       effectCounter,
     },
@@ -872,8 +1145,8 @@ export function updateSectorEcology(
 }
 
 /**
- * Pure developer/testing helper that spawns all four spaceborne life species
- * cleanly around the player's ship (~480-660 u away) for immediate visual & behavioral testing.
+ * Pure developer/testing helper that spawns all non-lethal spaceborne life species
+ * cleanly around the player's ship (~420-660 u away) for immediate visual & behavioral testing.
  * Replaces any prior debug specimens while preserving natural sector lifeforms.
  */
 export function spawnDebugBioNearShip(
@@ -897,6 +1170,15 @@ export function spawnDebugBioNearShip(
   const naturalJellies = base.jellies.filter(
     (e) => !e.id.startsWith('__debug_'),
   );
+  const naturalNautiluses = (base.nautiluses ?? []).filter(
+    (e) => !e.id.startsWith('__debug_'),
+  );
+  const naturalStriders = (base.striders ?? []).filter(
+    (e) => !e.id.startsWith('__debug_'),
+  );
+  const naturalDrifters = (base.drifters ?? []).filter(
+    (e) => !e.id.startsWith('__debug_'),
+  );
 
   // 1. Void Leviathan — North-West of ship (~620 u), cruising across the bow
   const levX = ship.x - 450;
@@ -914,6 +1196,9 @@ export function spawnDebugBioNearShip(
   const debugLeviathan: LeviathanEntity = {
     id: '__debug_leviathan-0',
     species: 'VOID_LEVIATHAN',
+    colorVariantId: 'LEV_ABYSSAL',
+    variantLabel: 'Abyssal',
+    variantRarity: 'COMMON',
     x: levX,
     y: levY,
     vx: Math.cos(levAngle) * 52,
@@ -948,6 +1233,9 @@ export function spawnDebugBioNearShip(
     return {
       id: `__debug_manta-${i}`,
       species: 'CORONA_MANTA',
+      colorVariantId: i === 0 ? 'MANTA_SOLAR' : 'MANTA_AMBER',
+      variantLabel: i === 0 ? 'Solar' : 'Amber',
+      variantRarity: i === 0 ? 'COMMON' : 'UNCOMMON',
       hostStarId: DEBUG_MANTA_ANCHOR_ID,
       anchorX: mantaAnchorX,
       anchorY: mantaAnchorY,
@@ -998,6 +1286,9 @@ export function spawnDebugBioNearShip(
   const debugSwarmerCluster: SwarmerClusterEntity = {
     id: '__debug_swarmer-cluster-0',
     species: 'ASTEROID_SWARMER',
+    colorVariantId: 'SWARM_EMERALD',
+    variantLabel: 'Emerald',
+    variantRarity: 'COMMON',
     hostBeltId: '__debug_belt__',
     hostAsteroidId: DEBUG_SWARMER_NEST_ID,
     nestX,
@@ -1022,6 +1313,9 @@ export function spawnDebugBioNearShip(
       return {
         id: `__debug_jelly-${i}`,
         species: 'AETHER_JELLY',
+        colorVariantId: i === 2 ? 'JELLY_BOREAL' : 'JELLY_ORCHID',
+        variantLabel: i === 2 ? 'Boreal' : 'Orchid',
+        variantRarity: i === 2 ? 'RARE' : 'COMMON',
         x: jx,
         y: jy,
         vx: Math.cos(driftAngle) * 24,
@@ -1043,6 +1337,95 @@ export function spawnDebugBioNearShip(
     },
   );
 
+  // 5. Glacial Nautiluses (2) — North of ship (~420 u)
+  const nautAnchorX = ship.x - 40;
+  const nautAnchorY = ship.y - 440;
+  const debugNautiluses: GlacialNautilusEntity[] = [0, 1].map((i) => {
+    const orbitAngle = i * Math.PI;
+    const orbitRadius = 110 + i * 45;
+    const nx = nautAnchorX + Math.cos(orbitAngle) * orbitRadius;
+    const ny = nautAnchorY + Math.sin(orbitAngle) * orbitRadius;
+    return {
+      id: `__debug_nautilus-${i}`,
+      species: 'GLACIAL_NAUTILUS',
+      colorVariantId: i === 0 ? 'NAUT_GLACIAL' : 'NAUT_BIOLUME',
+      variantLabel: i === 0 ? 'Glacial' : 'Bioluminescent',
+      variantRarity: i === 0 ? 'COMMON' : 'UNCOMMON',
+      anchorX: nautAnchorX,
+      anchorY: nautAnchorY,
+      x: nx,
+      y: ny,
+      vx: 0,
+      vy: 45,
+      angle: orbitAngle + Math.PI * 0.5,
+      orbitRadius,
+      orbitAngle,
+      orbitSpeed: 0.24,
+      orbitDir: 1,
+      phase: i * 1.4,
+      scale: i === 0 ? 1.08 : 0.96,
+      shellColor: i === 0 ? '#7DD3FC' : '#2DD4BF',
+      ciliaColor: i === 0 ? '#38BDF8' : '#5EEAD4',
+    };
+  });
+
+  // 6. Prism Strider (1) — West of ship (~480 u)
+  const debugStriders: PrismStriderEntity[] = [
+    {
+      id: '__debug_strider-0',
+      species: 'PRISM_STRIDER',
+      colorVariantId: 'STRIDER_SOLAR',
+      variantLabel: 'Solaris',
+      variantRarity: 'RARE',
+      x: ship.x - 480,
+      y: ship.y + 40,
+      vx: 0,
+      vy: -65,
+      angle: -Math.PI * 0.5,
+      homeX: ship.x - 480,
+      homeY: ship.y + 40,
+      glideAngle: -Math.PI * 0.5,
+      wingPhase: 0.5,
+      phase: 0.2,
+      scale: 1.15,
+      bodyColor: '#FBBF24',
+      prismColor: '#FDE047',
+    },
+  ];
+
+  // 7. Solar Drifters (2) — East of ship (~460 u)
+  const drifterAnchorX = ship.x + 480;
+  const drifterAnchorY = ship.y + 20;
+  const debugDrifters: SolarDrifterEntity[] = [0, 1].map((i) => {
+    const orbitAngle = i * Math.PI + 0.6;
+    const orbitRadius = 115 + i * 35;
+    const dx = drifterAnchorX + Math.cos(orbitAngle) * orbitRadius;
+    const dy = drifterAnchorY + Math.sin(orbitAngle) * orbitRadius;
+    return {
+      id: `__debug_drifter-${i}`,
+      species: 'SOLAR_DRIFTER',
+      colorVariantId: i === 0 ? 'DRIFTER_CORONA' : 'DRIFTER_ABYSSAL',
+      variantLabel: i === 0 ? 'Corona' : 'Abyssal Ash',
+      variantRarity: i === 0 ? 'COMMON' : 'APEX',
+      hostStarId: DEBUG_MANTA_ANCHOR_ID,
+      anchorX: drifterAnchorX,
+      anchorY: drifterAnchorY,
+      x: dx,
+      y: dy,
+      vx: 0,
+      vy: 85,
+      angle: orbitAngle + Math.PI * 0.5,
+      orbitRadius,
+      orbitAngle,
+      orbitSpeed: 0.3,
+      orbitDir: 1,
+      sailPhase: i * 1.5,
+      scale: i === 0 ? 1.05 : 1.12,
+      coreColor: i === 0 ? '#FB923C' : '#E2E8F0',
+      sailColor: i === 0 ? '#FBBF24' : '#A855F7',
+    };
+  });
+
   return {
     ...base,
     sectorKey: sector.key,
@@ -1050,5 +1433,8 @@ export function spawnDebugBioNearShip(
     mantas: [...naturalMantas, ...debugMantas],
     swarmerClusters: [...naturalSwarmers, debugSwarmerCluster],
     jellies: [...naturalJellies, ...debugJellies],
+    nautiluses: [...naturalNautiluses, ...debugNautiluses],
+    striders: [...naturalStriders, ...debugStriders],
+    drifters: [...naturalDrifters, ...debugDrifters],
   };
 }

@@ -93,6 +93,7 @@ interface EventCursors {
   voidgateAwakenedId: number;
   gateCoreRecoveredId: number;
   lotteryDrawEventId: number;
+  specimenCaptureId: number;
   lastRefineryUiSyncMs: number;
 }
 
@@ -137,6 +138,7 @@ function buildCursorsFromState(state: UniverseState): EventCursors {
     voidgateAwakenedId: state.lastVoidgateAwakenedEvent?.id ?? 0,
     gateCoreRecoveredId: state.lastGateCoreRecoveredEvent?.id ?? 0,
     lotteryDrawEventId: state.lastLotteryDrawEvent?.id ?? 0,
+    specimenCaptureId: state.lastSpecimenCaptureEvent?.id ?? 0,
     lastRefineryUiSyncMs: 0,
   };
 }
@@ -903,6 +905,34 @@ export function useAudioSync({
             tone: 'info',
           },
           3800,
+        );
+      }
+
+      // Xenobiology Stasis Specimen Pod capture feedback & autosave
+      const captureEvt = nextState.lastSpecimenCaptureEvent;
+      if (captureEvt && captureEvt.id !== cursors.specimenCaptureId) {
+        cursors.specimenCaptureId = captureEvt.id;
+        spaceAudio.playScanLock(true);
+        setOverlaySnapshot(nextState);
+        setCockpit(buildCockpitSnapshot(nextState));
+        scheduleAutoSave(nextState);
+        const tempLabel =
+          captureEvt.temperament === 'APEX_HOSTILE'
+            ? 'Apex Hostile'
+            : captureEvt.temperament === 'TERRITORIAL'
+              ? 'Territorial'
+              : 'Docile';
+        const morphPrefix =
+          captureEvt.variantRarity === 'APEX'
+            ? `★ ${captureEvt.colorMorphLabel}`
+            : captureEvt.colorMorphLabel;
+        showToast(
+          {
+            title: `STASIS SPECIMEN CAPTURED · ${captureEvt.speciesName.toUpperCase()}`,
+            subtitle: `${morphPrefix} · ${tempLabel} · ${captureEvt.sizeClass} · Stored in Cargo Hold`,
+            tone: 'info',
+          },
+          4200,
         );
       }
     },

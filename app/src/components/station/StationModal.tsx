@@ -141,6 +141,7 @@ export interface StationModalProps {
     itemId: string,
     quantity: number | 'ALL',
   ) => void;
+  onTransferStoredSpecimenToShip?: (specimenId: string) => void;
   onFabricateVoidgate?: (options: {
     mode: 'CARGO' | 'DEPLOY_NOW';
     customName?: string;
@@ -259,6 +260,7 @@ export const StationModal: React.FC<StationModalProps> = ({
   onOffloadAllToWarehouse,
   onToggleLockItem,
   onTransferWarehouseToShip,
+  onTransferStoredSpecimenToShip,
   onFabricateVoidgate,
 }) => {
   const [activeDeck, setActiveDeck] = useState<StationDeckId>(initialTab);
@@ -703,6 +705,7 @@ export const StationModal: React.FC<StationModalProps> = ({
               onOffloadAllToWarehouse={onOffloadAllToWarehouse}
               onToggleLockItem={onToggleLockItem}
               onTransferWarehouseToShip={onTransferWarehouseToShip}
+              onTransferStoredSpecimenToShip={onTransferStoredSpecimenToShip}
             />
           )}
 

@@ -180,7 +180,7 @@ describe('admin simulation helpers', () => {
     expect(state.hostiles?.some((h) => h.archetypeId === 'RIFT_STALKER')).toBe(true);
     const beforeAll = state.hostiles?.length ?? 0;
     state = adminSpawnFaunaNearShip(state, 'ALL');
-    expect((state.hostiles?.length ?? 0) - beforeAll).toBe(3);
+    expect((state.hostiles?.length ?? 0) - beforeAll).toBe(7);
 
     const diag = getAdminDiagnostics(state);
     expect(diag.sectorKey).toBe(`${state.currentGridX},${state.currentGridY}`);

@@ -28,6 +28,7 @@ import {
   getInventoryItemDef,
   getShipCargoCapacity,
   getShipTotalUnits,
+  isCargoSlotLocked,
 } from '../simulation/inventory';
 import { getActiveOwnedShip, getEffectiveShipSpec } from '../simulation/ships';
 import { formatTransponderShipName } from '../simulation/identity';
@@ -35,6 +36,15 @@ import {
   formatResourceRarity,
   getResourceRarityTextClass,
 } from '../simulation/resources';
+import {
+  formatBioSizeClass,
+  formatBioTemperament,
+  formatBioVariantRarity,
+  formatStasisSpecimenTitle,
+  getBioTemperamentAccent,
+  getSpecimenLockKey,
+  STASIS_SPECIMEN_POD_ITEM_ID,
+} from '../simulation/xenobiology';
 
 export interface CargoModalProps {
   isOpen: boolean;
@@ -52,7 +62,14 @@ import { InventoryCategoryIcon } from './shared/InventoryCategoryIcon';
 
 export { InventoryCategoryIcon };
 
-type CargoFilter = 'ALL' | 'LOCKED' | 'RAW' | 'REFINED' | 'CROP' | 'SALVAGE';
+type CargoFilter =
+  | 'ALL'
+  | 'LOCKED'
+  | 'SPECIMENS'
+  | 'RAW'
+  | 'REFINED'
+  | 'CROP'
+  | 'SALVAGE';
 
 export const CargoModal: React.FC<CargoModalProps> = ({
   isOpen,
@@ -89,7 +106,7 @@ export const CargoModal: React.FC<CargoModalProps> = ({
   const unlockedUnits = useMemo(
     () =>
       activeShip.cargo.reduce(
-        (sum, s) => (lockedSet.has(s.itemId) ? sum : sum + s.quantity),
+        (sum, s) => (isCargoSlotLocked(s, lockedSet) ? sum : sum + s.quantity),
         0,
       ),
     [activeShip.cargo, lockedSet],
@@ -391,6 +408,7 @@ export const CargoModal: React.FC<CargoModalProps> = ({
                     [
                       { id: 'ALL', label: 'All' },
                       { id: 'LOCKED', label: 'Locked' },
+                      { id: 'SPECIMENS', label: 'Specimens' },
                       { id: 'RAW', label: 'Raw' },
                       { id: 'REFINED', label: 'Refined' },
                       { id: 'CROP', label: 'Crops' },
@@ -427,16 +445,42 @@ export const CargoModal: React.FC<CargoModalProps> = ({
                 {activeShip.cargo.map((slot, index) => {
                   const def = getInventoryItemDef(slot.itemId);
                   if (!def) return null;
-                  const isLocked = lockedSet.has(slot.itemId);
+                  const specimen = slot.specimen;
+                  const lockKey = specimen
+                    ? getSpecimenLockKey(specimen.specimenId)
+                    : slot.itemId;
+                  const isLocked = isCargoSlotLocked(slot, lockedSet);
+                  const displayTitle = specimen
+                    ? formatStasisSpecimenTitle(specimen)
+                    : def.name;
+                  const accentColor = specimen
+                    ? specimen.accentColor
+                    : def.accentColor;
 
+                  if (q) {
+                    const haystack = [
+                      def.name,
+                      def.shortCode,
+                      specimen?.speciesName ?? '',
+                      specimen?.colorMorphLabel ?? '',
+                      specimen?.capturedSectorName ?? '',
+                      specimen ? formatBioSizeClass(specimen.sizeClass) : '',
+                      specimen
+                        ? formatBioTemperament(specimen.temperament)
+                        : '',
+                    ]
+                      .join(' ')
+                      .toLowerCase();
+                    if (!haystack.includes(q)) return null;
+                  }
+                  if (categoryFilter === 'LOCKED' && !isLocked) return null;
                   if (
-                    q &&
-                    !def.name.toLowerCase().includes(q) &&
-                    !def.shortCode.toLowerCase().includes(q)
+                    categoryFilter === 'SPECIMENS' &&
+                    slot.itemId !== STASIS_SPECIMEN_POD_ITEM_ID &&
+                    def.category !== 'XENOBIOLOGY'
                   ) {
                     return null;
                   }
-                  if (categoryFilter === 'LOCKED' && !isLocked) return null;
                   if (
                     categoryFilter === 'RAW' &&
                     !['ORE', 'ICE', 'GAS', 'EXOTIC'].includes(def.category)
@@ -468,14 +512,19 @@ export const CargoModal: React.FC<CargoModalProps> = ({
                     100,
                     Math.round((slot.quantity / Math.max(1, def.maxStackSize)) * 100),
                   );
+                  const temperamentAccent = specimen
+                    ? getBioTemperamentAccent(specimen.temperament)
+                    : null;
 
                   return (
                     <div
-                      key={`${slot.itemId}-${index}`}
+                      key={specimen ? specimen.specimenId : `${slot.itemId}-${index}`}
                       className={`rounded-xl border transition-colors ${
                         isLocked
                           ? 'border-amber-500/40 bg-amber-950/15'
-                          : 'border-slate-800/90 bg-ui-card/90'
+                          : specimen
+                            ? 'border-teal-500/35 bg-ui-card/90'
+                            : 'border-slate-800/90 bg-ui-card/90'
                       }`}
                     >
                       {/* Compact Row Header */}
@@ -488,33 +537,54 @@ export const CargoModal: React.FC<CargoModalProps> = ({
                           className="flex-1 min-w-0 flex items-center gap-2.5 text-left cursor-pointer"
                         >
                           <div
-                            className="w-9 h-9 rounded-lg border border-slate-800 bg-ui-base flex items-center justify-center shrink-0"
+                            className="w-9 h-9 rounded-lg border border-slate-800 bg-ui-base flex items-center justify-center shrink-0 overflow-hidden"
                             style={{
-                              boxShadow: `inset 0 0 12px ${def.accentColor}1F`,
+                              boxShadow: `inset 0 0 12px ${accentColor}2A`,
+                              borderColor: specimen
+                                ? `${accentColor}55`
+                                : undefined,
                             }}
                           >
                             <InventoryCategoryIcon
                               itemId={slot.itemId}
                               category={def.category}
-                              color={def.accentColor}
-                              className="w-4 h-4"
+                              color={accentColor}
+                              className={
+                                slot.itemId === STASIS_SPECIMEN_POD_ITEM_ID
+                                  ? 'w-7 h-7'
+                                  : 'w-4 h-4'
+                              }
                             />
                           </div>
 
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5 min-w-0">
                               <span className="font-display text-xs sm:text-sm font-semibold text-slate-50 truncate">
-                                {def.name}
+                                {displayTitle}
                               </span>
                               <span className="font-mono text-[10px] text-slate-500 shrink-0">
-                                {def.shortCode}
+                                {specimen
+                                  ? formatBioSizeClass(specimen.sizeClass)
+                                  : def.shortCode}
                               </span>
                             </div>
                             <div className="font-mono text-[10.5px] text-slate-400 tabular-nums truncate">
                               Bay {String(index + 1).padStart(2, '0')} ·{' '}
-                              <span className="text-slate-200 font-medium">
-                                {slot.quantity}/{def.maxStackSize}
-                              </span>
+                              {specimen ? (
+                                <>
+                                  <span style={{ color: temperamentAccent ?? undefined }}>
+                                    {formatBioTemperament(specimen.temperament)}
+                                  </span>{' '}
+                                  ·{' '}
+                                  <span style={{ color: specimen.accentColor }}>
+                                    {specimen.colorMorphLabel}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="text-slate-200 font-medium">
+                                  {slot.quantity}/{def.maxStackSize}
+                                </span>
+                              )}
                               {isLocked && (
                                 <span className="ml-1.5 text-amber-300">
                                   · Locked
@@ -527,16 +597,18 @@ export const CargoModal: React.FC<CargoModalProps> = ({
                         {onToggleLockItem && (
                           <button
                             type="button"
-                            onClick={() => onToggleLockItem(slot.itemId)}
+                            onClick={() => onToggleLockItem(lockKey)}
                             aria-label={
                               isLocked
-                                ? `Unlock ${def.name}`
-                                : `Lock ${def.name}`
+                                ? `Unlock ${displayTitle}`
+                                : `Lock ${displayTitle}`
                             }
                             title={
                               isLocked
                                 ? 'Locked: skipped by Dump Unlocked & Jettison'
-                                : 'Lock item type to keep in cargo'
+                                : specimen
+                                  ? 'Lock specimen pod to keep in cargo'
+                                  : 'Lock item type to keep in cargo'
                             }
                             className={`h-8 w-8 rounded-lg border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
                               isLocked
@@ -571,24 +643,69 @@ export const CargoModal: React.FC<CargoModalProps> = ({
                       {/* Expanded Bay Details & Actions */}
                       {isExpanded && (
                         <div className="px-3 pb-3 pt-1 border-t border-slate-800/70 space-y-2.5">
-                          <div className="flex items-center justify-between font-mono text-[11px] text-slate-400">
-                            <span>{formatInventoryCategory(def.category)}</span>
-                            <span
-                              className={getResourceRarityTextClass(def.rarity)}
-                            >
-                              {formatResourceRarity(def.rarity)}
-                            </span>
-                          </div>
+                          {specimen ? (
+                            <div className="rounded-lg border border-teal-500/25 bg-slate-950/65 p-2.5 space-y-2">
+                              <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                                <span
+                                  className="px-2 py-0.5 rounded border font-semibold"
+                                  style={{
+                                    borderColor: `${temperamentAccent ?? '#34D399'}66`,
+                                    color: temperamentAccent ?? '#34D399',
+                                    backgroundColor: `${temperamentAccent ?? '#34D399'}16`,
+                                  }}
+                                >
+                                  {formatBioTemperament(specimen.temperament)}
+                                </span>
+                                <span className="px-2 py-0.5 rounded border border-slate-700/80 bg-slate-900/80 text-slate-200">
+                                  Size: {formatBioSizeClass(specimen.sizeClass)}
+                                </span>
+                                <span
+                                  className="px-2 py-0.5 rounded border"
+                                  style={{
+                                    borderColor: `${specimen.accentColor}66`,
+                                    color: specimen.accentColor,
+                                    backgroundColor: `${specimen.accentColor}16`,
+                                  }}
+                                >
+                                  Morph: {specimen.colorMorphLabel} ·{' '}
+                                  {formatBioVariantRarity(specimen.variantRarity)}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between gap-2 font-mono text-[10.5px] text-slate-400">
+                                <span className="truncate">
+                                  Species:{' '}
+                                  <span className="text-slate-200">
+                                    {specimen.speciesName}
+                                  </span>
+                                </span>
+                                <span className="truncate shrink-0">
+                                  Origin: {specimen.capturedSectorName} (
+                                  {specimen.capturedSectorKey})
+                                </span>
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              <div className="flex items-center justify-between font-mono text-[11px] text-slate-400">
+                                <span>{formatInventoryCategory(def.category)}</span>
+                                <span
+                                  className={getResourceRarityTextClass(def.rarity)}
+                                >
+                                  {formatResourceRarity(def.rarity)}
+                                </span>
+                              </div>
 
-                          <div className="h-1 w-full rounded-full bg-slate-900 overflow-hidden">
-                            <div
-                              className="h-full rounded-full transition-all duration-200"
-                              style={{
-                                width: `${stackPct}%`,
-                                backgroundColor: def.accentColor,
-                              }}
-                            />
-                          </div>
+                              <div className="h-1 w-full rounded-full bg-slate-900 overflow-hidden">
+                                <div
+                                  className="h-full rounded-full transition-all duration-200"
+                                  style={{
+                                    width: `${stackPct}%`,
+                                    backgroundColor: def.accentColor,
+                                  }}
+                                />
+                              </div>
+                            </>
+                          )}
 
                           <div className="flex flex-wrap items-center gap-1.5">
                             {slot.itemId === 'cruise_fuel_cell' &&
@@ -683,7 +800,7 @@ export const CargoModal: React.FC<CargoModalProps> = ({
                                   }}
                                   className="h-8 px-3 rounded-lg bg-rose-500 hover:bg-rose-400 text-[#0A0508] font-display text-xs font-semibold transition-all cursor-pointer whitespace-nowrap"
                                 >
-                                  Confirm Drop
+                                  {specimen ? 'Confirm Release' : 'Confirm Drop'}
                                 </button>
                                 <button
                                   type="button"
@@ -700,7 +817,7 @@ export const CargoModal: React.FC<CargoModalProps> = ({
                                 className="h-8 px-2.5 rounded-lg border border-slate-700/85 bg-ui-control hover:border-rose-500/50 hover:bg-rose-950/30 hover:text-rose-200 text-slate-300 font-display text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                               >
                                 <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                                Jettison
+                                {specimen ? 'Release Pod' : 'Jettison'}
                               </button>
                             )}
                           </div>

@@ -17,10 +17,18 @@ import type {
   SalvageLeadEvent,
   SurveyContract,
 } from './contracts';
-import type { BioSightingEvent, SectorEcologyState } from './ecology';
+import type {
+  BioSightingEvent,
+  SectorEcologyState,
+  SpecimenCaptureEvent,
+} from './ecology';
 import type { HostileDestroyedEvent, HostileShip } from './hostiles';
 import type { PlayerIdentity } from './identity';
-import type { RefineryJob, WarehouseInventory } from './inventory';
+import type {
+  RefineryJob,
+  StasisSpecimenMetadata,
+  WarehouseInventory,
+} from './inventory';
 import type {
   LeisureState,
   LotteryDrawNotificationEvent,
@@ -122,6 +130,12 @@ export interface UniverseState {
   hangarShips: OwnedShip[];
   /** Unlimited consolidated Outpost Warehouse inventory keyed by itemId. */
   outpostWarehouse: WarehouseInventory;
+  /** Captured Stasis Specimen Pods stored in the Homestation Storage Deck (preserving per-specimen metadata). */
+  storedSpecimens?: StasisSpecimenMetadata[];
+  /** Most recent completed Stasis Specimen Pod capture event for HUD/toast/audio hooks. */
+  lastSpecimenCaptureEvent?: SpecimenCaptureEvent | null;
+  /** Incremented whenever a wildlife specimen is captured into a Stasis Pod. */
+  specimenCapturedCounter?: number;
   /** Persistent galactic currency wallet earned from Survey Contracts, Leads & Logbook Milestones. */
   credits: number;
   /** Homestation Treasury Deck vault, daily interest state, and transaction ledger. */

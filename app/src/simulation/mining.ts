@@ -1,6 +1,7 @@
 import {
   AsteroidBeltData,
   AsteroidNodeRuntimeState,
+  HostileShip,
   MiningBeamHitKind,
   MiningBeamState,
   MiningExtractionStatus,
@@ -8,6 +9,7 @@ import {
   PhysicalAsteroidData,
   ResourceDeposit,
   SectorData,
+  SectorEcologyState,
   ShipHullType,
 } from '../types/universe';
 import { hashStringToSeed, SeededRng } from './prng';
@@ -17,6 +19,8 @@ import {
   getPlanetPosition,
   getSectorSystemCenter,
 } from './orbitalMath';
+import { getHostileColorVariant, getHostileSpec } from './hostiles';
+import { BIO_SPECIES_PROFILES } from './xenobiology';
 
 export const MINING_BEAM_MAX_RANGE = 380;
 export const MINING_BEAM_GIMBAL_HALF_ARC = (32 * Math.PI) / 180;
@@ -52,6 +56,8 @@ export function createIdleMiningBeamState(): MiningBeamState {
     extractionStatus: 'IDLE',
     lockedTargetCyclesRemaining: null,
     lockedTargetMaxCycles: null,
+    beamMode: 'MINING',
+    wildlifeTarget: null,
   };
 }
 
@@ -447,9 +453,138 @@ interface MiningGimbalCandidate {
   priorityTier: number;
 }
 
+interface BeamWildlifeTarget {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  radius: number;
+  kind: 'WILDLIFE_DOCILE' | 'WILDLIFE_HOSTILE';
+  color: string;
+}
+
+function collectBeamWildlifeTargets(
+  ecology?: SectorEcologyState,
+  hostiles?: readonly HostileShip[],
+  sectorKey?: string,
+): BeamWildlifeTarget[] {
+  const out: BeamWildlifeTarget[] = [];
+
+  if (hostiles && hostiles.length > 0) {
+    for (const h of hostiles) {
+      if (h.factionId !== 'VOID_FAUNA') continue;
+      const spec = getHostileSpec(h.archetypeId);
+      const variant = getHostileColorVariant(h.archetypeId, h.colorVariantId);
+      out.push({
+        id: h.id,
+        name: h.name,
+        x: h.x,
+        y: h.y,
+        radius: Math.max(16, spec.collisionRadius + 6),
+        kind: 'WILDLIFE_HOSTILE',
+        color: variant?.accentColor ?? spec.accentColor,
+      });
+    }
+  }
+
+  if (ecology && (!sectorKey || ecology.sectorKey === sectorKey)) {
+    for (const lev of ecology.leviathans) {
+      out.push({
+        id: lev.id,
+        name: lev.variantLabel ? `${lev.variantLabel} Void Leviathan` : 'Void Leviathan',
+        x: lev.x,
+        y: lev.y,
+        radius: BIO_SPECIES_PROFILES.VOID_LEVIATHAN.captureHitRadius * lev.scale,
+        kind: 'WILDLIFE_DOCILE',
+        color: lev.accentColor || '#2DD4BF',
+      });
+    }
+    for (const manta of ecology.mantas) {
+      out.push({
+        id: manta.id,
+        name: manta.variantLabel ? `${manta.variantLabel} Corona Manta` : 'Corona Manta',
+        x: manta.x,
+        y: manta.y,
+        radius: BIO_SPECIES_PROFILES.CORONA_MANTA.captureHitRadius * manta.scale,
+        kind: 'WILDLIFE_DOCILE',
+        color: manta.wingColor || '#FBBF24',
+      });
+    }
+    for (const cluster of ecology.swarmerClusters) {
+      let cx = cluster.nestX;
+      let cy = cluster.nestY;
+      if (cluster.boids.length > 0) {
+        let bx = 0;
+        let by = 0;
+        for (const b of cluster.boids) {
+          bx += b.x;
+          by += b.y;
+        }
+        cx = bx / cluster.boids.length;
+        cy = by / cluster.boids.length;
+      }
+      out.push({
+        id: cluster.id,
+        name: cluster.variantLabel ? `${cluster.variantLabel} Asteroid Swarmer` : 'Asteroid Swarmer',
+        x: cx,
+        y: cy,
+        radius: BIO_SPECIES_PROFILES.ASTEROID_SWARMER.captureHitRadius,
+        kind: 'WILDLIFE_DOCILE',
+        color: cluster.glowColor || '#A3E635',
+      });
+    }
+    for (const jelly of ecology.jellies) {
+      out.push({
+        id: jelly.id,
+        name: jelly.variantLabel ? `${jelly.variantLabel} Aether Jelly` : 'Aether Jelly',
+        x: jelly.x,
+        y: jelly.y,
+        radius: BIO_SPECIES_PROFILES.AETHER_JELLY.captureHitRadius * jelly.scale,
+        kind: 'WILDLIFE_DOCILE',
+        color: jelly.filamentColor || '#C084FC',
+      });
+    }
+    for (const naut of ecology.nautiluses ?? []) {
+      out.push({
+        id: naut.id,
+        name: naut.variantLabel ? `${naut.variantLabel} Glacial Nautilus` : 'Glacial Nautilus',
+        x: naut.x,
+        y: naut.y,
+        radius: BIO_SPECIES_PROFILES.GLACIAL_NAUTILUS.captureHitRadius * naut.scale,
+        kind: 'WILDLIFE_DOCILE',
+        color: naut.ciliaColor || '#38BDF8',
+      });
+    }
+    for (const strider of ecology.striders ?? []) {
+      out.push({
+        id: strider.id,
+        name: strider.variantLabel ? `${strider.variantLabel} Prism Strider` : 'Prism Strider',
+        x: strider.x,
+        y: strider.y,
+        radius: BIO_SPECIES_PROFILES.PRISM_STRIDER.captureHitRadius * strider.scale,
+        kind: 'WILDLIFE_DOCILE',
+        color: strider.prismColor || '#818CF8',
+      });
+    }
+    for (const drifter of ecology.drifters ?? []) {
+      out.push({
+        id: drifter.id,
+        name: drifter.variantLabel ? `${drifter.variantLabel} Solar Drifter` : 'Solar Drifter',
+        x: drifter.x,
+        y: drifter.y,
+        radius: BIO_SPECIES_PROFILES.SOLAR_DRIFTER.captureHitRadius * drifter.scale,
+        kind: 'WILDLIFE_DOCILE',
+        color: drifter.sailColor || '#FB923C',
+      });
+    }
+  }
+
+  return out;
+}
+
 /**
  * Evaluates a ray along `rayAngle` from `(originX, originY)` against all valid celestial
- * targets in the sector (planets, moons, rogue planets, physical asteroids, and belt rings).
+ * targets and live wildlife in the sector.
  */
 function raycastMiningBeam(
   originX: number,
@@ -458,6 +593,7 @@ function raycastMiningBeam(
   sector: SectorData,
   worldTime: number,
   maxRange: number = MINING_BEAM_MAX_RANGE,
+  wildlifeTargets: readonly BeamWildlifeTarget[] = [],
 ): {
   length: number;
   hasImpact: boolean;
@@ -508,6 +644,11 @@ function raycastMiningBeam(
       impactNormalAngle = Math.atan2(hy - cy, hx - cx);
     }
   };
+
+  // 0. Live Spaceborne Wildlife (Hostile VOID_FAUNA & Non-lethal Ecology)
+  for (const w of wildlifeTargets) {
+    tryCircleHit(w.id, w.name, w.x, w.y, w.radius, w.kind, w.color);
+  }
 
   // 1. Planets & Moons
   for (const planet of sector.planets) {
@@ -660,10 +801,9 @@ function raycastMiningBeam(
 }
 
 /**
- * Computes deterministic world-space Mining Beam state with a ±32° forward turret gimbal
- * that automatically articulates onto the nearest valid celestial target (prioritizing an
- * active Nav Waypoint, then active mineable mineral asteroids & scanned planets/moons)
- * without altering ship heading.
+ * Computes deterministic world-space Mining / Containment Beam state with a ±32° forward turret gimbal
+ * that automatically articulates onto the nearest valid celestial target or spaceborne creature
+ * (automatically shifting into Containment Capture mode on wildlife).
  */
 export function computeMiningBeamState(
   prevBeam: MiningBeamState,
@@ -679,6 +819,8 @@ export function computeMiningBeamState(
   worldTime: number,
   dt: number,
   maxRange: number = MINING_BEAM_MAX_RANGE,
+  ecology?: SectorEcologyState,
+  hostiles?: readonly HostileShip[],
 ): MiningBeamState {
   const noseOffset = getShipNoseOffset(hullType);
   const noseDx = Math.cos(angle);
@@ -706,6 +848,12 @@ export function computeMiningBeamState(
       ? activeWaypoint
       : null;
 
+  const wildlifeTargets = collectBeamWildlifeTargets(
+    ecology,
+    hostiles,
+    sector.key,
+  );
+
   let bestCandidate: MiningGimbalCandidate | null = null;
 
   const isBetterCandidate = (
@@ -713,7 +861,7 @@ export function computeMiningBeamState(
     current: MiningGimbalCandidate | null,
   ): boolean => {
     if (!current) return true;
-    // Lower priorityTier wins (0: Waypoint, 1: Active Mineable, 2: Unscanned Body, 3: Barren/Depleted Rock, 4: Belt Rubble)
+    // Lower priorityTier wins (0: Waypoint / Active Wildlife, 1: Active Mineable, 2: Unscanned Body, 3: Barren/Depleted Rock, 4: Belt Rubble)
     if (next.priorityTier !== current.priorityTier) {
       return next.priorityTier < current.priorityTier;
     }
@@ -779,6 +927,21 @@ export function computeMiningBeamState(
       bestCandidate = candidate;
     }
   };
+
+  // 0. Live Spaceborne Wildlife (Hostile VOID_FAUNA & Non-lethal Ecology) — Tier 1 (or Tier 0 if already locked)
+  for (const w of wildlifeTargets) {
+    const alreadyLocked = prevBeam.active && prevBeam.targetId === w.id;
+    considerCircleTarget(
+      w.id,
+      w.name,
+      w.x,
+      w.y,
+      w.radius,
+      w.kind,
+      w.color,
+      alreadyLocked ? 0 : 1,
+    );
+  }
 
   // 1. Planets & Moons
   for (const planet of sector.planets) {
@@ -1004,9 +1167,13 @@ export function computeMiningBeamState(
     sector,
     worldTime,
     maxRange,
+    wildlifeTargets,
   );
   const dx = Math.cos(beamAngle);
   const dy = Math.sin(beamAngle);
+  const isWildlifeHit =
+    hit.impactKind === 'WILDLIFE_DOCILE' ||
+    hit.impactKind === 'WILDLIFE_HOSTILE';
 
   return {
     active,
@@ -1028,5 +1195,7 @@ export function computeMiningBeamState(
     extractionStatus: 'IDLE',
     lockedTargetCyclesRemaining: null,
     lockedTargetMaxCycles: null,
+    beamMode: isWildlifeHit ? 'CONTAINMENT' : 'MINING',
+    wildlifeTarget: null,
   };
 }

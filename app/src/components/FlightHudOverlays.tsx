@@ -7,11 +7,16 @@ import type {
   HailableNpcOutpostHud,
   SalvageableFallenVoidgateHud,
   TrackedContractHud,
+  WildlifeTargetHud,
 } from '../hooks/cockpitSnapshot';
 import { ToastMessage } from '../hooks/useToast';
 import { formatDamageCauseLabel } from '../simulation/engine';
 import { formatHazardProfileLabel } from '../simulation/hazards';
 import type { RouteGuidance } from '../simulation/routing';
+import {
+  formatBioSizeClass,
+  formatBioTemperament,
+} from '../simulation/xenobiology';
 import {
   MiningExtractionStatus,
   ScoopMode,
@@ -41,6 +46,7 @@ export interface FlightHudCockpitSlice {
   scoopCargoFull: boolean;
   scoopScanRequired: boolean;
   miningExtractionStatus: MiningExtractionStatus;
+  wildlifeTargetHud?: WildlifeTargetHud | null;
   cargoUsedSlots: number;
   cargoMaxSlots: number;
   thermalHeat: number;
@@ -125,6 +131,61 @@ export const FlightHudOverlays: React.FC<FlightHudOverlaysProps> = React.memo(
           : 'top-[74px]';
 
     const renderContextualStatusPill = () => {
+      if (cockpit.wildlifeTargetHud) {
+        const wt = cockpit.wildlifeTargetHud;
+        const tempClass =
+          wt.temperament === 'APEX_HOSTILE'
+            ? 'text-rose-300'
+            : wt.temperament === 'TERRITORIAL'
+              ? 'text-amber-300'
+              : 'text-emerald-300';
+        const statusTag =
+          wt.extractionStatus === 'CARGO_FULL'
+            ? 'CARGO FULL'
+            : wt.extractionStatus === 'MOVE_CLOSER'
+              ? 'CLOSE RANGE'
+              : wt.extractionStatus === 'CONTAINING'
+                ? `CONTAINING ${Math.round(wt.containmentProgress * 100)}%`
+                : wt.extractionStatus === 'WEAKENING'
+                  ? `WEAKENING · HULL ${Math.round(wt.hullRatio * 100)}%`
+                  : wt.kind === 'HOSTILE'
+                    ? `HULL ${Math.round(wt.hullRatio * 100)}%`
+                    : 'DOCILE TARGET';
+
+        return (
+          <div className="px-2.5 py-1 rounded-md border border-teal-400/70 bg-[#051B20]/92 font-mono text-[10px] sm:text-[11px] text-teal-100 tracking-wide flex items-center gap-2 whitespace-nowrap shadow-md">
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: wt.accentColor }}
+            />
+            <span className="font-semibold text-slate-50">
+              {wt.variantRarity === 'APEX' ? '★ ' : ''}
+              {wt.colorMorphLabel} {wt.speciesName}
+            </span>
+            <span className="text-slate-500">·</span>
+            <span className={tempClass}>
+              {formatBioTemperament(wt.temperament).toUpperCase()}
+            </span>
+            <span className="text-slate-500">·</span>
+            <span className="text-slate-300">
+              {formatBioSizeClass(wt.sizeClass).toUpperCase()}
+            </span>
+            <span className="text-slate-500">·</span>
+            <span
+              className={
+                wt.extractionStatus === 'CARGO_FULL'
+                  ? 'text-rose-300 font-semibold'
+                  : wt.extractionStatus === 'MOVE_CLOSER'
+                    ? 'text-amber-300 font-semibold'
+                    : 'text-teal-300 font-semibold'
+              }
+            >
+              {statusTag}
+            </span>
+          </div>
+        );
+      }
+
       if (cockpit.ambientSurgeActive) {
         if (cockpit.ambientSurgeSheltered) {
           return (

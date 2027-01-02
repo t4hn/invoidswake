@@ -363,6 +363,69 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
 
                     {contact.scanned ? (
                       <>
+                        {contact.targetKind === 'BIO' &&
+                          (contact.bioTemperament ||
+                            contact.bioSizeClass ||
+                            contact.bioColorMorph) && (
+                            <div className="rounded-lg border border-teal-500/30 bg-[#061A1E]/90 px-3 py-2 space-y-1.5">
+                              <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider">
+                                <span className="text-teal-300/80">
+                                  Xenobiology Profile
+                                </span>
+                                {contact.bioVariantRarity && (
+                                  <span
+                                    className="font-semibold"
+                                    style={{ color: contact.accentColor }}
+                                  >
+                                    {contact.bioVariantRarity === 'APEX'
+                                      ? '★ APEX MORPH'
+                                      : contact.bioVariantRarity}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px]">
+                                {contact.bioTemperament && (
+                                  <span
+                                    className={`px-2 py-0.5 rounded-md border ${
+                                      contact.bioTemperament === 'APEX_HOSTILE'
+                                        ? 'border-rose-400/55 bg-rose-950/60 text-rose-200'
+                                        : contact.bioTemperament === 'TERRITORIAL'
+                                          ? 'border-amber-400/55 bg-amber-950/55 text-amber-200'
+                                          : 'border-emerald-400/55 bg-emerald-950/55 text-emerald-200'
+                                    }`}
+                                  >
+                                    {contact.bioTemperament === 'APEX_HOSTILE'
+                                      ? 'Apex Hostile'
+                                      : contact.bioTemperament === 'TERRITORIAL'
+                                        ? 'Territorial'
+                                        : 'Docile'}
+                                  </span>
+                                )}
+                                {contact.bioSizeClass && (
+                                  <span className="px-2 py-0.5 rounded-md border border-slate-700/80 bg-slate-900/80 text-slate-200">
+                                    Size: {contact.bioSizeClass}
+                                  </span>
+                                )}
+                                {contact.bioColorMorph && (
+                                  <span
+                                    className="px-2 py-0.5 rounded-md border bg-slate-950/80"
+                                    style={{
+                                      borderColor: `${contact.accentColor}66`,
+                                      color: contact.accentColor,
+                                    }}
+                                  >
+                                    Morph: {contact.bioColorMorph}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="font-mono text-[10px] text-teal-200/85">
+                                {contact.hostileFaunaId
+                                  ? 'Aim Ship Beam to weaken non-lethally to 25% hull, then close range to capture into a Stasis Specimen Pod.'
+                                  : 'Aim Ship Beam at close range to pacify and capture into a Stasis Specimen Pod.'}
+                              </div>
+                            </div>
+                          )}
+
                         {contact.isSalvagePoi ? (
                           <div className="rounded-lg border border-slate-800/80 bg-ui-base/90 px-3 py-2 space-y-1.5">
                             <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider">
@@ -412,7 +475,7 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
                               </>
                             )}
                           </div>
-                        ) : (
+                        ) : contact.deposits.length > 0 || contact.targetKind !== 'BIO' ? (
                           /* Revealed Resource Deposits */
                           <div className="rounded-lg border border-slate-800/80 bg-ui-base/90 px-3 py-2">
                             <div className="flex items-center justify-between font-mono text-[10px] text-slate-500 uppercase tracking-wider pb-1">
@@ -448,7 +511,7 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
                               </div>
                             )}
                           </div>
-                        )}
+                        ) : null}
 
                         {/* Scientific Notes */}
                         <p className="text-xs text-slate-300/90 leading-relaxed">

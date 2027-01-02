@@ -834,6 +834,9 @@ export function createUniverseState(
     activeShipId: initialActiveShipId,
     hangarShips: starterHangarShips,
     outpostWarehouse: starterWarehouse,
+    storedSpecimens: [],
+    lastSpecimenCaptureEvent: null,
+    specimenCapturedCounter: 0,
     credits: originLoadout.startingCredits,
     treasury: createInitialTreasuryState(),
     offeredContracts: generateContractBoard({
@@ -2269,6 +2272,8 @@ export function updateSimulation(
     orbitSyncPlanetId,
     discovery,
     ecology,
+    hostiles: stateWithNpcFactions.hostiles,
+    logbook: stateWithNpcFactions.logbook,
     phenomenaState,
     hangarShips,
     particles,
@@ -2313,11 +2318,18 @@ export function updateSimulation(
     salvagedVoidgateWrecks,
     gateCoresRecovered,
     lastGateCoreRecoveredEvent,
+    lastSpecimenCaptureEvent,
+    specimenCapturedCounter,
   } = harvestResult;
   let { miningPickups } = harvestResult;
 
+  const stateForCombat =
+    harvestResult.hostiles === stateWithNpcFactions.hostiles
+      ? stateWithNpcFactions
+      : { ...stateWithNpcFactions, hostiles: harvestResult.hostiles };
+
   const combatResult = stepCombatAndSurvivability({
-    state: stateWithNpcFactions,
+    state: stateForCombat,
     dt,
     worldTime,
     didWarp,
@@ -2454,7 +2466,7 @@ export function updateSimulation(
     colonyShuttles,
   } = stationFleetResult;
 
-  let nextLogbook = state.logbook;
+  let nextLogbook = harvestResult.logbook;
   if (
     lastHostileDestroyedEvent &&
     lastHostileDestroyedEvent !== state.lastHostileDestroyedEvent
@@ -2565,6 +2577,18 @@ export function updateSimulation(
   ) {
     grantTickXp('COMBAT', computeHostileDestroyedXp(lastHostileDestroyedEvent));
   }
+  if (
+    lastSpecimenCaptureEvent &&
+    lastSpecimenCaptureEvent !== state.lastSpecimenCaptureEvent
+  ) {
+    const captureXp =
+      lastSpecimenCaptureEvent.temperament === 'APEX_HOSTILE'
+        ? 95
+        : lastSpecimenCaptureEvent.temperament === 'TERRITORIAL'
+          ? 55
+          : 35;
+    grantTickXp('EXPLORATION', captureXp);
+  }
   if (refineryCompletedCounter > state.refineryCompletedCounter) {
     grantTickXp(
       'ENGINEERING',
@@ -2596,6 +2620,8 @@ export function updateSimulation(
     currentGridY,
     hangarShips,
     outpostWarehouse,
+    lastSpecimenCaptureEvent,
+    specimenCapturedCounter,
     credits,
     activeContracts,
     lastContractEvent,

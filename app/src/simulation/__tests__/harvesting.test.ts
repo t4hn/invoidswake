@@ -23,6 +23,9 @@ function makeEmptyEcology(sectorKey: string): SectorEcologyState {
     mantas: [],
     swarmerClusters: [],
     jellies: [],
+    nautiluses: [],
+    striders: [],
+    drifters: [],
     effects: [],
     effectCounter: 0,
   };

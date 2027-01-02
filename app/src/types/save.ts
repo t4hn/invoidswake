@@ -76,6 +76,8 @@ export interface HeliosSaveData {
   activeShipId: string;
   hangarShips: OwnedShip[];
   outpostWarehouse?: WarehouseInventory;
+  /** Captured Stasis Specimen Pods stored inside the Homestation Storage Deck. */
+  storedSpecimens?: import('./inventory').StasisSpecimenMetadata[];
   credits?: number;
   treasury?: import('./station').TreasuryState;
   offeredContracts?: SurveyContract[];

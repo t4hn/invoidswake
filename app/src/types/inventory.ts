@@ -77,9 +77,29 @@ export type InventoryItemCategory =
   | 'HYDROPONICS'
   | 'SHIP_MODULE';
 
+import type { BioSizeClass, BioTemperament, BioVariantRarity } from './ecology';
+
+export interface StasisSpecimenMetadata {
+  specimenId: string;
+  speciesId: string;
+  speciesName: string;
+  category: 'DOCILE_ECOLOGY' | 'HOSTILE_FAUNA';
+  temperament: BioTemperament;
+  sizeClass: BioSizeClass;
+  colorMorphId: string;
+  colorMorphLabel: string;
+  variantRarity: BioVariantRarity;
+  accentColor: string;
+  capturedAtWorldTime: number;
+  capturedSectorKey: string;
+  capturedSectorName: string;
+}
+
 export interface CargoSlotStack {
   itemId: string;
   quantity: number;
+  /** Optional per-specimen metadata for non-stackable Stasis Specimen Pods. */
+  specimen?: StasisSpecimenMetadata;
 }
 
 export type WarehouseInventory = Record<string, number>;

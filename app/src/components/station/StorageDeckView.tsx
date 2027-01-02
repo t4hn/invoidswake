@@ -20,11 +20,21 @@ import {
   getShipFreeCapacityForItem,
   getShipTotalUnits,
   INVENTORY_FILTER_CATEGORIES,
+  isCargoSlotLocked,
 } from '../../simulation/inventory';
 import {
   formatResourceRarity,
   getResourceRarityTextClass,
 } from '../../simulation/resources';
+import {
+  formatBioSizeClass,
+  formatBioTemperament,
+  formatBioVariantRarity,
+  formatStasisSpecimenTitle,
+  getBioTemperamentAccent,
+  getSpecimenLockKey,
+  STASIS_SPECIMEN_POD_ITEM_ID,
+} from '../../simulation/xenobiology';
 import { getActiveOwnedShip } from '../../simulation/ships';
 import { formatTransponderShipName } from '../../simulation/identity';
 import { InventoryCategoryIcon } from '../shared/InventoryCategoryIcon';
@@ -52,6 +62,7 @@ export interface StorageDeckViewProps {
     itemId: string,
     quantity: number | 'ALL',
   ) => void;
+  onTransferStoredSpecimenToShip?: (specimenId: string) => void;
 }
 
 const RARITY_SORT_RANK: Record<ResourceRarity, number> = {
@@ -68,6 +79,7 @@ export const StorageDeckView: React.FC<StorageDeckViewProps> = ({
   onOffloadAllToWarehouse,
   onToggleLockItem,
   onTransferWarehouseToShip,
+  onTransferStoredSpecimenToShip,
 }) => {
   const [mobilePane, setMobilePane] = useState<MobileStoragePane>('SHIP');
   const [badgeFlash, setBadgeFlash] = useState<MobileStoragePane | null>(null);
@@ -81,6 +93,13 @@ export const StorageDeckView: React.FC<StorageDeckViewProps> = ({
   const maxSlots = getShipCargoCapacity(activeShip, state);
   const usedSlots = activeShip.cargo.length;
   const totalShipUnits = getShipTotalUnits(activeShip);
+  const storedSpecimens = useMemo(
+    () => state.storedSpecimens ?? [],
+    [state.storedSpecimens],
+  );
+  const showStoredSpecimens =
+    storedSpecimens.length > 0 &&
+    (warehouseCategory === 'ALL' || warehouseCategory === 'XENOBIOLOGY');
 
   useEffect(() => {
     if (!lastTransferFeedback) return;
@@ -136,9 +155,16 @@ export const StorageDeckView: React.FC<StorageDeckViewProps> = ({
   }, [warehouseEntries, warehouseCategory]);
 
   const totalWarehouseUnits = useMemo(
-    () => warehouseEntries.reduce((sum, e) => sum + e.quantity, 0),
-    [warehouseEntries],
+    () =>
+      warehouseEntries.reduce((sum, e) => sum + e.quantity, 0) +
+      storedSpecimens.length,
+    [warehouseEntries, storedSpecimens.length],
   );
+
+  const hasUnlockedShipCargo = activeShip.cargo.some(
+    (s) => !isCargoSlotLocked(s, lockedSet),
+  );
+  const hasFreeShipSlot = usedSlots < maxSlots;
 
   return (
     <div className="space-y-3.5">
@@ -233,14 +259,10 @@ export const StorageDeckView: React.FC<StorageDeckViewProps> = ({
 
             <button
               type="button"
-              disabled={
-                !isDocked ||
-                activeShip.cargo.every((s) => lockedSet.has(s.itemId))
-              }
+              disabled={!isDocked || !hasUnlockedShipCargo}
               onClick={onOffloadAllToWarehouse}
               className={`px-3 py-1.5 rounded-lg border font-mono text-[10.5px] uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors ${
-                isDocked &&
-                activeShip.cargo.some((s) => !lockedSet.has(s.itemId))
+                isDocked && hasUnlockedShipCargo
                   ? 'border-emerald-400/55 bg-emerald-950/60 text-emerald-100 hover:bg-emerald-900/75 cursor-pointer'
                   : 'border-slate-800 bg-ui-inset text-slate-500 cursor-not-allowed'
               }`}
@@ -257,7 +279,8 @@ export const StorageDeckView: React.FC<StorageDeckViewProps> = ({
                 Cargo Hold Empty
               </div>
               <p className="text-[11px] text-slate-500 mt-1">
-                Mine asteroids/worlds or scoop gas &amp; specimens to fill bays.
+                Mine asteroids/worlds or contain wildlife into Stasis Pods to
+                fill bays.
               </p>
             </div>
           ) : (
@@ -265,30 +288,50 @@ export const StorageDeckView: React.FC<StorageDeckViewProps> = ({
               {activeShip.cargo.map((slot, slotIdx) => {
                 const def = getInventoryItemDef(slot.itemId);
                 if (!def) return null;
+                const specimen = slot.specimen;
+                const lockKey = specimen
+                  ? getSpecimenLockKey(specimen.specimenId)
+                  : slot.itemId;
                 const halfQty = Math.max(1, Math.floor(slot.quantity / 2));
-                const isLocked = lockedSet.has(slot.itemId);
+                const isLocked = isCargoSlotLocked(slot, lockedSet);
+                const displayTitle = specimen
+                  ? formatStasisSpecimenTitle(specimen)
+                  : def.name;
+                const accentColor = specimen
+                  ? specimen.accentColor
+                  : def.accentColor;
 
                 return (
                   <div
-                    key={`${slot.itemId}-${slotIdx}`}
+                    key={
+                      specimen
+                        ? specimen.specimenId
+                        : `${slot.itemId}-${slotIdx}`
+                    }
                     className={`rounded-xl border px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
                       isLocked
                         ? 'border-amber-500/40 bg-amber-950/15'
-                        : 'border-slate-800/90 bg-ui-inset'
+                        : specimen
+                          ? 'border-teal-500/35 bg-ui-inset'
+                          : 'border-slate-800/90 bg-ui-inset'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       {onToggleLockItem && (
                         <button
                           type="button"
-                          onClick={() => onToggleLockItem(slot.itemId)}
+                          onClick={() => onToggleLockItem(lockKey)}
                           aria-label={
-                            isLocked ? `Unlock ${def.name}` : `Lock ${def.name}`
+                            isLocked
+                              ? `Unlock ${displayTitle}`
+                              : `Lock ${displayTitle}`
                           }
                           title={
                             isLocked
                               ? 'Locked: skipped by Dump Unlocked'
-                              : 'Lock item type to keep in ship hold'
+                              : specimen
+                                ? 'Lock specimen pod to keep in ship hold'
+                                : 'Lock item type to keep in ship hold'
                           }
                           className={`h-7 w-7 rounded-md border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
                             isLocked
@@ -306,73 +349,108 @@ export const StorageDeckView: React.FC<StorageDeckViewProps> = ({
                       <InventoryCategoryIcon
                         itemId={slot.itemId}
                         category={def.category}
-                        color={def.accentColor}
-                        className="w-4 h-4 shrink-0"
+                        color={accentColor}
+                        className={
+                          slot.itemId === STASIS_SPECIMEN_POD_ITEM_ID
+                            ? 'w-6 h-6 shrink-0'
+                            : 'w-4 h-4 shrink-0'
+                        }
                       />
                       <div className="min-w-0">
                         <div className="flex items-baseline gap-1.5">
                           <span className="text-xs font-medium text-slate-100 truncate">
-                            {def.name}
+                            {displayTitle}
                           </span>
-                          <span className="font-mono text-[10px] text-slate-500">
-                            {def.shortCode}
+                          <span className="font-mono text-[10px] text-slate-500 shrink-0">
+                            {specimen
+                              ? formatBioSizeClass(specimen.sizeClass)
+                              : def.shortCode}
                           </span>
                         </div>
-                        <div className="font-mono text-[10px] text-slate-400 tabular-nums">
-                          {slot.quantity}/{def.maxStackSize}
+                        <div className="font-mono text-[10px] text-slate-400 tabular-nums truncate">
+                          {specimen ? (
+                            <>
+                              <span
+                                style={{
+                                  color: getBioTemperamentAccent(
+                                    specimen.temperament,
+                                  ),
+                                }}
+                              >
+                                {formatBioTemperament(specimen.temperament)}
+                              </span>{' '}
+                              ·{' '}
+                              <span style={{ color: specimen.accentColor }}>
+                                {specimen.colorMorphLabel}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              {slot.quantity}/{def.maxStackSize} ·{' '}
+                              <span
+                                className={getResourceRarityTextClass(
+                                  def.rarity,
+                                )}
+                              >
+                                {formatResourceRarity(def.rarity)}
+                              </span>
+                            </>
+                          )}
                           {isLocked && (
                             <span className="ml-1.5 text-amber-300">
                               · Locked
                             </span>
-                          )}{' '}
-                          ·{' '}
-                          <span
-                            className={getResourceRarityTextClass(def.rarity)}
-                          >
-                            {formatResourceRarity(def.rarity)}
-                          </span>
+                          )}
                         </div>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        disabled={!isDocked}
-                        onClick={() =>
-                          onTransferShipToWarehouse(slotIdx, 1, slot.itemId)
-                        }
-                        className="px-2 py-1 rounded-md border border-slate-700/80 bg-ui-card hover:bg-ui-hover disabled:opacity-40 font-mono text-[10px] text-slate-200 cursor-pointer disabled:cursor-not-allowed"
-                      >
-                        1
-                      </button>
-                      {slot.quantity >= 10 && (
-                        <button
-                          type="button"
-                          disabled={!isDocked}
-                          onClick={() =>
-                            onTransferShipToWarehouse(slotIdx, 10, slot.itemId)
-                          }
-                          className="px-2 py-1 rounded-md border border-slate-700/80 bg-ui-card hover:bg-ui-hover disabled:opacity-40 font-mono text-[10px] text-slate-200 cursor-pointer disabled:cursor-not-allowed"
-                        >
-                          10
-                        </button>
-                      )}
-                      {slot.quantity > 1 && (
-                        <button
-                          type="button"
-                          disabled={!isDocked}
-                          onClick={() =>
-                            onTransferShipToWarehouse(
-                              slotIdx,
-                              halfQty,
-                              slot.itemId,
-                            )
-                          }
-                          className="px-2 py-1 rounded-md border border-slate-700/80 bg-ui-card hover:bg-ui-hover disabled:opacity-40 font-mono text-[10px] text-slate-200 cursor-pointer disabled:cursor-not-allowed"
-                        >
-                          Half
-                        </button>
+                      {!specimen && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={!isDocked}
+                            onClick={() =>
+                              onTransferShipToWarehouse(slotIdx, 1, slot.itemId)
+                            }
+                            className="px-2 py-1 rounded-md border border-slate-700/80 bg-ui-card hover:bg-ui-hover disabled:opacity-40 font-mono text-[10px] text-slate-200 cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            1
+                          </button>
+                          {slot.quantity >= 10 && (
+                            <button
+                              type="button"
+                              disabled={!isDocked}
+                              onClick={() =>
+                                onTransferShipToWarehouse(
+                                  slotIdx,
+                                  10,
+                                  slot.itemId,
+                                )
+                              }
+                              className="px-2 py-1 rounded-md border border-slate-700/80 bg-ui-card hover:bg-ui-hover disabled:opacity-40 font-mono text-[10px] text-slate-200 cursor-pointer disabled:cursor-not-allowed"
+                            >
+                              10
+                            </button>
+                          )}
+                          {slot.quantity > 1 && (
+                            <button
+                              type="button"
+                              disabled={!isDocked}
+                              onClick={() =>
+                                onTransferShipToWarehouse(
+                                  slotIdx,
+                                  halfQty,
+                                  slot.itemId,
+                                )
+                              }
+                              className="px-2 py-1 rounded-md border border-slate-700/80 bg-ui-card hover:bg-ui-hover disabled:opacity-40 font-mono text-[10px] text-slate-200 cursor-pointer disabled:cursor-not-allowed"
+                            >
+                              Half
+                            </button>
+                          )}
+                        </>
                       )}
                       <button
                         type="button"
@@ -405,6 +483,13 @@ export const StorageDeckView: React.FC<StorageDeckViewProps> = ({
             <div className="font-display text-sm font-semibold text-slate-100 mt-0.5 tabular-nums">
               {totalWarehouseUnits.toLocaleString('en-US')} Total Units ·{' '}
               {warehouseEntries.length} Item Types
+              {storedSpecimens.length > 0 && (
+                <span className="text-teal-300">
+                  {' '}
+                  · {storedSpecimens.length}{' '}
+                  {storedSpecimens.length === 1 ? 'Stasis Pod' : 'Stasis Pods'}
+                </span>
+              )}
             </div>
           </div>
 
@@ -429,20 +514,81 @@ export const StorageDeckView: React.FC<StorageDeckViewProps> = ({
             })}
           </div>
 
-          {filteredWarehouse.length === 0 ? (
+          {filteredWarehouse.length === 0 && !showStoredSpecimens ? (
             <div className="rounded-xl border border-dashed border-slate-800 bg-ui-inset/60 py-10 px-4 text-center">
               <Warehouse className="w-6 h-6 text-slate-600 mx-auto mb-2" />
               <div className="font-mono text-xs text-slate-400">
-                {warehouseEntries.length === 0
+                {warehouseEntries.length === 0 && storedSpecimens.length === 0
                   ? 'Warehouse Vault Empty'
                   : 'No Items in This Category'}
               </div>
               <p className="text-[11px] text-slate-500 mt-1">
-                Offload cargo from your ship or refine raw ores in the Refinery.
+                Offload cargo or Stasis Specimen Pods from your ship, or refine
+                raw ores in the Refinery.
               </p>
             </div>
           ) : (
             <div className="space-y-2 max-h-[420px] overflow-y-auto pr-0.5">
+              {showStoredSpecimens && (
+                <div className="space-y-2 pb-1">
+                  <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-teal-300/90 px-0.5">
+                    Cryogenic Stasis Specimen Vault ({storedSpecimens.length})
+                  </div>
+                  {storedSpecimens.map((spec) => {
+                    const tempColor = getBioTemperamentAccent(spec.temperament);
+                    return (
+                      <div
+                        key={spec.specimenId}
+                        className="rounded-xl border border-teal-500/35 bg-ui-inset px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <InventoryCategoryIcon
+                            itemId={STASIS_SPECIMEN_POD_ITEM_ID}
+                            category="XENOBIOLOGY"
+                            color={spec.accentColor}
+                            className="w-6 h-6 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-baseline gap-1.5">
+                              <span className="text-xs font-medium text-slate-100 truncate">
+                                {formatStasisSpecimenTitle(spec)}
+                              </span>
+                              <span className="font-mono text-[10px] text-slate-500 shrink-0">
+                                {formatBioSizeClass(spec.sizeClass)}
+                              </span>
+                            </div>
+                            <div className="font-mono text-[10px] text-slate-400 truncate">
+                              <span style={{ color: tempColor }}>
+                                {formatBioTemperament(spec.temperament)}
+                              </span>{' '}
+                              ·{' '}
+                              <span style={{ color: spec.accentColor }}>
+                                {spec.colorMorphLabel} (
+                                {formatBioVariantRarity(spec.variantRarity)})
+                              </span>{' '}
+                              · {spec.capturedSectorName}
+                            </div>
+                          </div>
+                        </div>
+
+                        {onTransferStoredSpecimenToShip && (
+                          <button
+                            type="button"
+                            disabled={!isDocked || !hasFreeShipSlot}
+                            onClick={() =>
+                              onTransferStoredSpecimenToShip(spec.specimenId)
+                            }
+                            className="px-2.5 py-1 rounded-md border border-sky-500/45 bg-sky-950/55 hover:bg-sky-900/70 disabled:opacity-40 font-mono text-[10px] text-sky-200 cursor-pointer disabled:cursor-not-allowed shrink-0"
+                          >
+                            ← Load Pod
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
               {filteredWarehouse.map((entry) => {
                 const freeCap = getShipFreeCapacityForItem(
                   activeShip.cargo,

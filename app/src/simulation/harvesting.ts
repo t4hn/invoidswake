@@ -279,6 +279,108 @@ export function findActiveScoopCandidate(
     }
   }
 
+  for (const naut of ecology.nautiluses ?? []) {
+    const dx = shipX - naut.x;
+    const dy = shipY - naut.y;
+    const dSq = dx * dx + dy * dy;
+    if (dSq <= 210 * 210) {
+      const variant = getBioColorVariant('GLACIAL_NAUTILUS', naut.colorVariantId);
+      const prefix =
+        variant && variant.rarity !== 'COMMON'
+          ? `${variant.rarity === 'APEX' ? '★ ' : ''}${variant.label} `
+          : '';
+      consider(
+        {
+          mode: 'BIO_SAMPLE',
+          targetId: `bio-nautilus-${naut.id}`,
+          sourceName: `${prefix}Glacial Nautilus`,
+          accentColor: naut.ciliaColor || '#38BDF8',
+          sourceX: naut.x,
+          sourceY: naut.y,
+          deposits: generateBioSpecimenDeposits(
+            globalSeed,
+            sector.key,
+            'GLACIAL_NAUTILUS',
+            sector.archetype,
+          ),
+          cycleDuration: 1.8 * bioCycleScale,
+          priority: 0,
+          bioSpecies: 'GLACIAL_NAUTILUS',
+          yieldMultiplier: variant?.yieldMultiplier ?? 1.0,
+        },
+        dSq,
+      );
+    }
+  }
+
+  for (const strider of ecology.striders ?? []) {
+    const dx = shipX - strider.x;
+    const dy = shipY - strider.y;
+    const dSq = dx * dx + dy * dy;
+    if (dSq <= 245 * 245) {
+      const variant = getBioColorVariant('PRISM_STRIDER', strider.colorVariantId);
+      const prefix =
+        variant && variant.rarity !== 'COMMON'
+          ? `${variant.rarity === 'APEX' ? '★ ' : ''}${variant.label} `
+          : '';
+      consider(
+        {
+          mode: 'BIO_SAMPLE',
+          targetId: `bio-strider-${strider.id}`,
+          sourceName: `${prefix}Prism Strider`,
+          accentColor: strider.prismColor || '#818CF8',
+          sourceX: strider.x,
+          sourceY: strider.y,
+          deposits: generateBioSpecimenDeposits(
+            globalSeed,
+            sector.key,
+            'PRISM_STRIDER',
+            sector.archetype,
+          ),
+          cycleDuration: 1.75 * bioCycleScale,
+          priority: 0,
+          bioSpecies: 'PRISM_STRIDER',
+          yieldMultiplier: variant?.yieldMultiplier ?? 1.0,
+        },
+        dSq,
+      );
+    }
+  }
+
+  for (const drifter of ecology.drifters ?? []) {
+    const dx = shipX - drifter.x;
+    const dy = shipY - drifter.y;
+    const dSq = dx * dx + dy * dy;
+    if (dSq <= 215 * 215) {
+      const variant = getBioColorVariant('SOLAR_DRIFTER', drifter.colorVariantId);
+      const prefix =
+        variant && variant.rarity !== 'COMMON'
+          ? `${variant.rarity === 'APEX' ? '★ ' : ''}${variant.label} `
+          : '';
+      consider(
+        {
+          mode: 'BIO_SAMPLE',
+          targetId: `bio-drifter-${drifter.id}`,
+          sourceName: `${prefix}Solar Drifter`,
+          accentColor: drifter.sailColor || '#FB923C',
+          sourceX: drifter.x,
+          sourceY: drifter.y,
+          deposits: generateBioSpecimenDeposits(
+            globalSeed,
+            sector.key,
+            'SOLAR_DRIFTER',
+            sector.archetype,
+          ),
+          cycleDuration: 1.75 * bioCycleScale,
+          priority: 0,
+          bioSpecies: 'SOLAR_DRIFTER',
+          yieldMultiplier: variant?.yieldMultiplier ?? 1.0,
+        },
+        dSq,
+      );
+    }
+  }
+
   // 2. Cosmic Phenomena (Exotic Skimming & Ion/Disk Siphoning)
   for (const phen of phenomenaState.activePhenomena) {
     const pos = getPhenomenonPosition(phen, sector, worldTime);

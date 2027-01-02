@@ -76,9 +76,16 @@ export type LogbookArchetypeId =
   | 'BIO_CORONA_MANTA'
   | 'BIO_ASTEROID_SWARMER'
   | 'BIO_AETHER_JELLY'
+  | 'BIO_GLACIAL_NAUTILUS'
+  | 'BIO_PRISM_STRIDER'
+  | 'BIO_SOLAR_DRIFTER'
+  | 'BIO_VOID_MITE'
+  | 'BIO_PLASMA_WASP'
   | 'BIO_RIFT_STALKER'
   | 'BIO_CRAG_LEECH'
   | 'BIO_SPORE_MEDUSA'
+  | 'BIO_ABYSSAL_HYDRA'
+  | 'BIO_SOLAR_BEHEMOTH'
   | 'RELIC_VOIDGATE'
   | 'RELIC_FALLEN_VOIDGATE';
 
@@ -136,6 +143,10 @@ export interface ScanHighlightBracket {
   age: number;
   duration: number;
   isNewArchetype: boolean;
+  bioTemperament?: import('./ecology').BioTemperament;
+  bioSizeClass?: import('./ecology').BioSizeClass;
+  bioColorMorph?: string;
+  bioVariantRarity?: import('./ecology').BioVariantRarity;
 }
 
 export interface ScanDiscoveryEvent {
@@ -147,6 +158,10 @@ export interface ScanDiscoveryEvent {
   summaryLine: string;
   isNewLogbookEntry: boolean;
   deposits: ResourceDeposit[];
+  bioTemperament?: import('./ecology').BioTemperament;
+  bioSizeClass?: import('./ecology').BioSizeClass;
+  bioColorMorph?: string;
+  bioVariantRarity?: import('./ecology').BioVariantRarity;
 }
 
 export interface ScannerRuntimeState {

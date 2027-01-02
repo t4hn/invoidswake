@@ -1,5 +1,6 @@
 import React from 'react';
 import { Atom, Box, Cpu, Dna, Gem, Layers, Snowflake, Sprout, Wind } from 'lucide-react';
+import stasisSpecimenPodIcon from '../../assets/items/stasis-specimen-pod.webp';
 import { InventoryItemCategory } from '../../types/universe';
 
 export interface InventoryCategoryIconProps {
@@ -369,6 +370,17 @@ export const InventoryCategoryIcon: React.FC<InventoryCategoryIconProps> = ({
   className = 'w-4 h-4',
 }) => {
   const style = { color };
+
+  if (itemId === 'stasis_specimen_pod') {
+    return (
+      <img
+        src={stasisSpecimenPodIcon}
+        alt="Stasis Specimen Pod"
+        className={`${className} object-cover rounded-sm shrink-0`}
+        draggable={false}
+      />
+    );
+  }
 
   if (hasBespokeInventoryIcon(itemId)) {
     return renderBespokeItemIcon(itemId, { className, style });

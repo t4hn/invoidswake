@@ -857,6 +857,37 @@ export function drawScannerPulsesAndBrackets(
     ctx.fillStyle = 'rgba(226, 232, 240, 0.92)';
     ctx.fillText(bracket.subtitle, 0, halfBox + 7 / zoom);
 
+    if (
+      bracket.bioTemperament ||
+      bracket.bioSizeClass ||
+      bracket.bioColorMorph
+    ) {
+      const xenoParts: string[] = [];
+      if (bracket.bioTemperament) {
+        xenoParts.push(
+          bracket.bioTemperament === 'APEX_HOSTILE'
+            ? 'APEX HOSTILE'
+            : bracket.bioTemperament === 'TERRITORIAL'
+              ? 'TERRITORIAL'
+              : 'DOCILE',
+        );
+      }
+      if (bracket.bioSizeClass) {
+        xenoParts.push(bracket.bioSizeClass);
+      }
+      if (bracket.bioColorMorph) {
+        xenoParts.push(`${bracket.bioColorMorph.toUpperCase()} MORPH`);
+      }
+      ctx.font = `600 ${8.8 / zoom}px "IBM Plex Mono", monospace`;
+      ctx.fillStyle =
+        bracket.bioTemperament === 'APEX_HOSTILE'
+          ? 'rgba(251, 113, 133, 0.95)'
+          : bracket.bioTemperament === 'TERRITORIAL'
+            ? 'rgba(251, 191, 36, 0.95)'
+            : 'rgba(52, 211, 153, 0.95)';
+      ctx.fillText(xenoParts.join(' · '), 0, halfBox + 20 / zoom);
+    }
+
     ctx.restore();
   }
 }

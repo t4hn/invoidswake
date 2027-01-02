@@ -27,9 +27,20 @@ import {
   ShipDamageCause,
   UniverseState,
   WeaponAmmoMode,
+  WildlifeBeamTargetTelemetry,
 } from '../types/universe';
+import { getHostileColorVariant, getHostileSpec } from '../simulation/hostiles';
 import { sectorKey } from '../simulation/orbitalMath';
 import { WEAPON_AMMO_ITEM_ID } from '../simulation/weapons';
+import {
+  getHostileFaunaProfile,
+  HOSTILE_CAPTURE_HULL_THRESHOLD,
+} from '../simulation/xenobiology';
+
+export interface WildlifeTargetHud extends WildlifeBeamTargetTelemetry {
+  extractionStatus: MiningExtractionStatus;
+  isBeamContainment: boolean;
+}
 
 export interface ActiveSalvageFuseHud {
   poiName: string;
@@ -88,6 +99,7 @@ export interface CockpitSnapshot {
   speed: number;
   miningBeamActive: boolean;
   miningExtractionStatus: MiningExtractionStatus;
+  wildlifeTargetHud: WildlifeTargetHud | null;
   weaponFiring: boolean;
   weaponHeat: number;
   weaponOverheated: boolean;
@@ -163,6 +175,60 @@ export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
   const maxCruiseFuel = Math.round(activeSpec.maxCruiseFuel);
   const rawFuel = state.ship.cruiseFuel ?? activeShip.cruiseFuel ?? maxCruiseFuel;
   const cruiseFuel = Math.max(0, Math.min(maxCruiseFuel, Math.round(rawFuel * 10) / 10));
+  let wildlifeTargetHud: WildlifeTargetHud | null = null;
+  const beamWild = state.ship.miningBeam.wildlifeTarget;
+  if (state.ship.miningBeam.active && beamWild) {
+    wildlifeTargetHud = {
+      ...beamWild,
+      hullRatio: Math.round(beamWild.hullRatio * 100) / 100,
+      shieldRatio: Math.round(beamWild.shieldRatio * 100) / 100,
+      containmentProgress: Math.round(beamWild.containmentProgress * 100) / 100,
+      extractionStatus: state.ship.miningBeam.extractionStatus,
+      isBeamContainment: true,
+    };
+  } else if (state.ship.weapons?.lockedTargetId && state.hostiles) {
+    const locked = state.hostiles.find(
+      (h) =>
+        h.id === state.ship.weapons?.lockedTargetId &&
+        h.factionId === 'VOID_FAUNA',
+    );
+    if (locked) {
+      const spec = getHostileSpec(locked.archetypeId);
+      const variant = getHostileColorVariant(
+        locked.archetypeId,
+        locked.colorVariantId,
+      );
+      const profile = getHostileFaunaProfile(locked.archetypeId);
+      wildlifeTargetHud = {
+        entityId: locked.id,
+        kind: 'HOSTILE',
+        speciesId: locked.archetypeId,
+        speciesName: spec.name,
+        temperament:
+          spec.temperament ?? profile?.temperament ?? 'TERRITORIAL',
+        sizeClass: spec.sizeClass ?? profile?.sizeClass ?? 'MEDIUM',
+        colorMorphId: variant?.id ?? 'STANDARD',
+        colorMorphLabel: variant?.label ?? 'Standard',
+        variantRarity: variant?.rarity ?? 'COMMON',
+        accentColor: variant?.accentColor ?? spec.accentColor,
+        hullRatio:
+          locked.maxHull > 0
+            ? Math.round(Math.max(0, locked.hull / locked.maxHull) * 100) / 100
+            : 0,
+        shieldRatio:
+          locked.maxShield > 0
+            ? Math.round(Math.max(0, locked.shield / locked.maxShield) * 100) / 100
+            : 0,
+        captureThreshold: HOSTILE_CAPTURE_HULL_THRESHOLD,
+        containmentProgress:
+          Math.round((locked.containmentProgress ?? 0) * 100) / 100,
+        inCaptureRange: false,
+        extractionStatus: 'IDLE',
+        isBeamContainment: false,
+      };
+    }
+  }
+
   return {
     cruiseActive: state.ship.cruiseActive,
     cruiseToggled: state.ship.cruiseToggled,
@@ -175,6 +241,7 @@ export function buildCockpitSnapshot(state: UniverseState): CockpitSnapshot {
     speed: Math.round(state.ship.speed),
     miningBeamActive: state.ship.miningBeam.active,
     miningExtractionStatus: state.ship.miningBeam.extractionStatus,
+    wildlifeTargetHud,
     weaponFiring: Boolean(state.ship.weapons?.firing),
     weaponHeat: Math.round((state.ship.weapons?.heat ?? 0) * 100) / 100,
     weaponOverheated: Boolean(state.ship.weapons?.overheated),
@@ -451,6 +518,23 @@ export function reconcileCockpitSnapshot(
       ? prev.manualColonyDelivery
       : next.manualColonyDelivery;
 
+  const wildlifeTargetHud =
+    prev.wildlifeTargetHud === next.wildlifeTargetHud ||
+    (prev.wildlifeTargetHud !== null &&
+      next.wildlifeTargetHud !== null &&
+      prev.wildlifeTargetHud.entityId === next.wildlifeTargetHud.entityId &&
+      prev.wildlifeTargetHud.extractionStatus ===
+        next.wildlifeTargetHud.extractionStatus &&
+      prev.wildlifeTargetHud.isBeamContainment ===
+        next.wildlifeTargetHud.isBeamContainment &&
+      prev.wildlifeTargetHud.hullRatio === next.wildlifeTargetHud.hullRatio &&
+      prev.wildlifeTargetHud.shieldRatio ===
+        next.wildlifeTargetHud.shieldRatio &&
+      prev.wildlifeTargetHud.containmentProgress ===
+        next.wildlifeTargetHud.containmentProgress)
+      ? prev.wildlifeTargetHud
+      : next.wildlifeTargetHud;
+
   if (
     prev.cruiseActive === next.cruiseActive &&
     prev.cruiseToggled === next.cruiseToggled &&
@@ -463,6 +547,7 @@ export function reconcileCockpitSnapshot(
     prev.fuelCellsInCargo === next.fuelCellsInCargo &&
     prev.miningBeamActive === next.miningBeamActive &&
     prev.miningExtractionStatus === next.miningExtractionStatus &&
+    wildlifeTargetHud === prev.wildlifeTargetHud &&
     prev.weaponFiring === next.weaponFiring &&
     prev.weaponHeat === next.weaponHeat &&
     prev.weaponOverheated === next.weaponOverheated &&
@@ -519,6 +604,7 @@ export function reconcileCockpitSnapshot(
 
   return {
     ...next,
+    wildlifeTargetHud,
     scanSummary,
     routeGuidance,
     activeSalvageFuse,

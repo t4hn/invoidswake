@@ -4,6 +4,7 @@ import systemMapIconSrc from '../../assets/app-icons/system-map.webp';
 import telemetryIconSrc from '../../assets/app-icons/telemetry.webp';
 
 export type ShipOsAppId =
+  | 'SHIP_STATUS'
   | 'STAR_CHART'
   | 'SYSTEM_MAP'
   | 'TELEMETRY'
@@ -530,6 +531,60 @@ const AdminEmblemSvg: React.FC<{ className?: string }> = ({ className }) => (
   </svg>
 );
 
+const ShipStatusEmblemSvg: React.FC<{ className?: string }> = ({
+  className,
+}) => (
+  <svg viewBox="0 0 128 128" className={className} aria-hidden="true">
+    <defs>
+      <radialGradient id="os-ship-bg" cx="50%" cy="48%" r="48%">
+        <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.26" />
+        <stop offset="100%" stopColor="#07101E" stopOpacity="0" />
+      </radialGradient>
+      <linearGradient id="os-ship-hull" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#E2E8F0" />
+        <stop offset="50%" stopColor="#64748B" />
+        <stop offset="100%" stopColor="#1E293B" />
+      </linearGradient>
+      <filter id="os-ship-glow" x="-30%" y="-30%" width="160%" height="160%">
+        <feGaussianBlur stdDeviation="2.6" result="blur" />
+        <feMerge>
+          <feMergeNode in="blur" />
+          <feMergeNode in="SourceGraphic" />
+        </feMerge>
+      </filter>
+    </defs>
+    <rect width="128" height="128" fill="#07101E" />
+    <circle cx="64" cy="64" r="56" fill="url(#os-ship-bg)" />
+
+    {/* Outer HUD status ring */}
+    <circle
+      cx="64"
+      cy="64"
+      r="42"
+      fill="none"
+      stroke="#38BDF8"
+      strokeOpacity="0.22"
+      strokeWidth="2"
+      strokeDasharray="6 6"
+    />
+
+    {/* Stylized top-down starship silhouette */}
+    <path
+      d="M64 24 L76 52 L96 74 L92 84 L74 76 L70 92 L64 86 L58 92 L54 76 L36 84 L32 74 L52 52 Z"
+      fill="url(#os-ship-hull)"
+      stroke="#94A3B8"
+      strokeWidth="2"
+      strokeLinejoin="round"
+    />
+
+    {/* Cockpit canopy & engine thruster glow */}
+    <g filter="url(#os-ship-glow)">
+      <ellipse cx="64" cy="52" rx="4.5" ry="9" fill="#38BDF8" />
+      <rect x="57" y="92" width="14" height="5" rx="2.5" fill="#22D3EE" />
+    </g>
+  </svg>
+);
+
 export const ShipOsAppIcon: React.FC<ShipOsAppIconProps> = ({
   appId,
   className = 'w-full h-full object-cover',
@@ -549,6 +604,8 @@ export const ShipOsAppIcon: React.FC<ShipOsAppIconProps> = ({
   }
 
   switch (appId) {
+    case 'SHIP_STATUS':
+      return <ShipStatusEmblemSvg className={className} />;
     case 'OPTIONS':
       return <OptionsEmblemSvg className={className} />;
     case 'SCANNER':

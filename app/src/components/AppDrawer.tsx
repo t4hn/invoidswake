@@ -13,11 +13,18 @@ import { DrawerCommsView } from './drawer/DrawerCommsView';
 import { DrawerHomeView } from './drawer/DrawerHomeView';
 import { DrawerOptionsView } from './drawer/DrawerOptionsView';
 import { RadarFilterKey } from './drawer/DrawerShared';
+import { DrawerShipStatusView } from './drawer/DrawerShipStatusView';
 import { DrawerTelemetryView } from './drawer/DrawerTelemetryView';
 
 export type { JoystickSide, RadarFilterKey };
 
-export type DrawerView = 'HOME' | 'COMMANDER' | 'TELEMETRY' | 'OPTIONS' | 'COMMS';
+export type DrawerView =
+  | 'HOME'
+  | 'SHIP_STATUS'
+  | 'COMMANDER'
+  | 'TELEMETRY'
+  | 'OPTIONS'
+  | 'COMMS';
 
 export interface AppDrawerProps {
   isOpen: boolean;
@@ -232,32 +239,16 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
                 >
                   {view === 'HOME'
                     ? 'Ship OS'
-                    : view === 'COMMANDER'
-                      ? 'Commander Dossier'
-                      : view === 'TELEMETRY'
-                        ? 'System Telemetry'
-                        : view === 'COMMS'
-                          ? 'Subspace Comms'
-                          : 'Flight Options'}
+                    : view === 'SHIP_STATUS'
+                      ? 'Ship Status'
+                      : view === 'COMMANDER'
+                        ? 'Commander Dossier'
+                        : view === 'TELEMETRY'
+                          ? 'System Telemetry'
+                          : view === 'COMMS'
+                            ? 'Subspace Comms'
+                            : 'Flight Options'}
                 </h2>
-                {view === 'HOME' && (
-                  <span
-                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border font-mono text-[9.5px] font-medium uppercase tracking-wider shrink-0 ${
-                      isDocked
-                        ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-300'
-                        : 'border-sky-500/35 bg-sky-500/10 text-sky-300'
-                    }`}
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        isDocked
-                          ? 'bg-emerald-400 animate-pulse'
-                          : 'bg-sky-400'
-                      }`}
-                    />
-                    {isDocked ? 'Docked' : 'In Flight'}
-                  </span>
-                )}
               </div>
             </div>
 
@@ -289,10 +280,10 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
             {view === 'HOME' && (
               <DrawerHomeView
                 state={state}
-                sector={sector}
                 unscannedInRangeCount={unscannedInRangeCount}
                 lastSavedAt={lastSavedAt}
                 nowTick={nowTick}
+                onOpenShipStatus={() => setView('SHIP_STATUS')}
                 onOpenStarChart={onOpenStarChart}
                 onOpenSystemMap={onOpenSystemMap}
                 onOpenCommander={() => setView('COMMANDER')}
@@ -304,6 +295,10 @@ export const AppDrawer: React.FC<AppDrawerProps> = ({
                 onOpenComms={() => setView('COMMS')}
                 onOpenAdminConsole={onOpenAdminConsole}
               />
+            )}
+
+            {view === 'SHIP_STATUS' && (
+              <DrawerShipStatusView state={state} sector={sector} />
             )}
 
             {view === 'COMMANDER' && <DrawerCommanderView state={state} />}

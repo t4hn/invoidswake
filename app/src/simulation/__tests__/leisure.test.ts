@@ -7,8 +7,10 @@ import {
 import {
   buyLotteryTicket,
   createInitialLeisureState,
+  DEFAULT_VOID_RACER_ROSTER,
   drawLotteryWinningSymbols,
   getLeisureStationPosition,
+  getOrderedVoidRaceRoster,
   LEISURE_STATION_DOCKING_RING_RADIUS,
   LOTTERY_DRAW_INTERVAL_SECONDS,
   LOTTERY_GRAND_DRAW_PAYOUTS,
@@ -19,12 +21,18 @@ import {
   playQuickDrawScratch,
   QUICK_DRAW_COST,
   QUICK_DRAW_PAYOUTS,
+  recalculateVoidRaceOdds,
   recordLeisureStationDiscovery,
   resolveActiveSectorLeisureStation,
+  runVoidRace,
+  sampleCircuitPoint,
+  sampleRacerAtTime,
   sanitizeLeisureState,
   SLOTS_JACKPOT_BASE_POOL,
   spinLeisureSlots,
   tickLotteryDraws,
+  VOID_RACE_LAPS,
+  VOID_RACE_SECOND_PLACE_RETURN_RATE,
 } from '../leisure';
 import {
   CURRENT_SAVE_VERSION,
@@ -530,5 +538,150 @@ describe('Leisure NPC Stations (Pass 2: Slots Floor & Lottery Floor)', () => {
       restored.state.leisureState?.lotteryTickets.find((t) => t.matchedCount === 4)
         ?.payoutCredits,
     ).toBe(expectedPoolBeforeDraw);
+  });
+});
+
+describe('Leisure NPC Stations (Pass 3: Void Race Deck)', () => {
+  it('calculates dynamic odds from intrinsic stats and persistent career win records', () => {
+    const freshRoster = getOrderedVoidRaceRoster(createInitialLeisureState());
+    expect(freshRoster).toHaveLength(4);
+    for (const r of freshRoster) {
+      expect(r.currentOdds).toBeGreaterThanOrEqual(1.7);
+      expect(r.currentOdds).toBeLessThanOrEqual(6.8);
+      expect(r.racesRun).toBe(0);
+      expect(r.wins).toBe(0);
+    }
+
+    // Give racer-spectre a dominant winning streak -> its odds must shorten (drop) relative to fresh
+    const freshSpectreOdds = freshRoster.find(
+      (r) => r.racerId === 'racer-spectre',
+    )!.currentOdds;
+    const boostedMap = recalculateVoidRaceOdds({
+      'racer-spectre': {
+        racerId: 'racer-spectre',
+        name: 'Nyx Interceptor',
+        wins: 12,
+        races: 14,
+        racesRun: 14,
+        podiums: 13,
+        bestLapSeconds: 8.6,
+        currentOdds: freshSpectreOdds,
+      },
+      'racer-titan': {
+        racerId: 'racer-titan',
+        name: 'Valkyrie GT',
+        wins: 0,
+        races: 14,
+        racesRun: 14,
+        podiums: 1,
+        bestLapSeconds: 9.8,
+        currentOdds: 3.0,
+      },
+    });
+    expect(boostedMap['racer-spectre'].currentOdds).toBeLessThan(
+      freshSpectreOdds,
+    );
+    expect(boostedMap['racer-titan'].currentOdds).toBeGreaterThan(
+      boostedMap['racer-spectre'].currentOdds,
+    );
+  });
+
+  it('validates Void Race bets, simulates 3-lap telemetry, updates career stats, pays out, and persists across saves', () => {
+    const base = {
+      ...createUniverseState('LEISURE-VOIDRACE-TEST'),
+      credits: 1000,
+    };
+    const leisureSec = findLeisureSector(base.globalSeed);
+    const station = leisureSec.leisureStation!;
+
+    // Reject invalid bet tier, invalid racer, and insufficient credits
+    expect(runVoidRace(base, station, 'racer-viper', 77, leisureSec).reason).toBe(
+      'INVALID_BET',
+    );
+    expect(runVoidRace(base, station, 'racer-unknown', 100, leisureSec).reason).toBe(
+      'INVALID_RACER',
+    );
+    expect(
+      runVoidRace({ ...base, credits: 10 }, station, 'racer-viper', 25, leisureSec)
+        .reason,
+    ).toBe('INSUFFICIENT_CREDITS');
+
+    // Run deterministic race #1
+    const run1a = runVoidRace(base, station, 'racer-viper', 100, leisureSec);
+    const run1b = runVoidRace(base, station, 'racer-viper', 100, leisureSec);
+    expect(run1a.ok).toBe(true);
+    expect(run1a.result).toBeDefined();
+    expect(run1a.result!.standings.map((s) => s.racerId)).toEqual(
+      run1b.result!.standings.map((s) => s.racerId),
+    );
+
+    const race1 = run1a.result!;
+    expect(race1.totalLaps).toBe(VOID_RACE_LAPS);
+    expect(race1.totalDurationSeconds).toBeGreaterThan(20);
+    expect(race1.totalDurationSeconds).toBeLessThan(40);
+    expect(race1.trackNodes).toHaveLength(8);
+    expect(race1.commentary.length).toBeGreaterThanOrEqual(4);
+
+    // Verify spline sampler & racer timeline monotonicity
+    const midSample = sampleCircuitPoint(race1.trackNodes, 0.37, 0.02);
+    expect(Number.isFinite(midSample.x)).toBe(true);
+    expect(Number.isFinite(midSample.y)).toBe(true);
+    expect(Number.isFinite(midSample.angle)).toBe(true);
+    for (const r of race1.racers) {
+      expect(r.timeline[0].lapProgress).toBe(0);
+      expect(r.timeline[r.timeline.length - 1].lapProgress).toBe(VOID_RACE_LAPS);
+      const midRacer = sampleRacerAtTime(r, race1.totalDurationSeconds * 0.5);
+      expect(midRacer.lapProgress).toBeGreaterThan(0);
+      expect(midRacer.lapProgress).toBeLessThanOrEqual(VOID_RACE_LAPS);
+    }
+
+    // Verify payout math matches placement
+    const expectedPayout =
+      race1.wageredPlacement === 1
+        ? Math.round(100 * race1.oddsAtBet)
+        : race1.wageredPlacement === 2
+          ? Math.round(100 * VOID_RACE_SECOND_PLACE_RETURN_RATE)
+          : 0;
+    expect(race1.payoutCredits).toBe(expectedPayout);
+    expect(run1a.state.credits).toBe(1000 - 100 + expectedPayout);
+
+    // Verify all 4 racers incremented racesRun, winner got +1 win, top 2 got +1 podium
+    const statsAfter1 = run1a.state.leisureState!.voidRaceRacerStats;
+    for (const bp of DEFAULT_VOID_RACER_ROSTER) {
+      expect(statsAfter1[bp.racerId].racesRun).toBe(1);
+      expect(statsAfter1[bp.racerId].races).toBe(1);
+      expect(statsAfter1[bp.racerId].bestLapSeconds).toBeGreaterThan(0);
+    }
+    const winnerId = race1.standings[0].racerId;
+    const secondId = race1.standings[1].racerId;
+    expect(statsAfter1[winnerId].wins).toBe(1);
+    expect(statsAfter1[winnerId].podiums).toBe(1);
+    expect(statsAfter1[secondId].wins).toBe(0);
+    expect(statsAfter1[secondId].podiums).toBe(1);
+
+    // Run race #2 betting on the previous winner and verify cumulative career stats
+    const run2 = runVoidRace(run1a.state, station, winnerId, 250, leisureSec);
+    expect(run2.ok).toBe(true);
+    expect(run2.state.leisureState?.voidRaceCount).toBe(2);
+    expect(
+      run2.state.leisureState?.voidRaceRacerStats[winnerId].racesRun,
+    ).toBe(2);
+
+    // Verify persistent Void Race career stats survive serialize -> hydrate cleanly
+    const saved = serializeSaveData(run2.state, DEFAULT_SAVED_OPTIONS);
+    expect(saved.leisureState?.voidRaceCount).toBe(2);
+    const restored = hydrateSaveData(saved);
+    const restoredStats = restored.state.leisureState!.voidRaceRacerStats;
+    expect(restored.state.leisureState?.voidRaceCount).toBe(2);
+    for (const bp of DEFAULT_VOID_RACER_ROSTER) {
+      expect(restoredStats[bp.racerId].racesRun).toBe(2);
+      expect(restoredStats[bp.racerId].wins).toBe(
+        run2.state.leisureState!.voidRaceRacerStats[bp.racerId].wins,
+      );
+      expect(restoredStats[bp.racerId].podiums).toBe(
+        run2.state.leisureState!.voidRaceRacerStats[bp.racerId].podiums,
+      );
+      expect(restoredStats[bp.racerId].hullId).toBe(bp.hullId);
+    }
   });
 });

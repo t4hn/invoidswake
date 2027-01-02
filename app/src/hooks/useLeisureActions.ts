@@ -1,15 +1,19 @@
 import { MutableRefObject, useCallback } from 'react';
+import { getCurrentSector } from '../simulation/engine';
 import {
   buyLotteryTicket,
   playQuickDrawScratch,
+  runVoidRace,
   spinLeisureSlots,
   type LotterySymbolSequence,
 } from '../simulation/leisure';
 import type {
   LeisureLotteryTicket,
+  LeisureStationData,
   QuickDrawScratchOutcome,
   SlotSpinOutcome,
   UniverseState,
+  VoidRaceSimulationResult,
 } from '../types/universe';
 import { buildCockpitSnapshot, type CockpitSnapshot } from './cockpitSnapshot';
 
@@ -36,6 +40,12 @@ export interface LeisureQuickDrawResponse {
   ok: boolean;
   outcome?: QuickDrawScratchOutcome;
   reason?: 'INVALID_SYMBOLS' | 'INSUFFICIENT_CREDITS';
+}
+
+export interface LeisureVoidRaceResponse {
+  ok: boolean;
+  result?: VoidRaceSimulationResult;
+  reason?: 'INVALID_BET' | 'INVALID_RACER' | 'INSUFFICIENT_CREDITS';
 }
 
 export function useLeisureActions({
@@ -106,9 +116,33 @@ export function useLeisureActions({
     [universeRef, commitState],
   );
 
+  const handleRunVoidRace = useCallback(
+    (
+      station: LeisureStationData,
+      racerId: string,
+      betAmount: number,
+    ): LeisureVoidRaceResponse => {
+      const sector = getCurrentSector(universeRef.current);
+      const outcome = runVoidRace(
+        universeRef.current,
+        station,
+        racerId,
+        betAmount,
+        sector,
+      );
+      if (!outcome.ok || !outcome.result) {
+        return { ok: false, reason: outcome.reason };
+      }
+      commitState(outcome.state);
+      return { ok: true, result: outcome.result };
+    },
+    [universeRef, commitState],
+  );
+
   return {
     handleSpinSlots,
     handleBuyLotteryTicket,
     handlePlayQuickDraw,
+    handleRunVoidRace,
   };
 }

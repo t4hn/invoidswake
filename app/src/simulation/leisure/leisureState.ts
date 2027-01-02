@@ -42,8 +42,8 @@ export const LEISURE_DECK_SPECS: Readonly<Record<LeisureDeckId, LeisureDeckSpec>
     id: 'VOID_RACE',
     label: 'Void Race Deck',
     shortLabel: 'Void Race',
-    subtitle: 'Live spectator telemetry & persistent orbital racer standings',
-    badgeText: 'Pass 3',
+    subtitle: 'Live orbital circuit telemetry & persistent racer career odds',
+    badgeText: 'Live',
     accentHex: '#E879F9',
   },
   SKILL_PUZZLE: {
@@ -110,6 +110,7 @@ export function createInitialLeisureState(): LeisureState {
     slotsJackpotPool: DEFAULT_SLOTS_JACKPOT_POOL,
     slotsSpinCount: 0,
     quickDrawCount: 0,
+    voidRaceCount: 0,
     voidRaceRacerStats: {},
     totalCreditsWagered: 0,
     totalCreditsWon: 0,
@@ -230,6 +231,7 @@ export function sanitizeLeisureState(raw: unknown): LeisureState {
     }
   }
 
+  const VALID_HULLS = new Set(['VIPER', 'SOLARIS', 'SPECTRE', 'TITAN']);
   const voidRaceRacerStats: Record<string, VoidRaceRacerStats> = {};
   if (isRecord(raw.voidRaceRacerStats)) {
     for (const [racerId, stats] of Object.entries(raw.voidRaceRacerStats)) {
@@ -238,20 +240,64 @@ export function sanitizeLeisureState(raw: unknown): LeisureState {
         typeof stats.racerId === 'string' && stats.racerId.trim().length > 0
           ? stats.racerId
           : racerId;
+      const racesRun = Math.max(
+        0,
+        finiteInt(
+          typeof stats.racesRun === 'number' ? stats.racesRun : stats.races,
+          0,
+        ),
+      );
+      const wins = Math.max(0, finiteInt(stats.wins, 0));
+      const podiums = Math.max(
+        wins,
+        finiteInt(
+          typeof stats.podiums === 'number' ? stats.podiums : wins,
+          wins,
+        ),
+      );
       voidRaceRacerStats[id] = {
         racerId: id,
         name:
           typeof stats.name === 'string' && stats.name.trim().length > 0
             ? stats.name
             : id,
-        wins: Math.max(0, finiteInt(stats.wins, 0)),
-        races: Math.max(0, finiteInt(stats.races, 0)),
+        ...(typeof stats.callsign === 'string' && stats.callsign.trim().length > 0
+          ? { callsign: stats.callsign }
+          : {}),
+        ...(typeof stats.hullId === 'string' && VALID_HULLS.has(stats.hullId)
+          ? {
+              hullId: stats.hullId as VoidRaceRacerStats['hullId'],
+            }
+          : {}),
+        ...(typeof stats.accentHex === 'string' &&
+        stats.accentHex.trim().length > 0
+          ? { accentHex: stats.accentHex }
+          : {}),
+        wins,
+        races: racesRun,
+        racesRun,
+        podiums,
         bestLapSeconds:
           typeof stats.bestLapSeconds === 'number' &&
           Number.isFinite(stats.bestLapSeconds) &&
           stats.bestLapSeconds > 0
             ? stats.bestLapSeconds
             : null,
+        ...(typeof stats.baseSpeed === 'number' && Number.isFinite(stats.baseSpeed)
+          ? { baseSpeed: Math.max(50, Math.min(99, Math.round(stats.baseSpeed))) }
+          : {}),
+        ...(typeof stats.cornering === 'number' && Number.isFinite(stats.cornering)
+          ? { cornering: Math.max(50, Math.min(99, Math.round(stats.cornering))) }
+          : {}),
+        ...(typeof stats.boostStability === 'number' &&
+        Number.isFinite(stats.boostStability)
+          ? {
+              boostStability: Math.max(
+                50,
+                Math.min(99, Math.round(stats.boostStability)),
+              ),
+            }
+          : {}),
         currentOdds:
           typeof stats.currentOdds === 'number' &&
           Number.isFinite(stats.currentOdds) &&
@@ -277,6 +323,7 @@ export function sanitizeLeisureState(raw: unknown): LeisureState {
     ),
     slotsSpinCount: Math.max(0, finiteInt(raw.slotsSpinCount, 0)),
     quickDrawCount: Math.max(0, finiteInt(raw.quickDrawCount, 0)),
+    voidRaceCount: Math.max(0, finiteInt(raw.voidRaceCount, 0)),
     voidRaceRacerStats,
     totalCreditsWagered: Math.max(0, finiteInt(raw.totalCreditsWagered, 0)),
     totalCreditsWon: Math.max(0, finiteInt(raw.totalCreditsWon, 0)),

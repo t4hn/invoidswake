@@ -488,6 +488,7 @@ export default function App() {
     handleSpinSlots,
     handleBuyLotteryTicket,
     handlePlayQuickDraw,
+    handleRunVoidRace,
   } = useLeisureActions({
     universeRef,
     scheduleAutoSave,
@@ -1593,6 +1594,7 @@ export default function App() {
                 onSpinSlots={handleSpinSlots}
                 onBuyLotteryTicket={handleBuyLotteryTicket}
                 onPlayQuickDraw={handlePlayQuickDraw}
+                onRunVoidRace={handleRunVoidRace}
               />
             )}
 

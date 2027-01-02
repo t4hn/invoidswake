@@ -163,14 +163,85 @@ export interface LotteryDrawNotificationEvent {
   hitGrandJackpot: boolean;
 }
 
-/** Future-ready persistent Void Race contestant telemetry (populated in Pass 3+). */
+export type VoidRacerHullId = 'VIPER' | 'SOLARIS' | 'SPECTRE' | 'TITAN';
+
 export interface VoidRaceRacerStats {
   racerId: string;
   name: string;
+  callsign?: string;
+  hullId?: VoidRacerHullId;
+  accentHex?: string;
   wins: number;
+  /** Legacy alias kept strictly in sync with `racesRun`. */
   races: number;
+  /** Persistent career races completed. */
+  racesRun?: number;
+  /** Persistent career 1st or 2nd place podium finishes. */
+  podiums?: number;
   bestLapSeconds: number | null;
+  /** Intrinsic Top Speed rating (55..98). */
+  baseSpeed?: number;
+  /** Intrinsic Asteroid Chicane Handling rating (55..98). */
+  cornering?: number;
+  /** Intrinsic Final-Lap Boost Stability rating (55..98). */
+  boostStability?: number;
   currentOdds: number;
+}
+
+export interface VoidRaceTrackNode {
+  x: number;
+  y: number;
+  isChicane?: boolean;
+  landmarkName?: string;
+}
+
+export interface VoidRaceKeyframe {
+  t: number;
+  /** Cumulative lap progress from 0.0 (start) to 3.0 (finish). */
+  lapProgress: number;
+  speedNorm: number;
+  isSurging: boolean;
+}
+
+export interface VoidRaceRacerPlayback {
+  racerId: string;
+  name: string;
+  callsign: string;
+  hullId: VoidRacerHullId;
+  accentHex: string;
+  oddsAtBet: number;
+  placement: 1 | 2 | 3 | 4;
+  finishTimeSeconds: number;
+  bestLapSeconds: number;
+  timeline: VoidRaceKeyframe[];
+  updatedWins: number;
+  updatedRacesRun: number;
+  updatedPodiums: number;
+}
+
+export interface VoidRaceCommentaryItem {
+  t: number;
+  text: string;
+  accentHex: string;
+  kind: 'LAUNCH' | 'CHICANE' | 'OVERTAKE' | 'SURGE' | 'LAP' | 'FINISH';
+}
+
+export interface VoidRaceSimulationResult {
+  raceIndex: number;
+  stationId: string;
+  circuitName: string;
+  totalLaps: number;
+  totalDurationSeconds: number;
+  wageredRacerId: string;
+  betAmount: number;
+  oddsAtBet: number;
+  wageredPlacement: 1 | 2 | 3 | 4;
+  payoutCredits: number;
+  netDelta: number;
+  trackNodes: VoidRaceTrackNode[];
+  racers: VoidRaceRacerPlayback[];
+  standings: VoidRaceRacerPlayback[];
+  commentary: VoidRaceCommentaryItem[];
 }
 
 export interface LeisureState {
@@ -190,6 +261,8 @@ export interface LeisureState {
   slotsSpinCount?: number;
   /** Monotonic deterministic counter for Quick-Draw Scratch plays. */
   quickDrawCount?: number;
+  /** Monotonic deterministic counter for Void Races completed. */
+  voidRaceCount?: number;
   /** Persistent Void Race racer win/loss/lap records keyed by racerId. */
   voidRaceRacerStats: Record<string, VoidRaceRacerStats>;
   /** Lifetime cumulative credits wagered across Leisure Decks. */

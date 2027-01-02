@@ -2601,6 +2601,89 @@ export class SpaceAudioEngine {
       peakGain: 0.075,
     });
   }
+
+  playRaceCountdownBeep(isGo: boolean): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const bus = this.ensureSfxBus(ctx);
+
+    if (!isGo) {
+      this.playTone(ctx, bus.dry, {
+        type: 'triangle',
+        freqStart: 587.33,
+        freqEnd: 580,
+        attack: 0.004,
+        duration: 0.12,
+        peakGain: 0.055,
+      });
+      return;
+    }
+
+    // Green light GO + thruster launch burst
+    this.playTone(ctx, bus.space, {
+      type: 'triangle',
+      freqStart: 880,
+      freqEnd: 1174.66,
+      attack: 0.006,
+      duration: 0.28,
+      peakGain: 0.072,
+    });
+    this.playNoiseBurst(ctx, bus.space, {
+      attack: 0.01,
+      duration: 0.34,
+      peakGain: 0.06,
+      filterType: 'bandpass',
+      filterStartHz: 600,
+      filterEndHz: 2400,
+      filterQ: 1.4,
+      usePink: true,
+    });
+  }
+
+  playRaceThrusterSurge(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (this.shouldThrottle('raceSurge', 0.35, ctx.currentTime)) return;
+    const bus = this.ensureSfxBus(ctx);
+
+    this.playNoiseBurst(ctx, bus.space, {
+      attack: 0.02,
+      duration: 0.32,
+      peakGain: 0.045,
+      filterType: 'bandpass',
+      filterStartHz: 520,
+      filterEndHz: 2100,
+      filterQ: 1.8,
+      usePink: true,
+    });
+    this.playTone(ctx, bus.space, {
+      type: 'sawtooth',
+      freqStart: 220,
+      freqEnd: 620,
+      attack: 0.015,
+      duration: 0.26,
+      peakGain: 0.024,
+    });
+  }
+
+  playRaceLapChime(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (this.shouldThrottle('raceLap', 0.3, ctx.currentTime)) return;
+    const bus = this.ensureSfxBus(ctx);
+
+    [659.25, 987.77].forEach((freq, idx) => {
+      this.playTone(ctx, bus.space, {
+        type: 'sine',
+        freqStart: freq,
+        freqEnd: freq,
+        startOffset: idx * 0.055,
+        attack: 0.005,
+        duration: 0.14,
+        peakGain: 0.045,
+      });
+    });
+  }
 }
 
 export const spaceAudio = new SpaceAudioEngine();

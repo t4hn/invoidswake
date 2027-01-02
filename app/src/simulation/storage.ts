@@ -1199,6 +1199,7 @@ export function migrateSaveData(
         (sanitizedLeisure.lastResolvedDrawNumber ?? 0) > 0 ||
         (sanitizedLeisure.slotsSpinCount ?? 0) > 0 ||
         (sanitizedLeisure.quickDrawCount ?? 0) > 0 ||
+        (sanitizedLeisure.voidRaceCount ?? 0) > 0 ||
         Object.keys(sanitizedLeisure.voidRaceRacerStats).length > 0 ||
         sanitizedLeisure.totalCreditsWagered > 0 ||
         sanitizedLeisure.totalCreditsWon > 0;
@@ -1502,6 +1503,7 @@ export function serializeSaveData(
         (ls.lastResolvedDrawNumber ?? 0) > 0 ||
         (ls.slotsSpinCount ?? 0) > 0 ||
         (ls.quickDrawCount ?? 0) > 0 ||
+        (ls.voidRaceCount ?? 0) > 0 ||
         Object.keys(ls.voidRaceRacerStats).length > 0 ||
         ls.totalCreditsWagered > 0 ||
         ls.totalCreditsWon > 0;
@@ -1536,6 +1538,7 @@ export function serializeSaveData(
             : {}),
           ...(ls.slotsSpinCount ? { slotsSpinCount: ls.slotsSpinCount } : {}),
           ...(ls.quickDrawCount ? { quickDrawCount: ls.quickDrawCount } : {}),
+          ...(ls.voidRaceCount ? { voidRaceCount: ls.voidRaceCount } : {}),
           voidRaceRacerStats: Object.fromEntries(
             Object.entries(ls.voidRaceRacerStats).map(([k, v]) => [k, { ...v }]),
           ),

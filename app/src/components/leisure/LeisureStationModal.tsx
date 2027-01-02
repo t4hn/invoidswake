@@ -14,6 +14,7 @@ import type {
   LeisureLotteryBuyResponse,
   LeisureQuickDrawResponse,
   LeisureSlotsActionResponse,
+  LeisureVoidRaceResponse,
 } from '../../hooks/useLeisureActions';
 import { spaceAudio } from '../../simulation/audio';
 import { formatCredits, getCurrentSector } from '../../simulation/engine';
@@ -24,7 +25,11 @@ import {
   resolveActiveSectorLeisureStation,
   type LotterySymbolSequence,
 } from '../../simulation/leisure';
-import type { LeisureDeckId, UniverseState } from '../../types/universe';
+import type {
+  LeisureDeckId,
+  LeisureStationData,
+  UniverseState,
+} from '../../types/universe';
 import { LotteryDeckPanel } from './LotteryDeckPanel';
 import { SkillPuzzleDeckPanel } from './SkillPuzzleDeckPanel';
 import { SlotsDeckPanel } from './SlotsDeckPanel';
@@ -48,6 +53,11 @@ export interface LeisureStationModalProps {
     stationId: string,
     symbols: LotterySymbolSequence,
   ) => LeisureQuickDrawResponse;
+  onRunVoidRace: (
+    station: LeisureStationData,
+    racerId: string,
+    betAmount: number,
+  ) => LeisureVoidRaceResponse;
 }
 
 const DECK_ICONS: Record<LeisureDeckId, React.ReactNode> = {
@@ -65,6 +75,7 @@ export const LeisureStationModal: React.FC<LeisureStationModalProps> = ({
   onSpinSlots,
   onBuyLotteryTicket,
   onPlayQuickDraw,
+  onRunVoidRace,
 }) => {
   const [activeDeck, setActiveDeck] = useState<LeisureDeckId>('SLOTS');
   const [creditDelta, setCreditDelta] = useState<{
@@ -194,7 +205,10 @@ export const LeisureStationModal: React.FC<LeisureStationModalProps> = ({
             {LEISURE_DECK_ORDER.map((deckId) => {
               const spec = LEISURE_DECK_SPECS[deckId];
               const isActive = activeDeck === deckId;
-              const isLive = deckId === 'SLOTS' || deckId === 'LOTTERY';
+              const isLive =
+                deckId === 'SLOTS' ||
+                deckId === 'LOTTERY' ||
+                deckId === 'VOID_RACE';
               return (
                 <button
                   key={deckId}
@@ -251,7 +265,12 @@ export const LeisureStationModal: React.FC<LeisureStationModalProps> = ({
               />
             )}
             {activeDeck === 'VOID_RACE' && (
-              <VoidRaceDeckPanel station={station} state={state} />
+              <VoidRaceDeckPanel
+                station={station}
+                state={state}
+                onRunVoidRace={onRunVoidRace}
+                onCreditDelta={handleCreditDelta}
+              />
             )}
             {activeDeck === 'SKILL_PUZZLE' && (
               <SkillPuzzleDeckPanel station={station} state={state} />

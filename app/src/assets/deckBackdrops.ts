@@ -1,3 +1,4 @@
+import bioTerrariumDeckSrc from './station/terrarium-lv2.webp';
 import bridgeDeckSrc from './decks/bridge.webp';
 import crewQuartersDeckSrc from './decks/crew-quarters.webp';
 import defenceDeckSrc from './decks/defence.webp';
@@ -24,6 +25,7 @@ export const DECK_BACKDROP_IMAGES: Readonly<
   SHIPYARD: shipyardDeckSrc,
   OBSERVATORY: observatoryDeckSrc,
   HYDROPONICS: hydroponicsDeckSrc,
+  BIO_TERRARIUM: bioTerrariumDeckSrc,
   POWER_CORE: powerCoreDeckSrc,
   CREW_QUARTERS: crewQuartersDeckSrc,
   DEFENCE: defenceDeckSrc,

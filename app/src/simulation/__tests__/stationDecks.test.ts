@@ -117,6 +117,7 @@ describe('Station Deck Construction, Upgrades, Power Grid & Observatory', () => 
         REFINERY: 2,
         OBSERVATORY: 2,
         HYDROPONICS: 0,
+        BIO_TERRARIUM: 0,
         POWER_CORE: 1,
         CREW_QUARTERS: 0,
         DEFENCE: 0,

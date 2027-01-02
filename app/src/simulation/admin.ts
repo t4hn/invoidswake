@@ -29,6 +29,7 @@ import {
   isHydroponicsBedReady,
   tickHydroponicsState,
 } from './hydroponics';
+import { tickTerrariumState } from './terrarium';
 import {
   addItemToShipHold,
   getInventoryItemDef,
@@ -384,6 +385,18 @@ export function adminAdvanceWorldTime(
     nextState = {
       ...nextState,
       hydroponicsState: hydroTick.nextState,
+    };
+  }
+
+  if ((nextState.terrariumState?.enclosures.length ?? 0) > 0) {
+    const terrTick = tickTerrariumState(
+      nextState.terrariumState,
+      seconds,
+      nextState.stationDecks.BIO_TERRARIUM ?? 0,
+    );
+    nextState = {
+      ...nextState,
+      terrariumState: terrTick.nextState,
     };
   }
 

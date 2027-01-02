@@ -302,7 +302,13 @@ export function setHangarShipLivery(
   if (idx < 0) return state;
 
   const cleanLivery = sanitizeShipLiveryId(liveryId);
-  if (!isShipLiveryUnlocked(cleanLivery, state.logbook)) {
+  if (
+    !isShipLiveryUnlocked(
+      cleanLivery,
+      state.logbook,
+      state.terrariumState?.unlockedBioLiveries,
+    )
+  ) {
     return state;
   }
 

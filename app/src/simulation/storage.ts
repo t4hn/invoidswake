@@ -135,9 +135,10 @@ import {
   resolveActiveSectorLeisureStation,
   sanitizeLeisureState,
 } from './leisure';
+import { sanitizeTerrariumState } from './terrarium';
 import { sanitizeStoredSpecimens } from './xenobiology';
 
-export const CURRENT_SAVE_VERSION = 19;
+export const CURRENT_SAVE_VERSION = 20;
 export const SAVE_STORAGE_KEY = 'helios_drift_save_v3';
 
 const LEGACY_SAVE_STORAGE_KEY = 'helios_drift_save_v2';
@@ -1150,6 +1151,15 @@ export function migrateSaveData(
     stationPowerAllocation: sanitizedStationPowerAllocation,
     observatoryState: sanitizedObservatoryState,
     hydroponicsState: sanitizedHydroponicsState,
+    ...(() => {
+      const t = sanitizeTerrariumState(working.terrariumState);
+      return t.enclosures.length > 0 ||
+        t.unlockedBioLiveries.length > 0 ||
+        t.totalBioHarvests > 0 ||
+        t.totalCareActions > 0
+        ? { terrariumState: t }
+        : {};
+    })(),
     stationColors: sanitizedStationColors,
     activeStationSkinId: sanitizedActiveStationSkinId,
     unlockedStationSkins: sanitizedUnlockedStationSkins,
@@ -1448,6 +1458,22 @@ export function serializeSaveData(
       ...state.hydroponicsState,
       beds: state.hydroponicsState.beds.map((b) => ({ ...b })),
     },
+    ...(state.terrariumState &&
+    (state.terrariumState.enclosures.length > 0 ||
+      state.terrariumState.unlockedBioLiveries.length > 0 ||
+      state.terrariumState.totalBioHarvests > 0 ||
+      state.terrariumState.totalCareActions > 0)
+      ? {
+          terrariumState: {
+            ...state.terrariumState,
+            enclosures: state.terrariumState.enclosures.map((e) => ({
+              ...e,
+              specimen: { ...e.specimen },
+            })),
+            unlockedBioLiveries: [...state.terrariumState.unlockedBioLiveries],
+          },
+        }
+      : {}),
     stationColors: sanitizeStationColors(state.stationColors),
     activeStationSkinId: sanitizeStationSkinId(state.activeStationSkinId),
     unlockedStationSkins: sanitizeUnlockedStationSkins(
@@ -1924,6 +1950,7 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     ),
     observatoryState: sanitizeObservatoryState(save.observatoryState),
     hydroponicsState: sanitizeHydroponicsState(save.hydroponicsState),
+    terrariumState: sanitizeTerrariumState(save.terrariumState),
     stationColors: sanitizeStationColors(save.stationColors),
     activeStationSkinId: sanitizeStationSkinId(save.activeStationSkinId),
     unlockedStationSkins: sanitizeUnlockedStationSkins(

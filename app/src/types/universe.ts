@@ -182,6 +182,8 @@ export interface UniverseState {
   observatoryState: ObservatoryState;
   /** Hydroponics Deck grow beds and farming mastery progression. */
   hydroponicsState: HydroponicsState;
+  /** Bio Terrarium Deck housed specimens, care stats, pending bio-yields, and unlocked bio-liveries. */
+  terrariumState?: import('./station').TerrariumState;
   /** Custom primary & per-deck hex accent colors for the Orbital Outpost and Tower UI. */
   stationColors: StationColorPalette;
   /** Item IDs locked by the player so "Dump Unlocked" and jettison skip them. */

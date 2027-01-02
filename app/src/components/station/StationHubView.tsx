@@ -10,6 +10,7 @@ import {
   Coins,
   Compass,
   Flame,
+  FlaskConical,
   GripVertical,
   Hammer,
   Lock,
@@ -521,6 +522,46 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
           {
             label: `Farming Lv ${lvl}`,
             tone: lvl > 1 ? ('sky' as const) : ('neutral' as const),
+          },
+        ];
+      })(),
+    },
+    BIO_TERRARIUM: {
+      id: 'BIO_TERRARIUM',
+      title: STATION_DECK_CATALOG.BIO_TERRARIUM.name,
+      subtitle: STATION_DECK_CATALOG.BIO_TERRARIUM.subtitle,
+      description: STATION_DECK_CATALOG.BIO_TERRARIUM.description,
+      accentBorder: 'border-teal-500/35 hover:border-teal-400/70',
+      accentBg: 'bg-ui-card/85 hover:bg-ui-band/90',
+      accentText: 'text-teal-300',
+      iconBg: 'border-teal-500/40 bg-teal-950/50 text-teal-300',
+      icon: FlaskConical,
+      badges: (() => {
+        const enclosures = state.terrariumState?.enclosures ?? [];
+        const pendingUnits = enclosures.reduce(
+          (sum, e) => sum + e.pendingHarvestQuantity,
+          0,
+        );
+        const bioDyes = state.terrariumState?.unlockedBioLiveries.length ?? 0;
+        return [
+          {
+            label: `Enclosures ${enclosures.length}/${stationMods.terrariumEnclosureCapacity}`,
+            tone:
+              enclosures.length > 0
+                ? ('emerald' as const)
+                : ('neutral' as const),
+          },
+          ...(pendingUnits > 0
+            ? [
+                {
+                  label: `+${pendingUnits} Bio-Yield Ready`,
+                  tone: 'amber' as const,
+                },
+              ]
+            : []),
+          {
+            label: `${bioDyes}/3 Bio Dyes`,
+            tone: bioDyes > 0 ? ('sky' as const) : ('neutral' as const),
           },
         ];
       })(),

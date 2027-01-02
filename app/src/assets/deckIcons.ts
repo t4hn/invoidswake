@@ -1,3 +1,4 @@
+import bioTerrariumIconSrc from './deck-icons/bio-terrarium.webp';
 import bridgeIconSrc from './deck-icons/bridge.webp';
 import crewQuartersIconSrc from './deck-icons/crew-quarters.webp';
 import defenceIconSrc from './deck-icons/defence.webp';
@@ -17,6 +18,7 @@ export const STATION_DECK_ICONS: Readonly<Record<StationDeckLevelId, string | nu
   REFINERY: refineryIconSrc,
   OBSERVATORY: observatoryIconSrc,
   HYDROPONICS: hydroponicsIconSrc,
+  BIO_TERRARIUM: bioTerrariumIconSrc,
   POWER_CORE: powerCoreIconSrc,
   CREW_QUARTERS: crewQuartersIconSrc,
   DEFENCE: defenceIconSrc,

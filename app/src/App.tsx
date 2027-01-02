@@ -412,6 +412,7 @@ export default function App() {
   const {
     bridgeFeedback,
     hydroponicsFeedback,
+    terrariumFeedback,
     storageFeedback,
     refineryFeedback,
     repairUpgradeFeedback,
@@ -441,6 +442,12 @@ export default function App() {
     handleUprootHydroponicsBed,
     handleHarvestHydroponicsBed,
     handleHarvestAllHydroponics,
+    handleHouseTerrariumSpecimen,
+    handleRepodTerrariumSpecimen,
+    handleFeedTerrariumSpecimen,
+    handleCalibrateTerrariumHabitat,
+    handleCollectTerrariumHarvest,
+    handleCollectAllTerrariumHarvests,
     handleEstablishColony,
     handleUpgradeColony,
     handleRenameColony,
@@ -1608,6 +1615,7 @@ export default function App() {
                 deckOrder={stationDeckOrder}
                 lastBridgeFeedback={bridgeFeedback}
                 lastHydroponicsFeedback={hydroponicsFeedback}
+                lastTerrariumFeedback={terrariumFeedback}
                 lastTransferFeedback={storageFeedback}
                 lastRefineryFeedback={refineryFeedback}
                 lastRepairUpgradeFeedback={repairUpgradeFeedback}
@@ -1638,6 +1646,12 @@ export default function App() {
                 onUprootHydroponicsBed={handleUprootHydroponicsBed}
                 onHarvestHydroponicsBed={handleHarvestHydroponicsBed}
                 onHarvestAllHydroponics={handleHarvestAllHydroponics}
+                onHouseTerrariumSpecimen={handleHouseTerrariumSpecimen}
+                onRepodTerrariumSpecimen={handleRepodTerrariumSpecimen}
+                onFeedTerrariumSpecimen={handleFeedTerrariumSpecimen}
+                onCalibrateTerrariumHabitat={handleCalibrateTerrariumHabitat}
+                onCollectTerrariumHarvest={handleCollectTerrariumHarvest}
+                onCollectAllTerrariumHarvests={handleCollectAllTerrariumHarvests}
                 onHireCrew={handleHireCrewSpecialist}
                 onAssignCrew={handleAssignCrewSpecialist}
                 onDismissCrew={handleDismissCrewSpecialist}

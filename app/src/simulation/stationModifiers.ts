@@ -70,6 +70,9 @@ export interface StationModifiers {
   crewQuartersUnlocked: boolean;
   crewBerthCapacity: number;
   crewDreamMatchMultiplier: number;
+  // Bio Terrarium
+  terrariumUnlocked: boolean;
+  terrariumEnclosureCapacity: number;
   // Defence Deck
   defenceUnlocked: boolean;
   defencePlatformSlots: number;
@@ -84,6 +87,7 @@ export function createInitialStationDecks(): StationDeckState {
     REFINERY: 0,
     OBSERVATORY: 0,
     HYDROPONICS: 0,
+    BIO_TERRARIUM: 0,
     POWER_CORE: 0,
     CREW_QUARTERS: 0,
     SHIPYARD: 0,
@@ -270,6 +274,11 @@ export function getStationModifiers(
   const hydroponicsGoldenBonus =
     hydroLvl >= 3 ? 0.025 : hydroLvl === 2 ? 0.01 : 0;
 
+  const terrariumLvl = decks.BIO_TERRARIUM ?? 0;
+  const terrariumUnlocked = terrariumLvl >= 1;
+  const terrariumEnclosureCapacity =
+    terrariumLvl >= 3 ? 9 : terrariumLvl === 2 ? 6 : terrariumLvl === 1 ? 3 : 0;
+
   return {
     contractBoardSize,
     maxActiveContracts,
@@ -302,6 +311,8 @@ export function getStationModifiers(
     crewQuartersUnlocked: crewLvl >= 1,
     crewBerthCapacity: getCrewBerthCapacityForLevel(crewLvl),
     crewDreamMatchMultiplier: getCrewDreamMatchMultiplierForLevel(crewLvl),
+    terrariumUnlocked,
+    terrariumEnclosureCapacity,
     defenceUnlocked: defenceLvl >= 1,
     defencePlatformSlots: Math.max(0, Math.min(3, defenceLvl)),
     defencePatrolCap: Math.max(0, Math.min(3, defenceLvl)),

@@ -35,6 +35,10 @@ import {
   formatStationDeckCode,
   sanitizeStationDeckOrder,
 } from '../../simulation/stationLayout';
+import {
+  BioTerrariumDeckView,
+  TerrariumFeedback,
+} from './BioTerrariumDeckView';
 import { BridgeDeckView, BridgeFeedback } from './BridgeDeckView';
 import { CrewQuartersDeckView } from './CrewQuartersDeckView';
 import { DefenceDeckView } from './DefenceDeckView';
@@ -61,6 +65,7 @@ import {
 } from './StorageDeckView';
 import { TreasuryDeckView } from './TreasuryDeckView';
 import { VoidgateAssemblyCard } from './VoidgateAssemblyCard';
+import type { HouseSpecimenSource } from '../../simulation/terrarium';
 
 export type OutpostTab = StationDeckId;
 export type {
@@ -70,6 +75,7 @@ export type {
   RepairUpgradeFeedback,
   ShipyardFeedback,
   StorageTransferFeedback,
+  TerrariumFeedback,
 };
 
 export interface StationModalProps {
@@ -79,6 +85,7 @@ export interface StationModalProps {
   deckOrder?: readonly StationDeckLevelId[];
   lastBridgeFeedback?: BridgeFeedback | null;
   lastHydroponicsFeedback?: HydroponicsFeedback | null;
+  lastTerrariumFeedback?: TerrariumFeedback | null;
   lastTransferFeedback?: StorageTransferFeedback | null;
   lastRefineryFeedback?: RefineryFeedback | null;
   lastRepairUpgradeFeedback?: RepairUpgradeFeedback | null;
@@ -109,6 +116,18 @@ export interface StationModalProps {
   onUprootHydroponicsBed?: (bedIndex: number) => void;
   onHarvestHydroponicsBed?: (bedIndex: number) => void;
   onHarvestAllHydroponics?: () => void;
+  onHouseTerrariumSpecimen?: (
+    source: HouseSpecimenSource,
+    preferredSlotIndex?: number,
+  ) => void;
+  onRepodTerrariumSpecimen?: (
+    slotIndex: number,
+    destination: 'STASIS_VAULT' | 'SHIP_CARGO',
+  ) => void;
+  onFeedTerrariumSpecimen?: (slotIndex: number) => void;
+  onCalibrateTerrariumHabitat?: (slotIndex: number) => void;
+  onCollectTerrariumHarvest?: (slotIndex: number) => void;
+  onCollectAllTerrariumHarvests?: () => void;
   onHireCrew?: (applicantId: string) => void;
   onAssignCrew?: (
     specialistId: string,
@@ -179,6 +198,10 @@ const DECK_META: Record<
     label: 'Hydroponics Biodome',
     shortLabel: 'Hydroponics',
   },
+  BIO_TERRARIUM: {
+    label: 'Bio Terrarium',
+    shortLabel: 'Terrarium',
+  },
   POWER_CORE: {
     label: 'Power Core & Grid',
     shortLabel: 'Power Grid',
@@ -208,6 +231,7 @@ export const StationModal: React.FC<StationModalProps> = ({
   deckOrder = DEFAULT_STATION_DECK_ORDER,
   lastBridgeFeedback = null,
   lastHydroponicsFeedback = null,
+  lastTerrariumFeedback = null,
   lastTransferFeedback = null,
   lastRefineryFeedback = null,
   lastRepairUpgradeFeedback = null,
@@ -238,6 +262,12 @@ export const StationModal: React.FC<StationModalProps> = ({
   onUprootHydroponicsBed,
   onHarvestHydroponicsBed,
   onHarvestAllHydroponics,
+  onHouseTerrariumSpecimen,
+  onRepodTerrariumSpecimen,
+  onFeedTerrariumSpecimen,
+  onCalibrateTerrariumHabitat,
+  onCollectTerrariumHarvest,
+  onCollectAllTerrariumHarvests,
   onHireCrew,
   onAssignCrew,
   onDismissCrew,
@@ -657,6 +687,37 @@ export const StationModal: React.FC<StationModalProps> = ({
               onHarvestBed={(bedIndex) => onHarvestHydroponicsBed?.(bedIndex)}
               onHarvestAllReady={() => onHarvestAllHydroponics?.()}
               onOpenStorage={() => setActiveDeck('STORAGE')}
+            />
+          )}
+
+          {effectiveActiveDeck === 'BIO_TERRARIUM' && (
+            <BioTerrariumDeckView
+              state={state}
+              deckCode={formatStationDeckCode(
+                Math.max(0, unlockedDeckOrder.indexOf('BIO_TERRARIUM')),
+              )}
+              lastFeedback={lastTerrariumFeedback}
+              onHouseSpecimen={(source, preferredSlotIndex) =>
+                onHouseTerrariumSpecimen?.(source, preferredSlotIndex)
+              }
+              onRepodSpecimen={(slotIndex, destination) =>
+                onRepodTerrariumSpecimen?.(slotIndex, destination)
+              }
+              onFeedSpecimen={(slotIndex) =>
+                onFeedTerrariumSpecimen?.(slotIndex)
+              }
+              onCalibrateHabitat={(slotIndex) =>
+                onCalibrateTerrariumHabitat?.(slotIndex)
+              }
+              onCollectHarvest={(slotIndex) =>
+                onCollectTerrariumHarvest?.(slotIndex)
+              }
+              onCollectAllHarvests={() => onCollectAllTerrariumHarvests?.()}
+              onOpenShipyard={() =>
+                isStationDeckUnlocked(state, 'SHIPYARD')
+                  ? setActiveDeck('SHIPYARD')
+                  : setActiveDeck('HUB')
+              }
             />
           )}
 

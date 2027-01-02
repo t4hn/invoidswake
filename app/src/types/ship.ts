@@ -113,7 +113,10 @@ export type ShipLiveryId =
   | 'PROSPECTOR_FORGE'
   | 'BIOLUME_DRIFT'
   | 'ARCHIVIST_GILDED'
-  | 'WAKE_SOVEREIGN';
+  | 'WAKE_SOVEREIGN'
+  | 'BIOLUME_CYAN'
+  | 'SOLAR_AUREATE'
+  | 'ABYSSAL_ALBINO';
 
 export interface ShipyardJob {
   id: string;

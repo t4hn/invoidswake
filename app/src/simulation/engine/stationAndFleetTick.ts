@@ -16,6 +16,7 @@ import type {
   StationDeckState,
   StationTrafficState,
   StationVitals,
+  TerrariumState,
   UniverseState,
   WarehouseInventory,
 } from '../../types/universe';
@@ -23,6 +24,7 @@ import { tickColoniesAndShuttles } from '../colonies';
 import { tickDefencePlatforms, tickStationVitals } from '../defence';
 import { tickFreeTraders } from '../freeTraders';
 import { getHydroponicsOdds, tickHydroponicsState } from '../hydroponics';
+import { tickTerrariumState } from '../terrarium';
 import {
   formatNpcBorderHailMessage,
   getNpcFactionClaimAt,
@@ -91,6 +93,7 @@ export interface StationAndFleetResult {
   stationBuildCompletedCounter: number;
   lastStationBuildCompletedEvent: StationBuildCompletedEvent | null;
   hydroponicsState: HydroponicsState;
+  terrariumState: TerrariumState;
   defencePlatforms: DefencePlatform[];
   stationVitals: Record<string, StationVitals>;
   planetaryColonies: Record<string, PlanetaryColony>;
@@ -338,6 +341,13 @@ export function stepStationAndFleet(
     hydroOdds.effectiveSpeedMultiplier,
   );
 
+  // Advance Bio Terrarium specimen care decay, passive bio-harvests, and bio-livery unlocks
+  const terrariumTick = tickTerrariumState(
+    state.terrariumState,
+    productionDt,
+    stationBuildTick.nextDecks.BIO_TERRARIUM ?? 0,
+  );
+
   // Advance timed orbital defence platform construction, upgrades & slow out-of-combat regen
   const defencePlatforms = tickDefencePlatforms(
     params.defencePlatforms ?? state.defencePlatforms,
@@ -382,6 +392,7 @@ export function stepStationAndFleet(
     stationBuildCompletedCounter,
     lastStationBuildCompletedEvent,
     hydroponicsState: hydroTick.nextState,
+    terrariumState: terrariumTick.nextState,
     defencePlatforms,
     stationVitals,
     planetaryColonies: colonyTick.colonies,

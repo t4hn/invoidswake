@@ -45,6 +45,7 @@ import {
   plantHydroponicsCrop,
   uprootHydroponicsBed,
 } from './hydroponics';
+import { createInitialTerrariumState } from './terrarium';
 import {
   addItemToShipHold,
   getInventoryItemDef,
@@ -866,6 +867,7 @@ export function createUniverseState(
     stationPowerAllocation: createInitialStationPowerAllocation(),
     observatoryState: createInitialObservatoryState(),
     hydroponicsState: createInitialHydroponicsState(),
+    terrariumState: createInitialTerrariumState(),
     stationColors: initialStationColors,
     activeStationSkinId: DEFAULT_STATION_SKIN_ID,
     unlockedStationSkins: createInitialUnlockedStationSkins(),
@@ -2462,6 +2464,7 @@ export function updateSimulation(
     stationBuildCompletedCounter,
     lastStationBuildCompletedEvent,
     hydroponicsState,
+    terrariumState,
     planetaryColonies,
     colonyShuttles,
   } = stationFleetResult;
@@ -2637,6 +2640,7 @@ export function updateSimulation(
     stationBuildCompletedCounter,
     lastStationBuildCompletedEvent,
     hydroponicsState,
+    terrariumState,
     activeWaypoint,
     galacticRoute,
     lastRouteArrivalEvent,

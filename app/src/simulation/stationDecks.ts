@@ -422,6 +422,54 @@ export const STATION_DECK_CATALOG: Readonly<
       },
     ],
   },
+  BIO_TERRARIUM: {
+    id: 'BIO_TERRARIUM',
+    name: 'Bio Terrarium',
+    shortName: 'Terrarium',
+    subtitle: 'Live Specimen Habitats, Care & Bio-Harvesting',
+    description:
+      'House captured spaceborne wildlife in climate-stabilized enclosures. Feed and calibrate specimens to harvest Xenobiology compounds and unlock rare Bio-Luminescent ship liveries.',
+    category: 'SCIENCE',
+    startsUnlocked: false,
+    tiers: [
+      {
+        level: 1,
+        label: 'Mk I',
+        credits: 650,
+        materials: [
+          { itemId: 'structural_plating', quantity: 4 },
+          { itemId: 'cryo_coolant', quantity: 3 },
+          { itemId: 'water_ice', quantity: 8 },
+        ],
+        buildDurationSeconds: 120,
+        effectSummary: '3 Enclosures · Houses Swarmer & Small species (incl. Aether Jelly)',
+      },
+      {
+        level: 2,
+        label: 'Mk II',
+        credits: 1650,
+        materials: [
+          { itemId: 'reinforced_alloy', quantity: 5 },
+          { itemId: 'cryo_coolant', quantity: 5 },
+          { itemId: 'bio_catalyst', quantity: 2 },
+        ],
+        buildDurationSeconds: 240,
+        effectSummary: '6 Enclosures · Unlocks Medium & Large species (Manta, Stalker, Medusa)',
+      },
+      {
+        level: 3,
+        label: 'Mk III',
+        credits: 3600,
+        materials: [
+          { itemId: 'reinforced_alloy', quantity: 8 },
+          { itemId: 'bio_catalyst', quantity: 4 },
+          { itemId: 'quantum_crystal', quantity: 2 },
+        ],
+        buildDurationSeconds: 360,
+        effectSummary: '9 Enclosures · Unlocks Apex Hostile & Colossal sanctuary species',
+      },
+    ],
+  },
   POWER_CORE: {
     id: 'POWER_CORE',
     name: 'Power Core & Grid',
@@ -1463,6 +1511,7 @@ export const DEFAULT_STATION_DECK_COLORS: Readonly<
   REFINERY: '#FB923C',
   OBSERVATORY: '#818CF8',
   HYDROPONICS: '#10B981',
+  BIO_TERRARIUM: '#14B8A6',
   POWER_CORE: '#FACC15',
   CREW_QUARTERS: '#C084FC',
   DEFENCE: '#FB7185',

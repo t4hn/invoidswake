@@ -11,6 +11,7 @@ import type {
   RepairUpgradeFeedback,
   ShipyardFeedback,
   StorageTransferFeedback,
+  TerrariumFeedback,
 } from '../components/ShipyardModal';
 import { spaceAudio } from '../simulation/audio';
 import {
@@ -80,6 +81,16 @@ import {
   transferWarehouseToShip,
 } from '../simulation/inventory';
 import { formatStasisSpecimenTitle } from '../simulation/xenobiology';
+import { getShipLiverySpec } from '../simulation/liveries';
+import {
+  calibrateTerrariumHabitat,
+  collectAllTerrariumHarvests,
+  collectTerrariumHarvest,
+  feedTerrariumSpecimen,
+  houseSpecimenInTerrarium,
+  HouseSpecimenSource,
+  repodTerrariumSpecimen,
+} from '../simulation/terrarium';
 import {
   getActiveOwnedShip,
   getEffectiveShipSpec,
@@ -152,9 +163,14 @@ export function useStationActions({
     useState<HydroponicsFeedback | null>(null);
   const hydroponicsFeedbackIdRef = useRef<number>(0);
 
+  const [terrariumFeedback, setTerrariumFeedback] =
+    useState<TerrariumFeedback | null>(null);
+  const terrariumFeedbackIdRef = useRef<number>(0);
+
   const clearStationFeedback = useCallback(() => {
     setBridgeFeedback(null);
     setHydroponicsFeedback(null);
+    setTerrariumFeedback(null);
     setStorageFeedback(null);
     setRefineryFeedback(null);
     setRepairUpgradeFeedback(null);
@@ -1636,9 +1652,230 @@ export function useStationActions({
     [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast],
   );
 
+  const handleHouseTerrariumSpecimen = useCallback(
+    (source: HouseSpecimenSource, preferredSlotIndex?: number) => {
+      const res = houseSpecimenInTerrarium(
+        universeRef.current,
+        source,
+        preferredSlotIndex,
+      );
+      if (!res.housed) {
+        spaceAudio.playUiTick();
+        terrariumFeedbackIdRef.current += 1;
+        setTerrariumFeedback({
+          id: terrariumFeedbackIdRef.current,
+          tone: 'warning',
+          headline:
+            res.reason === 'TIER_TOO_LOW'
+              ? `Requires Bio Terrarium Mk ${res.requiredLevel === 3 ? 'III' : 'II'}`
+              : res.reason === 'NO_FREE_ENCLOSURE'
+                ? 'All Terrarium Enclosures Occupied'
+                : 'Cannot House Specimen',
+          detail:
+            res.reason === 'TIER_TOO_LOW'
+              ? 'Upgrade the Bio Terrarium deck to house larger or apex species'
+              : 'Dock at Home Outpost with an open enclosure bay',
+        });
+        return;
+      }
+
+      spaceAudio.playCargoTransfer();
+      universeRef.current = res.nextState;
+      setOverlaySnapshot(res.nextState);
+      setCockpit(buildCockpitSnapshot(res.nextState));
+      scheduleAutoSave(res.nextState);
+
+      const title = res.specimen
+        ? formatStasisSpecimenTitle(res.specimen)
+        : 'Specimen';
+      terrariumFeedbackIdRef.current += 1;
+      setTerrariumFeedback({
+        id: terrariumFeedbackIdRef.current,
+        tone: 'success',
+        headline: `Housed ${title} in Enclosure ${String((res.slotIndex ?? 0) + 1).padStart(2, '0')}`,
+        detail: res.newlyUnlockedLivery
+          ? `Bio-Luminescent Livery unlocked: ${getShipLiverySpec(res.newlyUnlockedLivery).name}`
+          : 'Habitat containment field stabilized · Thriving',
+      });
+      if (res.newlyUnlockedLivery) {
+        const liv = getShipLiverySpec(res.newlyUnlockedLivery);
+        showToast(
+          {
+            title: `BIO-LIVERY UNLOCKED · ${liv.name.toUpperCase()}`,
+            subtitle: 'Now available for all fleet ships in the Shipyard',
+            tone: 'info',
+          },
+          3400,
+        );
+      }
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast],
+  );
+
+  const handleRepodTerrariumSpecimen = useCallback(
+    (slotIndex: number, destination: 'STASIS_VAULT' | 'SHIP_CARGO') => {
+      const res = repodTerrariumSpecimen(
+        universeRef.current,
+        slotIndex,
+        destination,
+      );
+      if (!res.repodded) {
+        spaceAudio.playUiTick();
+        return;
+      }
+      spaceAudio.playCargoTransfer();
+      universeRef.current = res.nextState;
+      setOverlaySnapshot(res.nextState);
+      setCockpit(buildCockpitSnapshot(res.nextState));
+      scheduleAutoSave(res.nextState);
+
+      const title = res.specimen
+        ? formatStasisSpecimenTitle(res.specimen)
+        : 'Specimen';
+      terrariumFeedbackIdRef.current += 1;
+      setTerrariumFeedback({
+        id: terrariumFeedbackIdRef.current,
+        tone: 'info',
+        headline: `Re-Podded ${title}`,
+        detail:
+          destination === 'SHIP_CARGO'
+            ? 'Transferred to active Ship Cargo Hold'
+            : 'Transferred safely to Homestation Stasis Vault',
+      });
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave],
+  );
+
+  const handleFeedTerrariumSpecimen = useCallback(
+    (slotIndex: number) => {
+      const res = feedTerrariumSpecimen(universeRef.current, slotIndex);
+      if (!res.fed) {
+        spaceAudio.playUiTick();
+        terrariumFeedbackIdRef.current += 1;
+        setTerrariumFeedback({
+          id: terrariumFeedbackIdRef.current,
+          tone: 'warning',
+          headline: 'No Matching Raw Feed Available',
+          detail:
+            'Harvest matching raw ore, ice, or gas into Ship Cargo or Outpost Warehouse',
+        });
+        return;
+      }
+      spaceAudio.playUiTick();
+      universeRef.current = res.nextState;
+      setOverlaySnapshot(res.nextState);
+      setCockpit(buildCockpitSnapshot(res.nextState));
+      scheduleAutoSave(res.nextState);
+
+      const foodName = res.consumedItemId
+        ? (getInventoryItemDef(res.consumedItemId)?.name ?? res.consumedItemId)
+        : 'Raw Feed';
+      terrariumFeedbackIdRef.current += 1;
+      setTerrariumFeedback({
+        id: terrariumFeedbackIdRef.current,
+        tone: 'success',
+        headline: `Fed Enclosure ${String(slotIndex + 1).padStart(2, '0')} · 1× ${foodName}`,
+        detail: res.newlyUnlockedLivery
+          ? `Bio-Luminescent Livery unlocked: ${getShipLiverySpec(res.newlyUnlockedLivery).name}`
+          : 'Satiation & Vitality restored (+15 Exploration XP)',
+      });
+      if (res.newlyUnlockedLivery) {
+        const liv = getShipLiverySpec(res.newlyUnlockedLivery);
+        showToast(
+          {
+            title: `BIO-LIVERY UNLOCKED · ${liv.name.toUpperCase()}`,
+            subtitle: 'Now available for all fleet ships in the Shipyard',
+            tone: 'info',
+          },
+          3400,
+        );
+      }
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast],
+  );
+
+  const handleCalibrateTerrariumHabitat = useCallback(
+    (slotIndex: number) => {
+      const res = calibrateTerrariumHabitat(universeRef.current, slotIndex);
+      if (!res.calibrated) return;
+      spaceAudio.playUiTick();
+      universeRef.current = res.nextState;
+      setOverlaySnapshot(res.nextState);
+      setCockpit(buildCockpitSnapshot(res.nextState));
+      scheduleAutoSave(res.nextState);
+
+      terrariumFeedbackIdRef.current += 1;
+      setTerrariumFeedback({
+        id: terrariumFeedbackIdRef.current,
+        tone: 'success',
+        headline: `Calibrated Enclosure ${String(slotIndex + 1).padStart(2, '0')} Field`,
+        detail: res.newlyUnlockedLivery
+          ? `Bio-Luminescent Livery unlocked: ${getShipLiverySpec(res.newlyUnlockedLivery).name}`
+          : 'Containment stability & Vitality restored (+10 Exploration XP)',
+      });
+      if (res.newlyUnlockedLivery) {
+        const liv = getShipLiverySpec(res.newlyUnlockedLivery);
+        showToast(
+          {
+            title: `BIO-LIVERY UNLOCKED · ${liv.name.toUpperCase()}`,
+            subtitle: 'Now available for all fleet ships in the Shipyard',
+            tone: 'info',
+          },
+          3400,
+        );
+      }
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast],
+  );
+
+  const handleCollectTerrariumHarvest = useCallback(
+    (slotIndex: number) => {
+      const res = collectTerrariumHarvest(
+        universeRef.current,
+        slotIndex,
+        'WAREHOUSE',
+      );
+      if (res.collected <= 0 || !res.itemId) return;
+      spaceAudio.playCargoTransfer();
+      universeRef.current = res.nextState;
+      setOverlaySnapshot(res.nextState);
+      setCockpit(buildCockpitSnapshot(res.nextState));
+      scheduleAutoSave(res.nextState);
+
+      const itemName = getInventoryItemDef(res.itemId)?.name ?? res.itemId;
+      terrariumFeedbackIdRef.current += 1;
+      setTerrariumFeedback({
+        id: terrariumFeedbackIdRef.current,
+        tone: 'success',
+        headline: `Collected +${res.collected} ${itemName}`,
+        detail: 'Deposited into Outpost Warehouse for refining or trade',
+      });
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave],
+  );
+
+  const handleCollectAllTerrariumHarvests = useCallback(() => {
+    const res = collectAllTerrariumHarvests(universeRef.current);
+    if (res.totalCollected <= 0) return;
+    spaceAudio.playCargoTransfer();
+    universeRef.current = res.nextState;
+    setOverlaySnapshot(res.nextState);
+    setCockpit(buildCockpitSnapshot(res.nextState));
+    scheduleAutoSave(res.nextState);
+
+    terrariumFeedbackIdRef.current += 1;
+    setTerrariumFeedback({
+      id: terrariumFeedbackIdRef.current,
+      tone: 'success',
+      headline: `Collected +${res.totalCollected} Xenobiology Compounds`,
+      detail: `Harvested from ${res.enclosuresCollected} thriving ${res.enclosuresCollected === 1 ? 'enclosure' : 'enclosures'} into Outpost Warehouse`,
+    });
+  }, [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave]);
+
   return {
     bridgeFeedback,
     hydroponicsFeedback,
+    terrariumFeedback,
     storageFeedback,
     refineryFeedback,
     repairUpgradeFeedback,
@@ -1668,6 +1905,12 @@ export function useStationActions({
     handleUprootHydroponicsBed,
     handleHarvestHydroponicsBed,
     handleHarvestAllHydroponics,
+    handleHouseTerrariumSpecimen,
+    handleRepodTerrariumSpecimen,
+    handleFeedTerrariumSpecimen,
+    handleCalibrateTerrariumHabitat,
+    handleCollectTerrariumHarvest,
+    handleCollectAllTerrariumHarvests,
     handleEstablishColony,
     handleUpgradeColony,
     handleRenameColony,

@@ -28,6 +28,10 @@ export interface ShipLiverySpec {
   requiredMilestoneTitle?: string;
   /** Number of Logbook discoveries required to unlock this livery. */
   requiredDiscoveries?: number;
+  /** Optional Bio Terrarium morph tier that permanently unlocks this Bio-Luminescent hull dye. */
+  bioTerrariumMorphTier?: 'BIOLUMINESCENT' | 'SOLAR_GOLD' | 'ABYSSAL_APEX';
+  /** Human-readable hint shown when a Bio-Luminescent livery is still locked. */
+  bioUnlockHint?: string;
 }
 
 export const DEFAULT_SHIP_LIVERY_ID: ShipLiveryId = 'STANDARD';
@@ -188,6 +192,52 @@ export const SHIP_LIVERY_CATALOG: readonly ShipLiverySpec[] = [
     requiredMilestoneTitle: 'Master of the Wake',
     requiredDiscoveries: 35,
   },
+  // ===================== BIO TERRARIUM BIO-LUMINESCENT DYES =====================
+  {
+    id: 'BIOLUME_CYAN',
+    name: 'Bioluminescent Pulse',
+    tagline:
+      'Living cyan-emerald phosphor coat synthesized from thriving Bioluminescent specimens.',
+    swatchPrimary: '#0B3B49',
+    swatchAccent: '#22D3EE',
+    hullTint: '#06B6D4',
+    hullTintStrength: 0.48,
+    hullBrightness: 0.92,
+    trimColor: '#22D3EE',
+    secondaryColor: '#5EEAD4',
+    bioTerrariumMorphTier: 'BIOLUMINESCENT',
+    bioUnlockHint: 'Thrive a Bioluminescent morph in the Bio Terrarium',
+  },
+  {
+    id: 'SOLAR_AUREATE',
+    name: 'Solar Aureate',
+    tagline:
+      'Radiant corona-gold bio-luminous finish distilled from thriving Golden / Solar specimens.',
+    swatchPrimary: '#78350F',
+    swatchAccent: '#FBBF24',
+    hullTint: '#F59E0B',
+    hullTintStrength: 0.5,
+    hullBrightness: 1.05,
+    trimColor: '#FDE047',
+    secondaryColor: '#FDBA74',
+    bioTerrariumMorphTier: 'SOLAR_GOLD',
+    bioUnlockHint: 'Thrive a Golden / Solar morph in the Bio Terrarium',
+  },
+  {
+    id: 'ABYSSAL_ALBINO',
+    name: 'Abyssal Iridescence',
+    tagline:
+      'Ghostly pearl-obsidian hull finish infused with rare Abyssal / Albino apex pigmentation.',
+    swatchPrimary: '#1E1B4B',
+    swatchAccent: '#F8FAFC',
+    hullTint: '#A855F7',
+    hullTintStrength: 0.44,
+    hullBrightness: 1.08,
+    trimColor: '#F8FAFC',
+    secondaryColor: '#E879F9',
+    bioTerrariumMorphTier: 'ABYSSAL_APEX',
+    bioUnlockHint: 'Thrive an Abyssal / Albino Apex morph in the Bio Terrarium',
+  },
 ];
 
 const LIVERY_BY_ID = new Map<ShipLiveryId, ShipLiverySpec>(
@@ -212,8 +262,12 @@ export function getShipLiverySpec(liveryId?: ShipLiveryId): ShipLiverySpec {
 export function isShipLiveryUnlocked(
   liveryId: ShipLiveryId,
   logbook: Record<string, LogbookEntry> | undefined,
+  unlockedBioLiveries?: readonly ShipLiveryId[],
 ): boolean {
   const spec = getShipLiverySpec(liveryId);
+  if (spec.bioTerrariumMorphTier) {
+    return Boolean(unlockedBioLiveries?.includes(liveryId));
+  }
   if (!spec.requiredMilestoneId) return true;
   const bonuses = getLogbookMilestoneBonuses(logbook);
   return bonuses.earnedMilestoneIds.includes(spec.requiredMilestoneId);
@@ -221,24 +275,27 @@ export function isShipLiveryUnlocked(
 
 export function getUnlockedShipLiveryIds(
   logbook: Record<string, LogbookEntry> | undefined,
+  unlockedBioLiveries?: readonly ShipLiveryId[],
 ): ShipLiveryId[] {
   const bonuses = getLogbookMilestoneBonuses(logbook);
   const earned = new Set(bonuses.earnedMilestoneIds);
-  return SHIP_LIVERY_CATALOG.filter(
-    (l) => !l.requiredMilestoneId || earned.has(l.requiredMilestoneId),
-  ).map((l) => l.id);
+  const bioSet = new Set(unlockedBioLiveries ?? []);
+  return SHIP_LIVERY_CATALOG.filter((l) => {
+    if (l.bioTerrariumMorphTier) return bioSet.has(l.id);
+    return !l.requiredMilestoneId || earned.has(l.requiredMilestoneId);
+  }).map((l) => l.id);
 }
 
 export function getStarterShipLiveryIds(): ShipLiveryId[] {
-  return SHIP_LIVERY_CATALOG.filter((l) => !l.requiredMilestoneId).map(
-    (l) => l.id,
-  );
+  return SHIP_LIVERY_CATALOG.filter(
+    (l) => !l.requiredMilestoneId && !l.bioTerrariumMorphTier,
+  ).map((l) => l.id);
 }
 
 export function isStarterShipLiveryId(value: unknown): value is ShipLiveryId {
-  return (
-    isValidShipLiveryId(value) && !getShipLiverySpec(value).requiredMilestoneId
-  );
+  if (!isValidShipLiveryId(value)) return false;
+  const spec = getShipLiverySpec(value);
+  return !spec.requiredMilestoneId && !spec.bioTerrariumMorphTier;
 }
 
 export function getLiveryForMilestone(

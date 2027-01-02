@@ -538,11 +538,16 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
                 const currentLiveryId =
                   activeShip.liveryId ?? DEFAULT_SHIP_LIVERY_ID;
                 const standardLiveries = SHIP_LIVERY_CATALOG.filter(
-                  (l) => !l.requiredMilestoneId,
+                  (l) => !l.requiredMilestoneId && !l.bioTerrariumMorphTier,
                 );
                 const milestoneLiveries = SHIP_LIVERY_CATALOG.filter((l) =>
                   Boolean(l.requiredMilestoneId),
                 );
+                const bioLiveries = SHIP_LIVERY_CATALOG.filter((l) =>
+                  Boolean(l.bioTerrariumMorphTier),
+                );
+                const unlockedBioLiveries =
+                  state.terrariumState?.unlockedBioLiveries;
                 return (
                   <div className="rounded-xl border border-slate-800/90 bg-ui-inset/90 p-3 space-y-3">
                     <div className="space-y-1.5">
@@ -585,6 +590,67 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
                     </div>
 
                     <div className="space-y-1.5">
+                      <div className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-cyan-300/90 inline-flex items-center gap-1">
+                        <Sparkles className="w-3 h-3" />
+                        Bio-Luminescent Dyes (Bio Terrarium)
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                        {bioLiveries.map((livery) => {
+                          const unlocked = isShipLiveryUnlocked(
+                            livery.id,
+                            state.logbook,
+                            unlockedBioLiveries,
+                          );
+                          const selected = currentLiveryId === livery.id;
+                          return (
+                            <button
+                              key={livery.id}
+                              type="button"
+                              disabled={!unlocked}
+                              onClick={() =>
+                                unlocked &&
+                                onSetShipLivery(activeShip.id, livery.id)
+                              }
+                              title={
+                                unlocked
+                                  ? livery.tagline
+                                  : (livery.bioUnlockHint ??
+                                    'Unlocked via Bio Terrarium')
+                              }
+                              className={`px-2 py-1.5 rounded-lg border text-left flex items-center gap-2 transition-colors ${
+                                !unlocked
+                                  ? 'border-slate-800/70 bg-ui-card/40 text-slate-500 cursor-not-allowed opacity-75'
+                                  : selected
+                                    ? 'border-cyan-400/75 bg-cyan-950/40 text-cyan-50 cursor-pointer'
+                                    : 'border-slate-700/80 bg-ui-card/75 text-slate-200 hover:border-cyan-400/45 cursor-pointer'
+                              }`}
+                            >
+                              <span
+                                className="w-3.5 h-3.5 rounded-full shrink-0 border border-white/25"
+                                style={{
+                                  background: `linear-gradient(135deg, ${livery.swatchPrimary} 55%, ${livery.swatchAccent} 55%)`,
+                                }}
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="font-mono text-[9.5px] truncate">
+                                  {livery.name}
+                                </div>
+                                <div className="font-mono text-[8.5px] text-slate-400 truncate">
+                                  {unlocked
+                                    ? 'Bio-Luminescent Dye'
+                                    : livery.bioUnlockHint}
+                                </div>
+                              </div>
+                              {selected && (
+                                <Check className="w-3 h-3 text-cyan-300 shrink-0" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
                       <div className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-amber-300/90 inline-flex items-center gap-1">
                         <Sparkles className="w-3 h-3" />
                         Logbook Milestone Liveries
@@ -594,6 +660,7 @@ export const ShipyardDeckView: React.FC<ShipyardDeckViewProps> = ({
                           const unlocked = isShipLiveryUnlocked(
                             livery.id,
                             state.logbook,
+                            unlockedBioLiveries,
                           );
                           const selected = currentLiveryId === livery.id;
                           return (

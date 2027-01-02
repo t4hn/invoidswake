@@ -160,6 +160,7 @@ export type StationDeckLevelId =
   | 'REFINERY'
   | 'OBSERVATORY'
   | 'HYDROPONICS'
+  | 'BIO_TERRARIUM'
   | 'POWER_CORE'
   | 'CREW_QUARTERS'
   | 'DEFENCE'

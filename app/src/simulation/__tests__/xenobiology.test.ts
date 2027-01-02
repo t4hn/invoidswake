@@ -629,8 +629,8 @@ describe('Xenobiology Pass 1: Wildlife, Scale Hierarchy, Scanning, Containment &
     expect(shipAfterLoad.cargo[0].specimen).toEqual(specB);
   });
 
-  it('persists Stasis Specimen Pods in v19 saves and migrates v18 saves with backward compatibility', () => {
-    expect(CURRENT_SAVE_VERSION).toBe(19);
+  it('persists Stasis Specimen Pods in v19+ saves and migrates v18 saves with backward compatibility', () => {
+    expect(CURRENT_SAVE_VERSION).toBeGreaterThanOrEqual(19);
 
     const base = createUniverseState('XENO-SAVE-01');
     const activeShip = getActiveOwnedShip(base.hangarShips, base.activeShipId);

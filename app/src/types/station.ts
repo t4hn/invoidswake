@@ -189,6 +189,37 @@ export interface HydroponicsState {
   harvestRollCounter: number;
 }
 
+export type TerrariumMoodStatus = 'THRIVING' | 'STABLE' | 'DORMANT';
+
+export interface TerrariumEnclosure {
+  slotIndex: number;
+  specimen: import('./inventory').StasisSpecimenMetadata;
+  /** 0..100 — decays gently over worldTime, clamped at dormant floor (15). */
+  satiation: number;
+  /** 0..100 — containment field temperature/radiation stability, clamped at 15. */
+  environmentStability: number;
+  /** 0..100 — overall vitality/mood; >= 70 accumulates passive bio-yields. */
+  vitality: number;
+  /** Fractional progress [0..1) toward the next passive bio-harvest unit. */
+  harvestProgress: number;
+  /** Pending harvestable bio-compound units ready to collect into Warehouse/Cargo. */
+  pendingHarvestQuantity: number;
+  /** Resource ID of the xenobiology compound produced by this specimen. */
+  pendingHarvestItemId: string;
+  /** World-time timestamp when specimen was housed. */
+  housedAtWorldTime: number;
+  /** World-time timestamp of the most recent care action. */
+  lastCaredAtWorldTime: number;
+}
+
+export interface TerrariumState {
+  enclosures: TerrariumEnclosure[];
+  /** Permanently unlocked Bio-Luminescent Ship Liveries earned from healthy rare-morph specimens. */
+  unlockedBioLiveries: import('./ship').ShipLiveryId[];
+  totalBioHarvests: number;
+  totalCareActions: number;
+}
+
 export type DefencePlatformLevel = 1 | 2 | 3;
 
 export interface DefencePlatform {

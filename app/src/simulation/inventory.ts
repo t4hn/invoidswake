@@ -28,7 +28,11 @@ import {
 import { getActiveOwnedShip, getEffectiveShipSpec } from './ships';
 import { getStationModifiers } from './stationModifiers';
 import {
+  BIO_NUTRIENT_CONCENTRATE_ITEM_DEF,
+  BIO_NUTRIENT_CONCENTRATE_ITEM_ID,
   getSpecimenLockKey,
+  PHEROMONE_LURE_ITEM_DEF,
+  PHEROMONE_LURE_ITEM_ID,
   sanitizeStasisSpecimenMetadata,
   STASIS_SPECIMEN_POD_ITEM_DEF,
   STASIS_SPECIMEN_POD_ITEM_ID,
@@ -71,6 +75,12 @@ export function getInventoryItemDef(
 ): InventoryItemDefinition | null {
   if (itemId === STASIS_SPECIMEN_POD_ITEM_ID) {
     return STASIS_SPECIMEN_POD_ITEM_DEF;
+  }
+  if (itemId === BIO_NUTRIENT_CONCENTRATE_ITEM_ID) {
+    return BIO_NUTRIENT_CONCENTRATE_ITEM_DEF;
+  }
+  if (itemId === PHEROMONE_LURE_ITEM_ID) {
+    return PHEROMONE_LURE_ITEM_DEF;
   }
   if (isValidResourceId(itemId)) {
     return RESOURCE_REGISTRY[itemId];

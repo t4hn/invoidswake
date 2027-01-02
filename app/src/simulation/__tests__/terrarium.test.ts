@@ -12,22 +12,45 @@ import {
   importSaveJson,
 } from '../storage';
 import {
+  activatePheromoneLure,
+  applyBioNutrientConcentrate,
   calibrateTerrariumHabitat,
   canHouseSpecimenAtTerrariumLevel,
   collectAllTerrariumHarvests,
   collectTerrariumHarvest,
+  enrichTerrariumSpecimen,
   feedTerrariumSpecimen,
+  getBioStimCooldownRemaining,
   getRequiredTerrariumLevelForSpecimen,
   getSpecimenDietSpec,
   getSpecimenHarvestItemId,
+  getSpecimenHarvestRateMultiplier,
   getTerrariumCapacityForLevel,
   getTerrariumMoodStatus,
   houseSpecimenInTerrarium,
+  isPrimeSpecimen,
+  PHEROMONE_LURE_DURATION_SEC,
+  PHEROMONE_LURE_RARE_MORPH_MULTIPLIER,
+  renameTerrariumSpecimen,
   repodTerrariumSpecimen,
+  synthesizeTerrariumRecipe,
+  TERRARIUM_BIO_STIM_COOLDOWN_SEC,
+  TERRARIUM_CONCENTRATE_BOND_GAIN,
   TERRARIUM_DORMANT_FLOOR,
+  TERRARIUM_FEED_BOND_GAIN,
+  TERRARIUM_PREFERRED_FEED_BOND_GAIN,
+  TERRARIUM_PRIME_BOND_THRESHOLD,
+  TERRARIUM_PRIME_HARVEST_BONUS,
+  tickPheromoneLure,
   tickTerrariumState,
 } from '../terrarium';
-import { STASIS_SPECIMEN_POD_ITEM_ID } from '../xenobiology';
+import {
+  BIO_NUTRIENT_CONCENTRATE_ITEM_ID,
+  formatSpecimenDisplayName,
+  getSpecimenBehaviorLore,
+  PHEROMONE_LURE_ITEM_ID,
+  STASIS_SPECIMEN_POD_ITEM_ID,
+} from '../xenobiology';
 
 const SMALL_BIOLUM_SPECIMEN: StasisSpecimenMetadata = {
   specimenId: 'spec-nautilus-biolum-1',
@@ -371,8 +394,8 @@ describe('Xenobiology Pass 2: Bio Terrarium Deck, Care Loop, Bio-Harvests & Bio-
     ).toBe('ABYSSAL_ALBINO');
   });
 
-  it('persists Bio Terrarium state in v20 saves and migrates v19 saves cleanly', () => {
-    expect(CURRENT_SAVE_VERSION).toBe(20);
+  it('persists Bio Terrarium state in saves and migrates v19 saves cleanly', () => {
+    expect(CURRENT_SAVE_VERSION).toBeGreaterThanOrEqual(20);
 
     let state = makeDockedWithTerrarium(3);
     state = {
@@ -428,5 +451,370 @@ describe('Xenobiology Pass 2: Bio Terrarium Deck, Care Loop, Bio-Harvests & Bio-
       totalBioHarvests: 0,
       totalCareActions: 0,
     });
+  });
+});
+
+describe('Xenobiology Pass 3: Preferred Diets, Bond & Prime Specimen, Bio-Stim, Nicknaming, Bio-Synthesis & v21 Saves', () => {
+  it('grants bonus Vitality, Satiation, and Bond when feeding a specimen its preferred diet vs generic fallback', () => {
+    let base = makeDockedWithTerrarium(2);
+    base = {
+      ...base,
+      storedSpecimens: [MEDIUM_SOLAR_SPECIMEN],
+      outpostWarehouse: {
+        ...base.outpostWarehouse,
+        hydrogen: 3,
+        helium: 3,
+      },
+    };
+    base = houseSpecimenInTerrarium(base, {
+      source: 'STASIS_VAULT',
+      specimenId: MEDIUM_SOLAR_SPECIMEN.specimenId,
+    }).nextState;
+    // Lower stats to observe exact delta without capping at 100
+    base = {
+      ...base,
+      terrariumState: {
+        ...base.terrariumState!,
+        enclosures: base.terrariumState!.enclosures.map((e) => ({
+          ...e,
+          satiation: 30,
+          vitality: 40,
+          bond: 0,
+        })),
+      },
+    };
+
+    // Generic acceptable fallback (helium)
+    const fallbackRes = feedTerrariumSpecimen(base, 0, 'helium');
+    expect(fallbackRes.fed).toBe(true);
+    expect(fallbackRes.usedPreferredDiet).toBe(false);
+    expect(fallbackRes.bondGain).toBe(TERRARIUM_FEED_BOND_GAIN);
+
+    // Preferred diet (hydrogen for Corona Manta)
+    const preferredRes = feedTerrariumSpecimen(base, 0, 'hydrogen');
+    expect(preferredRes.fed).toBe(true);
+    expect(preferredRes.usedPreferredDiet).toBe(true);
+    expect(preferredRes.bondGain).toBe(TERRARIUM_PREFERRED_FEED_BOND_GAIN);
+
+    const encFallback = fallbackRes.nextState.terrariumState!.enclosures[0];
+    const encPreferred = preferredRes.nextState.terrariumState!.enclosures[0];
+    expect(encPreferred.satiation).toBeGreaterThan(encFallback.satiation);
+    expect(encPreferred.vitality).toBeGreaterThan(encFallback.vitality);
+    expect(encPreferred.bond).toBeGreaterThan(encFallback.bond);
+  });
+
+  it('supports Bio-Stim Enrichment with cooldown enforcement and advances Bond to Prime Specimen (+25% yield)', () => {
+    let state = makeDockedWithTerrarium(2);
+    state = {
+      ...state,
+      worldTime: 1000,
+      storedSpecimens: [MEDIUM_SOLAR_SPECIMEN],
+    };
+    state = houseSpecimenInTerrarium(state, {
+      source: 'STASIS_VAULT',
+      specimenId: MEDIUM_SOLAR_SPECIMEN.specimenId,
+    }).nextState;
+
+    // First Bio-Stim succeeds
+    const stim1 = enrichTerrariumSpecimen(state, 0);
+    expect(stim1.enriched).toBe(true);
+    state = stim1.nextState;
+    expect(state.terrariumState!.enclosures[0].bond).toBe(10);
+    expect(
+      getBioStimCooldownRemaining(
+        state.terrariumState!.enclosures[0],
+        state.worldTime,
+      ),
+    ).toBe(TERRARIUM_BIO_STIM_COOLDOWN_SEC);
+
+    // Immediate second Bio-Stim blocked by cooldown
+    const stimBlocked = enrichTerrariumSpecimen(state, 0);
+    expect(stimBlocked.enriched).toBe(false);
+    expect(stimBlocked.reason).toBe('COOLDOWN');
+    expect(stimBlocked.cooldownRemaining).toBeGreaterThan(0);
+
+    // After cooldown expires, Bio-Stim succeeds again
+    const stimAfter = enrichTerrariumSpecimen(
+      { ...state, worldTime: 1000 + TERRARIUM_BIO_STIM_COOLDOWN_SEC },
+      0,
+    );
+    expect(stimAfter.enriched).toBe(true);
+    expect(stimAfter.nextState.terrariumState!.enclosures[0].bond).toBe(20);
+
+    // Prime Specimen multiplier math (+25% over non-prime)
+    const normalMult = getSpecimenHarvestRateMultiplier(
+      MEDIUM_SOLAR_SPECIMEN,
+      false,
+    );
+    const primeMult = getSpecimenHarvestRateMultiplier(
+      MEDIUM_SOLAR_SPECIMEN,
+      true,
+    );
+    expect(primeMult).toBeCloseTo(
+      normalMult * (1 + TERRARIUM_PRIME_HARVEST_BONUS),
+      6,
+    );
+
+    // Compare passive harvest progress between Bond=0 and Bond=100 (Prime Specimen)
+    const baseEnc = state.terrariumState!.enclosures[0];
+    const nonPrimeState = {
+      ...state.terrariumState!,
+      enclosures: [
+        { ...baseEnc, vitality: 90, satiation: 90, environmentStability: 90, bond: 0, harvestProgress: 0, pendingHarvestQuantity: 0 },
+      ],
+    };
+    const primeState = {
+      ...state.terrariumState!,
+      enclosures: [
+        {
+          ...baseEnc,
+          vitality: 90,
+          satiation: 90,
+          environmentStability: 90,
+          bond: TERRARIUM_PRIME_BOND_THRESHOLD,
+          harvestProgress: 0,
+          pendingHarvestQuantity: 0,
+        },
+      ],
+    };
+    expect(isPrimeSpecimen(nonPrimeState.enclosures[0])).toBe(false);
+    expect(isPrimeSpecimen(primeState.enclosures[0])).toBe(true);
+
+    const tickedNormal = tickTerrariumState(nonPrimeState, 30, 2).nextState
+      .enclosures[0];
+    const tickedPrime = tickTerrariumState(primeState, 30, 2).nextState
+      .enclosures[0];
+
+    const normalTotalProgress =
+      tickedNormal.pendingHarvestQuantity + tickedNormal.harvestProgress;
+    const primeTotalProgress =
+      tickedPrime.pendingHarvestQuantity + tickedPrime.harvestProgress;
+    expect(primeTotalProgress).toBeCloseTo(normalTotalProgress * 1.25, 3);
+    expect(tickedNormal.bond).toBeGreaterThan(0);
+  });
+
+  it('persists custom specimen nicknames across Terrarium, Inspector lore, and re-podding', () => {
+    let state = makeDockedWithTerrarium(1);
+    state = {
+      ...state,
+      storedSpecimens: [SMALL_BIOLUM_SPECIMEN],
+    };
+    state = houseSpecimenInTerrarium(state, {
+      source: 'STASIS_VAULT',
+      specimenId: SMALL_BIOLUM_SPECIMEN.specimenId,
+    }).nextState;
+
+    const renamed = renameTerrariumSpecimen(state, 0, '  Nautie Prime  ');
+    expect(renamed.renamed).toBe(true);
+    expect(renamed.nickname).toBe('Nautie Prime');
+    state = renamed.nextState;
+
+    const housedSpec = state.terrariumState!.enclosures[0].specimen;
+    expect(formatSpecimenDisplayName(housedSpec)).toBe('Nautie Prime');
+    expect(getSpecimenBehaviorLore(housedSpec.speciesId).length).toBeGreaterThan(
+      20,
+    );
+
+    // Re-pod back to Stasis Vault preserves nickname
+    const repod = repodTerrariumSpecimen(state, 0, 'STASIS_VAULT');
+    expect(repod.repodded).toBe(true);
+    expect(repod.nextState.storedSpecimens?.[0]?.nickname).toBe('Nautie Prime');
+  });
+
+  it('synthesizes Bio-Nutrient Concentrate, Pheromone Stasis Lure, and exotic Bio-Luminescent Liveries', () => {
+    let state = makeDockedWithTerrarium(2);
+    const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
+    state = {
+      ...state,
+      storedSpecimens: [MEDIUM_SOLAR_SPECIMEN],
+      outpostWarehouse: {
+        ...state.outpostWarehouse,
+        aether_gel: 10,
+        hive_resin: 10,
+        manta_scale: 10,
+        leviathan_spores: 10,
+      },
+    };
+    state = houseSpecimenInTerrarium(state, {
+      source: 'STASIS_VAULT',
+      specimenId: MEDIUM_SOLAR_SPECIMEN.specimenId,
+    }).nextState;
+
+    // 1) Synthesize & apply Bio-Nutrient Concentrate
+    const synthConc = synthesizeTerrariumRecipe(
+      state,
+      'bio_nutrient_concentrate',
+    );
+    expect(synthConc.synthesized).toBe(true);
+    expect(synthConc.depositedTo).toBe('WAREHOUSE');
+    state = synthConc.nextState;
+    expect(state.outpostWarehouse[BIO_NUTRIENT_CONCENTRATE_ITEM_ID]).toBe(1);
+
+    state = {
+      ...state,
+      terrariumState: {
+        ...state.terrariumState!,
+        enclosures: state.terrariumState!.enclosures.map((e) => ({
+          ...e,
+          satiation: 25,
+          vitality: 30,
+          bond: 12,
+        })),
+      },
+    };
+    const applied = applyBioNutrientConcentrate(state, 0);
+    expect(applied.applied).toBe(true);
+    state = applied.nextState;
+    expect(state.outpostWarehouse[BIO_NUTRIENT_CONCENTRATE_ITEM_ID]).toBeUndefined();
+    expect(state.terrariumState!.enclosures[0].satiation).toBe(100);
+    expect(state.terrariumState!.enclosures[0].vitality).toBe(100);
+    expect(state.terrariumState!.enclosures[0].bond).toBe(
+      12 + TERRARIUM_CONCENTRATE_BOND_GAIN,
+    );
+
+    // 2) Synthesize & activate Pheromone Stasis Lure
+    const synthLure = synthesizeTerrariumRecipe(state, 'pheromone_lure');
+    expect(synthLure.synthesized).toBe(true);
+    expect(synthLure.depositedTo).toBe('SHIP_CARGO');
+    state = synthLure.nextState;
+    const shipWithLure = getActiveOwnedShip(state.hangarShips, state.activeShipId);
+    expect(
+      shipWithLure.cargo.some((s) => s.itemId === PHEROMONE_LURE_ITEM_ID),
+    ).toBe(true);
+
+    const wildlifeCountBefore =
+      state.ecology.jellies.length +
+      state.ecology.mantas.length +
+      state.ecology.nautiluses.length +
+      state.ecology.striders.length +
+      state.ecology.drifters.length +
+      state.ecology.leviathans.length;
+    const activated = activatePheromoneLure(state);
+    expect(activated.activated).toBe(true);
+    expect(activated.attractedCount).toBeGreaterThanOrEqual(1);
+    state = activated.nextState;
+    expect(state.activePheromoneLure).not.toBeNull();
+    expect(state.activePheromoneLure?.durationSeconds).toBe(
+      PHEROMONE_LURE_DURATION_SEC,
+    );
+    expect(state.activePheromoneLure?.rareMorphMultiplier).toBe(
+      PHEROMONE_LURE_RARE_MORPH_MULTIPLIER,
+    );
+    const wildlifeCountAfter =
+      state.ecology.jellies.length +
+      state.ecology.mantas.length +
+      state.ecology.nautiluses.length +
+      state.ecology.striders.length +
+      state.ecology.drifters.length +
+      state.ecology.leviathans.length;
+    expect(wildlifeCountAfter).toBeGreaterThan(wildlifeCountBefore);
+
+    // Tick pheromone lure countdown and expiry
+    const halfway = tickPheromoneLure(state.activePheromoneLure ?? null, 60);
+    expect(halfway?.remainingSeconds).toBeCloseTo(
+      PHEROMONE_LURE_DURATION_SEC - 60,
+      3,
+    );
+    const expired = tickPheromoneLure(
+      halfway,
+      PHEROMONE_LURE_DURATION_SEC + 10,
+    );
+    expect(expired).toBeNull();
+
+    // 3) Synthesize exotic Bio-Luminescent Ship Liveries & equip in Shipyard
+    const synthPrism = synthesizeTerrariumRecipe(state, 'livery_nebula_prism');
+    expect(synthPrism.synthesized).toBe(true);
+    expect(synthPrism.depositedTo).toBe('LIVERY');
+    state = synthPrism.nextState;
+    expect(state.terrariumState?.unlockedBioLiveries).toContain('NEBULA_PRISM');
+
+    // Duplicate livery synthesis rejected
+    const dupPrism = synthesizeTerrariumRecipe(state, 'livery_nebula_prism');
+    expect(dupPrism.synthesized).toBe(false);
+    expect(dupPrism.reason).toBe('ALREADY_UNLOCKED');
+
+    const synthEmerald = synthesizeTerrariumRecipe(state, 'livery_void_emerald');
+    expect(synthEmerald.synthesized).toBe(true);
+    state = synthEmerald.nextState;
+    expect(state.terrariumState?.unlockedBioLiveries).toContain('VOID_EMERALD');
+
+    const equipped = setHangarShipLivery(state, activeShip.id, 'NEBULA_PRISM');
+    expect(
+      getActiveOwnedShip(equipped.hangarShips, equipped.activeShipId).liveryId,
+    ).toBe('NEBULA_PRISM');
+  });
+
+  it('persists Pass 3 nicknames, bond, active pheromone lure, and synthesized liveries in v21 saves and migrates v20 cleanly', () => {
+    expect(CURRENT_SAVE_VERSION).toBe(21);
+
+    let state = makeDockedWithTerrarium(3);
+    state = {
+      ...state,
+      worldTime: 500,
+      storedSpecimens: [MEDIUM_SOLAR_SPECIMEN],
+      outpostWarehouse: {
+        ...state.outpostWarehouse,
+        leviathan_spores: 6,
+        aether_gel: 6,
+        manta_scale: 6,
+        hive_resin: 6,
+      },
+    };
+    state = houseSpecimenInTerrarium(state, {
+      source: 'STASIS_VAULT',
+      specimenId: MEDIUM_SOLAR_SPECIMEN.specimenId,
+    }).nextState;
+    state = renameTerrariumSpecimen(state, 0, 'Solstice').nextState;
+    state = enrichTerrariumSpecimen(state, 0).nextState;
+    state = synthesizeTerrariumRecipe(state, 'livery_nebula_prism').nextState;
+    state = synthesizeTerrariumRecipe(state, 'pheromone_lure').nextState;
+    state = activatePheromoneLure(state).nextState;
+
+    const json = exportSaveJson(state, DEFAULT_SAVED_OPTIONS);
+    const imported = importSaveJson(json);
+    expect(imported.ok).toBe(true);
+    if (!imported.ok) return;
+
+    const restored = imported.data.state;
+    expect(restored.terrariumState?.enclosures[0].specimen.nickname).toBe(
+      'Solstice',
+    );
+    expect(restored.terrariumState?.enclosures[0].bond).toBe(10);
+    expect(restored.terrariumState?.enclosures[0].lastBioStimAtWorldTime).toBe(
+      500,
+    );
+    expect(restored.terrariumState?.unlockedBioLiveries).toContain(
+      'NEBULA_PRISM',
+    );
+    expect(restored.activePheromoneLure?.rareMorphMultiplier).toBe(
+      PHEROMONE_LURE_RARE_MORPH_MULTIPLIER,
+    );
+
+    // Backward-compatible migration from a v20 save lacking bond/nickname/activePheromoneLure
+    const rawV20 = JSON.parse(json) as Record<string, unknown>;
+    rawV20.saveVersion = 20;
+    delete rawV20.activePheromoneLure;
+    const rawTerrarium = rawV20.terrariumState as {
+      enclosures: Array<Record<string, unknown>>;
+    };
+    if (rawTerrarium?.enclosures?.[0]) {
+      delete rawTerrarium.enclosures[0].bond;
+      delete rawTerrarium.enclosures[0].lastBioStimAtWorldTime;
+      const rawSpec = rawTerrarium.enclosures[0].specimen as Record<
+        string,
+        unknown
+      >;
+      delete rawSpec.nickname;
+    }
+
+    const migrated = importSaveJson(JSON.stringify(rawV20));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.data.saveVersion).toBe(21);
+    expect(migrated.data.state.terrariumState?.enclosures[0].bond).toBe(0);
+    expect(
+      migrated.data.state.terrariumState?.enclosures[0].specimen.nickname,
+    ).toBeUndefined();
+    expect(migrated.data.state.activePheromoneLure).toBeNull();
   });
 });

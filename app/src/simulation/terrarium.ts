@@ -1,13 +1,16 @@
 import type {
+  ActivePheromoneLureState,
   ResourceId,
   ShipLiveryId,
   StasisSpecimenMetadata,
+  StationBuildCostItem,
   TerrariumEnclosure,
   TerrariumMoodStatus,
   TerrariumState,
   UniverseState,
   WarehouseInventory,
 } from '../types/universe';
+import { spawnLuredWildlifeNearShip } from './ecology';
 import {
   addItemToShipHold,
   addSpecimenPodToShipHold,
@@ -18,10 +21,14 @@ import {
   deductStationResources,
   getAvailableStationItemCount,
 } from './refinery';
+import { getCurrentSector } from './sectorCache';
 import { getActiveOwnedShip } from './ships';
 import { getStationDeckLevel } from './stationModifiers';
 import {
+  BIO_NUTRIENT_CONCENTRATE_ITEM_ID,
+  PHEROMONE_LURE_ITEM_ID,
   STASIS_SPECIMEN_POD_ITEM_ID,
+  sanitizeSpecimenNickname,
   sanitizeStasisSpecimenMetadata,
 } from './xenobiology';
 
@@ -29,15 +36,35 @@ export const TERRARIUM_DORMANT_FLOOR = 15;
 export const TERRARIUM_THRIVING_VITALITY_THRESHOLD = 70;
 export const TERRARIUM_MAX_PENDING_HARVEST_PER_ENCLOSURE = 12;
 
+export const TERRARIUM_PRIME_BOND_THRESHOLD = 100;
+export const TERRARIUM_PRIME_HARVEST_BONUS = 0.25;
+export const TERRARIUM_BOND_GAIN_PER_SEC_THRIVING = 0.08;
+export const TERRARIUM_BIO_STIM_COOLDOWN_SEC = 45;
+export const TERRARIUM_BIO_STIM_VITALITY_GAIN = 16;
+export const TERRARIUM_BIO_STIM_BOND_GAIN = 10;
+
+export const PHEROMONE_LURE_DURATION_SEC = 180;
+export const PHEROMONE_LURE_RARE_MORPH_MULTIPLIER = 2.5;
+export const PHEROMONE_LURE_ENCOUNTER_BONUS = 0.5;
+
 /** Gentle per-second decay rates so specimens never die and require low-stress check-ins. */
 export const TERRARIUM_SATIATION_DECAY_PER_SEC = 0.045;
 export const TERRARIUM_STABILITY_DECAY_PER_SEC = 0.035;
 export const TERRARIUM_VITALITY_DRIFT_PER_SEC = 0.06;
 
-export const TERRARIUM_FEED_SATIATION_GAIN = 38;
-export const TERRARIUM_FEED_VITALITY_GAIN = 18;
+export const TERRARIUM_FEED_SATIATION_GAIN = 34;
+export const TERRARIUM_FEED_VITALITY_GAIN = 14;
+export const TERRARIUM_FEED_BOND_GAIN = 4;
+
+export const TERRARIUM_PREFERRED_FEED_SATIATION_GAIN = 44;
+export const TERRARIUM_PREFERRED_FEED_VITALITY_GAIN = 26;
+export const TERRARIUM_PREFERRED_FEED_BOND_GAIN = 10;
+
 export const TERRARIUM_CALIBRATE_STABILITY_GAIN = 42;
 export const TERRARIUM_CALIBRATE_VITALITY_GAIN = 14;
+export const TERRARIUM_CALIBRATE_BOND_GAIN = 5;
+
+export const TERRARIUM_CONCENTRATE_BOND_GAIN = 18;
 
 export const TERRARIUM_BASE_HARVEST_CYCLE_SEC = 90;
 
@@ -45,14 +72,108 @@ export const BIO_TERRARIUM_LIVERY_IDS: readonly ShipLiveryId[] = [
   'BIOLUME_CYAN',
   'SOLAR_AUREATE',
   'ABYSSAL_ALBINO',
+  'NEBULA_PRISM',
+  'VOID_EMERALD',
 ];
 
 const VALID_BIO_LIVERY_SET = new Set<string>(BIO_TERRARIUM_LIVERY_IDS);
 
 export interface SpecimenDietSpec {
+  /** Preferred favorite raw resource granting bonus Vitality & Bond. */
   primaryItemId: ResourceId;
+  /** Generic acceptable fallback raw resources. */
   fallbackItemIds: readonly ResourceId[];
   dietLabel: string;
+  favoriteHint: string;
+}
+
+export type BioSynthesisRecipeId =
+  | 'bio_nutrient_concentrate'
+  | 'pheromone_lure'
+  | 'livery_nebula_prism'
+  | 'livery_void_emerald';
+
+export interface BioSynthesisRecipe {
+  id: BioSynthesisRecipeId;
+  name: string;
+  subtitle: string;
+  description: string;
+  kind: 'ITEM' | 'LIVERY';
+  outputItemId?: string;
+  outputQuantity?: number;
+  unlockLiveryId?: ShipLiveryId;
+  inputs: readonly StationBuildCostItem[];
+  accentColor: string;
+}
+
+export const BIO_SYNTHESIS_RECIPES: readonly BioSynthesisRecipe[] = [
+  {
+    id: 'bio_nutrient_concentrate',
+    name: 'Bio-Nutrient Concentrate',
+    subtitle: 'Full Care & Bond Boost Vial',
+    description:
+      'Restores 100% Satiation & 100% Vitality and grants +18 Bond to any housed Terrarium specimen.',
+    kind: 'ITEM',
+    outputItemId: BIO_NUTRIENT_CONCENTRATE_ITEM_ID,
+    outputQuantity: 1,
+    inputs: [
+      { itemId: 'aether_gel', quantity: 2 },
+      { itemId: 'hive_resin', quantity: 1 },
+    ],
+    accentColor: '#34D399',
+  },
+  {
+    id: 'pheromone_lure',
+    name: 'Pheromone Stasis Lure',
+    subtitle: 'Deep-Space Wildlife & Rare Morph Attractor',
+    description:
+      'Activate from Ship Cargo in deep space to attract nearby wildlife and boost rare/apex color-morph odds (2.5×) for 3 minutes.',
+    kind: 'ITEM',
+    outputItemId: PHEROMONE_LURE_ITEM_ID,
+    outputQuantity: 1,
+    inputs: [
+      { itemId: 'manta_scale', quantity: 2 },
+      { itemId: 'leviathan_spores', quantity: 1 },
+      { itemId: 'aether_gel', quantity: 1 },
+    ],
+    accentColor: '#E879F9',
+  },
+  {
+    id: 'livery_nebula_prism',
+    name: 'Nebula Prism Hull Dye',
+    subtitle: 'Exotic Bio-Luminescent Ship Livery',
+    description:
+      'Permanently unlocks the refractive violet-cyan Nebula Prism bio-livery for all fleet ships at the Shipyard.',
+    kind: 'LIVERY',
+    unlockLiveryId: 'NEBULA_PRISM',
+    inputs: [
+      { itemId: 'leviathan_spores', quantity: 3 },
+      { itemId: 'aether_gel', quantity: 3 },
+      { itemId: 'manta_scale', quantity: 2 },
+    ],
+    accentColor: '#A855F7',
+  },
+  {
+    id: 'livery_void_emerald',
+    name: 'Void Emerald Hull Dye',
+    subtitle: 'Exotic Bio-Luminescent Ship Livery',
+    description:
+      'Permanently unlocks the abyssal-emerald phosphor Void Emerald bio-livery for all fleet ships at the Shipyard.',
+    kind: 'LIVERY',
+    unlockLiveryId: 'VOID_EMERALD',
+    inputs: [
+      { itemId: 'hive_resin', quantity: 3 },
+      { itemId: 'leviathan_spores', quantity: 3 },
+      { itemId: 'aether_gel', quantity: 2 },
+    ],
+    accentColor: '#10B981',
+  },
+];
+
+export function getBioSynthesisRecipe(
+  recipeId: BioSynthesisRecipeId,
+): BioSynthesisRecipe | null {
+  return BIO_SYNTHESIS_RECIPES.find((r) => r.id === recipeId) ?? null;
 }
 
 export function createInitialTerrariumState(): TerrariumState {
@@ -115,7 +236,8 @@ export function canHouseSpecimenAtTerrariumLevel(
 }
 
 /**
- * Maps a specimen to its species-appropriate raw diet consumed from Ship Cargo or Outpost Warehouse.
+ * Maps a specimen to its species-appropriate preferred & acceptable raw diet
+ * consumed from Ship Cargo or Outpost Warehouse.
  */
 export function getSpecimenDietSpec(
   specimen: Pick<StasisSpecimenMetadata, 'speciesId'>,
@@ -127,8 +249,9 @@ export function getSpecimenDietSpec(
     case 'PLASMA_WASP':
       return {
         primaryItemId: 'hydrogen',
-        fallbackItemIds: ['helium'],
+        fallbackItemIds: ['helium', 'water_ice'],
         dietLabel: 'Solar Plasma / Hydrogen',
+        favoriteHint: 'Prefers Hydrogen (Solar Plasma)',
       };
     case 'ASTEROID_SWARMER':
     case 'VOID_MITE':
@@ -137,19 +260,31 @@ export function getSpecimenDietSpec(
       return {
         primaryItemId: 'iron_ore',
         fallbackItemIds: ['nickel_ore', 'copper_ore'],
-        dietLabel: 'Mineral Ore / Lithovore',
+        dietLabel: 'Ferrite / Nickel Lithovore',
+        favoriteHint: 'Prefers Iron Ore (Ferrite)',
+      };
+    case 'VOID_LEVIATHAN':
+    case 'ABYSSAL_HYDRA':
+    case 'SPORE_MEDUSA':
+      return {
+        primaryItemId: 'ammonia_ice',
+        fallbackItemIds: ['water_ice', 'methane_ice'],
+        dietLabel: 'Cryo Volatiles / Aether Organics',
+        favoriteHint: 'Prefers Ammonia Ice (Deep-Void Cryo)',
       };
     default:
       return {
         primaryItemId: 'water_ice',
-        fallbackItemIds: ['ammonia_ice', 'leviathan_spores'],
-        dietLabel: 'Cryo Ice / Aether Organics',
+        fallbackItemIds: ['ammonia_ice', 'methane_ice'],
+        dietLabel: 'Cryo Ice / Aether Mist',
+        favoriteHint: 'Prefers Water Ice (Cryo Mist)',
       };
   }
 }
 
 /**
- * Resolves the first available raw feed item in Ship Cargo or Outpost Warehouse for a specimen.
+ * Resolves the first available raw feed item in Ship Cargo or Outpost Warehouse for a specimen,
+ * prioritizing its preferred favorite feed first.
  */
 export function resolveAvailableFeedItem(
   state: UniverseState,
@@ -200,7 +335,8 @@ export function getBioLiveryUnlockForSpecimen(
     'variantRarity' | 'colorMorphLabel' | 'colorMorphId'
   >,
 ): ShipLiveryId | null {
-  const morphText = `${specimen.colorMorphId} ${specimen.colorMorphLabel}`.toLowerCase();
+  const morphText =
+    `${specimen.colorMorphId} ${specimen.colorMorphLabel}`.toLowerCase();
   if (
     specimen.variantRarity === 'APEX' ||
     morphText.includes('abyssal') ||
@@ -240,8 +376,26 @@ export function getTerrariumMoodStatus(vitality: number): TerrariumMoodStatus {
   return 'DORMANT';
 }
 
+export function isPrimeSpecimen(
+  enclosure: Pick<TerrariumEnclosure, 'bond'>,
+): boolean {
+  return (enclosure.bond ?? 0) >= TERRARIUM_PRIME_BOND_THRESHOLD;
+}
+
+export function getBioStimCooldownRemaining(
+  enclosure: Pick<TerrariumEnclosure, 'lastBioStimAtWorldTime'>,
+  worldTime: number,
+): number {
+  const last = enclosure.lastBioStimAtWorldTime;
+  if (typeof last !== 'number' || !Number.isFinite(last) || last < 0) {
+    return 0;
+  }
+  return Math.max(0, TERRARIUM_BIO_STIM_COOLDOWN_SEC - (worldTime - last));
+}
+
 export function getSpecimenHarvestRateMultiplier(
   specimen: Pick<StasisSpecimenMetadata, 'sizeClass' | 'variantRarity'>,
+  prime = false,
 ): number {
   const sizeMult =
     specimen.sizeClass === 'COLOSSAL'
@@ -261,12 +415,18 @@ export function getSpecimenHarvestRateMultiplier(
         : specimen.variantRarity === 'UNCOMMON'
           ? 1.25
           : 1.0;
-  return sizeMult * rarityMult;
+  const primeMult = prime ? 1 + TERRARIUM_PRIME_HARVEST_BONUS : 1.0;
+  return sizeMult * rarityMult * primeMult;
 }
 
 function clampStat(value: number): number {
   if (!Number.isFinite(value)) return TERRARIUM_DORMANT_FLOOR;
   return Math.max(TERRARIUM_DORMANT_FLOOR, Math.min(100, value));
+}
+
+function clampBond(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(TERRARIUM_PRIME_BOND_THRESHOLD, value));
 }
 
 function unlockBioLiveryIfEligible(
@@ -284,6 +444,62 @@ function unlockBioLiveryIfEligible(
   return {
     nextUnlocked: [...unlocked, candidate],
     newlyUnlocked: candidate,
+  };
+}
+
+export function sanitizeActivePheromoneLure(
+  raw: unknown,
+): ActivePheromoneLureState | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return null;
+  }
+  const rec = raw as Record<string, unknown>;
+  const remainingSeconds =
+    typeof rec.remainingSeconds === 'number' &&
+    Number.isFinite(rec.remainingSeconds)
+      ? Math.max(0, Math.min(600, rec.remainingSeconds))
+      : 0;
+  if (remainingSeconds <= 0) return null;
+  const durationSeconds =
+    typeof rec.durationSeconds === 'number' &&
+    Number.isFinite(rec.durationSeconds)
+      ? Math.max(remainingSeconds, Math.min(600, rec.durationSeconds))
+      : PHEROMONE_LURE_DURATION_SEC;
+  const rareMorphMultiplier =
+    typeof rec.rareMorphMultiplier === 'number' &&
+    Number.isFinite(rec.rareMorphMultiplier)
+      ? Math.max(1, Math.min(5, rec.rareMorphMultiplier))
+      : PHEROMONE_LURE_RARE_MORPH_MULTIPLIER;
+  const encounterBonus =
+    typeof rec.encounterBonus === 'number' &&
+    Number.isFinite(rec.encounterBonus)
+      ? Math.max(0, Math.min(2, rec.encounterBonus))
+      : PHEROMONE_LURE_ENCOUNTER_BONUS;
+  const activatedSectorKey =
+    typeof rec.activatedSectorKey === 'string' &&
+    rec.activatedSectorKey.trim().length > 0
+      ? rec.activatedSectorKey.trim().slice(0, 32)
+      : '16,16';
+  return {
+    remainingSeconds,
+    durationSeconds,
+    rareMorphMultiplier,
+    encounterBonus,
+    activatedSectorKey,
+  };
+}
+
+export function tickPheromoneLure(
+  lure: ActivePheromoneLureState | null | undefined,
+  dt: number,
+): ActivePheromoneLureState | null {
+  if (!lure || lure.remainingSeconds <= 0) return null;
+  if (dt <= 0) return lure;
+  const nextRemaining = lure.remainingSeconds - dt;
+  if (nextRemaining <= 0) return null;
+  return {
+    ...lure,
+    remainingSeconds: nextRemaining,
   };
 }
 
@@ -328,6 +544,11 @@ export function sanitizeTerrariumState(raw: unknown): TerrariumState {
         Number.isFinite(entry.harvestProgress)
           ? Math.max(0, Math.min(0.999, entry.harvestProgress))
           : 0;
+      const lastBioStimAtWorldTime =
+        typeof entry.lastBioStimAtWorldTime === 'number' &&
+        Number.isFinite(entry.lastBioStimAtWorldTime)
+          ? entry.lastBioStimAtWorldTime
+          : undefined;
 
       enclosures.push({
         slotIndex,
@@ -356,6 +577,10 @@ export function sanitizeTerrariumState(raw: unknown): TerrariumState {
           Number.isFinite(entry.lastCaredAtWorldTime)
             ? Math.max(0, entry.lastCaredAtWorldTime)
             : 0,
+        bond: clampBond(typeof entry.bond === 'number' ? entry.bond : 0),
+        ...(lastBioStimAtWorldTime !== undefined
+          ? { lastBioStimAtWorldTime }
+          : {}),
       });
     }
   }
@@ -395,6 +620,7 @@ export function sanitizeTerrariumState(raw: unknown): TerrariumState {
  * Pure per-tick simulation step for housed Bio Terrarium specimens:
  * - Gently decays Satiation & Environment Stability down to the dormant floor (never kills).
  * - Drifts Vitality smoothly toward the weighted care average.
+ * - Steadily grows Bond/Affinity while Vitality >= 70 (Prime Specimen at 100 grants +25% shed rate).
  * - Accumulates passive bio-compound harvests when Vitality >= 70.
  * - Unlocks permanent Bio-Luminescent Ship Liveries for thriving rare-morph specimens.
  */
@@ -430,6 +656,14 @@ export function tickTerrariumState(
         : enc.vitality + Math.sign(delta) * maxDelta;
     const nextVitality = clampStat(steppedVitality);
 
+    const currentBond = clampBond(enc.bond ?? 0);
+    const nextBond =
+      nextVitality >= TERRARIUM_THRIVING_VITALITY_THRESHOLD
+        ? clampBond(currentBond + TERRARIUM_BOND_GAIN_PER_SEC_THRIVING * dt)
+        : currentBond;
+
+    const prime = nextBond >= TERRARIUM_PRIME_BOND_THRESHOLD;
+
     let nextProgress = enc.harvestProgress;
     let nextPending = enc.pendingHarvestQuantity;
 
@@ -437,7 +671,7 @@ export function tickTerrariumState(
       nextVitality >= TERRARIUM_THRIVING_VITALITY_THRESHOLD &&
       nextPending < TERRARIUM_MAX_PENDING_HARVEST_PER_ENCLOSURE
     ) {
-      const rateMult = getSpecimenHarvestRateMultiplier(enc.specimen);
+      const rateMult = getSpecimenHarvestRateMultiplier(enc.specimen, prime);
       const vitalityBonus = 1 + ((nextVitality - 70) / 30) * 0.25;
       const cycleGain =
         (dt / TERRARIUM_BASE_HARVEST_CYCLE_SEC) * rateMult * vitalityBonus;
@@ -469,6 +703,7 @@ export function tickTerrariumState(
       satiation: nextSatiation,
       environmentStability: nextStability,
       vitality: nextVitality,
+      bond: nextBond,
       harvestProgress: nextProgress,
       pendingHarvestQuantity: nextPending,
     };
@@ -604,6 +839,7 @@ export function houseSpecimenInTerrarium(
     pendingHarvestItemId: getSpecimenHarvestItemId(specimen),
     housedAtWorldTime: state.worldTime,
     lastCaredAtWorldTime: state.worldTime,
+    bond: 0,
   };
 
   const liveryCheck = unlockBioLiveryIfEligible(
@@ -707,16 +943,61 @@ export function repodTerrariumSpecimen(
 }
 
 /**
+ * Assigns or clears a custom nickname on a housed Terrarium specimen (persisted across re-podding & saves).
+ */
+export function renameTerrariumSpecimen(
+  state: UniverseState,
+  slotIndex: number,
+  rawNickname: string,
+): {
+  nextState: UniverseState;
+  renamed: boolean;
+  nickname?: string;
+} {
+  const terrarium = state.terrariumState ?? createInitialTerrariumState();
+  const enclosure = terrarium.enclosures.find((e) => e.slotIndex === slotIndex);
+  if (!enclosure) {
+    return { nextState: state, renamed: false };
+  }
+  const cleanNick = sanitizeSpecimenNickname(rawNickname);
+  const nextSpecimen: StasisSpecimenMetadata = { ...enclosure.specimen };
+  if (cleanNick) {
+    nextSpecimen.nickname = cleanNick;
+  } else {
+    delete nextSpecimen.nickname;
+  }
+  const nextEnclosures = terrarium.enclosures.map((e) =>
+    e.slotIndex === slotIndex ? { ...e, specimen: nextSpecimen } : e,
+  );
+  return {
+    nextState: {
+      ...state,
+      terrariumState: {
+        ...terrarium,
+        enclosures: nextEnclosures,
+      },
+    },
+    renamed: true,
+    nickname: cleanNick,
+  };
+}
+
+/**
  * Feeds a housed specimen using species-appropriate raw resources from Ship Cargo or Outpost Warehouse.
+ * Feeding the specimen's Preferred Feed grants bonus Satiation, Vitality, and Bond.
  */
 export function feedTerrariumSpecimen(
   state: UniverseState,
   slotIndex: number,
+  requestedItemId?: ResourceId,
 ): {
   nextState: UniverseState;
   fed: boolean;
   reason?: 'NOT_DOCKED' | 'NOT_FOUND' | 'NO_FOOD';
   consumedItemId?: ResourceId;
+  usedPreferredDiet?: boolean;
+  bondGain?: number;
+  vitalityGain?: number;
   newlyUnlockedLivery?: ShipLiveryId | null;
 } {
   if (!state.ship.isDocked) {
@@ -728,7 +1009,20 @@ export function feedTerrariumSpecimen(
     return { nextState: state, fed: false, reason: 'NOT_FOUND' };
   }
 
-  const foodItemId = resolveAvailableFeedItem(state, enclosure.specimen);
+  const diet = getSpecimenDietSpec(enclosure.specimen);
+  const allowedIds: ResourceId[] = [diet.primaryItemId, ...diet.fallbackItemIds];
+
+  let foodItemId: ResourceId | null = null;
+  if (
+    requestedItemId &&
+    allowedIds.includes(requestedItemId) &&
+    getAvailableStationItemCount(state, requestedItemId) >= 1
+  ) {
+    foodItemId = requestedItemId;
+  } else {
+    foodItemId = resolveAvailableFeedItem(state, enclosure.specimen);
+  }
+
   if (!foodItemId) {
     return { nextState: state, fed: false, reason: 'NO_FOOD' };
   }
@@ -737,12 +1031,21 @@ export function feedTerrariumSpecimen(
     { itemId: foodItemId, quantity: 1 },
   ]);
 
-  const nextSatiation = clampStat(
-    enclosure.satiation + TERRARIUM_FEED_SATIATION_GAIN,
-  );
-  const nextVitality = clampStat(
-    enclosure.vitality + TERRARIUM_FEED_VITALITY_GAIN,
-  );
+  const usedPreferredDiet = foodItemId === diet.primaryItemId;
+  const satiationGain = usedPreferredDiet
+    ? TERRARIUM_PREFERRED_FEED_SATIATION_GAIN
+    : TERRARIUM_FEED_SATIATION_GAIN;
+  const vitalityGain = usedPreferredDiet
+    ? TERRARIUM_PREFERRED_FEED_VITALITY_GAIN
+    : TERRARIUM_FEED_VITALITY_GAIN;
+  const bondGain = usedPreferredDiet
+    ? TERRARIUM_PREFERRED_FEED_BOND_GAIN
+    : TERRARIUM_FEED_BOND_GAIN;
+
+  const nextSatiation = clampStat(enclosure.satiation + satiationGain);
+  const nextVitality = clampStat(enclosure.vitality + vitalityGain);
+  const nextBond = clampBond((enclosure.bond ?? 0) + bondGain);
+
   const liveryCheck = unlockBioLiveryIfEligible(
     terrarium.unlockedBioLiveries,
     enclosure.specimen,
@@ -755,6 +1058,7 @@ export function feedTerrariumSpecimen(
           ...e,
           satiation: nextSatiation,
           vitality: nextVitality,
+          bond: nextBond,
           lastCaredAtWorldTime: state.worldTime,
         }
       : e,
@@ -773,15 +1077,22 @@ export function feedTerrariumSpecimen(
   };
 
   return {
-    nextState: grantStateXp(updatedState, 'EXPLORATION', 15),
+    nextState: grantStateXp(
+      updatedState,
+      'EXPLORATION',
+      usedPreferredDiet ? 22 : 15,
+    ),
     fed: true,
     consumedItemId: foodItemId,
+    usedPreferredDiet,
+    bondGain,
+    vitalityGain,
     newlyUnlockedLivery: liveryCheck.newlyUnlocked,
   };
 }
 
 /**
- * Calibrates a Terrarium enclosure's containment field to restore Environment Stability and Vitality.
+ * Calibrates a Terrarium enclosure's containment field to restore Environment Stability, Vitality, and Bond.
  */
 export function calibrateTerrariumHabitat(
   state: UniverseState,
@@ -807,6 +1118,9 @@ export function calibrateTerrariumHabitat(
   const nextVitality = clampStat(
     enclosure.vitality + TERRARIUM_CALIBRATE_VITALITY_GAIN,
   );
+  const nextBond = clampBond(
+    (enclosure.bond ?? 0) + TERRARIUM_CALIBRATE_BOND_GAIN,
+  );
   const liveryCheck = unlockBioLiveryIfEligible(
     terrarium.unlockedBioLiveries,
     enclosure.specimen,
@@ -819,6 +1133,7 @@ export function calibrateTerrariumHabitat(
           ...e,
           environmentStability: nextStability,
           vitality: nextVitality,
+          bond: nextBond,
           lastCaredAtWorldTime: state.worldTime,
         }
       : e,
@@ -838,6 +1153,344 @@ export function calibrateTerrariumHabitat(
     nextState: grantStateXp(updatedState, 'EXPLORATION', 10),
     calibrated: true,
     newlyUnlockedLivery: liveryCheck.newlyUnlocked,
+  };
+}
+
+/**
+ * Interactive Bio-Stim Enrichment pulse on a short cooldown to boost Vitality / Mood and Bond.
+ */
+export function enrichTerrariumSpecimen(
+  state: UniverseState,
+  slotIndex: number,
+): {
+  nextState: UniverseState;
+  enriched: boolean;
+  reason?: 'NOT_DOCKED' | 'NOT_FOUND' | 'COOLDOWN';
+  cooldownRemaining?: number;
+  newlyUnlockedLivery?: ShipLiveryId | null;
+} {
+  if (!state.ship.isDocked) {
+    return { nextState: state, enriched: false, reason: 'NOT_DOCKED' };
+  }
+  const terrarium = state.terrariumState ?? createInitialTerrariumState();
+  const enclosure = terrarium.enclosures.find((e) => e.slotIndex === slotIndex);
+  if (!enclosure) {
+    return { nextState: state, enriched: false, reason: 'NOT_FOUND' };
+  }
+
+  const remaining = getBioStimCooldownRemaining(enclosure, state.worldTime);
+  if (remaining > 0) {
+    return {
+      nextState: state,
+      enriched: false,
+      reason: 'COOLDOWN',
+      cooldownRemaining: remaining,
+    };
+  }
+
+  const nextVitality = clampStat(
+    enclosure.vitality + TERRARIUM_BIO_STIM_VITALITY_GAIN,
+  );
+  const nextBond = clampBond(
+    (enclosure.bond ?? 0) + TERRARIUM_BIO_STIM_BOND_GAIN,
+  );
+  const liveryCheck = unlockBioLiveryIfEligible(
+    terrarium.unlockedBioLiveries,
+    enclosure.specimen,
+    nextVitality,
+  );
+
+  const nextEnclosures = terrarium.enclosures.map((e) =>
+    e.slotIndex === slotIndex
+      ? {
+          ...e,
+          vitality: nextVitality,
+          bond: nextBond,
+          lastCaredAtWorldTime: state.worldTime,
+          lastBioStimAtWorldTime: state.worldTime,
+        }
+      : e,
+  );
+
+  const updatedState: UniverseState = {
+    ...state,
+    terrariumState: {
+      ...terrarium,
+      enclosures: nextEnclosures,
+      unlockedBioLiveries: liveryCheck.nextUnlocked,
+      totalCareActions: terrarium.totalCareActions + 1,
+    },
+  };
+
+  return {
+    nextState: grantStateXp(updatedState, 'EXPLORATION', 12),
+    enriched: true,
+    newlyUnlockedLivery: liveryCheck.newlyUnlocked,
+  };
+}
+
+/**
+ * Applies a synthesized Bio-Nutrient Concentrate to restore 100% Satiation, 100% Vitality, and +18 Bond.
+ */
+export function applyBioNutrientConcentrate(
+  state: UniverseState,
+  slotIndex: number,
+): {
+  nextState: UniverseState;
+  applied: boolean;
+  reason?: 'NOT_DOCKED' | 'NOT_FOUND' | 'NO_CONCENTRATE';
+  newlyUnlockedLivery?: ShipLiveryId | null;
+} {
+  if (!state.ship.isDocked) {
+    return { nextState: state, applied: false, reason: 'NOT_DOCKED' };
+  }
+  const terrarium = state.terrariumState ?? createInitialTerrariumState();
+  const enclosure = terrarium.enclosures.find((e) => e.slotIndex === slotIndex);
+  if (!enclosure) {
+    return { nextState: state, applied: false, reason: 'NOT_FOUND' };
+  }
+
+  // Consume 1x bio_nutrient_concentrate from Warehouse first, else active Ship Cargo
+  let nextWarehouse: WarehouseInventory = { ...state.outpostWarehouse };
+  let nextHangarShips = state.hangarShips;
+  const whCount = nextWarehouse[BIO_NUTRIENT_CONCENTRATE_ITEM_ID] ?? 0;
+
+  if (whCount >= 1) {
+    if (whCount === 1) {
+      delete nextWarehouse[BIO_NUTRIENT_CONCENTRATE_ITEM_ID];
+    } else {
+      nextWarehouse[BIO_NUTRIENT_CONCENTRATE_ITEM_ID] = whCount - 1;
+    }
+  } else {
+    const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
+    const cargoIdx = activeShip.cargo.findIndex(
+      (s) => s.itemId === BIO_NUTRIENT_CONCENTRATE_ITEM_ID && s.quantity >= 1,
+    );
+    if (cargoIdx < 0) {
+      return { nextState: state, applied: false, reason: 'NO_CONCENTRATE' };
+    }
+    const nextCargo = activeShip.cargo
+      .map((s, idx) =>
+        idx === cargoIdx ? { ...s, quantity: s.quantity - 1 } : s,
+      )
+      .filter((s) => s.quantity > 0);
+    nextHangarShips = state.hangarShips.map((s) =>
+      s.id === activeShip.id ? { ...s, cargo: nextCargo } : s,
+    );
+  }
+
+  const nextBond = clampBond(
+    (enclosure.bond ?? 0) + TERRARIUM_CONCENTRATE_BOND_GAIN,
+  );
+  const liveryCheck = unlockBioLiveryIfEligible(
+    terrarium.unlockedBioLiveries,
+    enclosure.specimen,
+    100,
+  );
+
+  const nextEnclosures = terrarium.enclosures.map((e) =>
+    e.slotIndex === slotIndex
+      ? {
+          ...e,
+          satiation: 100,
+          vitality: 100,
+          bond: nextBond,
+          lastCaredAtWorldTime: state.worldTime,
+        }
+      : e,
+  );
+
+  const updatedState: UniverseState = {
+    ...state,
+    outpostWarehouse: nextWarehouse,
+    hangarShips: nextHangarShips,
+    terrariumState: {
+      ...terrarium,
+      enclosures: nextEnclosures,
+      unlockedBioLiveries: liveryCheck.nextUnlocked,
+      totalCareActions: terrarium.totalCareActions + 1,
+    },
+  };
+
+  return {
+    nextState: grantStateXp(updatedState, 'EXPLORATION', 30),
+    applied: true,
+    newlyUnlockedLivery: liveryCheck.newlyUnlocked,
+  };
+}
+
+/**
+ * Synthesizes a Bio-Synthesis recipe inside the Bio Terrarium deck using harvested xenobiology compounds.
+ */
+export function synthesizeTerrariumRecipe(
+  state: UniverseState,
+  recipeId: BioSynthesisRecipeId,
+): {
+  nextState: UniverseState;
+  synthesized: boolean;
+  reason?:
+    | 'NOT_DOCKED'
+    | 'DECK_LOCKED'
+    | 'UNKNOWN_RECIPE'
+    | 'ALREADY_UNLOCKED'
+    | 'INSUFFICIENT_MATERIALS';
+  recipe?: BioSynthesisRecipe;
+  depositedTo?: 'WAREHOUSE' | 'SHIP_CARGO' | 'LIVERY';
+} {
+  if (!state.ship.isDocked) {
+    return { nextState: state, synthesized: false, reason: 'NOT_DOCKED' };
+  }
+  const deckLevel = getStationDeckLevel(state, 'BIO_TERRARIUM');
+  if (deckLevel < 1) {
+    return { nextState: state, synthesized: false, reason: 'DECK_LOCKED' };
+  }
+  const recipe = getBioSynthesisRecipe(recipeId);
+  if (!recipe) {
+    return { nextState: state, synthesized: false, reason: 'UNKNOWN_RECIPE' };
+  }
+
+  const terrarium = state.terrariumState ?? createInitialTerrariumState();
+  if (
+    recipe.kind === 'LIVERY' &&
+    recipe.unlockLiveryId &&
+    terrarium.unlockedBioLiveries.includes(recipe.unlockLiveryId)
+  ) {
+    return {
+      nextState: state,
+      synthesized: false,
+      reason: 'ALREADY_UNLOCKED',
+      recipe,
+    };
+  }
+
+  for (const req of recipe.inputs) {
+    if (getAvailableStationItemCount(state, req.itemId) < req.quantity) {
+      return {
+        nextState: state,
+        synthesized: false,
+        reason: 'INSUFFICIENT_MATERIALS',
+        recipe,
+      };
+    }
+  }
+
+  const deducted = deductStationResources(state, recipe.inputs);
+  let nextWarehouse: WarehouseInventory = { ...deducted.nextWarehouse };
+  let nextHangarShips = deducted.nextHangarShips;
+  let nextUnlocked = [...terrarium.unlockedBioLiveries];
+  let depositedTo: 'WAREHOUSE' | 'SHIP_CARGO' | 'LIVERY' = 'WAREHOUSE';
+
+  if (recipe.kind === 'LIVERY' && recipe.unlockLiveryId) {
+    nextUnlocked.push(recipe.unlockLiveryId);
+    depositedTo = 'LIVERY';
+  } else if (recipe.outputItemId) {
+    const qty = recipe.outputQuantity ?? 1;
+    // Place Pheromone Stasis Lure directly into Ship Cargo when a slot is available for immediate flight deployment
+    if (recipe.outputItemId === PHEROMONE_LURE_ITEM_ID) {
+      const activeShip = getActiveOwnedShip(
+        nextHangarShips,
+        state.activeShipId,
+      );
+      const maxSlots = getShipCargoCapacity(activeShip, state);
+      const added = addItemToShipHold(
+        activeShip.cargo,
+        maxSlots,
+        recipe.outputItemId,
+        qty,
+      );
+      if (added.added === qty) {
+        nextHangarShips = nextHangarShips.map((s) =>
+          s.id === activeShip.id ? { ...s, cargo: added.nextCargo } : s,
+        );
+        depositedTo = 'SHIP_CARGO';
+      } else {
+        nextWarehouse[recipe.outputItemId] =
+          (nextWarehouse[recipe.outputItemId] ?? 0) + qty;
+        depositedTo = 'WAREHOUSE';
+      }
+    } else {
+      nextWarehouse[recipe.outputItemId] =
+        (nextWarehouse[recipe.outputItemId] ?? 0) + qty;
+      depositedTo = 'WAREHOUSE';
+    }
+  }
+
+  const updatedState: UniverseState = {
+    ...state,
+    outpostWarehouse: nextWarehouse,
+    hangarShips: nextHangarShips,
+    terrariumState: {
+      ...terrarium,
+      unlockedBioLiveries: nextUnlocked,
+    },
+  };
+
+  return {
+    nextState: grantStateXp(
+      updatedState,
+      'EXPLORATION',
+      recipe.kind === 'LIVERY' ? 85 : 35,
+    ),
+    synthesized: true,
+    recipe,
+    depositedTo,
+  };
+}
+
+/**
+ * Activates a Pheromone Stasis Lure from the active ship's Cargo Hold:
+ * - Grants a timed regional wildlife & rare color-morph encounter boost (180s, 2.5× rare morph weights).
+ * - Immediately attracts 2 nearby spaceborne wildlife specimens with boosted rare-morph odds into the current sector.
+ */
+export function activatePheromoneLure(state: UniverseState): {
+  nextState: UniverseState;
+  activated: boolean;
+  reason?: 'NO_LURE';
+  attractedCount: number;
+} {
+  const activeShip = getActiveOwnedShip(state.hangarShips, state.activeShipId);
+  const cargoIdx = activeShip.cargo.findIndex(
+    (s) => s.itemId === PHEROMONE_LURE_ITEM_ID && s.quantity >= 1,
+  );
+  if (cargoIdx < 0) {
+    return { nextState: state, activated: false, reason: 'NO_LURE', attractedCount: 0 };
+  }
+
+  const nextCargo = activeShip.cargo
+    .map((s, idx) =>
+      idx === cargoIdx ? { ...s, quantity: s.quantity - 1 } : s,
+    )
+    .filter((s) => s.quantity > 0);
+  const nextHangarShips = state.hangarShips.map((s) =>
+    s.id === activeShip.id ? { ...s, cargo: nextCargo } : s,
+  );
+
+  const sector = getCurrentSector(state);
+  const lured = spawnLuredWildlifeNearShip(
+    state.ecology,
+    sector,
+    state.ship,
+    state.worldTime,
+    PHEROMONE_LURE_RARE_MORPH_MULTIPLIER,
+  );
+
+  const activeLure: ActivePheromoneLureState = {
+    remainingSeconds: PHEROMONE_LURE_DURATION_SEC,
+    durationSeconds: PHEROMONE_LURE_DURATION_SEC,
+    rareMorphMultiplier: PHEROMONE_LURE_RARE_MORPH_MULTIPLIER,
+    encounterBonus: PHEROMONE_LURE_ENCOUNTER_BONUS,
+    activatedSectorKey: sector.key,
+  };
+
+  return {
+    nextState: {
+      ...state,
+      hangarShips: nextHangarShips,
+      ecology: lured.nextEcology,
+      activePheromoneLure: activeLure,
+    },
+    activated: true,
+    attractedCount: lured.spawnedCount,
   };
 }
 

@@ -1,4 +1,5 @@
 import type {
+  ActivePheromoneLureState,
   ColonySupplyShuttle,
   DefencePlatform,
   FreeTraderVessel,
@@ -24,7 +25,7 @@ import { tickColoniesAndShuttles } from '../colonies';
 import { tickDefencePlatforms, tickStationVitals } from '../defence';
 import { tickFreeTraders } from '../freeTraders';
 import { getHydroponicsOdds, tickHydroponicsState } from '../hydroponics';
-import { tickTerrariumState } from '../terrarium';
+import { tickPheromoneLure, tickTerrariumState } from '../terrarium';
 import {
   formatNpcBorderHailMessage,
   getNpcFactionClaimAt,
@@ -94,6 +95,7 @@ export interface StationAndFleetResult {
   lastStationBuildCompletedEvent: StationBuildCompletedEvent | null;
   hydroponicsState: HydroponicsState;
   terrariumState: TerrariumState;
+  activePheromoneLure: ActivePheromoneLureState | null;
   defencePlatforms: DefencePlatform[];
   stationVitals: Record<string, StationVitals>;
   planetaryColonies: Record<string, PlanetaryColony>;
@@ -347,6 +349,10 @@ export function stepStationAndFleet(
     productionDt,
     stationBuildTick.nextDecks.BIO_TERRARIUM ?? 0,
   );
+  const activePheromoneLure = tickPheromoneLure(
+    state.activePheromoneLure ?? null,
+    dt,
+  );
 
   // Advance timed orbital defence platform construction, upgrades & slow out-of-combat regen
   const defencePlatforms = tickDefencePlatforms(
@@ -393,6 +399,7 @@ export function stepStationAndFleet(
     lastStationBuildCompletedEvent,
     hydroponicsState: hydroTick.nextState,
     terrariumState: terrariumTick.nextState,
+    activePheromoneLure,
     defencePlatforms,
     stationVitals,
     planetaryColonies: colonyTick.colonies,

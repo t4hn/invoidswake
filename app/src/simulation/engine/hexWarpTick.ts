@@ -348,7 +348,11 @@ export function stepHexBoundaryWarp(
       }
 
       const enteredSector = sectors[enteredKey];
-      ecology = createSectorEcology(enteredSector, worldTime);
+      ecology = createSectorEcology(
+        enteredSector,
+        worldTime,
+        state.activePheromoneLure?.rareMorphMultiplier ?? 1,
+      );
       phenomenaState = createSectorPhenomenaState(enteredSector, worldTime);
       radarStaticIntensity = 0;
 

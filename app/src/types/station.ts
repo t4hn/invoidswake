@@ -210,14 +210,26 @@ export interface TerrariumEnclosure {
   housedAtWorldTime: number;
   /** World-time timestamp of the most recent care action. */
   lastCaredAtWorldTime: number;
+  /** 0..100 — grows through care & thriving vitality; at 100 grants Prime Specimen (+25% compound yield). */
+  bond: number;
+  /** World-time timestamp of the most recent Bio-Stim Enrichment interaction (for short cooldown). */
+  lastBioStimAtWorldTime?: number;
 }
 
 export interface TerrariumState {
   enclosures: TerrariumEnclosure[];
-  /** Permanently unlocked Bio-Luminescent Ship Liveries earned from healthy rare-morph specimens. */
+  /** Permanently unlocked Bio-Luminescent Ship Liveries earned from thriving morphs or Bio-Synthesis. */
   unlockedBioLiveries: import('./ship').ShipLiveryId[];
   totalBioHarvests: number;
   totalCareActions: number;
+}
+
+export interface ActivePheromoneLureState {
+  remainingSeconds: number;
+  durationSeconds: number;
+  rareMorphMultiplier: number;
+  encounterBonus: number;
+  activatedSectorKey: string;
 }
 
 export type DefencePlatformLevel = 1 | 2 | 3;

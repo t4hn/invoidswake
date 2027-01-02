@@ -1,5 +1,10 @@
 import React from 'react';
 import { Atom, Box, Cpu, Dna, Gem, Layers, Snowflake, Sprout, Wind } from 'lucide-react';
+import aetherGelIcon from '../../assets/items/aether-gel.webp';
+import bioMutagenVialIcon from '../../assets/items/bio-mutagen-vial.webp';
+import hiveResinIcon from '../../assets/items/hive-resin.webp';
+import leviathanSporesIcon from '../../assets/items/leviathan-spores.webp';
+import mantaScaleIcon from '../../assets/items/manta-scale.webp';
 import stasisSpecimenPodIcon from '../../assets/items/stasis-specimen-pod.webp';
 import { InventoryItemCategory } from '../../types/universe';
 
@@ -363,6 +368,42 @@ function renderBespokeItemIcon(
   }
 }
 
+export const BIO_MUTAGEN_VIAL_ICON_SRC = bioMutagenVialIcon;
+
+const XENOBIOLOGY_RASTER_ICONS: Readonly<
+  Record<string, { src: string; alt: string; rounded?: boolean }>
+> = {
+  stasis_specimen_pod: {
+    src: stasisSpecimenPodIcon,
+    alt: 'Stasis Specimen Pod',
+    rounded: true,
+  },
+  leviathan_spores: {
+    src: leviathanSporesIcon,
+    alt: 'Leviathan Spores',
+  },
+  manta_scale: {
+    src: mantaScaleIcon,
+    alt: 'Solar Manta Scale',
+  },
+  hive_resin: {
+    src: hiveResinIcon,
+    alt: 'Hive Resin',
+  },
+  aether_gel: {
+    src: aetherGelIcon,
+    alt: 'Aether Gel',
+  },
+  bio_nutrient_concentrate: {
+    src: bioMutagenVialIcon,
+    alt: 'Bio-Nutrient Concentrate',
+  },
+  pheromone_lure: {
+    src: bioMutagenVialIcon,
+    alt: 'Pheromone Stasis Lure',
+  },
+};
+
 export const InventoryCategoryIcon: React.FC<InventoryCategoryIconProps> = ({
   category,
   color,
@@ -371,12 +412,13 @@ export const InventoryCategoryIcon: React.FC<InventoryCategoryIconProps> = ({
 }) => {
   const style = { color };
 
-  if (itemId === 'stasis_specimen_pod') {
+  const raster = itemId ? XENOBIOLOGY_RASTER_ICONS[itemId] : undefined;
+  if (raster) {
     return (
       <img
-        src={stasisSpecimenPodIcon}
-        alt="Stasis Specimen Pod"
-        className={`${className} object-cover rounded-sm shrink-0`}
+        src={raster.src}
+        alt={raster.alt}
+        className={`${className} object-contain shrink-0 ${raster.rounded ? 'rounded-sm object-cover' : ''}`}
         draggable={false}
       />
     );

@@ -560,7 +560,7 @@ export const StationHubView: React.FC<StationHubViewProps> = ({
               ]
             : []),
           {
-            label: `${bioDyes}/3 Bio Dyes`,
+            label: `${bioDyes}/5 Bio Dyes`,
             tone: bioDyes > 0 ? ('sky' as const) : ('neutral' as const),
           },
         ];

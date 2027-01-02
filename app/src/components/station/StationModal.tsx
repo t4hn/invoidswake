@@ -12,6 +12,7 @@ import {
   CrewAssignableDeckId,
   HydroponicsCropId,
   PowerGridTargetId,
+  ResourceId,
   ShipHullType,
   ShipLiveryId,
   ShipUpgradeSlotId,
@@ -65,7 +66,10 @@ import {
 } from './StorageDeckView';
 import { TreasuryDeckView } from './TreasuryDeckView';
 import { VoidgateAssemblyCard } from './VoidgateAssemblyCard';
-import type { HouseSpecimenSource } from '../../simulation/terrarium';
+import type {
+  BioSynthesisRecipeId,
+  HouseSpecimenSource,
+} from '../../simulation/terrarium';
 
 export type OutpostTab = StationDeckId;
 export type {
@@ -124,8 +128,15 @@ export interface StationModalProps {
     slotIndex: number,
     destination: 'STASIS_VAULT' | 'SHIP_CARGO',
   ) => void;
-  onFeedTerrariumSpecimen?: (slotIndex: number) => void;
+  onRenameTerrariumSpecimen?: (slotIndex: number, nickname: string) => void;
+  onFeedTerrariumSpecimen?: (
+    slotIndex: number,
+    requestedItemId?: ResourceId,
+  ) => void;
   onCalibrateTerrariumHabitat?: (slotIndex: number) => void;
+  onEnrichTerrariumSpecimen?: (slotIndex: number) => void;
+  onApplyBioNutrientConcentrate?: (slotIndex: number) => void;
+  onSynthesizeTerrariumRecipe?: (recipeId: BioSynthesisRecipeId) => void;
   onCollectTerrariumHarvest?: (slotIndex: number) => void;
   onCollectAllTerrariumHarvests?: () => void;
   onHireCrew?: (applicantId: string) => void;
@@ -264,8 +275,12 @@ export const StationModal: React.FC<StationModalProps> = ({
   onHarvestAllHydroponics,
   onHouseTerrariumSpecimen,
   onRepodTerrariumSpecimen,
+  onRenameTerrariumSpecimen,
   onFeedTerrariumSpecimen,
   onCalibrateTerrariumHabitat,
+  onEnrichTerrariumSpecimen,
+  onApplyBioNutrientConcentrate,
+  onSynthesizeTerrariumRecipe,
   onCollectTerrariumHarvest,
   onCollectAllTerrariumHarvests,
   onHireCrew,
@@ -703,11 +718,23 @@ export const StationModal: React.FC<StationModalProps> = ({
               onRepodSpecimen={(slotIndex, destination) =>
                 onRepodTerrariumSpecimen?.(slotIndex, destination)
               }
-              onFeedSpecimen={(slotIndex) =>
-                onFeedTerrariumSpecimen?.(slotIndex)
+              onRenameSpecimen={(slotIndex, nickname) =>
+                onRenameTerrariumSpecimen?.(slotIndex, nickname)
+              }
+              onFeedSpecimen={(slotIndex, requestedItemId) =>
+                onFeedTerrariumSpecimen?.(slotIndex, requestedItemId)
               }
               onCalibrateHabitat={(slotIndex) =>
                 onCalibrateTerrariumHabitat?.(slotIndex)
+              }
+              onEnrichSpecimen={(slotIndex) =>
+                onEnrichTerrariumSpecimen?.(slotIndex)
+              }
+              onApplyConcentrate={(slotIndex) =>
+                onApplyBioNutrientConcentrate?.(slotIndex)
+              }
+              onSynthesizeRecipe={(recipeId) =>
+                onSynthesizeTerrariumRecipe?.(recipeId)
               }
               onCollectHarvest={(slotIndex) =>
                 onCollectTerrariumHarvest?.(slotIndex)

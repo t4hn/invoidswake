@@ -29,7 +29,11 @@ export interface ShipLiverySpec {
   /** Number of Logbook discoveries required to unlock this livery. */
   requiredDiscoveries?: number;
   /** Optional Bio Terrarium morph tier that permanently unlocks this Bio-Luminescent hull dye. */
-  bioTerrariumMorphTier?: 'BIOLUMINESCENT' | 'SOLAR_GOLD' | 'ABYSSAL_APEX';
+  bioTerrariumMorphTier?:
+    | 'BIOLUMINESCENT'
+    | 'SOLAR_GOLD'
+    | 'ABYSSAL_APEX'
+    | 'SYNTHESIZED';
   /** Human-readable hint shown when a Bio-Luminescent livery is still locked. */
   bioUnlockHint?: string;
 }
@@ -237,6 +241,36 @@ export const SHIP_LIVERY_CATALOG: readonly ShipLiverySpec[] = [
     secondaryColor: '#E879F9',
     bioTerrariumMorphTier: 'ABYSSAL_APEX',
     bioUnlockHint: 'Thrive an Abyssal / Albino Apex morph in the Bio Terrarium',
+  },
+  {
+    id: 'NEBULA_PRISM',
+    name: 'Nebula Prism',
+    tagline:
+      'Refractive violet-cyan iridescent coat synthesized in the Bio Terrarium Bio-Synthesis lab.',
+    swatchPrimary: '#4C1D95',
+    swatchAccent: '#38BDF8',
+    hullTint: '#9333EA',
+    hullTintStrength: 0.52,
+    hullBrightness: 1.0,
+    trimColor: '#38BDF8',
+    secondaryColor: '#F472B6',
+    bioTerrariumMorphTier: 'SYNTHESIZED',
+    bioUnlockHint: 'Synthesize in Bio Terrarium · Bio-Synthesis Lab',
+  },
+  {
+    id: 'VOID_EMERALD',
+    name: 'Void Emerald',
+    tagline:
+      'Deep abyssal-emerald phosphor coat synthesized from rare xenobiology spore resins.',
+    swatchPrimary: '#064E3B',
+    swatchAccent: '#34D399',
+    hullTint: '#10B981',
+    hullTintStrength: 0.5,
+    hullBrightness: 0.88,
+    trimColor: '#34D399',
+    secondaryColor: '#A7F3D0',
+    bioTerrariumMorphTier: 'SYNTHESIZED',
+    bioUnlockHint: 'Synthesize in Bio Terrarium · Bio-Synthesis Lab',
   },
 ];
 

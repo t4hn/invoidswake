@@ -94,6 +94,7 @@ export interface HeliosSaveData {
   observatoryState?: ObservatoryState;
   hydroponicsState?: HydroponicsState;
   terrariumState?: import('./station').TerrariumState;
+  activePheromoneLure?: import('./station').ActivePheromoneLureState | null;
   stationColors?: StationColorPalette;
   activeStationSkinId?: StationSkinId;
   unlockedStationSkins?: StationSkinId[];

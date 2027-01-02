@@ -868,6 +868,7 @@ export function createUniverseState(
     observatoryState: createInitialObservatoryState(),
     hydroponicsState: createInitialHydroponicsState(),
     terrariumState: createInitialTerrariumState(),
+    activePheromoneLure: null,
     stationColors: initialStationColors,
     activeStationSkinId: DEFAULT_STATION_SKIN_ID,
     unlockedStationSkins: createInitialUnlockedStationSkins(),
@@ -2465,6 +2466,7 @@ export function updateSimulation(
     lastStationBuildCompletedEvent,
     hydroponicsState,
     terrariumState,
+    activePheromoneLure,
     planetaryColonies,
     colonyShuttles,
   } = stationFleetResult;
@@ -2641,6 +2643,7 @@ export function updateSimulation(
     lastStationBuildCompletedEvent,
     hydroponicsState,
     terrariumState,
+    activePheromoneLure,
     activeWaypoint,
     galacticRoute,
     lastRouteArrivalEvent,

@@ -135,10 +135,13 @@ import {
   resolveActiveSectorLeisureStation,
   sanitizeLeisureState,
 } from './leisure';
-import { sanitizeTerrariumState } from './terrarium';
+import {
+  sanitizeActivePheromoneLure,
+  sanitizeTerrariumState,
+} from './terrarium';
 import { sanitizeStoredSpecimens } from './xenobiology';
 
-export const CURRENT_SAVE_VERSION = 20;
+export const CURRENT_SAVE_VERSION = 21;
 export const SAVE_STORAGE_KEY = 'helios_drift_save_v3';
 
 const LEGACY_SAVE_STORAGE_KEY = 'helios_drift_save_v2';
@@ -1160,6 +1163,10 @@ export function migrateSaveData(
         ? { terrariumState: t }
         : {};
     })(),
+    ...(() => {
+      const lure = sanitizeActivePheromoneLure(working.activePheromoneLure);
+      return lure ? { activePheromoneLure: lure } : {};
+    })(),
     stationColors: sanitizedStationColors,
     activeStationSkinId: sanitizedActiveStationSkinId,
     unlockedStationSkins: sanitizedUnlockedStationSkins,
@@ -1473,6 +1480,9 @@ export function serializeSaveData(
             unlockedBioLiveries: [...state.terrariumState.unlockedBioLiveries],
           },
         }
+      : {}),
+    ...(state.activePheromoneLure
+      ? { activePheromoneLure: { ...state.activePheromoneLure } }
       : {}),
     stationColors: sanitizeStationColors(state.stationColors),
     activeStationSkinId: sanitizeStationSkinId(state.activeStationSkinId),
@@ -1951,6 +1961,7 @@ export function hydrateSaveData(save: HeliosSaveData): HydratedSaveResult {
     observatoryState: sanitizeObservatoryState(save.observatoryState),
     hydroponicsState: sanitizeHydroponicsState(save.hydroponicsState),
     terrariumState: sanitizeTerrariumState(save.terrariumState),
+    activePheromoneLure: sanitizeActivePheromoneLure(save.activePheromoneLure),
     stationColors: sanitizeStationColors(save.stationColors),
     activeStationSkinId: sanitizeStationSkinId(save.activeStationSkinId),
     unlockedStationSkins: sanitizeUnlockedStationSkins(

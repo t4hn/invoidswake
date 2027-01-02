@@ -10,14 +10,17 @@ import type {
 } from '../types/universe';
 
 export const STASIS_SPECIMEN_POD_ITEM_ID = 'stasis_specimen_pod' as const;
+export const BIO_NUTRIENT_CONCENTRATE_ITEM_ID =
+  'bio_nutrient_concentrate' as const;
+export const PHEROMONE_LURE_ITEM_ID = 'pheromone_lure' as const;
 
 export const HOSTILE_CAPTURE_HULL_THRESHOLD = 0.25;
 export const CONTAINMENT_CLOSE_RANGE = 290;
 export const CONTAINMENT_WEAKEN_SHIELD_DPS = 54;
 export const CONTAINMENT_WEAKEN_HULL_DPS = 36;
 
-export interface StasisPodItemDef {
-  id: typeof STASIS_SPECIMEN_POD_ITEM_ID;
+export interface XenobiologySpecialItemDef {
+  id: string;
   name: string;
   shortCode: string;
   category: InventoryItemCategory;
@@ -27,6 +30,8 @@ export interface StasisPodItemDef {
   accentColor: string;
   description: string;
 }
+
+export type StasisPodItemDef = XenobiologySpecialItemDef;
 
 export const STASIS_SPECIMEN_POD_ITEM_DEF: StasisPodItemDef = {
   id: STASIS_SPECIMEN_POD_ITEM_ID,
@@ -39,6 +44,32 @@ export const STASIS_SPECIMEN_POD_ITEM_DEF: StasisPodItemDef = {
   accentColor: '#2DD4BF',
   description:
     'Pressurized cryogenic stasis canister containing a live captured spaceborne organism. Preserves species taxonomy, color morph, temperament, and scale telemetry.',
+};
+
+export const BIO_NUTRIENT_CONCENTRATE_ITEM_DEF: XenobiologySpecialItemDef = {
+  id: BIO_NUTRIENT_CONCENTRATE_ITEM_ID,
+  name: 'Bio-Nutrient Concentrate',
+  shortCode: 'Bio-Nutr',
+  category: 'XENOBIOLOGY',
+  rarity: 'RARE',
+  unitVolume: 0.8,
+  maxStackSize: 20,
+  accentColor: '#34D399',
+  description:
+    'Hyper-dense xenobiology nutrient emulsion synthesized from harvested bio-compounds. Restores full Satiation & Vitality and grants a major Bond boost to any housed Terrarium specimen.',
+};
+
+export const PHEROMONE_LURE_ITEM_DEF: XenobiologySpecialItemDef = {
+  id: PHEROMONE_LURE_ITEM_ID,
+  name: 'Pheromone Stasis Lure',
+  shortCode: 'Bio-Lure',
+  category: 'XENOBIOLOGY',
+  rarity: 'EXOTIC',
+  unitVolume: 1.0,
+  maxStackSize: 10,
+  accentColor: '#E879F9',
+  description:
+    'Deployable resonant xenobiology pheromone canister. Activate from Ship Cargo to attract nearby spaceborne wildlife and significantly boost rare & apex color-morph encounter odds for 3 minutes.',
 };
 
 export interface BioSpeciesProfile {
@@ -281,6 +312,50 @@ export function getSpecimenLockKey(specimenId: string): string {
   return `specimen:${specimenId}`;
 }
 
+export const SPECIMEN_BEHAVIOR_LORE: Readonly<Record<string, string>> = {
+  VOID_LEVIATHAN:
+    'Ancient abyssal filter-feeders that surf gravitic slipstreams, shedding resonant spores along quiet orbital lanes.',
+  CORONA_MANTA:
+    'Photovoltaic wing-membranes drink solar wind directly; thrives when bathed in clean hydrogen plasma streams.',
+  ASTEROID_SWARMER:
+    'Cooperative lithovore hive-drifters that cement ore shavings into iridescent mineral nests.',
+  AETHER_JELLY:
+    'Translucent bio-capacitors drifting through nebula ionization layers; discharges soft cyan pulses when startled.',
+  GLACIAL_NAUTILUS:
+    'Cryogenic shell-dwellers adapted to outer icy rings, metabolizing frozen volatiles into buoyant frost-gas.',
+  PRISM_STRIDER:
+    'Graceful refractive gliders that bend starlight across crystalline sails to signal mates across deep space.',
+  SOLAR_DRIFTER:
+    'Compact heliophile drifters that unfurl gilded solar sails near bright stellar coronas.',
+  VOID_MITE:
+    'Hyper-agile metallic scavengers that swarm derelicts and belts, nibbling ferrite hulls in darting packs.',
+  PLASMA_WASP:
+    'Fast-striking coronal stingers that metabolize ionized hydrogen into crackling bio-plasma arcs.',
+  CRAG_LEECH:
+    'Armored mineral parasites that latch onto rich asteroid veins and defend their claim with scatter spines.',
+  RIFT_STALKER:
+    'Ambush hunters that phase along dark dust lanes before lunging with razor-edged dorsal fins.',
+  SPORE_MEDUSA:
+    'Large territorial bio-electric drifters capable of pulsing dense spore clouds when cornered.',
+  ABYSSAL_HYDRA:
+    'Multi-fronded deep-void apex predator that coordinates pulsing tendrils to corral prey in dark rifts.',
+  SOLAR_BEHEMOTH:
+    'Towering colossal apex organism forged in stellar coronas; its bio-furnace radiates intense golden plasma.',
+};
+
+export function getSpecimenBehaviorLore(speciesId: string): string {
+  return (
+    SPECIMEN_BEHAVIOR_LORE[speciesId] ??
+    'Cataloged spaceborne organism stabilized inside cryogenic containment.'
+  );
+}
+
+export function sanitizeSpecimenNickname(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const cleaned = raw.replace(/\s+/g, ' ').trim().slice(0, 28);
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
 export function formatStasisSpecimenTitle(
   specimen: Pick<
     StasisSpecimenMetadata,
@@ -289,6 +364,17 @@ export function formatStasisSpecimenTitle(
 ): string {
   const prefix = specimen.variantRarity === 'APEX' ? '★ ' : '';
   return `${prefix}${specimen.colorMorphLabel} ${specimen.speciesName}`;
+}
+
+export function formatSpecimenDisplayName(
+  specimen: Pick<
+    StasisSpecimenMetadata,
+    'speciesName' | 'colorMorphLabel' | 'variantRarity' | 'nickname'
+  >,
+): string {
+  const cleanNick = sanitizeSpecimenNickname(specimen.nickname);
+  if (cleanNick) return cleanNick;
+  return formatStasisSpecimenTitle(specimen);
 }
 
 export function sanitizeStasisSpecimenMetadata(
@@ -358,6 +444,7 @@ export function sanitizeStasisSpecimenMetadata(
     rec.capturedSectorName.trim().length > 0
       ? rec.capturedSectorName.trim().slice(0, 80)
       : 'Frontier Sector';
+  const nickname = sanitizeSpecimenNickname(rec.nickname);
 
   if (
     !specimenId ||
@@ -384,6 +471,7 @@ export function sanitizeStasisSpecimenMetadata(
     capturedAtWorldTime,
     capturedSectorKey,
     capturedSectorName,
+    ...(nickname ? { nickname } : {}),
   };
 }
 

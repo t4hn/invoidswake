@@ -93,6 +93,8 @@ export interface StasisSpecimenMetadata {
   capturedAtWorldTime: number;
   capturedSectorKey: string;
   capturedSectorName: string;
+  /** Optional custom player-assigned nickname persisted across Terrarium, Cargo, Vault, and saves. */
+  nickname?: string;
 }
 
 export interface CargoSlotStack {

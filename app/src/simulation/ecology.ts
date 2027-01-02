@@ -55,20 +55,41 @@ export { BIO_COLOR_VARIANTS };
 
 /**
  * Selects a weighted random colour variant for a non-hostile bio species.
+ * Optional `rareMorphMultiplier` (> 1) boosts UNCOMMON/RARE/APEX morph odds (e.g. Pheromone Stasis Lure).
  */
 export function pickBioColorVariant(
   species: BioSpeciesKind,
   rng: SeededRng,
+  rareMorphMultiplier = 1,
 ): BioColorVariantSpec {
   const pool = BIO_COLOR_VARIANTS[species];
+  const boost = Math.max(1, rareMorphMultiplier);
   let totalWeight = 0;
   for (let i = 0; i < pool.length; i++) {
-    totalWeight += pool[i].weight;
+    const v = pool[i];
+    const w =
+      v.rarity === 'APEX'
+        ? v.weight * boost * 1.4
+        : v.rarity === 'RARE'
+          ? v.weight * boost * 1.15
+          : v.rarity === 'UNCOMMON'
+            ? v.weight * Math.sqrt(boost)
+            : v.weight;
+    totalWeight += w;
   }
   let roll = rng.range(0, totalWeight);
   for (let i = 0; i < pool.length; i++) {
-    roll -= pool[i].weight;
-    if (roll <= 0) return pool[i];
+    const v = pool[i];
+    const w =
+      v.rarity === 'APEX'
+        ? v.weight * boost * 1.4
+        : v.rarity === 'RARE'
+          ? v.weight * boost * 1.15
+          : v.rarity === 'UNCOMMON'
+            ? v.weight * Math.sqrt(boost)
+            : v.weight;
+    roll -= w;
+    if (roll <= 0) return v;
   }
   return pool[pool.length - 1];
 }
@@ -88,6 +109,7 @@ export function getBioColorVariant(
 export function createSectorEcology(
   sector: SectorData,
   worldTime: number,
+  rareMorphMultiplier = 1,
 ): SectorEcologyState {
   const leviathans: LeviathanEntity[] = [];
   const mantas: MantaEntity[] = [];
@@ -109,7 +131,11 @@ export function createSectorEcology(
         const pathAngle = originAngle + Math.PI * 0.5 + rng.range(-0.45, 0.45);
         const scale = rng.range(1.05, 1.42);
         const segSpacing = 28 * scale;
-        const variant = pickBioColorVariant('VOID_LEVIATHAN', rng);
+        const variant = pickBioColorVariant(
+          'VOID_LEVIATHAN',
+          rng,
+          rareMorphMultiplier,
+        );
 
         const segments: Vec2[] = [];
         for (let s = 0; s < LEVIATHAN_SEGMENT_COUNT; s++) {
@@ -163,7 +189,11 @@ export function createSectorEcology(
         const x = sPos.x + Math.cos(orbitAngle) * orbitRadius;
         const y = sPos.y + Math.sin(orbitAngle) * orbitRadius;
         const tangentAngle = orbitAngle + orbitDir * (Math.PI * 0.5);
-        const variant = pickBioColorVariant('CORONA_MANTA', rng);
+        const variant = pickBioColorVariant(
+          'CORONA_MANTA',
+          rng,
+          rareMorphMultiplier,
+        );
 
         mantas.push({
           id: `${spawn.id}-${i}`,
@@ -205,7 +235,11 @@ export function createSectorEcology(
         const tr = getAsteroidTransform(hostAst, worldTime);
         const boidCount = rng.int(14, 16);
         const boids: SwarmerBoid[] = [];
-        const variant = pickBioColorVariant('ASTEROID_SWARMER', rng);
+        const variant = pickBioColorVariant(
+          'ASTEROID_SWARMER',
+          rng,
+          rareMorphMultiplier,
+        );
 
         for (let b = 0; b < boidCount; b++) {
           const offsetAngle =
@@ -265,7 +299,11 @@ export function createSectorEcology(
         const x = anchorX + Math.cos(orbitAngle) * orbitRadius;
         const y = anchorY + Math.sin(orbitAngle) * orbitRadius;
         const tangent = orbitAngle + orbitDir * (Math.PI * 0.5);
-        const variant = pickBioColorVariant('GLACIAL_NAUTILUS', rng);
+        const variant = pickBioColorVariant(
+          'GLACIAL_NAUTILUS',
+          rng,
+          rareMorphMultiplier,
+        );
 
         nautiluses.push({
           id: `${spawn.id}-${i}`,
@@ -303,7 +341,11 @@ export function createSectorEcology(
         const hx = podX + Math.cos(spreadAng) * spreadR;
         const hy = podY + Math.sin(spreadAng) * spreadR;
         const glideAngle = rng.range(0, Math.PI * 2);
-        const variant = pickBioColorVariant('PRISM_STRIDER', rng);
+        const variant = pickBioColorVariant(
+          'PRISM_STRIDER',
+          rng,
+          rareMorphMultiplier,
+        );
 
         striders.push({
           id: `${spawn.id}-${i}`,
@@ -341,7 +383,11 @@ export function createSectorEcology(
         const x = sPos.x + Math.cos(orbitAngle) * orbitRadius;
         const y = sPos.y + Math.sin(orbitAngle) * orbitRadius;
         const tangent = orbitAngle + orbitDir * (Math.PI * 0.5);
-        const variant = pickBioColorVariant('SOLAR_DRIFTER', rng);
+        const variant = pickBioColorVariant(
+          'SOLAR_DRIFTER',
+          rng,
+          rareMorphMultiplier,
+        );
 
         drifters.push({
           id: `${spawn.id}-${i}`,
@@ -383,7 +429,11 @@ export function createSectorEcology(
           hy = (hy / homeDist) * clampedDist;
         }
         const driftAngle = rng.range(0, Math.PI * 2);
-        const variant = pickBioColorVariant('AETHER_JELLY', rng);
+        const variant = pickBioColorVariant(
+          'AETHER_JELLY',
+          rng,
+          rareMorphMultiplier,
+        );
 
         jellies.push({
           id: `${spawn.id}-${i}`,
@@ -1436,5 +1486,175 @@ export function spawnDebugBioNearShip(
     nautiluses: [...naturalNautiluses, ...debugNautiluses],
     striders: [...naturalStriders, ...debugStriders],
     drifters: [...naturalDrifters, ...debugDrifters],
+  };
+}
+
+/**
+ * Attracts 2 nearby spaceborne wildlife specimens with boosted rare/apex color-morph weights
+ * when the player deploys a synthesized Pheromone Stasis Lure from Ship Cargo.
+ */
+export function spawnLuredWildlifeNearShip(
+  ecology: SectorEcologyState,
+  sector: SectorData,
+  ship: ShipState,
+  worldTime: number,
+  rareMorphMultiplier = 2.5,
+): { nextEcology: SectorEcologyState; spawnedCount: number } {
+  const base =
+    ecology.sectorKey === sector.key
+      ? ecology
+      : createSectorEcology(sector, worldTime, rareMorphMultiplier);
+  const seedNum =
+    Math.floor(worldTime * 1000) ^
+    sector.seed ^
+    (base.effectCounter * 2654435761);
+  const rng = new SeededRng(seedNum >>> 0);
+  const tag = `lure-${Math.floor(worldTime * 100)}-${base.effectCounter + 1}`;
+
+  const nextNautiluses = [...base.nautiluses];
+  const nextStriders = [...base.striders];
+  const nextDrifters = [...base.drifters];
+  const nextJellies = [...base.jellies];
+
+  // Roll 2 lured species biased toward photogenic capturable wildlife with boosted rare morph odds
+  const pool: readonly BioSpeciesKind[] = [
+    'GLACIAL_NAUTILUS',
+    'PRISM_STRIDER',
+    'SOLAR_DRIFTER',
+    'AETHER_JELLY',
+  ];
+
+  for (let i = 0; i < 2; i++) {
+    const sp = pool[Math.floor(rng.range(0, pool.length)) % pool.length];
+    const variant = pickBioColorVariant(sp, rng, rareMorphMultiplier);
+    const angle = ship.angle + (i === 0 ? -0.55 : 0.55) + rng.range(-0.2, 0.2);
+    const dist = 360 + i * 90;
+    const sx = ship.x + Math.cos(angle) * dist;
+    const sy = ship.y + Math.sin(angle) * dist;
+
+    if (sp === 'GLACIAL_NAUTILUS') {
+      nextNautiluses.push({
+        id: `${tag}-naut-${i}`,
+        species: 'GLACIAL_NAUTILUS',
+        colorVariantId: variant.id,
+        variantLabel: variant.label,
+        variantRarity: variant.rarity,
+        anchorX: sx,
+        anchorY: sy,
+        x: sx,
+        y: sy,
+        vx: 0,
+        vy: 35,
+        angle: angle + Math.PI * 0.5,
+        orbitRadius: 95,
+        orbitAngle: angle,
+        orbitSpeed: 0.24,
+        orbitDir: i === 0 ? 1 : -1,
+        phase: rng.range(0, Math.PI * 2),
+        scale: rng.range(0.95, 1.15),
+        shellColor: variant.primaryColor,
+        ciliaColor: variant.accentColor,
+      });
+    } else if (sp === 'PRISM_STRIDER') {
+      nextStriders.push({
+        id: `${tag}-strider-${i}`,
+        species: 'PRISM_STRIDER',
+        colorVariantId: variant.id,
+        variantLabel: variant.label,
+        variantRarity: variant.rarity,
+        x: sx,
+        y: sy,
+        vx: 0,
+        vy: -45,
+        angle: angle + Math.PI * 0.5,
+        homeX: sx,
+        homeY: sy,
+        glideAngle: angle + Math.PI * 0.5,
+        wingPhase: rng.range(0, Math.PI * 2),
+        phase: rng.range(0, Math.PI * 2),
+        scale: rng.range(1.0, 1.22),
+        bodyColor: variant.primaryColor,
+        prismColor: variant.accentColor,
+      });
+    } else if (sp === 'SOLAR_DRIFTER') {
+      nextDrifters.push({
+        id: `${tag}-drifter-${i}`,
+        species: 'SOLAR_DRIFTER',
+        colorVariantId: variant.id,
+        variantLabel: variant.label,
+        variantRarity: variant.rarity,
+        hostStarId: DEBUG_MANTA_ANCHOR_ID,
+        anchorX: sx,
+        anchorY: sy,
+        x: sx,
+        y: sy,
+        vx: 0,
+        vy: 55,
+        angle: angle + Math.PI * 0.5,
+        orbitRadius: 105,
+        orbitAngle: angle,
+        orbitSpeed: 0.28,
+        orbitDir: i === 0 ? 1 : -1,
+        sailPhase: rng.range(0, Math.PI * 2),
+        scale: rng.range(0.98, 1.18),
+        coreColor: variant.primaryColor,
+        sailColor: variant.accentColor,
+      });
+    } else {
+      const driftAngle = angle + Math.PI * 0.5;
+      nextJellies.push({
+        id: `${tag}-jelly-${i}`,
+        species: 'AETHER_JELLY',
+        colorVariantId: variant.id,
+        variantLabel: variant.label,
+        variantRarity: variant.rarity,
+        x: sx,
+        y: sy,
+        vx: 0,
+        vy: 25,
+        angle: driftAngle,
+        homeX: sx,
+        homeY: sy,
+        pulsePeriod: rng.range(2.3, 3.4),
+        pulsePhase: rng.range(0, 1),
+        contraction: 0,
+        driftAngle,
+        turnRate: i === 0 ? 0.16 : -0.18,
+        scale: rng.range(0.95, 1.18),
+        shockCooldown: 0,
+        chargeGlow: 0,
+        color: variant.primaryColor,
+        filamentColor: variant.accentColor,
+      });
+    }
+  }
+
+  const nextEffectCounter = base.effectCounter + 1;
+  const nextEffects: BioEffectRing[] = [
+    ...base.effects,
+    {
+      id: nextEffectCounter,
+      x: ship.x,
+      y: ship.y,
+      radius: 28,
+      maxRadius: 480,
+      life: 0,
+      maxLife: 1.4,
+      kind: 'LEVIATHAN_RIPPLE',
+      color: '#E879F9',
+    },
+  ];
+
+  return {
+    nextEcology: {
+      ...base,
+      nautiluses: nextNautiluses,
+      striders: nextStriders,
+      drifters: nextDrifters,
+      jellies: nextJellies,
+      effects: nextEffects,
+      effectCounter: nextEffectCounter,
+    },
+    spawnedCount: 2,
   };
 }

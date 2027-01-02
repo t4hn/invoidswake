@@ -80,16 +80,25 @@ import {
   transferStoredSpecimenToShip,
   transferWarehouseToShip,
 } from '../simulation/inventory';
-import { formatStasisSpecimenTitle } from '../simulation/xenobiology';
+import {
+  formatSpecimenDisplayName,
+  formatStasisSpecimenTitle,
+} from '../simulation/xenobiology';
 import { getShipLiverySpec } from '../simulation/liveries';
 import {
+  activatePheromoneLure,
+  applyBioNutrientConcentrate,
+  BioSynthesisRecipeId,
   calibrateTerrariumHabitat,
   collectAllTerrariumHarvests,
   collectTerrariumHarvest,
+  enrichTerrariumSpecimen,
   feedTerrariumSpecimen,
   houseSpecimenInTerrarium,
   HouseSpecimenSource,
+  renameTerrariumSpecimen,
   repodTerrariumSpecimen,
+  synthesizeTerrariumRecipe,
 } from '../simulation/terrarium';
 import {
   getActiveOwnedShip,
@@ -102,6 +111,7 @@ import {
   HydroponicsCropId,
   NavigationWaypoint,
   PowerGridTargetId,
+  ResourceId,
   ShipHullType,
   ShipLiveryId,
   ShipUpgradeSlotId,
@@ -1747,8 +1757,12 @@ export function useStationActions({
   );
 
   const handleFeedTerrariumSpecimen = useCallback(
-    (slotIndex: number) => {
-      const res = feedTerrariumSpecimen(universeRef.current, slotIndex);
+    (slotIndex: number, requestedItemId?: ResourceId) => {
+      const res = feedTerrariumSpecimen(
+        universeRef.current,
+        slotIndex,
+        requestedItemId,
+      );
       if (!res.fed) {
         spaceAudio.playUiTick();
         terrariumFeedbackIdRef.current += 1;
@@ -1774,10 +1788,14 @@ export function useStationActions({
       setTerrariumFeedback({
         id: terrariumFeedbackIdRef.current,
         tone: 'success',
-        headline: `Fed Enclosure ${String(slotIndex + 1).padStart(2, '0')} · 1× ${foodName}`,
+        headline: res.usedPreferredDiet
+          ? `★ Preferred Feed · 1× ${foodName}`
+          : `Fed Enclosure ${String(slotIndex + 1).padStart(2, '0')} · 1× ${foodName}`,
         detail: res.newlyUnlockedLivery
           ? `Bio-Luminescent Livery unlocked: ${getShipLiverySpec(res.newlyUnlockedLivery).name}`
-          : 'Satiation & Vitality restored (+15 Exploration XP)',
+          : res.usedPreferredDiet
+            ? `Favorite diet bonus! +${res.vitalityGain ?? 26}% Vitality · +${res.bondGain ?? 10} Bond (+22 XP)`
+            : `Satiation & Vitality restored · +${res.bondGain ?? 4} Bond (+15 XP)`,
       });
       if (res.newlyUnlockedLivery) {
         const liv = getShipLiverySpec(res.newlyUnlockedLivery);
@@ -1793,6 +1811,204 @@ export function useStationActions({
     },
     [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast],
   );
+
+  const handleRenameTerrariumSpecimen = useCallback(
+    (slotIndex: number, nickname: string) => {
+      const res = renameTerrariumSpecimen(
+        universeRef.current,
+        slotIndex,
+        nickname,
+      );
+      if (!res.renamed) return;
+      spaceAudio.playUiTick();
+      universeRef.current = res.nextState;
+      setOverlaySnapshot(res.nextState);
+      scheduleAutoSave(res.nextState);
+
+      const enc = res.nextState.terrariumState?.enclosures.find(
+        (e) => e.slotIndex === slotIndex,
+      );
+      const displayName = enc
+        ? formatSpecimenDisplayName(enc.specimen)
+        : 'Specimen';
+      terrariumFeedbackIdRef.current += 1;
+      setTerrariumFeedback({
+        id: terrariumFeedbackIdRef.current,
+        tone: 'info',
+        headline: res.nickname
+          ? `Renamed Specimen → ${displayName}`
+          : `Cleared Custom Nickname`,
+        detail: 'Specimen tag synced across Terrarium, Stasis Pods & Saves',
+      });
+    },
+    [universeRef, setOverlaySnapshot, scheduleAutoSave],
+  );
+
+  const handleEnrichTerrariumSpecimen = useCallback(
+    (slotIndex: number) => {
+      const res = enrichTerrariumSpecimen(universeRef.current, slotIndex);
+      if (!res.enriched) {
+        spaceAudio.playUiTick();
+        if (res.reason === 'COOLDOWN') {
+          terrariumFeedbackIdRef.current += 1;
+          setTerrariumFeedback({
+            id: terrariumFeedbackIdRef.current,
+            tone: 'warning',
+            headline: 'Bio-Stim Emitter Recharging',
+            detail: `Ready again in ${Math.ceil(res.cooldownRemaining ?? 0)}s`,
+          });
+        }
+        return;
+      }
+      spaceAudio.playUiTick();
+      universeRef.current = res.nextState;
+      setOverlaySnapshot(res.nextState);
+      setCockpit(buildCockpitSnapshot(res.nextState));
+      scheduleAutoSave(res.nextState);
+
+      terrariumFeedbackIdRef.current += 1;
+      setTerrariumFeedback({
+        id: terrariumFeedbackIdRef.current,
+        tone: 'success',
+        headline: `Bio-Stim Pulse · Enclosure ${String(slotIndex + 1).padStart(2, '0')}`,
+        detail: res.newlyUnlockedLivery
+          ? `Bio-Luminescent Livery unlocked: ${getShipLiverySpec(res.newlyUnlockedLivery).name}`
+          : 'Bioluminescent enrichment boosted Vitality & +10 Bond (+12 XP)',
+      });
+      if (res.newlyUnlockedLivery) {
+        const liv = getShipLiverySpec(res.newlyUnlockedLivery);
+        showToast(
+          {
+            title: `BIO-LIVERY UNLOCKED · ${liv.name.toUpperCase()}`,
+            subtitle: 'Now available for all fleet ships in the Shipyard',
+            tone: 'info',
+          },
+          3400,
+        );
+      }
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast],
+  );
+
+  const handleApplyBioNutrientConcentrate = useCallback(
+    (slotIndex: number) => {
+      const res = applyBioNutrientConcentrate(universeRef.current, slotIndex);
+      if (!res.applied) {
+        spaceAudio.playUiTick();
+        terrariumFeedbackIdRef.current += 1;
+        setTerrariumFeedback({
+          id: terrariumFeedbackIdRef.current,
+          tone: 'warning',
+          headline: 'No Bio-Nutrient Concentrate Available',
+          detail: 'Synthesize Bio-Nutrient Concentrate in the Bio-Synthesis Lab',
+        });
+        return;
+      }
+      spaceAudio.playCargoTransfer();
+      universeRef.current = res.nextState;
+      setOverlaySnapshot(res.nextState);
+      setCockpit(buildCockpitSnapshot(res.nextState));
+      scheduleAutoSave(res.nextState);
+
+      terrariumFeedbackIdRef.current += 1;
+      setTerrariumFeedback({
+        id: terrariumFeedbackIdRef.current,
+        tone: 'success',
+        headline: `Applied Bio-Nutrient Concentrate · Bay ${String(slotIndex + 1).padStart(2, '0')}`,
+        detail: res.newlyUnlockedLivery
+          ? `Bio-Luminescent Livery unlocked: ${getShipLiverySpec(res.newlyUnlockedLivery).name}`
+          : '100% Satiation & 100% Vitality restored · +18 Bond (+30 XP)',
+      });
+      if (res.newlyUnlockedLivery) {
+        const liv = getShipLiverySpec(res.newlyUnlockedLivery);
+        showToast(
+          {
+            title: `BIO-LIVERY UNLOCKED · ${liv.name.toUpperCase()}`,
+            subtitle: 'Now available for all fleet ships in the Shipyard',
+            tone: 'info',
+          },
+          3400,
+        );
+      }
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast],
+  );
+
+  const handleSynthesizeTerrariumRecipe = useCallback(
+    (recipeId: BioSynthesisRecipeId) => {
+      const res = synthesizeTerrariumRecipe(universeRef.current, recipeId);
+      if (!res.synthesized) {
+        spaceAudio.playUiTick();
+        terrariumFeedbackIdRef.current += 1;
+        setTerrariumFeedback({
+          id: terrariumFeedbackIdRef.current,
+          tone: 'warning',
+          headline:
+            res.reason === 'ALREADY_UNLOCKED'
+              ? 'Bio-Livery Already Synthesized'
+              : 'Insufficient Bio-Compounds',
+          detail:
+            res.reason === 'ALREADY_UNLOCKED'
+              ? 'This bio-luminescent hull dye is already available in the Shipyard'
+              : 'Collect more xenobiology compounds from thriving Terrarium enclosures',
+        });
+        return;
+      }
+      spaceAudio.playCargoTransfer();
+      universeRef.current = res.nextState;
+      setOverlaySnapshot(res.nextState);
+      setCockpit(buildCockpitSnapshot(res.nextState));
+      scheduleAutoSave(res.nextState);
+
+      const recipe = res.recipe;
+      terrariumFeedbackIdRef.current += 1;
+      setTerrariumFeedback({
+        id: terrariumFeedbackIdRef.current,
+        tone: 'success',
+        headline: `Synthesized ${recipe?.name ?? recipeId}`,
+        detail:
+          res.depositedTo === 'LIVERY'
+            ? 'Exotic Bio-Luminescent Livery permanently unlocked in the Shipyard!'
+            : res.depositedTo === 'SHIP_CARGO'
+              ? 'Loaded directly into active Ship Cargo Hold for deep-space deployment'
+              : 'Stored in Outpost Warehouse and ready for immediate Terrarium use',
+      });
+      if (recipe?.kind === 'LIVERY' && recipe.unlockLiveryId) {
+        const liv = getShipLiverySpec(recipe.unlockLiveryId);
+        showToast(
+          {
+            title: `BIO-LIVERY SYNTHESIZED · ${liv.name.toUpperCase()}`,
+            subtitle: 'Now equippable on any fleet ship in the Shipyard',
+            tone: 'info',
+          },
+          3600,
+        );
+      }
+    },
+    [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast],
+  );
+
+  const handleActivatePheromoneLure = useCallback(() => {
+    const res = activatePheromoneLure(universeRef.current);
+    if (!res.activated) {
+      spaceAudio.playUiTick();
+      return;
+    }
+    spaceAudio.playSensorPulse();
+    universeRef.current = res.nextState;
+    setOverlaySnapshot(res.nextState);
+    setCockpit(buildCockpitSnapshot(res.nextState));
+    scheduleAutoSave(res.nextState);
+
+    showToast(
+      {
+        title: 'PHEROMONE STASIS LURE DEPLOYED',
+        subtitle: `Attracted ${res.attractedCount} nearby specimens · 2.5× rare morph odds for 3m`,
+        tone: 'info',
+      },
+      3800,
+    );
+  }, [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave, showToast]);
 
   const handleCalibrateTerrariumHabitat = useCallback(
     (slotIndex: number) => {
@@ -1811,7 +2027,7 @@ export function useStationActions({
         headline: `Calibrated Enclosure ${String(slotIndex + 1).padStart(2, '0')} Field`,
         detail: res.newlyUnlockedLivery
           ? `Bio-Luminescent Livery unlocked: ${getShipLiverySpec(res.newlyUnlockedLivery).name}`
-          : 'Containment stability & Vitality restored (+10 Exploration XP)',
+          : 'Containment stability & Vitality restored · +5 Bond (+10 XP)',
       });
       if (res.newlyUnlockedLivery) {
         const liv = getShipLiverySpec(res.newlyUnlockedLivery);
@@ -1848,7 +2064,7 @@ export function useStationActions({
         id: terrariumFeedbackIdRef.current,
         tone: 'success',
         headline: `Collected +${res.collected} ${itemName}`,
-        detail: 'Deposited into Outpost Warehouse for refining or trade',
+        detail: 'Deposited into Outpost Warehouse for Bio-Synthesis or trade',
       });
     },
     [universeRef, setOverlaySnapshot, setCockpit, scheduleAutoSave],
@@ -1907,8 +2123,13 @@ export function useStationActions({
     handleHarvestAllHydroponics,
     handleHouseTerrariumSpecimen,
     handleRepodTerrariumSpecimen,
+    handleRenameTerrariumSpecimen,
     handleFeedTerrariumSpecimen,
     handleCalibrateTerrariumHabitat,
+    handleEnrichTerrariumSpecimen,
+    handleApplyBioNutrientConcentrate,
+    handleSynthesizeTerrariumRecipe,
+    handleActivatePheromoneLure,
     handleCollectTerrariumHarvest,
     handleCollectAllTerrariumHarvests,
     handleEstablishColony,

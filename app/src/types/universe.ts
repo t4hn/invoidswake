@@ -184,6 +184,8 @@ export interface UniverseState {
   hydroponicsState: HydroponicsState;
   /** Bio Terrarium Deck housed specimens, care stats, pending bio-yields, and unlocked bio-liveries. */
   terrariumState?: import('./station').TerrariumState;
+  /** Active timed Pheromone / Stasis Lure buff boosting wildlife encounters & rare morph weights. */
+  activePheromoneLure?: import('./station').ActivePheromoneLureState | null;
   /** Custom primary & per-deck hex accent colors for the Orbital Outpost and Tower UI. */
   stationColors: StationColorPalette;
   /** Item IDs locked by the player so "Dump Unlocked" and jettison skip them. */

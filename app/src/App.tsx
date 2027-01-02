@@ -444,8 +444,13 @@ export default function App() {
     handleHarvestAllHydroponics,
     handleHouseTerrariumSpecimen,
     handleRepodTerrariumSpecimen,
+    handleRenameTerrariumSpecimen,
     handleFeedTerrariumSpecimen,
     handleCalibrateTerrariumHabitat,
+    handleEnrichTerrariumSpecimen,
+    handleApplyBioNutrientConcentrate,
+    handleSynthesizeTerrariumRecipe,
+    handleActivatePheromoneLure,
     handleCollectTerrariumHarvest,
     handleCollectAllTerrariumHarvests,
     handleEstablishColony,
@@ -1561,6 +1566,7 @@ export default function App() {
                 onOpenStationStorage={handleOpenStationStorageFromCargo}
                 onDeployVoidgateKit={handleDeployVoidgateKit}
                 onRefuelFromCargo={handleRefuelFromCargo}
+                onActivatePheromoneLure={handleActivatePheromoneLure}
               />
             )}
 
@@ -1648,8 +1654,14 @@ export default function App() {
                 onHarvestAllHydroponics={handleHarvestAllHydroponics}
                 onHouseTerrariumSpecimen={handleHouseTerrariumSpecimen}
                 onRepodTerrariumSpecimen={handleRepodTerrariumSpecimen}
+                onRenameTerrariumSpecimen={handleRenameTerrariumSpecimen}
                 onFeedTerrariumSpecimen={handleFeedTerrariumSpecimen}
                 onCalibrateTerrariumHabitat={handleCalibrateTerrariumHabitat}
+                onEnrichTerrariumSpecimen={handleEnrichTerrariumSpecimen}
+                onApplyBioNutrientConcentrate={
+                  handleApplyBioNutrientConcentrate
+                }
+                onSynthesizeTerrariumRecipe={handleSynthesizeTerrariumRecipe}
                 onCollectTerrariumHarvest={handleCollectTerrariumHarvest}
                 onCollectAllTerrariumHarvests={handleCollectAllTerrariumHarvests}
                 onHireCrew={handleHireCrewSpecialist}

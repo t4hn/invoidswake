@@ -8,6 +8,7 @@ import {
   Orbit,
   Package,
   Search,
+  Sparkles,
   Trash2,
   Unlock,
   Warehouse,
@@ -40,9 +41,10 @@ import {
   formatBioSizeClass,
   formatBioTemperament,
   formatBioVariantRarity,
-  formatStasisSpecimenTitle,
+  formatSpecimenDisplayName,
   getBioTemperamentAccent,
   getSpecimenLockKey,
+  PHEROMONE_LURE_ITEM_ID,
   STASIS_SPECIMEN_POD_ITEM_ID,
 } from '../simulation/xenobiology';
 
@@ -56,6 +58,7 @@ export interface CargoModalProps {
   onOpenStationStorage?: () => void;
   onDeployVoidgateKit?: (customName?: string) => void;
   onRefuelFromCargo?: (itemId: RefuelItemId) => void;
+  onActivatePheromoneLure?: () => void;
 }
 
 import { InventoryCategoryIcon } from './shared/InventoryCategoryIcon';
@@ -81,6 +84,7 @@ export const CargoModal: React.FC<CargoModalProps> = ({
   onOpenStationStorage,
   onDeployVoidgateKit,
   onRefuelFromCargo,
+  onActivatePheromoneLure,
 }) => {
   const [confirmingSlotIndex, setConfirmingSlotIndex] = useState<number | null>(
     null,
@@ -441,6 +445,20 @@ export const CargoModal: React.FC<CargoModalProps> = ({
                 </span>
               </div>
 
+              {state.activePheromoneLure && (
+                <div className="rounded-xl border border-fuchsia-400/45 bg-fuchsia-950/35 px-3 py-2 flex items-center justify-between gap-2 font-mono text-[11px] text-fuchsia-100">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-fuchsia-300 animate-pulse shrink-0" />
+                    Pheromone Stasis Lure Active ·{' '}
+                    {state.activePheromoneLure.rareMorphMultiplier.toFixed(1)}×
+                    Rare Morph Odds
+                  </span>
+                  <span className="tabular-nums text-fuchsia-200 font-semibold shrink-0">
+                    {Math.ceil(state.activePheromoneLure.remainingSeconds)}s
+                  </span>
+                </div>
+              )}
+
               <div className="space-y-1.5">
                 {activeShip.cargo.map((slot, index) => {
                   const def = getInventoryItemDef(slot.itemId);
@@ -451,7 +469,7 @@ export const CargoModal: React.FC<CargoModalProps> = ({
                     : slot.itemId;
                   const isLocked = isCargoSlotLocked(slot, lockedSet);
                   const displayTitle = specimen
-                    ? formatStasisSpecimenTitle(specimen)
+                    ? formatSpecimenDisplayName(specimen)
                     : def.name;
                   const accentColor = specimen
                     ? specimen.accentColor
@@ -461,6 +479,7 @@ export const CargoModal: React.FC<CargoModalProps> = ({
                     const haystack = [
                       def.name,
                       def.shortCode,
+                      specimen?.nickname ?? '',
                       specimen?.speciesName ?? '',
                       specimen?.colorMorphLabel ?? '',
                       specimen?.capturedSectorName ?? '',
@@ -550,7 +569,8 @@ export const CargoModal: React.FC<CargoModalProps> = ({
                               category={def.category}
                               color={accentColor}
                               className={
-                                slot.itemId === STASIS_SPECIMEN_POD_ITEM_ID
+                                slot.itemId === STASIS_SPECIMEN_POD_ITEM_ID ||
+                                def.category === 'XENOBIOLOGY'
                                   ? 'w-7 h-7'
                                   : 'w-4 h-4'
                               }
@@ -708,6 +728,18 @@ export const CargoModal: React.FC<CargoModalProps> = ({
                           )}
 
                           <div className="flex flex-wrap items-center gap-1.5">
+                            {slot.itemId === PHEROMONE_LURE_ITEM_ID &&
+                              onActivatePheromoneLure &&
+                              !isConfirming && (
+                                <button
+                                  type="button"
+                                  onClick={() => onActivatePheromoneLure()}
+                                  className="h-8 px-3 rounded-lg border border-fuchsia-400/65 bg-fuchsia-500/20 hover:bg-fuchsia-500/35 text-fuchsia-100 font-display text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                                >
+                                  <Sparkles className="w-3.5 h-3.5 text-fuchsia-300 shrink-0" />
+                                  Activate Lure (2.5× Rare)
+                                </button>
+                              )}
                             {slot.itemId === 'cruise_fuel_cell' &&
                               onRefuelFromCargo &&
                               !isConfirming && (

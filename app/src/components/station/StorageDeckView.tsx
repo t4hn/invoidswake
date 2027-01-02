@@ -30,7 +30,7 @@ import {
   formatBioSizeClass,
   formatBioTemperament,
   formatBioVariantRarity,
-  formatStasisSpecimenTitle,
+  formatSpecimenDisplayName,
   getBioTemperamentAccent,
   getSpecimenLockKey,
   STASIS_SPECIMEN_POD_ITEM_ID,
@@ -295,7 +295,7 @@ export const StorageDeckView: React.FC<StorageDeckViewProps> = ({
                 const halfQty = Math.max(1, Math.floor(slot.quantity / 2));
                 const isLocked = isCargoSlotLocked(slot, lockedSet);
                 const displayTitle = specimen
-                  ? formatStasisSpecimenTitle(specimen)
+                  ? formatSpecimenDisplayName(specimen)
                   : def.name;
                 const accentColor = specimen
                   ? specimen.accentColor
@@ -351,7 +351,8 @@ export const StorageDeckView: React.FC<StorageDeckViewProps> = ({
                         category={def.category}
                         color={accentColor}
                         className={
-                          slot.itemId === STASIS_SPECIMEN_POD_ITEM_ID
+                          slot.itemId === STASIS_SPECIMEN_POD_ITEM_ID ||
+                          def.category === 'XENOBIOLOGY'
                             ? 'w-6 h-6 shrink-0'
                             : 'w-4 h-4 shrink-0'
                         }
@@ -551,7 +552,7 @@ export const StorageDeckView: React.FC<StorageDeckViewProps> = ({
                           <div className="min-w-0">
                             <div className="flex items-baseline gap-1.5">
                               <span className="text-xs font-medium text-slate-100 truncate">
-                                {formatStasisSpecimenTitle(spec)}
+                                {formatSpecimenDisplayName(spec)}
                               </span>
                               <span className="font-mono text-[10px] text-slate-500 shrink-0">
                                 {formatBioSizeClass(spec.sizeClass)}
@@ -607,7 +608,11 @@ export const StorageDeckView: React.FC<StorageDeckViewProps> = ({
                         itemId={entry.itemId}
                         category={entry.category}
                         color={entry.accentColor}
-                        className="w-4 h-4 shrink-0"
+                        className={
+                          entry.category === 'XENOBIOLOGY'
+                            ? 'w-6 h-6 shrink-0'
+                            : 'w-4 h-4 shrink-0'
+                        }
                       />
                       <div className="min-w-0">
                         <div className="flex items-baseline gap-1.5">
